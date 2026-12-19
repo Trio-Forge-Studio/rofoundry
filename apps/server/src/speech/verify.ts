@@ -27,6 +27,7 @@ const model = resolve(values.model);
 const words = values.words.split(",").filter(Boolean);
 const vocabulary = vocabularyFor(words);
 const expected = readFileSync(values.expected, "utf8");
+const compute = values.cpu ? "cpu" : "gpu";
 
 const wav = readFileSync(values.wav);
 if (wav.readUInt16LE(22) !== 1 || wav.readUInt32LE(24) !== 16_000)
@@ -69,11 +70,11 @@ const wordErrorRate = (reference: string, hypothesis: string) => {
 const program = Effect.gen(function* () {
   const engine = yield* SpeechEngine;
   const loadStart = performance.now();
-  const device = yield* engine.warm(model);
+  const device = yield* engine.warm(model, compute);
   const loadMs = performance.now() - loadStart;
   const { text, previews, finishMs } = yield* Effect.scoped(
     Effect.gen(function* () {
-      const stream = yield* engine.open(model, vocabulary);
+      const stream = yield* engine.open(model, compute, vocabulary);
       let count = 0;
       let lastFeed = 0;
       for (const chunk of chunks) {
@@ -99,9 +100,5 @@ const program = Effect.gen(function* () {
 });
 
 await Effect.runPromise(
-  program.pipe(
-    Effect.provide(
-      SpeechEngine.layer({ workerPath: values.worker, acceleration: values.cpu ? "cpu" : "auto" }),
-    ),
-  ),
+  program.pipe(Effect.provide(SpeechEngine.layer({ workerPath: values.worker }))),
 );

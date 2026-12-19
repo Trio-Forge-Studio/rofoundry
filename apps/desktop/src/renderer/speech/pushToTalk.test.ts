@@ -304,6 +304,7 @@ function page(
     {
       now: () => 0,
       delay: () => Promise.resolve(),
+      every: () => () => undefined,
       dictate: () => Stream.empty,
       send: () => Effect.void,
       finish: () => Effect.void,
