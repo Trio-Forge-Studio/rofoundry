@@ -1,12 +1,18 @@
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/** The account page's bar. `children` holds the actions that need a session. */
-export function AccountHeader({ children }: { children?: React.ReactNode }) {
+/** The bar of the account and legal pages. `children` holds the actions that need a session. */
+export function AccountHeader({
+  label = "Account",
+  children,
+}: {
+  label?: string;
+  children?: React.ReactNode;
+}) {
   return (
     <header className="border-b border-white/8">
       <nav
-        aria-label="Account"
+        aria-label={label}
         className="mx-auto flex max-w-[50rem] items-center justify-between gap-4 px-5 py-3"
       >
         <a className="flex min-h-11 w-fit items-center" href="/" aria-label="Rofoundry home">
