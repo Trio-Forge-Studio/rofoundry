@@ -26,13 +26,21 @@ import { runtime, Session } from "../atoms.ts";
 import { draftMessage, isDraft, revealDraft, type DraftKey } from "../drafts.ts";
 import { availableCleanupModel } from "../modelPreferences.ts";
 import { providerSettings } from "../providerSettings.ts";
-import { MicrophoneError, prepareCapture, startCapture, type Capture } from "./capture.ts";
+import {
+  holdMicrophone,
+  MicrophoneError,
+  prepareCapture,
+  startCapture,
+  type Capture,
+} from "./capture.ts";
 import { dictionaryWordsAtom } from "./dictionary.ts";
 import { voicePreferences } from "./preferences.ts";
 import { speechStatusAtom } from "./status.ts";
 
 export const TAP_MS = 250;
 export const TAIL_MS = 200;
+/** The server unloads the model after five idle minutes, so a focused composer warms it more often. */
+export const KEEP_WARM_MS = 60_000;
 /** A provider that starts cold and answers a few sentences fits well inside this. */
 
 export interface Preview {
@@ -113,6 +121,8 @@ export type Cleaner = "off" | "no-model" | TextModel;
 export interface DictationDriver {
   readonly now: () => number;
   readonly delay: (ms: number) => Promise<void>;
+  /** Runs `run` every `ms` until the returned function is called. */
+  readonly every: (ms: number, run: () => void) => () => void;
   readonly dictate: (id: DictationId) => Stream.Stream<DictationUpdate, SpeechFailure>;
   readonly send: (id: DictationId, pcm: string) => Effect.Effect<void, SpeechFailure>;
   readonly finish: (id: DictationId) => Effect.Effect<void, SpeechFailure>;
@@ -255,6 +265,8 @@ export class Dictation {
   #failure: Failure | null = null;
   #order = 0;
   #serving: Fiber.Fiber<void, SpeechFailure> | undefined;
+  /** Stops warming the model once no composer has focus. */
+  #stopWarming: (() => void) | undefined;
   /** Ends the microphone tail of a released dictation at once. */
   readonly #tails = new Map<DictationId, () => void>();
   readonly #sends = new Map<DraftKey, Send>();
@@ -380,9 +392,19 @@ export class Dictation {
     return job?.phase === "recording" ? job.capture.level() : 0;
   }
 
+  /** A composer got focus: loads the model and keeps it loaded while the focus stays. */
   warm() {
     Effect.runFork(Effect.ignore(this.#driver.warm));
     void this.#driver.prepare().then(constVoid, constVoid);
+    this.#stopWarming ??= this.#driver.every(KEEP_WARM_MS, () => {
+      Effect.runFork(Effect.ignore(this.#driver.warm));
+    });
+  }
+
+  /** The composer lost focus, also when the window did. The model may unload once idle. */
+  blur() {
+    this.#stopWarming?.();
+    this.#stopWarming = undefined;
   }
 
   #recording() {
@@ -589,15 +611,28 @@ function liveDriver(registry: AtomRegistry.AtomRegistry): DictationDriver {
   return {
     now: () => performance.now(),
     delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    every: (ms, run) => {
+      const timer = setInterval(run, ms);
+      return () => clearInterval(timer);
+    },
     dictate: (id) =>
       Stream.unwrap(
-        Effect.map(client, (rpc) => rpc.dictate({ id, words: registry.get(dictionaryWordsAtom) })),
+        Effect.map(client, (rpc) =>
+          rpc.dictate({
+            id,
+            words: registry.get(dictionaryWordsAtom),
+            compute: voicePreferences().compute,
+          }),
+        ),
       ),
     send: (id, pcm) => Effect.flatMap(client, (rpc) => rpc.dictationAudio({ id, pcm })),
     finish: (id) => Effect.flatMap(client, (rpc) => rpc.finishDictation({ id })),
-    warm: Effect.flatMap(client, (rpc) => rpc.warmDictation()),
-    prepare: prepareCapture,
-    capture: startCapture,
+    warm: Effect.flatMap(client, (rpc) =>
+      Effect.suspend(() => rpc.warmDictation({ compute: voicePreferences().compute })),
+    ),
+    prepare: () =>
+      Promise.all([prepareCapture(), holdMicrophone(voicePreferences().keepMicrophoneOpen)]),
+    capture: (onChunk) => startCapture(onChunk, voicePreferences().keepMicrophoneOpen),
     model: () => {
       const status = registry.get(speechStatusAtom);
       return AsyncResult.isSuccess(status) ? status.value.download.state : undefined;

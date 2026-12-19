@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { Rpc, RpcGroup } from "effect/rpc";
 import { TextModel } from "./providers.ts";
 
 export const SPEECH_SAMPLE_RATE = 16_000;
@@ -61,6 +62,10 @@ export const DictationUpdate = Schema.Union([
 ]);
 export type DictationUpdate = typeof DictationUpdate.Type;
 
+/** Where the speech model runs. The GPU choice falls back to the CPU when no GPU can load the model. */
+export const SpeechCompute = Schema.Literals(["gpu", "cpu"]);
+export type SpeechCompute = typeof SpeechCompute.Type;
+
 export class SpeechError extends Schema.TaggedError<SpeechError>()("SpeechError", {
   reason: Schema.Literals([
     "model-missing",
@@ -103,3 +108,26 @@ export const CleanupDictationInput = Schema.Struct({
   model: TextModel,
 });
 export type CleanupDictationInput = typeof CleanupDictationInput.Type;
+
+/**
+ * The calls that transcribe speech. A server on Windows answers them for every
+ * engine, so the model can use the Windows GPU while agents run in WSL2.
+ */
+export const SpeechRpcs = RpcGroup.make(
+  Rpc.make("watchSpeech", { stream: true, success: SpeechStatus }),
+  Rpc.make("downloadSpeechModel", { error: SpeechError }),
+  Rpc.make("cancelSpeechModelDownload"),
+  Rpc.make("deleteSpeechModel", { error: SpeechError }),
+  Rpc.make("warmDictation", { payload: { compute: SpeechCompute }, error: SpeechError }),
+  Rpc.make("dictate", {
+    payload: { id: DictationId, words: DictionaryWords, compute: SpeechCompute },
+    stream: true,
+    success: DictationUpdate,
+    error: SpeechError,
+  }),
+  Rpc.make("dictationAudio", {
+    payload: { id: DictationId, pcm: Int16PcmBase64 },
+    error: SpeechError,
+  }),
+  Rpc.make("finishDictation", { payload: { id: DictationId }, error: SpeechError }),
+);

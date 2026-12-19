@@ -1,3 +1,4 @@
+import type { SpeechCompute } from "@rofoundry/contracts";
 import * as Stream from "effect/Stream";
 import { runtime, Session } from "../atoms.ts";
 
@@ -9,6 +10,9 @@ export const downloadSpeechModelAtom = runtime.fn(() =>
 );
 export const cancelSpeechModelDownloadAtom = runtime.fn(() =>
   Session.use(({ client }) => client.cancelSpeechModelDownload()),
+);
+export const warmDictationAtom = runtime.fn((compute: SpeechCompute) =>
+  Session.use(({ client }) => client.warmDictation({ compute })),
 );
 export const deleteSpeechModelAtom = runtime.fn(() =>
   Session.use(({ client }) => client.deleteSpeechModel()),

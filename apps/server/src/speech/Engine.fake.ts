@@ -29,6 +29,9 @@ const answer = (request: EngineRequest) => {
     case "feed":
       samples += request.pcm.length;
       return { ok: true, value: { committed: `${samples}`, tentative: "" } };
+    case "append":
+      samples += request.pcm.length;
+      return { ok: true, value: null };
     case "finish": {
       const text = `${samples} samples`;
       samples = 0;

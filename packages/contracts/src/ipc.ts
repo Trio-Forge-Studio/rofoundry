@@ -1,8 +1,16 @@
 import * as Schema from "effect/Schema";
 
-export const Connection = Schema.Struct({
+/** A loopback RPC server and the token its sockets offer. */
+export const Endpoint = Schema.Struct({
   port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 })),
   token: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+});
+export type Endpoint = typeof Endpoint.Type;
+
+/** The hub server, and the Windows server that transcribes speech when the hub runs in WSL2. */
+export const Connection = Schema.Struct({
+  ...Endpoint.fields,
+  speech: Schema.optionalKey(Endpoint),
 });
 export type Connection = typeof Connection.Type;
 

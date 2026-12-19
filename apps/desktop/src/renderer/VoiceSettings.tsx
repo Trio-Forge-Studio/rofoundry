@@ -1,6 +1,12 @@
 import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { SpeechDevice, SpeechModel, SpeechModelState, TextModel } from "@rofoundry/contracts";
+import type {
+  SpeechCompute,
+  SpeechDevice,
+  SpeechModel,
+  SpeechModelState,
+  TextModel,
+} from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
@@ -37,7 +43,10 @@ import {
   deleteSpeechModelAtom,
   downloadSpeechModelAtom,
   speechStatusAtom,
+  warmDictationAtom,
 } from "./speech/status.ts";
+import { holdMicrophone } from "./speech/capture.ts";
+import { Select } from "./ui/select.tsx";
 
 type Action = "download" | "cancel" | "delete";
 
@@ -200,6 +209,51 @@ function ModelRow({ model, download }: { model: SpeechModel; download: SpeechMod
 function deviceText(t: Messages["appearance"], device: SpeechDevice | null) {
   if (!device) return t.chooseDevice;
   return device.kind === "gpu" ? t.gpu(device.name) : t.cpu;
+}
+
+function Device({ device, ready }: { device: SpeechDevice | null; ready: boolean }) {
+  const t = useMessages().appearance;
+  const { compute } = useAtomValue(voicePreferencesAtom);
+  const warm = useAtomSet(warmDictationAtom);
+  const items: { value: SpeechCompute; label: string }[] = [
+    { value: "gpu", label: t.gpuChoice },
+    { value: "cpu", label: t.cpuChoice },
+  ];
+  return (
+    <div className="pref-line">
+      <div>
+        <strong>{t.device}</strong>
+        <p>{deviceText(t, device)}</p>
+      </div>
+      <Select
+        label={t.device}
+        items={items}
+        value={compute}
+        onValueChange={(next) => {
+          setVoicePreferences({ compute: next });
+          if (ready) warm(next);
+        }}
+      />
+    </div>
+  );
+}
+
+function KeepMicrophone() {
+  const t = useMessages().appearance;
+  const { keepMicrophoneOpen } = useAtomValue(voicePreferencesAtom);
+  return (
+    <div className="pref-line">
+      <strong>{t.keepMicrophone}</strong>
+      <Toggle
+        label={t.keepMicrophone}
+        checked={keepMicrophoneOpen}
+        set={(on) => {
+          setVoicePreferences({ keepMicrophoneOpen: on });
+          void holdMicrophone(on).catch(() => undefined);
+        }}
+      />
+    </div>
+  );
 }
 
 function Dictionary() {
@@ -445,12 +499,8 @@ export function VoiceSettings({ openProviders }: { openProviders: () => void }) 
       {AsyncResult.isSuccess(result) ? (
         <div className="setting-group">
           <ModelRow model={result.value.model} download={result.value.download} />
-          <div className="pref-line">
-            <div>
-              <strong>{t.device}</strong>
-              <p>{deviceText(t, result.value.device)}</p>
-            </div>
-          </div>
+          <Device device={result.value.device} ready={result.value.download.state === "ready"} />
+          <KeepMicrophone />
           <div className="pref-line">
             <div>
               <strong>{t.shortcut}</strong>

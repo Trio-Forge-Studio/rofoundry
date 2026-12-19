@@ -236,3 +236,16 @@ describe("Indicator", () => {
     expect(pressed(html, "Indicator position")).toEqual(["Composer"]);
   });
 });
+
+describe("Device", () => {
+  it("shows the chosen compute and whether the microphone stays open", () => {
+    const html = render({ state: "ready" });
+    expect(control(html, "Device")).toBeDefined();
+    expect(text(html.slice(html.indexOf('aria-label="Device"')))).toMatch(/^[^<]*?GPU/);
+    expect(checked(html, "Keep the microphone open")).toBe(false);
+
+    const chosen = render({ state: "ready" }, { compute: "cpu", keepMicrophoneOpen: true });
+    expect(text(chosen.slice(chosen.indexOf('aria-label="Device"')))).toMatch(/^[^<]*?CPU/);
+    expect(checked(chosen, "Keep the microphone open")).toBe(true);
+  });
+});

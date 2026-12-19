@@ -16,7 +16,7 @@ export const EngineRequest = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("open"), vocabulary: Schema.Array(Schema.String) }),
   Schema.Struct({
-    kind: Schema.Literal("feed"),
+    kind: Schema.Literals(["feed", "append"]),
     pcm: Schema.declare((input): input is Int16Array => input instanceof Int16Array),
   }),
   Schema.Struct({ kind: Schema.Literal("finish") }),
@@ -115,10 +115,12 @@ const handle = Effect.fnUntraced(function* (request: EngineRequest) {
       dictation = { stream, vocabulary: request.vocabulary, audio: [] };
       return null;
     }
+    case "append":
     case "feed": {
       const { stream, audio } = yield* open;
       const samples = Float32Array.from(request.pcm, (sample) => sample / 32768);
       audio.push(samples);
+      if (request.kind === "append") return null;
       const update = yield* call(() => stream.feed(samples));
       if (!update.committedChanged && !update.tentativeChanged) return null;
       const { committed, tentative } = stream.text;

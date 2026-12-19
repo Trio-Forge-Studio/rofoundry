@@ -1,11 +1,13 @@
 import {
   type DictationId,
   type DictationUpdate,
+  type SpeechCompute,
   SpeechError,
   type SpeechStatus,
 } from "@rofoundry/contracts";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
@@ -23,6 +25,8 @@ import { ModelStore } from "./ModelStore.ts";
 interface Session {
   readonly id: DictationId;
   readonly audio: Queue.Queue<Int16Array, Cause.Done>;
+  /** Done when the key is released. Audio still queued then skips the preview. */
+  readonly released: Deferred.Deferred<void>;
 }
 
 type Dictation =
@@ -53,10 +57,11 @@ export class Speech extends Context.Service<
     readonly download: Effect.Effect<void, SpeechError>;
     readonly cancel: Effect.Effect<void>;
     readonly remove: Effect.Effect<void, SpeechError>;
-    readonly warm: Effect.Effect<void, SpeechError>;
+    readonly warm: (compute: SpeechCompute) => Effect.Effect<void, SpeechError>;
     readonly dictate: (
       id: DictationId,
       words: readonly string[],
+      compute: SpeechCompute,
     ) => Stream.Stream<DictationUpdate, SpeechError>;
     readonly audio: (id: DictationId, pcm: string) => Effect.Effect<void, SpeechError>;
     readonly finish: (id: DictationId) => Effect.Effect<void, SpeechError>;
@@ -75,7 +80,7 @@ export class Speech extends Context.Service<
         SynchronizedRef.modifyEffect(dictation, (current) =>
           current.state === "idle"
             ? Effect.map(Queue.unbounded<Int16Array, Cause.Done>(), (audio) => {
-                const session = { id: sessionId, audio };
+                const session = { id: sessionId, audio, released: Deferred.makeUnsafe<void>() };
                 return [session, { state: "recording", session }] as const;
               })
             : Effect.fail(
@@ -109,8 +114,11 @@ export class Speech extends Context.Service<
                 }),
               ),
         ),
-        warm: modelInUse.withPermit(Effect.asVoid(Effect.flatMap(store.modelPath, engine.warm))),
-        dictate: (sessionId, words) =>
+        warm: (compute) =>
+          modelInUse.withPermit(
+            Effect.asVoid(Effect.flatMap(store.modelPath, (path) => engine.warm(path, compute))),
+          ),
+        dictate: (sessionId, words, compute) =>
           Stream.unwrap(
             Effect.gen(function* () {
               const engineScope = yield* Scope.make();
@@ -123,11 +131,16 @@ export class Speech extends Context.Service<
               const vocabulary = vocabularyFor(words);
               const run = yield* Semaphore.takeScoped(modelInUse, 1).pipe(
                 Effect.andThen(store.modelPath),
-                Effect.flatMap((path) => engine.open(path, vocabulary)),
+                Effect.flatMap((path) => engine.open(path, compute, vocabulary)),
                 Scope.provide(engineScope),
               );
+              // The final pass reads all the audio, so a preview after the release only delays it.
               const previews = Stream.fromQueue(session.audio).pipe(
-                Stream.mapEffect(run.feed),
+                Stream.mapEffect((pcm) =>
+                  Deferred.isDoneUnsafe(session.released)
+                    ? Effect.as(run.append(pcm), null)
+                    : run.feed(pcm),
+                ),
                 Stream.filter(Predicate.isNotNull),
                 Stream.map(({ committed, tentative }) => ({
                   kind: "preview" as const,
@@ -153,10 +166,13 @@ export class Speech extends Context.Service<
         finish: (sessionId) =>
           SynchronizedRef.modifyEffect(dictation, (current) =>
             current.state === "recording" && current.session.id === sessionId
-              ? Effect.as(Queue.end(current.session.audio), [
-                  undefined,
-                  { state: "finishing", id: sessionId },
-                ] as const)
+              ? Effect.as(
+                  Effect.andThen(
+                    Deferred.succeed(current.session.released, undefined),
+                    Queue.end(current.session.audio),
+                  ),
+                  [undefined, { state: "finishing", id: sessionId }] as const,
+                )
               : Effect.fail(unknownDictation),
           ),
       });

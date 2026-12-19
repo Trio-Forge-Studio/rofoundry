@@ -6,6 +6,7 @@ import {
   DictationId,
   type DictationUpdate,
   SpeechError,
+  type SpeechCompute,
   type SpeechDevice,
   type SpeechModelState,
   type SpeechStatus,
@@ -56,6 +57,8 @@ const setup = (
     const closed: string[] = [];
     const removal: string[] = [];
     const calls: string[] = [];
+    const computes: string[] = [];
+    const kept: number[] = [];
     const store = Layer.succeed(ModelStore, {
       changes: SubscriptionRef.changes(model),
       download: SubscriptionRef.set(model, { state: "ready" }),
@@ -71,14 +74,19 @@ const setup = (
     });
     const engine = Layer.succeed(SpeechEngine, {
       device: SubscriptionRef.changes(device),
-      warm: () => Effect.as(SubscriptionRef.set(device, cpu), cpu),
+      warm: (_path, compute) =>
+        Effect.sync(() => computes.push(compute)).pipe(
+          Effect.andThen(SubscriptionRef.set(device, cpu)),
+          Effect.as(cpu),
+        ),
       unload: Effect.andThen(
         SubscriptionRef.set(device, null),
         Effect.sync(() => removal.push("worker stopped")),
       ),
-      open: (_path, vocabulary) =>
+      open: (_path, compute, vocabulary) =>
         Effect.gen(function* () {
           calls.push("open");
+          computes.push(compute);
           yield* Deferred.succeed(opening, vocabulary);
           yield* Deferred.await(loaded);
           yield* SubscriptionRef.set(device, gpu);
@@ -100,7 +108,12 @@ const setup = (
             feed: (samples: Int16Array) =>
               Effect.sync(() => {
                 heard.push(...samples);
+                kept.push(...samples);
                 return samples[0] === 0 ? null : { committed: heard.join(" "), tentative: "…" };
+              }),
+            append: (samples: Int16Array) =>
+              Effect.sync(() => {
+                kept.push(...samples);
               }),
             finish: Effect.sync(() => {
               finished = true;
@@ -119,17 +132,24 @@ const setup = (
       closed,
       removal,
       calls,
+      computes,
+      kept,
       releasing: Deferred.await(releasing),
       release: Deferred.succeed(released, undefined),
       load: Deferred.succeed(loaded, undefined),
     };
   });
 
-const start = (speech: Speech["Service"], id: DictationId, words: readonly string[] = []) =>
+const start = (
+  speech: Speech["Service"],
+  id: DictationId,
+  words: readonly string[] = [],
+  compute: SpeechCompute = "gpu",
+) =>
   Effect.gen(function* () {
     const updates = yield* Queue.unbounded<DictationUpdate, SpeechError | Cause.Done>();
     const fiber = yield* speech
-      .dictate(id, words)
+      .dictate(id, words, compute)
       .pipe(Stream.runIntoQueue(updates), Effect.forkChild);
     return { updates, fiber };
   });
@@ -153,15 +173,21 @@ describe("Speech", () => {
       assert.include(yield* Deferred.await(opening), "Zorblax");
       assert.deepStrictEqual(yield* Queue.take(updates), { kind: "listening", device: gpu });
       yield* speech.audio(id, pcm(1, -2));
+      assert.deepStrictEqual(yield* Queue.take(updates), {
+        kind: "preview",
+        committed: "1 -2",
+        tentative: "…",
+      });
       yield* speech.audio(id, pcm(0));
       yield* speech.audio(id, pcm(3));
+      assert.deepStrictEqual(yield* Queue.take(updates), {
+        kind: "preview",
+        committed: "1 -2 0 3",
+        tentative: "…",
+      });
       yield* speech.finish(id);
 
-      assert.deepStrictEqual(yield* rest(updates), [
-        { kind: "preview", committed: "1 -2", tentative: "…" },
-        { kind: "preview", committed: "1 -2 0 3", tentative: "…" },
-        { kind: "final", text: "ship Zorblax today" },
-      ]);
+      assert.deepStrictEqual(yield* rest(updates), [{ kind: "final", text: "ship Zorblax today" }]);
     }),
   );
 
@@ -173,7 +199,10 @@ describe("Speech", () => {
       const { updates } = yield* start(speech, first);
       yield* Queue.take(updates);
 
-      assert.strictEqual(yield* failure(Stream.runDrain(speech.dictate(newId(), []))), "busy");
+      assert.strictEqual(
+        yield* failure(Stream.runDrain(speech.dictate(newId(), [], "gpu"))),
+        "busy",
+      );
 
       yield* speech.finish(first);
       assert.deepStrictEqual(yield* rest(updates), [{ kind: "final", text: "ship zorblax today" }]);
@@ -259,9 +288,9 @@ describe("Speech", () => {
     }),
   );
 
-  it.effect("keeps audio that arrives while the model loads, in order", () =>
+  it.effect("keeps audio that arrives while the model loads, in order, for the final pass", () =>
     Effect.gen(function* () {
-      const { speech, opening, load } = yield* setup();
+      const { speech, opening, load, kept } = yield* setup();
       const id = newId();
       const { updates } = yield* start(speech, id);
       yield* Deferred.await(opening);
@@ -272,13 +301,12 @@ describe("Speech", () => {
       yield* speech.finish(id);
       yield* load;
 
+      // The key is up before the model is ready, so the audio skips the preview.
       assert.deepStrictEqual(yield* rest(updates), [
         { kind: "listening", device: gpu },
-        { kind: "preview", committed: "1", tentative: "…" },
-        { kind: "preview", committed: "1 2", tentative: "…" },
-        { kind: "preview", committed: "1 2 3", tentative: "…" },
         { kind: "final", text: "ship zorblax today" },
       ]);
+      assert.deepStrictEqual(kept, [1, 2, 3]);
     }),
   );
 
@@ -325,9 +353,9 @@ describe("Speech", () => {
     Effect.gen(function* () {
       const { speech, load } = yield* setup({ model: { state: "missing" } });
       yield* load;
-      assert.strictEqual(yield* failure(speech.warm), "model-missing");
+      assert.strictEqual(yield* failure(speech.warm("gpu")), "model-missing");
       assert.strictEqual(
-        yield* failure(Stream.runDrain(speech.dictate(newId(), []))),
+        yield* failure(Stream.runDrain(speech.dictate(newId(), [], "gpu"))),
         "model-missing",
       );
 
@@ -364,7 +392,7 @@ describe("Speech", () => {
         download: { state: "ready" },
         device: null,
       });
-      yield* speech.warm;
+      yield* speech.warm("gpu");
       assert.deepStrictEqual(yield* Queue.take(status), {
         model: parakeet,
         download: { state: "ready" },
@@ -407,14 +435,28 @@ describe("Speech", () => {
       );
 
       assert.deepStrictEqual(yield* next, Option.some(["ready", null]));
-      yield* speech.warm;
+      yield* speech.warm("gpu");
       assert.deepStrictEqual(yield* next, Option.some(["ready", "gpu"]));
       assert.deepStrictEqual(yield* next, Option.some(["ready", null]));
-      yield* speech.warm;
+      yield* speech.warm("gpu");
       assert.deepStrictEqual(yield* next, Option.some(["ready", "gpu"]));
       yield* speech.remove;
       assert.deepStrictEqual(yield* next, Option.some(["ready", null]));
       assert.deepStrictEqual(yield* next, Option.some(["missing", null]));
+    }),
+  );
+
+  it.effect("runs the model on the compute the client chose", () =>
+    Effect.gen(function* () {
+      const { speech, load, computes } = yield* setup();
+      yield* load;
+      yield* speech.warm("cpu");
+      const id = newId();
+      const { updates } = yield* start(speech, id, [], "cpu");
+      yield* Queue.take(updates);
+      yield* speech.finish(id);
+      yield* rest(updates);
+      assert.deepStrictEqual(computes, ["cpu", "cpu"]);
     }),
   );
 });
