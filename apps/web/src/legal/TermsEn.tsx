@@ -1,27 +1,17 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { A } from "@/components/LegalPage";
+import { useLocalePath } from "@/i18n";
 
-import { A, LegalPage, legalHead } from "@/components/LegalPage";
-
-export const Route = createFileRoute("/terms-of-service")({
-  head: () =>
-    legalHead(
-      "Terms of Service | Rofoundry",
-      "The terms for using Rofoundry: your account, the lifetime license, refunds, your games and the rules for using the app.",
-      "terms-of-service",
-    ),
-  component: TermsOfService,
-});
-
-function TermsOfService() {
+export function TermsEn() {
+  const path = useLocalePath();
   return (
-    <LegalPage title="Terms of Service" updated="2026-12-19">
+    <>
       <h2>Introduction</h2>
       <p>
         These terms are an agreement between you and Trio Forge Studio (“we”, “us”), an individual
         business based in France. They cover the Rofoundry desktop app, the website at{" "}
         <A href="https://rofoundry.com" />, and the account and license service behind them. By
         creating an account, buying a license or using Rofoundry, you accept these terms and the{" "}
-        <a href="/privacy-policy">Privacy Policy</a>.
+        <a href={path("/privacy-policy")}>Privacy Policy</a>.
       </p>
       <p>
         You must be at least 13 to use Rofoundry. If you are under 18, a parent or guardian must
@@ -153,6 +143,6 @@ function TermsOfService() {
         <br />
         <A href="mailto:legal@rofoundry.com" />
       </p>
-    </LegalPage>
+    </>
   );
 }

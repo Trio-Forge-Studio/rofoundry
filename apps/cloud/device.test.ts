@@ -1,6 +1,6 @@
-import { emailLink, post, signInFlow, testCaptcha } from "./flow.ts";
-
+import { Schema } from "effect";
 import { expect, test } from "vitest";
+import { emailLink, post, sessionCookie, signInFlow, testCaptcha, throughSite } from "./flow.ts";
 import { localSite, startLocal } from "./local.ts";
 
 test.for(["cloudflare", "resend"] as const)(
@@ -57,7 +57,7 @@ test.for(["cloudflare", "resend"] as const)(
     expect(messages.at(-1)).toMatchObject({
       to: "failed@example.com",
     });
-    expect(emailLink(origin, messages.at(-1)?.text ?? "").searchParams.get("callbackURL")).toBe(
+    expect(emailLink(localSite, messages.at(-1)?.text ?? "").searchParams.get("callbackURL")).toBe(
       localSite + "/sign-in?verified=1",
     );
   },
@@ -87,7 +87,7 @@ test("Turnstile protects sign-up and email requests but leaves sign-in open", as
   expect(await signin.json()).toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
 }, 60000);
 
-test("only the site can read auth and public config across origins", async ({ onTestFinished }) => {
+test("browsers reach the API only through the site", async ({ onTestFinished }) => {
   const worker = await startLocal(crypto.randomUUID(), "local@example.com", () => {});
   onTestFinished(() => worker.dispose());
   const { origin } = await worker.ready;
@@ -95,21 +95,9 @@ test("only the site can read auth and public config across origins", async ({ on
     [origin + "/api/auth/get-session", origin + "/v1/config"].flatMap((path) =>
       ["GET", "OPTIONS"].map(async (method) => {
         const response = await fetch(path, { method, headers: { origin: localSite } });
-        expect(response.status).toBe(method === "GET" ? 200 : 204);
-        expect(response.headers.get("vary")).toContain("Origin");
-        expect(response.headers.get("access-control-allow-origin")).toBe(localSite);
-        expect(response.headers.get("access-control-allow-credentials")).toBe("true");
-        expect(response.headers.get("access-control-allow-methods")).toBe("GET, POST");
-        expect(response.headers.get("access-control-allow-headers")).toBe(
-          "Content-Type, x-captcha-response",
-        );
-        const other = await fetch(path, {
-          method,
-          headers: { origin: "https://other.example.com" },
-        });
-        expect(other.headers.get("vary")).toContain("Origin");
+        expect(response.headers.get("vary") ?? "").not.toContain("Origin");
         expect(
-          [...other.headers.keys()].filter((name) => name.startsWith("access-control-")),
+          [...response.headers.keys()].filter((name) => name.startsWith("access-control-")),
         ).toEqual([]);
       }),
     ),
@@ -119,6 +107,74 @@ test("only the site can read auth and public config across origins", async ({ on
   });
   expect((await fetch(origin + "/device")).status).toBe(404);
   expect((await fetch(origin + "/reset-password")).status).toBe(404);
-  const health = await fetch(origin + "/v1/health", { headers: { origin: localSite } });
-  expect(health.headers.has("access-control-allow-origin")).toBe(false);
+}, 60000);
+
+// Cloudflare sets CF-Connecting-IP in production. Miniflare keeps a value the caller sends and
+// otherwise sets the socket address, 127.0.0.1 here.
+test("the API takes the client address from CF-Connecting-IP alone", async ({ onTestFinished }) => {
+  const messages: string[] = [];
+  const worker = await startLocal(crypto.randomUUID(), "local@example.com", ({ text }) => {
+    messages.push(text);
+  });
+  onTestFinished(() => worker.dispose());
+  const { origin } = await worker.ready;
+  const user = { name: "Player", email: "player@example.com", password: crypto.randomUUID() };
+  expect((await post(origin, "sign-up/email", user, testCaptcha)).status).toBe(200);
+  await fetch(throughSite(origin, emailLink(localSite, messages.at(-1) ?? "")), {
+    redirect: "manual",
+  });
+  const address = async (headers: Record<string, string>) => {
+    const signin = await post(origin, "sign-in/email", user, headers);
+    expect(signin.status).toBe(200);
+    const session = await fetch(origin + "/api/auth/get-session", {
+      headers: { cookie: sessionCookie(signin) },
+    });
+    return Schema.decodeUnknownSync(
+      Schema.Struct({ session: Schema.Struct({ ipAddress: Schema.String }) }),
+    )(await session.json()).session.ipAddress;
+  };
+  const spoofed = "203.0.113.7";
+  const edge = "198.51.100.1";
+  expect(
+    await address({
+      "cf-connecting-ip": edge,
+      "x-forwarded-for": spoofed,
+      "x-real-ip": spoofed,
+    }),
+  ).toBe(edge);
+  expect(await address({ "x-forwarded-for": spoofed, "x-real-ip": spoofed })).toBe("127.0.0.1");
+}, 60000);
+
+test("password and email endpoints are limited per visitor address", async ({ onTestFinished }) => {
+  const worker = await startLocal(crypto.randomUUID(), "local@example.com", () => {});
+  onTestFinished(() => worker.dispose());
+  const { origin } = await worker.ready;
+  const guess = (address: string) =>
+    post(
+      origin,
+      "sign-in/email",
+      { email: "player@example.com", password: crypto.randomUUID() },
+      { "cf-connecting-ip": address },
+    );
+  // Miniflare resets counters at the wall-clock minute boundary.
+  async function burst(address: string) {
+    const minute = Math.floor(Date.now() / 60000);
+    const responses = await Promise.all(Array.from({ length: 10 }, () => guess(address)));
+    expect(responses.every((response) => response.status === 401)).toBe(true);
+    const limited = await guess(address);
+    return minute === Math.floor(Date.now() / 60000) ? { address, limited } : undefined;
+  }
+  const { address, limited } = (await burst("192.0.2.1")) ?? (await burst("192.0.2.2")) ?? {};
+  expect(limited?.status).toBe(429);
+  expect(limited?.headers.get("retry-after")).toBe("60");
+  expect(await limited?.json()).toEqual({ message: "Too many attempts. Try again in a minute." });
+  expect((await guess("192.0.2.3")).status).toBe(401);
+  // Each path has its own budget, so a locked-out sign-in still lets the visitor reset.
+  const reset = await post(
+    origin,
+    "request-password-reset",
+    { email: "player@example.com" },
+    { ...testCaptcha, "cf-connecting-ip": address ?? "" },
+  );
+  expect(reset.status).toBe(200);
 }, 60000);

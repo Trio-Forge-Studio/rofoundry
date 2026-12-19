@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { expect, test } from "vitest";
-import { emailLink, post, testCaptcha } from "../flow.ts";
+import { emailLink, post, testCaptcha, throughSite } from "../flow.ts";
 import { localSite, startLocal } from "../local.ts";
 
 const smoke = (env: NodeJS.ProcessEnv) =>
@@ -24,7 +24,8 @@ test("the smoke check signs in, pairs a device and checks Turnstile without send
   expect(
     (await post(origin, "sign-up/email", { email, password, name: "Smoke" }, testCaptcha)).status,
   ).toBe(200);
-  const verified = await fetch(emailLink(origin, messages[0]?.text ?? ""), { redirect: "manual" });
+  const link = throughSite(origin, emailLink(localSite, messages[0]?.text ?? ""));
+  const verified = await fetch(link, { redirect: "manual" });
   expect(verified.headers.get("location")).toBe(localSite + "/sign-in?verified=1");
   const env = {
     BASE_URL: origin,

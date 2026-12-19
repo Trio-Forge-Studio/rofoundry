@@ -7,7 +7,15 @@ import {
 } from "@rofoundry/contracts/cloud";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { deviceSession, emailLink, me, post, sessionCookie, testCaptcha } from "./flow.ts";
+import {
+  deviceSession,
+  emailLink,
+  me,
+  post,
+  sessionCookie,
+  testCaptcha,
+  throughSite,
+} from "./flow.ts";
 import { localSite, startLocal } from "./local.ts";
 import { licenseKeyPair } from "./runtime.ts";
 import { grantStatement } from "./scripts/grant.ts";
@@ -25,7 +33,7 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
   const email = "owner@example.com";
   const password = crypto.randomUUID();
   await post(origin, "sign-up/email", { email, name: "Owner", password }, testCaptcha);
-  await fetch(emailLink(origin, mail.at(-1) ?? ""), { redirect: "manual" });
+  await fetch(throughSite(origin, emailLink(localSite, mail.at(-1) ?? "")), { redirect: "manual" });
   const cookie = sessionCookie(await post(origin, "sign-in/email", { email, password }));
   const license = (headers: Record<string, string>) =>
     fetch(origin + licensePath, { method: "POST", headers });

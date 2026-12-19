@@ -2,17 +2,28 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "rofoundry-web",
   "compatibility_date": "2026-11-24",
-  "assets": { "directory": "./dist/client", "html_handling": "drop-trailing-slash" },
+  "compatibility_flags": ["nodejs_compat"],
+  // The Vite plugin builds this entry and serves the client build as static assets.
+  "main": "./src/server.ts",
   "workers_dev": false,
   "preview_urls": false,
+  // The site forwards its auth routes to the cloud Worker at this origin. See src/cloud.server.ts.
+  "vars": { "API_ORIGIN": "https://api.rofoundry.com" },
   "env": {
     "staging": {
       "name": "rofoundry-web-staging",
+      // An environment's flags replace the top-level ones, so nodejs_compat is repeated. The second
+      // flag lets the site fetch the cloud Worker on workers.dev: without it a Worker fetching
+      // another Worker in its own zone gets error 1042. Production reaches api.rofoundry.com as a
+      // custom domain in the same zone, which needs no flag.
+      "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
       "workers_dev": true,
       // A labeled pull request publishes the site as Worker Preview pr-<number>, which needs preview URLs. See docs/cloud-deploy.md.
       "preview_urls": true,
       "routes": [],
       "previews": {},
+      // A Worker Preview ignores these vars. preview.yml passes its own API_ORIGIN with --var.
+      "vars": { "API_ORIGIN": "https://rofoundry-cloud-staging.hephaistos-staging.workers.dev" },
     },
   },
   "routes": [

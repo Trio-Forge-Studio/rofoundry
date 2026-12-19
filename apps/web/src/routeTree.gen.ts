@@ -9,246 +9,296 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthRouteImport } from './routes/_auth'
-import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
-import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
-import { Route as AuthAccountRouteImport } from './routes/_auth.account'
-import { Route as AuthDeviceRouteImport } from './routes/_auth.device'
-import { Route as AuthForgotPasswordRouteImport } from './routes/_auth.forgot-password'
-import { Route as AuthResetPasswordRouteImport } from './routes/_auth.reset-password'
-import { Route as AuthSignInRouteImport } from './routes/_auth.sign-in'
-import { Route as AuthSignUpRouteImport } from './routes/_auth.sign-up'
+import { Route as Char123LocaleChar125RouteRouteImport } from './routes/{-$locale}/route'
+import { Route as Char123LocaleChar125IndexRouteImport } from './routes/{-$locale}/index'
+import { Route as Char123LocaleChar125AuthRouteImport } from './routes/{-$locale}/_auth'
+import { Route as Char123LocaleChar125PrivacyPolicyRouteImport } from './routes/{-$locale}/privacy-policy'
+import { Route as Char123LocaleChar125TermsOfServiceRouteImport } from './routes/{-$locale}/terms-of-service'
+import { Route as Char123LocaleChar125AuthAccountRouteImport } from './routes/{-$locale}/_auth.account'
+import { Route as Char123LocaleChar125AuthDeviceRouteImport } from './routes/{-$locale}/_auth.device'
+import { Route as Char123LocaleChar125AuthForgotPasswordRouteImport } from './routes/{-$locale}/_auth.forgot-password'
+import { Route as Char123LocaleChar125AuthResetPasswordRouteImport } from './routes/{-$locale}/_auth.reset-password'
+import { Route as Char123LocaleChar125AuthSignInRouteImport } from './routes/{-$locale}/_auth.sign-in'
+import { Route as Char123LocaleChar125AuthSignUpRouteImport } from './routes/{-$locale}/_auth.sign-up'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/_auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
-  id: '/privacy-policy',
-  path: '/privacy-policy',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
-  id: '/terms-of-service',
-  path: '/terms-of-service',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthAccountRoute = AuthAccountRouteImport.update({
-  id: '/account',
-  path: '/account',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthDeviceRoute = AuthDeviceRouteImport.update({
-  id: '/device',
-  path: '/device',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
-  id: '/forgot-password',
-  path: '/forgot-password',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthSignInRoute = AuthSignInRouteImport.update({
-  id: '/sign-in',
-  path: '/sign-in',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthSignUpRoute = AuthSignUpRouteImport.update({
-  id: '/sign-up',
-  path: '/sign-up',
-  getParentRoute: () => AuthRoute,
-} as any)
+const Char123LocaleChar125RouteRoute =
+  Char123LocaleChar125RouteRouteImport.update({
+    id: '/{-$locale}',
+    path: '/{-$locale}',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char123LocaleChar125IndexRoute =
+  Char123LocaleChar125IndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => Char123LocaleChar125RouteRoute,
+  } as any)
+const Char123LocaleChar125AuthRoute =
+  Char123LocaleChar125AuthRouteImport.update({
+    id: '/_auth',
+    getParentRoute: () => Char123LocaleChar125RouteRoute,
+  } as any)
+const Char123LocaleChar125PrivacyPolicyRoute =
+  Char123LocaleChar125PrivacyPolicyRouteImport.update({
+    id: '/privacy-policy',
+    path: '/privacy-policy',
+    getParentRoute: () => Char123LocaleChar125RouteRoute,
+  } as any)
+const Char123LocaleChar125TermsOfServiceRoute =
+  Char123LocaleChar125TermsOfServiceRouteImport.update({
+    id: '/terms-of-service',
+    path: '/terms-of-service',
+    getParentRoute: () => Char123LocaleChar125RouteRoute,
+  } as any)
+const Char123LocaleChar125AuthAccountRoute =
+  Char123LocaleChar125AuthAccountRouteImport.update({
+    id: '/account',
+    path: '/account',
+    getParentRoute: () => Char123LocaleChar125AuthRoute,
+  } as any)
+const Char123LocaleChar125AuthDeviceRoute =
+  Char123LocaleChar125AuthDeviceRouteImport.update({
+    id: '/device',
+    path: '/device',
+    getParentRoute: () => Char123LocaleChar125AuthRoute,
+  } as any)
+const Char123LocaleChar125AuthForgotPasswordRoute =
+  Char123LocaleChar125AuthForgotPasswordRouteImport.update({
+    id: '/forgot-password',
+    path: '/forgot-password',
+    getParentRoute: () => Char123LocaleChar125AuthRoute,
+  } as any)
+const Char123LocaleChar125AuthResetPasswordRoute =
+  Char123LocaleChar125AuthResetPasswordRouteImport.update({
+    id: '/reset-password',
+    path: '/reset-password',
+    getParentRoute: () => Char123LocaleChar125AuthRoute,
+  } as any)
+const Char123LocaleChar125AuthSignInRoute =
+  Char123LocaleChar125AuthSignInRouteImport.update({
+    id: '/sign-in',
+    path: '/sign-in',
+    getParentRoute: () => Char123LocaleChar125AuthRoute,
+  } as any)
+const Char123LocaleChar125AuthSignUpRoute =
+  Char123LocaleChar125AuthSignUpRouteImport.update({
+    id: '/sign-up',
+    path: '/sign-up',
+    getParentRoute: () => Char123LocaleChar125AuthRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/privacy-policy': typeof PrivacyPolicyRoute
-  '/terms-of-service': typeof TermsOfServiceRoute
-  '/account': typeof AuthAccountRoute
-  '/device': typeof AuthDeviceRoute
-  '/forgot-password': typeof AuthForgotPasswordRoute
-  '/reset-password': typeof AuthResetPasswordRoute
-  '/sign-in': typeof AuthSignInRoute
-  '/sign-up': typeof AuthSignUpRoute
+  '/{-$locale}': typeof Char123LocaleChar125RouteRouteWithChildren
+  '/{-$locale}/privacy-policy': typeof Char123LocaleChar125PrivacyPolicyRoute
+  '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
+  '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/account': typeof Char123LocaleChar125AuthAccountRoute
+  '/{-$locale}/device': typeof Char123LocaleChar125AuthDeviceRoute
+  '/{-$locale}/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
+  '/{-$locale}/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
+  '/{-$locale}/sign-in': typeof Char123LocaleChar125AuthSignInRoute
+  '/{-$locale}/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/privacy-policy': typeof PrivacyPolicyRoute
-  '/terms-of-service': typeof TermsOfServiceRoute
-  '/account': typeof AuthAccountRoute
-  '/device': typeof AuthDeviceRoute
-  '/forgot-password': typeof AuthForgotPasswordRoute
-  '/reset-password': typeof AuthResetPasswordRoute
-  '/sign-in': typeof AuthSignInRoute
-  '/sign-up': typeof AuthSignUpRoute
+  '/{-$locale}': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/privacy-policy': typeof Char123LocaleChar125PrivacyPolicyRoute
+  '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
+  '/{-$locale}/account': typeof Char123LocaleChar125AuthAccountRoute
+  '/{-$locale}/device': typeof Char123LocaleChar125AuthDeviceRoute
+  '/{-$locale}/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
+  '/{-$locale}/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
+  '/{-$locale}/sign-in': typeof Char123LocaleChar125AuthSignInRoute
+  '/{-$locale}/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/_auth': typeof AuthRouteWithChildren
-  '/privacy-policy': typeof PrivacyPolicyRoute
-  '/terms-of-service': typeof TermsOfServiceRoute
-  '/_auth/account': typeof AuthAccountRoute
-  '/_auth/device': typeof AuthDeviceRoute
-  '/_auth/forgot-password': typeof AuthForgotPasswordRoute
-  '/_auth/reset-password': typeof AuthResetPasswordRoute
-  '/_auth/sign-in': typeof AuthSignInRoute
-  '/_auth/sign-up': typeof AuthSignUpRoute
+  '/{-$locale}': typeof Char123LocaleChar125RouteRouteWithChildren
+  '/{-$locale}/_auth': typeof Char123LocaleChar125AuthRouteWithChildren
+  '/{-$locale}/privacy-policy': typeof Char123LocaleChar125PrivacyPolicyRoute
+  '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
+  '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/_auth/account': typeof Char123LocaleChar125AuthAccountRoute
+  '/{-$locale}/_auth/device': typeof Char123LocaleChar125AuthDeviceRoute
+  '/{-$locale}/_auth/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
+  '/{-$locale}/_auth/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
+  '/{-$locale}/_auth/sign-in': typeof Char123LocaleChar125AuthSignInRoute
+  '/{-$locale}/_auth/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
-    | '/privacy-policy'
-    | '/terms-of-service'
-    | '/account'
-    | '/device'
-    | '/forgot-password'
-    | '/reset-password'
-    | '/sign-in'
-    | '/sign-up'
+    | '/{-$locale}'
+    | '/{-$locale}/privacy-policy'
+    | '/{-$locale}/terms-of-service'
+    | '/{-$locale}/'
+    | '/{-$locale}/account'
+    | '/{-$locale}/device'
+    | '/{-$locale}/forgot-password'
+    | '/{-$locale}/reset-password'
+    | '/{-$locale}/sign-in'
+    | '/{-$locale}/sign-up'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
-    | '/privacy-policy'
-    | '/terms-of-service'
-    | '/account'
-    | '/device'
-    | '/forgot-password'
-    | '/reset-password'
-    | '/sign-in'
-    | '/sign-up'
+    | '/{-$locale}'
+    | '/{-$locale}/privacy-policy'
+    | '/{-$locale}/terms-of-service'
+    | '/{-$locale}/account'
+    | '/{-$locale}/device'
+    | '/{-$locale}/forgot-password'
+    | '/{-$locale}/reset-password'
+    | '/{-$locale}/sign-in'
+    | '/{-$locale}/sign-up'
   id:
     | '__root__'
-    | '/'
-    | '/_auth'
-    | '/privacy-policy'
-    | '/terms-of-service'
-    | '/_auth/account'
-    | '/_auth/device'
-    | '/_auth/forgot-password'
-    | '/_auth/reset-password'
-    | '/_auth/sign-in'
-    | '/_auth/sign-up'
+    | '/{-$locale}'
+    | '/{-$locale}/_auth'
+    | '/{-$locale}/privacy-policy'
+    | '/{-$locale}/terms-of-service'
+    | '/{-$locale}/'
+    | '/{-$locale}/_auth/account'
+    | '/{-$locale}/_auth/device'
+    | '/{-$locale}/_auth/forgot-password'
+    | '/{-$locale}/_auth/reset-password'
+    | '/{-$locale}/_auth/sign-in'
+    | '/{-$locale}/_auth/sign-up'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  AuthRoute: typeof AuthRouteWithChildren
-  PrivacyPolicyRoute: typeof PrivacyPolicyRoute
-  TermsOfServiceRoute: typeof TermsOfServiceRoute
+  Char123LocaleChar125RouteRoute: typeof Char123LocaleChar125RouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/{-$locale}': {
+      id: '/{-$locale}'
+      path: '/{-$locale}'
+      fullPath: '/{-$locale}'
+      preLoaderRoute: typeof Char123LocaleChar125RouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/{-$locale}/': {
+      id: '/{-$locale}/'
       path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/{-$locale}/'
+      preLoaderRoute: typeof Char123LocaleChar125IndexRouteImport
+      parentRoute: typeof Char123LocaleChar125RouteRoute
     }
-    '/_auth': {
-      id: '/_auth'
+    '/{-$locale}/_auth': {
+      id: '/{-$locale}/_auth'
       path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AuthRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/{-$locale}'
+      preLoaderRoute: typeof Char123LocaleChar125AuthRouteImport
+      parentRoute: typeof Char123LocaleChar125RouteRoute
     }
-    '/privacy-policy': {
-      id: '/privacy-policy'
+    '/{-$locale}/privacy-policy': {
+      id: '/{-$locale}/privacy-policy'
       path: '/privacy-policy'
-      fullPath: '/privacy-policy'
-      preLoaderRoute: typeof PrivacyPolicyRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/{-$locale}/privacy-policy'
+      preLoaderRoute: typeof Char123LocaleChar125PrivacyPolicyRouteImport
+      parentRoute: typeof Char123LocaleChar125RouteRoute
     }
-    '/terms-of-service': {
-      id: '/terms-of-service'
+    '/{-$locale}/terms-of-service': {
+      id: '/{-$locale}/terms-of-service'
       path: '/terms-of-service'
-      fullPath: '/terms-of-service'
-      preLoaderRoute: typeof TermsOfServiceRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/{-$locale}/terms-of-service'
+      preLoaderRoute: typeof Char123LocaleChar125TermsOfServiceRouteImport
+      parentRoute: typeof Char123LocaleChar125RouteRoute
     }
-    '/_auth/account': {
-      id: '/_auth/account'
+    '/{-$locale}/_auth/account': {
+      id: '/{-$locale}/_auth/account'
       path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AuthAccountRouteImport
-      parentRoute: typeof AuthRoute
+      fullPath: '/{-$locale}/account'
+      preLoaderRoute: typeof Char123LocaleChar125AuthAccountRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthRoute
     }
-    '/_auth/device': {
-      id: '/_auth/device'
+    '/{-$locale}/_auth/device': {
+      id: '/{-$locale}/_auth/device'
       path: '/device'
-      fullPath: '/device'
-      preLoaderRoute: typeof AuthDeviceRouteImport
-      parentRoute: typeof AuthRoute
+      fullPath: '/{-$locale}/device'
+      preLoaderRoute: typeof Char123LocaleChar125AuthDeviceRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthRoute
     }
-    '/_auth/forgot-password': {
-      id: '/_auth/forgot-password'
+    '/{-$locale}/_auth/forgot-password': {
+      id: '/{-$locale}/_auth/forgot-password'
       path: '/forgot-password'
-      fullPath: '/forgot-password'
-      preLoaderRoute: typeof AuthForgotPasswordRouteImport
-      parentRoute: typeof AuthRoute
+      fullPath: '/{-$locale}/forgot-password'
+      preLoaderRoute: typeof Char123LocaleChar125AuthForgotPasswordRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthRoute
     }
-    '/_auth/reset-password': {
-      id: '/_auth/reset-password'
+    '/{-$locale}/_auth/reset-password': {
+      id: '/{-$locale}/_auth/reset-password'
       path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof AuthResetPasswordRouteImport
-      parentRoute: typeof AuthRoute
+      fullPath: '/{-$locale}/reset-password'
+      preLoaderRoute: typeof Char123LocaleChar125AuthResetPasswordRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthRoute
     }
-    '/_auth/sign-in': {
-      id: '/_auth/sign-in'
+    '/{-$locale}/_auth/sign-in': {
+      id: '/{-$locale}/_auth/sign-in'
       path: '/sign-in'
-      fullPath: '/sign-in'
-      preLoaderRoute: typeof AuthSignInRouteImport
-      parentRoute: typeof AuthRoute
+      fullPath: '/{-$locale}/sign-in'
+      preLoaderRoute: typeof Char123LocaleChar125AuthSignInRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthRoute
     }
-    '/_auth/sign-up': {
-      id: '/_auth/sign-up'
+    '/{-$locale}/_auth/sign-up': {
+      id: '/{-$locale}/_auth/sign-up'
       path: '/sign-up'
-      fullPath: '/sign-up'
-      preLoaderRoute: typeof AuthSignUpRouteImport
-      parentRoute: typeof AuthRoute
+      fullPath: '/{-$locale}/sign-up'
+      preLoaderRoute: typeof Char123LocaleChar125AuthSignUpRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthRoute
     }
   }
 }
 
-interface AuthRouteChildren {
-  AuthAccountRoute: typeof AuthAccountRoute
-  AuthDeviceRoute: typeof AuthDeviceRoute
-  AuthForgotPasswordRoute: typeof AuthForgotPasswordRoute
-  AuthResetPasswordRoute: typeof AuthResetPasswordRoute
-  AuthSignInRoute: typeof AuthSignInRoute
-  AuthSignUpRoute: typeof AuthSignUpRoute
+interface Char123LocaleChar125AuthRouteChildren {
+  Char123LocaleChar125AuthAccountRoute: typeof Char123LocaleChar125AuthAccountRoute
+  Char123LocaleChar125AuthDeviceRoute: typeof Char123LocaleChar125AuthDeviceRoute
+  Char123LocaleChar125AuthForgotPasswordRoute: typeof Char123LocaleChar125AuthForgotPasswordRoute
+  Char123LocaleChar125AuthResetPasswordRoute: typeof Char123LocaleChar125AuthResetPasswordRoute
+  Char123LocaleChar125AuthSignInRoute: typeof Char123LocaleChar125AuthSignInRoute
+  Char123LocaleChar125AuthSignUpRoute: typeof Char123LocaleChar125AuthSignUpRoute
 }
 
-const AuthRouteChildren: AuthRouteChildren = {
-  AuthAccountRoute: AuthAccountRoute,
-  AuthDeviceRoute: AuthDeviceRoute,
-  AuthForgotPasswordRoute: AuthForgotPasswordRoute,
-  AuthResetPasswordRoute: AuthResetPasswordRoute,
-  AuthSignInRoute: AuthSignInRoute,
-  AuthSignUpRoute: AuthSignUpRoute,
+const Char123LocaleChar125AuthRouteChildren: Char123LocaleChar125AuthRouteChildren =
+  {
+    Char123LocaleChar125AuthAccountRoute: Char123LocaleChar125AuthAccountRoute,
+    Char123LocaleChar125AuthDeviceRoute: Char123LocaleChar125AuthDeviceRoute,
+    Char123LocaleChar125AuthForgotPasswordRoute:
+      Char123LocaleChar125AuthForgotPasswordRoute,
+    Char123LocaleChar125AuthResetPasswordRoute:
+      Char123LocaleChar125AuthResetPasswordRoute,
+    Char123LocaleChar125AuthSignInRoute: Char123LocaleChar125AuthSignInRoute,
+    Char123LocaleChar125AuthSignUpRoute: Char123LocaleChar125AuthSignUpRoute,
+  }
+
+const Char123LocaleChar125AuthRouteWithChildren =
+  Char123LocaleChar125AuthRoute._addFileChildren(
+    Char123LocaleChar125AuthRouteChildren,
+  )
+
+interface Char123LocaleChar125RouteRouteChildren {
+  Char123LocaleChar125AuthRoute: typeof Char123LocaleChar125AuthRouteWithChildren
+  Char123LocaleChar125PrivacyPolicyRoute: typeof Char123LocaleChar125PrivacyPolicyRoute
+  Char123LocaleChar125TermsOfServiceRoute: typeof Char123LocaleChar125TermsOfServiceRoute
+  Char123LocaleChar125IndexRoute: typeof Char123LocaleChar125IndexRoute
 }
 
-const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
+const Char123LocaleChar125RouteRouteChildren: Char123LocaleChar125RouteRouteChildren =
+  {
+    Char123LocaleChar125AuthRoute: Char123LocaleChar125AuthRouteWithChildren,
+    Char123LocaleChar125PrivacyPolicyRoute:
+      Char123LocaleChar125PrivacyPolicyRoute,
+    Char123LocaleChar125TermsOfServiceRoute:
+      Char123LocaleChar125TermsOfServiceRoute,
+    Char123LocaleChar125IndexRoute: Char123LocaleChar125IndexRoute,
+  }
+
+const Char123LocaleChar125RouteRouteWithChildren =
+  Char123LocaleChar125RouteRoute._addFileChildren(
+    Char123LocaleChar125RouteRouteChildren,
+  )
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  AuthRoute: AuthRouteWithChildren,
-  PrivacyPolicyRoute: PrivacyPolicyRoute,
-  TermsOfServiceRoute: TermsOfServiceRoute,
+  Char123LocaleChar125RouteRoute: Char123LocaleChar125RouteRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,45 +1,49 @@
-import { QUESTIONS } from "@/components/Faq";
+import { questions } from "@/components/Faq";
+import { localizePath, type Locale, type Messages } from "@/i18n";
 
 export const HOME = "https://rofoundry.com/";
-export const TITLE = "Rofoundry | Build Roblox games with AI";
-export const DESCRIPTION =
-  "Make your own Roblox game with AI. Describe the gameplay, create 3D objects, design menus and choose when to publish. No coding experience needed.";
 export const IMAGE = `${HOME}bridge.jpg`;
-export const IMAGE_ALT = "A runner crosses a crumbling bridge in a vast foundry.";
-export const SOCIAL_DESCRIPTION =
-  "Turn your idea into a Roblox game you can play with friends. No coding experience needed.";
+
+/** The address of the home page in `locale`: https://rofoundry.com/ or https://rofoundry.com/fr-FR. */
+export const homeUrl = (locale: Locale) => new URL(localizePath(locale, "/"), HOME).href;
 
 const publisher = { "@id": `${HOME}#organization` };
 
-export const JSON_LD = JSON.stringify({
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Organization",
-      ...publisher,
-      name: "Trio Forge Studio",
-      url: HOME,
-      logo: `${HOME}favicon-512.png`,
-    },
-    { "@type": "WebSite", name: "Rofoundry", url: HOME, publisher },
-    {
-      "@type": "SoftwareApplication",
-      name: "Rofoundry",
-      operatingSystem: "Windows",
-      applicationCategory: "DeveloperApplication",
-      publisher,
-      description: DESCRIPTION,
-      image: IMAGE,
-      url: HOME,
-    },
-    {
-      "@type": "FAQPage",
-      "@id": `${HOME}#faq`,
-      mainEntity: QUESTIONS.map(({ question, answer }) => ({
-        "@type": "Question",
-        name: question,
-        acceptedAnswer: { "@type": "Answer", text: answer },
-      })),
-    },
-  ],
-}).replaceAll("<", "\\u003c");
+/** The structured data of the home page in `locale`, ready for a script tag. */
+export function jsonLd(locale: Locale, messages: Messages) {
+  const url = homeUrl(locale);
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        ...publisher,
+        name: "Trio Forge Studio",
+        url: HOME,
+        logo: `${HOME}favicon-512.png`,
+      },
+      { "@type": "WebSite", name: "Rofoundry", url: HOME, publisher },
+      {
+        "@type": "SoftwareApplication",
+        name: "Rofoundry",
+        operatingSystem: "Windows",
+        applicationCategory: "DeveloperApplication",
+        publisher,
+        description: messages.home.seo.description,
+        image: IMAGE,
+        url,
+        inLanguage: messages.tag,
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        inLanguage: messages.tag,
+        mainEntity: questions(messages).map(({ question, answer }) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer },
+        })),
+      },
+    ],
+  }).replaceAll("<", "\\u003c");
+}

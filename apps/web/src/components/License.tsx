@@ -1,22 +1,29 @@
+import { Link } from "@tanstack/react-router";
 import { ArrowDownIcon } from "lucide-react";
 
 import { Eyebrow } from "@/components/Eyebrow";
 import { buttonVariants } from "@/components/ui/button";
+import { localeParam, useLocale, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export function License() {
+  const m = useMessages().home.license;
   return (
     <section id="license" className="px-(--edge) py-[clamp(4rem,8vw,9rem)] text-center">
-      <Eyebrow className="justify-center">Rofoundry for Windows</Eyebrow>
+      <Eyebrow className="justify-center">{m.label}</Eyebrow>
       <h2 className="mx-auto mt-[1.4rem] mb-[1.8rem] text-[length:clamp(3rem,6vw,7rem)]">
-        One lifetime license.
+        {m.title}
       </h2>
-      <p>Pay once for the Windows app. Your Claude Code or Codex plan is separate.</p>
-      <p className="text-muted-foreground">€119.99 or US$129.99, taxes included.</p>
+      <p>{m.body}</p>
+      <p className="text-muted-foreground">{m.price}</p>
       <div className="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
-        <a className={buttonVariants({ variant: "inverse" })} href="/account">
-          Buy Rofoundry
-        </a>
+        <Link
+          className={buttonVariants({ variant: "inverse" })}
+          to="/{-$locale}/account"
+          params={{ locale: localeParam(useLocale()) }}
+        >
+          {m.buy}
+        </Link>
         <a
           className={cn(
             buttonVariants({ variant: "link", size: "inline" }),
@@ -24,7 +31,7 @@ export function License() {
           )}
           href="#setup"
         >
-          Check what you’ll need
+          {m.requirements}
           <ArrowDownIcon />
         </a>
       </div>

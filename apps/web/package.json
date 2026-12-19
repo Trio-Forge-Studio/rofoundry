@@ -6,7 +6,8 @@
     "build": "vp build",
     "dev": "vp dev",
     "smoke": "node smoke.ts",
-    "smoke:auth": "node auth-smoke.ts"
+    "smoke:auth": "node auth-smoke.ts",
+    "test": "vp test run"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
@@ -25,6 +26,7 @@
     "tailwind-merge": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
@@ -36,6 +38,7 @@
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:",
     "vite-plus": "catalog:",
+    "vitest": "catalog:",
     "wrangler": "catalog:"
   }
 }

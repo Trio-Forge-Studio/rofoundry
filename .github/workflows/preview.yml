@@ -71,26 +71,37 @@ jobs:
       - name: Build the site against the Worker
         run: vp run build:web
         env:
-          VITE_CLOUD_ORIGIN: ${{ env.BASE_URL }}
+          # The Vite plugin bakes the staging environment into the build, and wrangler preview
+          # publishes that build.
+          CLOUDFLARE_ENV: staging
 
       - name: Publish the site preview
         working-directory: apps/web
-        run: vp exec wrangler preview --env staging --name "$STAGE" --message "${{ github.event.pull_request.head.sha }}"
+        # A Worker Preview takes its variables only from `previews.vars` and --var, not from the
+        # build's vars, so API_ORIGIN, this pull request's Worker, is passed here.
+        run: >-
+          vp exec wrangler preview --name "$STAGE" --message "${{ github.event.pull_request.head.sha }}"
+          --var "API_ORIGIN:$BASE_URL"
         env: &cloudflare
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
       - name: Verify the site preview
         run: |
+          # The page loads a script this build made, and the site forwards /v1/config to this pull
+          # request's Worker.
           for attempt in $(seq 1 20); do
             if curl --fail --silent --show-error --max-time 20 "$SITE_URL/" --output "$RUNNER_TEMP/page.html" &&
-              cmp --silent apps/web/dist/client/index.html "$RUNNER_TEMP/page.html"; then
-              echo "$SITE_URL serves this build"
+              script=$(grep -o '/assets/[^"]*\.js' "$RUNNER_TEMP/page.html" | head -n 1) &&
+              [ -f "apps/web/dist/client$script" ] &&
+              curl --fail --silent --show-error --max-time 20 "$SITE_URL/v1/config" |
+              jq --exit-status '.turnstileSiteKey | strings | length > 0' > /dev/null; then
+              echo "$SITE_URL serves this build and reaches $BASE_URL"
               exit 0
             fi
             sleep 15
           done
-          echo "$SITE_URL does not serve this build after 20 attempts" >&2
+          echo "$SITE_URL does not serve this build or reach $BASE_URL after 20 attempts" >&2
           exit 1
 
       - &comment

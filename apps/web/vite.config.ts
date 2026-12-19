@@ -1,17 +1,28 @@
+import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 
+// Points the site at another cloud Worker than wrangler.jsonc names, such as a local one. The
+// build records it, so `vp preview` and `wrangler deploy` use it too. `wrangler preview` does not.
+const apiOrigin = process.env.API_ORIGIN;
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   build: { outDir: process.env.ROFOUNDRY_AUTH_SMOKE ? ".headless/auth" : "dist" },
-  // Prerendering fetches from this server in the same process. On "localhost", a render that
-  // blocks the event loop can expire Node's IPv6 attempt and send the fetch to an IPv4 port
-  // nobody listens on.
-  preview: { host: "127.0.0.1" },
   plugins: [
-    tanstackStart({ prerender: { enabled: true, crawlLinks: false, autoSubfolderIndex: false } }),
+    // Unit tests import plain modules; the Workers runtime and Start's server build only get in the way.
+    process.env.VITEST
+      ? []
+      : cloudflare({
+          viteEnvironment: { name: "ssr" },
+          config: apiOrigin ? { vars: { API_ORIGIN: apiOrigin } } : {},
+          // The smoke scripts start several Workers at once.
+          inspectorPort: false,
+          persistState: false,
+        }),
+    process.env.VITEST ? [] : tanstackStart(),
     react(),
     tailwindcss(),
   ],

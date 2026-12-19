@@ -19,17 +19,24 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
-import { assets as t } from "../../../desktop/src/renderer/i18n/en/assets.ts";
-import { locales } from "../../../desktop/src/renderer/i18n/locales.ts";
+import { assets as enAssets } from "../../../desktop/src/renderer/i18n/en/assets.ts";
+import type { Messages as AppMessages } from "../../../desktop/src/renderer/i18n/en/index.ts";
+import { assets as frAssets } from "../../../desktop/src/renderer/i18n/fr/assets.ts";
 import { crystalCluster, drawCrystal, homeCamera, type Camera } from "@/components/crystal";
+import { locales, useLocale, useMessages, type Locale } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-const tag = locales.en.tag;
-const NAME = "Crystal cluster";
-const PROMPT = "Purple crystal cluster on a rock base";
 const GENERATE_MS = 1400;
 
-const KINDS = [
+// The demo shows the desktop app's own labels.
+const appAssets: Record<Locale, AppMessages["assets"]> = { en: enAssets, fr: frAssets };
+
+function useText() {
+  const locale = useLocale();
+  return { t: appAssets[locale], tag: locales[locale].tag, demo: useMessages().demos.model };
+}
+
+const kinds = (t: AppMessages["assets"]) => [
   { Icon: Monitor, label: t.kinds.thumbnail },
   { Icon: Shapes, label: t.kinds.icon },
   { Icon: Image, label: t.kinds.image },
@@ -43,6 +50,7 @@ const clampZoom = (zoom: number) => Math.min(3, Math.max(0.5, zoom));
 
 /** The 3D model preview: drag or use the arrow keys to turn the model. */
 function ModelView({ seed, busy }: { seed: number; busy: boolean }) {
+  const { t, tag, demo } = useText();
   const [camera, setCamera] = useState<Camera>(homeCamera);
   const drag = useRef<{ x: number; y: number; camera: Camera } | null>(null);
   const model = useMemo(() => crystalCluster(seed), [seed]);
@@ -93,7 +101,7 @@ function ModelView({ seed, busy }: { seed: number; busy: boolean }) {
     <section className="model-view" aria-label={t.modelPreview}>
       <svg
         role="img"
-        aria-label={t.rotateKeys(NAME)}
+        aria-label={t.rotateKeys(demo.name)}
         tabIndex={0}
         viewBox="-2.6 -1.55 5.2 3.1"
         overflow="visible"
@@ -147,7 +155,7 @@ function ModelView({ seed, busy }: { seed: number; busy: boolean }) {
       ) : (
         <div className="model-guide">
           <Rotate3D size={15} />
-          Drag to rotate
+          {demo.drag}
         </div>
       )}
     </section>
@@ -156,9 +164,10 @@ function ModelView({ seed, busy }: { seed: number; busy: boolean }) {
 
 /** The hub's Assets view, making a 3D model with Blender. */
 export function ModelDemo({ className }: { className?: string }) {
+  const { t, tag, demo } = useText();
   const [batch, setBatch] = useState(1);
   const form = useForm({
-    defaultValues: { prompt: PROMPT },
+    defaultValues: { prompt: demo.prompt },
     onSubmit: async () => {
       await new Promise((resolve) => setTimeout(resolve, GENERATE_MS));
       setBatch((old) => old + 1);
@@ -178,7 +187,7 @@ export function ModelDemo({ className }: { className?: string }) {
   return (
     <div
       role="group"
-      aria-label="Rofoundry 3D model demo"
+      aria-label={demo.label}
       className={cn(
         "desktop-app creator model-demo overflow-hidden rounded-lg border border-[#ffffff26] text-left",
         className,
@@ -187,7 +196,7 @@ export function ModelDemo({ className }: { className?: string }) {
     >
       <div className="creator-typebar" aria-hidden="true">
         <div className="creator-types">
-          {KINDS.map(({ Icon, label, current }) => (
+          {kinds(t).map(({ Icon, label, current }) => (
             <span key={label} className="creator-button" aria-pressed={current ?? false}>
               <Icon size={15} />
               {label}
@@ -211,13 +220,13 @@ export function ModelDemo({ className }: { className?: string }) {
         </div>
         <div className="creator-caption">
           <span className="creator-subtle">1 / 1</span>
-          <strong className="creator-clip">{NAME}</strong>
+          <strong className="creator-clip">{demo.name}</strong>
           <span className="creator-subtle">FBX</span>
           <button
             type="button"
             className="creator-button creator-keep"
             aria-pressed={isKept}
-            aria-label={t.keepNamed(NAME)}
+            aria-label={t.keepNamed(demo.name)}
             title={isKept ? t.removeKeptKey : t.keepKey}
             disabled={busy}
             onClick={keep}
@@ -242,7 +251,7 @@ export function ModelDemo({ className }: { className?: string }) {
               <textarea
                 name={field.name}
                 aria-label={t.generationPrompt}
-                value={field.state.value}
+                value={demo.prompt}
                 rows={1}
                 readOnly
               />

@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
-import { cloudOrigin } from "@/auth";
+import { useLocale, type Locale } from "@/i18n";
 
 interface Widget {
   render(
@@ -8,6 +8,7 @@ interface Widget {
     options: {
       sitekey: string;
       theme: "dark";
+      language: Locale;
       appearance: "interaction-only";
       size: "flexible" | "compact";
       callback: (token: string) => void;
@@ -36,7 +37,7 @@ function loadScript() {
 }
 
 async function siteKey() {
-  const response = await fetch(cloudOrigin + "/v1/config");
+  const response = await fetch("/v1/config");
   if (!response.ok) throw new Error("Cannot load site config");
   const { turnstileSiteKey } = await response.json();
   if (typeof turnstileSiteKey !== "string" || !turnstileSiteKey)
@@ -54,6 +55,8 @@ export function Turnstile({
   onError: (reason: "expired" | "failed" | "unavailable") => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  // The challenge speaks the page's language.
+  const language = useLocale();
   const success = useEffectEvent(onSuccess);
   const error = useEffectEvent(onError);
   useEffect(() => {
@@ -70,6 +73,7 @@ export function Turnstile({
         const id = widget.render(element, {
           sitekey,
           theme: "dark",
+          language,
           appearance: "interaction-only",
           size: element.clientWidth < 300 ? "compact" : "flexible",
           callback: (token) => {
@@ -90,6 +94,6 @@ export function Turnstile({
       disposed = true;
       remove?.();
     };
-  }, [active]);
+  }, [active, language]);
   return <div className="min-w-0" ref={container} />;
 }
