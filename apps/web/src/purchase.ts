@@ -35,10 +35,12 @@ export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
   },
 );
 
-// Resolves to the Stripe Checkout address, or to a message for the buyer.
-export async function startPurchase(): Promise<{ url: string } | { message: string }> {
+// Resolves to the Stripe Checkout address, or to the cloud Worker's message for the buyer.
+// The message is undefined when the Worker sent none, and the page shows its own.
+// The Worker's own message is English, so the page shows its status in the page's language.
+export async function startPurchase(): Promise<{ url: string } | { status: number }> {
   const response = await fetch("/v1/purchase", { method: "POST" });
   const body = await response.json().catch(() => ({}));
   if (response.status === 201 && typeof body.url === "string") return { url: body.url };
-  return { message: body.message ?? "Could not start the checkout. Please try again." };
+  return { status: response.status };
 }

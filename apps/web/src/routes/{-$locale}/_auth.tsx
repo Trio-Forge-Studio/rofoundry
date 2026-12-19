@@ -1,12 +1,13 @@
 import { Link, Outlet, createFileRoute, useMatchRoute } from "@tanstack/react-router";
 
-import { useLocaleParams } from "@/i18n";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { localeOfParam, messagesFor, useLocaleParams, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/{-$locale}/_auth")({
-  head: () => ({
+  head: ({ params }) => ({
     meta: [
-      { title: "Rofoundry account" },
+      { title: messagesFor(localeOfParam(params.locale)).auth.title },
       { name: "robots", content: "noindex" },
       { name: "referrer", content: "no-referrer" },
     ],
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/{-$locale}/_auth")({
 
 function AccountLayout() {
   const localeParams = useLocaleParams();
+  const messages = useMessages();
   const matchRoute = useMatchRoute();
   // The account page draws its own bar and columns.
   if (matchRoute({ to: "/{-$locale}/account" })) return <Outlet />;
@@ -24,7 +26,7 @@ function AccountLayout() {
       className="flex min-h-11 w-fit items-center"
       to="/{-$locale}"
       params={localeParams}
-      aria-label="Rofoundry home"
+      aria-label={messages.site.home}
     >
       <img
         className="w-36 md:w-42"
@@ -34,6 +36,13 @@ function AccountLayout() {
         alt="Rofoundry"
       />
     </Link>
+  );
+  // On phones the row sits on the banner photo, so the switcher keeps the brighter text colour.
+  const top = (
+    <div className="flex items-center justify-between gap-4">
+      {logo}
+      <LanguageSwitcher className="min-h-11 font-medium md:text-muted-foreground" />
+    </div>
   );
   const content = (
     <div
@@ -49,7 +58,7 @@ function AccountLayout() {
   if (matchRoute({ to: "/{-$locale}/device" })) {
     return (
       <main className="mx-auto mt-[clamp(2rem,10svh,7rem)] mb-16 grid max-w-[27.5rem] gap-10 px-5">
-        {logo}
+        {top}
         {content}
       </main>
     );
@@ -66,7 +75,7 @@ function AccountLayout() {
           "md:px-[clamp(2rem,3.5vw,4rem)] md:py-[clamp(1.5rem,5svh,4rem)]",
         )}
       >
-        <div className="min-h-(--banner) flex-1 md:min-h-20">{logo}</div>
+        <div className="min-h-(--banner) flex-1 md:min-h-20">{top}</div>
         {content}
       </div>
       <picture

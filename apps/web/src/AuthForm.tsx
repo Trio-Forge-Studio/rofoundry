@@ -13,7 +13,7 @@ import {
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { auth, errorMessage, verificationURL } from "@/auth";
-import { useLocale, useLocaleParams, useMessages } from "@/i18n";
+import { useLocale, useLocaleParams, useMessages, type Messages } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -50,7 +50,11 @@ type Submission<Values> = {
   action: (
     values: Values,
     options: { headers: Record<string, string> },
-  ) => Promise<{ code?: string | undefined; message?: string | undefined } | null>;
+  ) => Promise<{
+    code?: string | undefined;
+    message?: string | undefined;
+    status?: number | undefined;
+  } | null>;
 };
 
 function useAuthForm<Values>({ defaultValues, action }: Submission<Values>) {
@@ -103,6 +107,7 @@ export function AuthForm<Values>({
   captcha?: "on-mount" | "on-submit";
 }) {
   const { form, element, status, setStatus, token, setToken } = useAuthForm(submission);
+  const { auth: m } = useMessages();
   const pending = useSelector(form.store, (state) => state.isSubmitting);
   const active = !pending && (captcha === "on-mount" || status.kind === "checking");
   const waiting = active && !token;
@@ -136,12 +141,12 @@ export function AuthForm<Values>({
             }}
             onError={(reason) => {
               const messages = {
-                expired: "The security check expired. Please try again.",
-                failed: "The security check failed. Please try again.",
+                expired: m.challenge.expired,
+                failed: m.challenge.failed,
                 unavailable:
                   captcha === "on-submit"
-                    ? "Could not load the security check. Try resending the email."
-                    : "Could not load the security check. Refresh the page to try again.",
+                    ? m.challenge.unavailableResend
+                    : m.challenge.unavailableRefresh,
               };
               setToken(undefined);
               setStatus({ kind: "challenge-error", message: messages[reason] });
@@ -158,10 +163,10 @@ export function AuthForm<Values>({
           {checking && (
             <LoaderCircleIcon
               className="motion-safe:animate-spin"
-              aria-label="Security check in progress"
+              aria-label={m.challengeInProgress}
             />
           )}
-          {pending ? "Please wait…" : submit}
+          {pending ? m.pleaseWait : submit}
         </Button>
       </fieldset>
       {(status.kind === "error" || status.kind === "challenge-error") && (
@@ -193,6 +198,7 @@ function Field({
   recovery?: boolean;
 }) {
   const localeParams = useLocaleParams();
+  const m = useMessages().auth;
   const id = useId();
   const error = field.state.meta.errors[0];
   return (
@@ -224,7 +230,7 @@ function Field({
       </div>
       {props.minLength && (
         <span id={id + "-hint"} className="col-start-2 row-start-1 text-sm text-muted-foreground">
-          At least {props.minLength} characters
+          {m.minLength(props.minLength)}
         </span>
       )}
       {recovery && (
@@ -233,7 +239,7 @@ function Field({
           to="/{-$locale}/forgot-password"
           params={localeParams}
         >
-          Forgot password?
+          {m.forgotPasswordLink}
         </Link>
       )}
       {typeof error === "string" && (
@@ -246,53 +252,57 @@ function Field({
 }
 
 export function Name({ field }: { field: TextField }) {
+  const m = useMessages().auth;
   return (
     <Field
-      label="Name"
+      label={m.name}
       icon={UserRoundIcon}
       field={field}
       autoComplete="name"
-      placeholder="Your name"
+      placeholder={m.namePlaceholder}
       pattern=".*\S.*"
     />
   );
 }
 
 export function Email({ field }: { field: TextField }) {
+  const m = useMessages().auth;
   return (
     <Field
-      label="Email"
+      label={m.email}
       icon={MailIcon}
       type="email"
       field={field}
       autoComplete="email"
-      placeholder="you@example.com"
+      placeholder={m.emailPlaceholder}
     />
   );
 }
 
-const passwordPlaceholders = {
-  currentPassword: "Enter your password",
-  password: "Create a password",
-  confirm: "Repeat your password",
-};
-
 export function Password({
-  label = "Password",
+  label,
   field,
   recovery = false,
 }: {
+  /** Defaults to "Password" in the page's language. */
   label?: string;
-  field: TextField & { name: keyof typeof passwordPlaceholders };
+  field: TextField & { name: keyof Messages["auth"]["passwordPlaceholders"] };
   recovery?: boolean;
 }) {
+  const m = useMessages().auth;
   const [visible, setVisible] = useState(false);
   const { name } = field;
   const Icon = visible ? EyeOffIcon : EyeIcon;
-  const description = name === "confirm" ? "password confirmation" : label.toLowerCase();
+  const shown = label ?? m.password;
+  const toggle =
+    name === "confirm"
+      ? visible
+        ? m.hideConfirmation
+        : m.showConfirmation
+      : (visible ? m.hidePassword : m.showPassword)(shown);
   return (
     <Field
-      label={label}
+      label={shown}
       icon={LockKeyholeIcon}
       recovery={recovery}
       type={visible ? "text" : "password"}
@@ -303,14 +313,14 @@ export function Password({
       autoComplete={name === "currentPassword" ? "current-password" : "new-password"}
       minLength={name === "password" ? 8 : undefined}
       maxLength={name === "confirm" ? undefined : 128}
-      placeholder={passwordPlaceholders[name]}
+      placeholder={m.passwordPlaceholders[name]}
     >
       <Button
         variant="icon"
         size="icon"
         type="button"
         className="absolute right-1 text-muted-foreground"
-        aria-label={`${visible ? "Hide" : "Show"} ${description}`}
+        aria-label={toggle}
         onClick={() => setVisible(!visible)}
       >
         <Icon aria-hidden="true" />
@@ -321,13 +331,14 @@ export function Password({
 
 export function Resend({ email, next }: { email: string; next?: string | undefined }) {
   const locale = useLocale();
+  const m = useMessages().auth;
   return (
     <AuthForm
       key={email}
       defaultValues={{}}
-      submit="Resend verification email"
+      submit={m.resend}
       captcha="on-submit"
-      done="Check your email for a new link."
+      done={m.resent}
       action={async (_, options) =>
         (
           await auth.sendVerificationEmail(

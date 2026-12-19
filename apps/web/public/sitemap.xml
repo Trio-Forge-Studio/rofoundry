@@ -1,6 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://rofoundry.com/</loc></url>
-  <url><loc>https://rofoundry.com/privacy-policy</loc></url>
-  <url><loc>https://rofoundry.com/terms-of-service</loc></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://rofoundry.com/</loc>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://rofoundry.com/"/>
+    <xhtml:link rel="alternate" hreflang="fr-FR" href="https://rofoundry.com/fr-FR"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rofoundry.com/"/>
+  </url>
+  <url>
+    <loc>https://rofoundry.com/fr-FR</loc>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://rofoundry.com/"/>
+    <xhtml:link rel="alternate" hreflang="fr-FR" href="https://rofoundry.com/fr-FR"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rofoundry.com/"/>
+  </url>
+  <url>
+    <loc>https://rofoundry.com/privacy-policy</loc>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://rofoundry.com/privacy-policy"/>
+    <xhtml:link rel="alternate" hreflang="fr-FR" href="https://rofoundry.com/fr-FR/privacy-policy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rofoundry.com/privacy-policy"/>
+  </url>
+  <url>
+    <loc>https://rofoundry.com/fr-FR/privacy-policy</loc>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://rofoundry.com/privacy-policy"/>
+    <xhtml:link rel="alternate" hreflang="fr-FR" href="https://rofoundry.com/fr-FR/privacy-policy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rofoundry.com/privacy-policy"/>
+  </url>
+  <url>
+    <loc>https://rofoundry.com/terms-of-service</loc>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://rofoundry.com/terms-of-service"/>
+    <xhtml:link rel="alternate" hreflang="fr-FR" href="https://rofoundry.com/fr-FR/terms-of-service"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rofoundry.com/terms-of-service"/>
+  </url>
+  <url>
+    <loc>https://rofoundry.com/fr-FR/terms-of-service</loc>
+    <xhtml:link rel="alternate" hreflang="en-US" href="https://rofoundry.com/terms-of-service"/>
+    <xhtml:link rel="alternate" hreflang="fr-FR" href="https://rofoundry.com/fr-FR/terms-of-service"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://rofoundry.com/terms-of-service"/>
+  </url>
 </urlset>

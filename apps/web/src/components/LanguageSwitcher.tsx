@@ -6,7 +6,14 @@ import { locales, localizePath, rememberLocale, splitLocale, useLocale, type Loc
 import { cn } from "@/lib/utils";
 
 /** A link to the current page in the other language. Following it remembers the choice. */
-export function LanguageSwitcher({ className }: { className?: string }) {
+/** `compact` keeps only the globe on narrow screens; the name stays for screen readers. */
+export function LanguageSwitcher({
+  className,
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
   const current = useLocale();
   const other: Locale = current === "en" ? "fr" : "en";
   const { pathname, searchStr } = useLocation();
@@ -21,7 +28,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
       onClick={() => rememberLocale(other)}
     >
       <GlobeIcon aria-hidden="true" />
-      {label}
+      <span className={cn(compact && "max-[30rem]:sr-only")}>{label}</span>
     </a>
   );
 }

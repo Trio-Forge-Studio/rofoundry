@@ -27,12 +27,14 @@ export function AccountHeader({ label, children }: { label?: string; children?: 
             className={cn(
               buttonVariants({ variant: "link", size: "inline" }),
               "font-medium text-muted-foreground",
+              // With account actions beside it, phones keep the logo as the way home.
+              children && "max-[25rem]:hidden",
             )}
             href={path("/")}
           >
             {m.backToSite}
           </a>
-          <LanguageSwitcher className="font-medium text-muted-foreground" />
+          <LanguageSwitcher className="min-h-11 font-medium text-muted-foreground" compact />
           {children}
         </div>
       </nav>

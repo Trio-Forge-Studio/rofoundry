@@ -32,6 +32,92 @@ async function checkLegalPages(
   );
 }
 
+const FRENCH_LEGAL_PAGES = {
+  "privacy-policy": "Politique de confidentialité",
+  "terms-of-service": "Conditions générales d’utilisation",
+};
+
+// A browser set to French lands on /fr-FR, gets French pages and can switch back to English.
+async function checkFrench(
+  browser: Browser,
+  viewport: { width: number; height: number },
+  url: string,
+  path: string,
+) {
+  await using context = await browser.newContext({
+    viewport,
+    reducedMotion: "reduce",
+    locale: "fr-FR",
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") failures.push(message.text());
+  });
+  await page.goto(url);
+  assert.equal(page.url(), new URL("/fr-FR", url).href);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  assert.equal(await page.locator("html").getAttribute("lang"), "fr-FR");
+  assert.match(
+    await page.getByRole("heading", { level: 1 }).innerText(),
+    /Créez votre propre\s+jeu Roblox/i,
+  );
+  assert.equal(
+    await page.locator('link[rel="canonical"]').getAttribute("href"),
+    "https://rofoundry.com/fr-FR",
+  );
+  assert.equal(
+    await page.locator('link[rel="alternate"][hreflang="en-US"]').getAttribute("href"),
+    "https://rofoundry.com/",
+  );
+  assert.equal(await page.locator('meta[property="og:locale"]').getAttribute("content"), "fr_FR");
+  await (
+    await axeScan(page)
+  )("fr-FR");
+  assert.equal(await page.getByRole("navigation", { name: "Principale" }).count(), 1);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: `${path}-fr.png` });
+  await page.screenshot({ path: `${path}-fr-full.png`, fullPage: true });
+
+  await Promise.all(
+    Object.entries(FRENCH_LEGAL_PAGES).map(async ([route, title]) => {
+      await using tab = await context.newPage();
+      await tab.goto(new URL(route, url).href);
+      assert.equal(tab.url(), new URL(`/fr-FR/${route}`, url).href);
+      assert.equal(await tab.getByRole("heading", { level: 1 }).innerText(), title);
+      assert.equal(
+        await tab.locator('link[rel="canonical"]').getAttribute("href"),
+        `https://rofoundry.com/fr-FR/${route}`,
+      );
+      await (
+        await axeScan(tab)
+      )(`fr-FR/${route}`);
+      assert(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tab.screenshot({ path: `${path}-fr-${route}.png`, fullPage: true });
+    }),
+  );
+
+  await page.goto(new URL("sign-in", url).href);
+  assert.equal(page.url(), new URL("/fr-FR/sign-in", url).href);
+  await page.getByRole("heading", { level: 1, name: "Bon retour parmi nous" }).waitFor();
+  await page.screenshot({ path: `${path}-fr-sign-in.png` });
+
+  // The switcher picks English for good, though the browser still asks for French.
+  await page.getByRole("link", { name: "English" }).click();
+  await page.waitForURL(new URL("/sign-in", url).href);
+  await page.getByRole("heading", { level: 1, name: "Welcome back" }).waitFor();
+  await page.goto(url);
+  assert.equal(page.url(), url);
+  assert.equal(await page.locator("html").getAttribute("lang"), "en-US");
+  await page.getByRole("link", { name: "Français" }).click();
+  await page.waitForURL(new URL("/fr-FR", url).href);
+  await page.goto(new URL("terms-of-service", url).href);
+  assert.equal(page.url(), new URL("/fr-FR/terms-of-service", url).href);
+  assert.deepEqual(failures, []);
+}
+
 async function checkCrossing(page: Page, path: string) {
   const drift = await page.evaluate(async () => {
     const end = scrollY;
@@ -277,7 +363,10 @@ try {
         await page.getByRole("link", { name: "Back to top" }).click();
         await page.waitForFunction(() => scrollY === 0);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        if (reducedMotion === "reduce") await checkLegalPages(browser, viewport, url, path);
+        if (reducedMotion === "reduce") {
+          await checkLegalPages(browser, viewport, url, path);
+          await checkFrench(browser, viewport, url, path);
+        }
         assert.deepEqual(failures, []);
         process.stdout.write(
           `Web smoke passed at ${viewport.width}x${viewport.height}, motion ${reducedMotion}\n`,

@@ -1,70 +1,42 @@
-import type { WheelEvent } from "react";
+import { useMemo, type WheelEvent } from "react";
 
 import { FeatureMap } from "../../../desktop/src/renderer/assets/FeatureMap.tsx";
-import { projects } from "../../../desktop/src/renderer/i18n/en/projects.ts";
-import { locales } from "../../../desktop/src/renderer/i18n/locales.ts";
+import type { Messages as AppMessages } from "../../../desktop/src/renderer/i18n/en/index.ts";
+import { projects as enProjects } from "../../../desktop/src/renderer/i18n/en/projects.ts";
+import { projects as frProjects } from "../../../desktop/src/renderer/i18n/fr/projects.ts";
+import { locales, useLocale, useMessages, type Locale, type Messages } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-const messages = { projects, tag: locales.en.tag };
+// The map shows the desktop app's own labels.
+const appProjects: Record<Locale, AppMessages["projects"]> = { en: enProjects, fr: frProjects };
 
 // A node is 36 pixels wide at full scale. A narrow map opens zoomed in, so each stays at least 24 wide.
 const NODE_SCALE = 25 / 36;
 
-const feature = (id: string, name: string, group: string, description: string) => ({
-  id,
-  name,
-  group,
-  description,
-});
+type Text = Messages["demos"]["map"];
+type Group = keyof Text["groups"];
+
+/** Each feature of the Crystal Rush starter game, by its id, with its group. */
+const FEATURES: Record<string, { key: keyof Text["features"]; group: Group }> = {
+  "starting-score": { key: "startingScore", group: "progression" },
+  "saved-progress": { key: "savedProgress", group: "progression" },
+  "duplicate-protection": { key: "duplicateProtection", group: "economy" },
+  "purchase-rewards": { key: "purchaseRewards", group: "economy" },
+  "animated-numbers": { key: "animatedNumbers", group: "interface" },
+  "score-display": { key: "scoreDisplay", group: "interface" },
+  "tap-to-count": { key: "tapToCount", group: "gameplay" },
+  "points-per-tap": { key: "pointsPerTap", group: "gameplay" },
+};
 
 /** The map the hub draws for the Crystal Rush starter game. */
-const crystalRush = {
+const crystalRush = (text: Text) => ({
   incomplete: false,
-  features: [
-    feature(
-      "starting-score",
-      "Starting score",
-      "Progression",
-      "Every new player starts with 0 crystals.",
-    ),
-    feature(
-      "saved-progress",
-      "Saved progress",
-      "Progression",
-      "Saves each player’s crystals when they leave and loads them when they return.",
-    ),
-    feature(
-      "duplicate-protection",
-      "Duplicate protection",
-      "Economy",
-      "Grants each purchase once, even when Roblox retries it.",
-    ),
-    feature(
-      "purchase-rewards",
-      "Purchase rewards",
-      "Economy",
-      "Gives crystals for each developer product a player buys.",
-    ),
-    feature(
-      "animated-numbers",
-      "Animated numbers",
-      "Interface",
-      "Counts a number up to its new value instead of jumping.",
-    ),
-    feature(
-      "score-display",
-      "Score display",
-      "Interface",
-      "Shows the player’s crystals at the top of the screen.",
-    ),
-    feature(
-      "tap-to-count",
-      "Tap to count",
-      "Gameplay",
-      "Adds crystals each time the player taps a crystal.",
-    ),
-    feature("points-per-tap", "Points per tap", "Gameplay", "Each tap is worth 1 crystal."),
-  ],
+  features: Object.entries(FEATURES).map(([id, { key, group }]) => ({
+    id,
+    name: text.features[key].name,
+    group: text.groups[group],
+    description: text.features[key].description,
+  })),
   links: [
     { from: "saved-progress", to: "starting-score" },
     { from: "score-display", to: "saved-progress" },
@@ -74,15 +46,19 @@ const crystalRush = {
     { from: "duplicate-protection", to: "saved-progress" },
     { from: "purchase-rewards", to: "duplicate-protection" },
   ],
-};
+});
 
 /** The hub's game map, drawn by its own component. */
 export function MapDemo({ className }: { className?: string }) {
+  const locale = useLocale();
+  const text = useMessages().demos.map;
+  const map = useMemo(() => crystalRush(text), [text]);
+  const t = { projects: appProjects[locale], tag: locales[locale].tag };
   // The page scrolls under the wheel. The zoom buttons zoom the map.
   const keepScroll = (event: WheelEvent) => event.stopPropagation();
   return (
     <section
-      aria-label={projects.gameMap}
+      aria-label={t.projects.gameMap}
       onWheelCapture={keepScroll}
       className={cn(
         "desktop-app feature-map map-demo rounded-lg border border-[#ffffff26]",
@@ -90,7 +66,7 @@ export function MapDemo({ className }: { className?: string }) {
         className,
       )}
     >
-      <FeatureMap name="Crystal Rush" map={crystalRush} t={messages} minScale={NODE_SCALE} />
+      <FeatureMap name={text.game} map={map} t={t} minScale={NODE_SCALE} />
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { auth } from "@/auth";
 import { AuthForm, Email } from "@/AuthForm";
-import { useLocaleParams } from "@/i18n";
+import { useLocaleParams, useLocalePath, useMessages } from "@/i18n";
 
 export const Route = createFileRoute("/{-$locale}/_auth/forgot-password")({
   component: ForgotPassword,
@@ -9,20 +9,22 @@ export const Route = createFileRoute("/{-$locale}/_auth/forgot-password")({
 
 function ForgotPassword() {
   const localeParams = useLocaleParams();
+  const localePath = useLocalePath();
+  const m = useMessages().auth.forgotPassword;
   return (
     <>
-      <h1>Forgot password?</h1>
-      <p>Enter the email you use for Rofoundry.</p>
+      <h1>{m.heading}</h1>
+      <p>{m.intro}</p>
       <AuthForm
         defaultValues={{ email: "" }}
-        submit="Send reset link"
+        submit={m.submit}
         captcha="on-mount"
-        done="If you have an account, check your email for a reset link."
+        done={m.done}
         action={async ({ email }, options) => {
           const { error } = await auth.requestPasswordReset(
             {
               email,
-              redirectTo: location.origin + "/reset-password",
+              redirectTo: location.origin + localePath("/reset-password"),
             },
             options,
           );
@@ -36,7 +38,7 @@ function ForgotPassword() {
         to="/{-$locale}/sign-in"
         params={localeParams}
       >
-        Back to sign in
+        {m.back}
       </Link>
     </>
   );

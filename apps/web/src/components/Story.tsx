@@ -5,6 +5,7 @@ import { Eyebrow } from "@/components/Eyebrow";
 import { SceneCopy, sceneClass, scenePictureClass } from "@/components/Scene";
 import { buttonVariants } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 /*
@@ -14,6 +15,8 @@ import { cn } from "@/lib/utils";
  * request comes in over the bridge.
  */
 export function Story() {
+  const { home, site } = useMessages();
+  const m = home.story;
   return (
     <div className="isolate grid grid-cols-[minmax(0,1fr)] scrolly:timeline-journey">
       <div
@@ -57,21 +60,21 @@ export function Story() {
         )}
       >
         <Eyebrow className="mb-[clamp(0.8rem,2svh,1.5rem)] justify-center text-foreground before:bg-primary">
-          No coding experience needed
+          {m.eyebrow}
         </Eyebrow>
         <h1 className="text-[length:clamp(3rem,min(5.85vw,9.5svh),7rem)] leading-none font-extrabold tracking-[0.01em] [font-variation-settings:'opsz'_60] compact:text-[length:clamp(2rem,min(9.7vw,7svh),4.5rem)] compact:leading-[1.02] squat:text-[length:clamp(2rem,9.5svh,3rem)]">
-          Make your own <span className="block text-primary">Roblox game.</span>
+          {m.title} <span className="block text-primary">{m.titleAccent}</span>
         </h1>
         <p className="mx-auto my-[clamp(1rem,2.7svh,2rem)] max-w-[29em] text-balance">
-          Describe your dream game. Play it with your friends.
+          {m.tagline}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-x-[clamp(1.25rem,2.5vw,3rem)] gap-y-[0.4rem] max-[23rem]:flex-col narrow:gap-x-4 narrow:text-[0.875rem]">
           <a className={buttonVariants()} href="#license">
-            Get Rofoundry
+            {site.getRofoundry}
             <ArrowRightIcon />
           </a>
           <a className={buttonVariants({ variant: "link", size: "inline" })} href="#features">
-            Explore features
+            {m.exploreFeatures}
             <ArrowDownIcon />
           </a>
         </div>
@@ -90,10 +93,10 @@ export function Story() {
         className={cn(sceneClass, "group/request [grid-area:2/1] scrolly:compact:pb-0")}
       >
         <SceneCopy
-          label="Voice and chat"
+          label={m.requestLabel}
           title={
             <>
-              Start with <span className="text-primary">a sentence.</span>
+              {m.requestTitle} <span className="text-primary">{m.requestTitleAccent}</span>
             </>
           }
           className={cn(
@@ -102,11 +105,11 @@ export function Story() {
           )}
         >
           <p>
-            Type what you want to happen or hold{" "}
+            {m.requestBeforeKey}{" "}
             <Kbd className="group-has-data-[phase=listening]/request:border-primary group-has-data-[phase=listening]/request:text-primary">
-              Right Alt
+              {m.dictationKey}
             </Kbd>{" "}
-            to say it. Try the change in Roblox Studio, then ask for the next one.
+            {m.requestAfterKey}
           </p>
           <ComposerDemo />
         </SceneCopy>

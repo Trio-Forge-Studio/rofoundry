@@ -1,20 +1,25 @@
 import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
 import { SiteFooter } from "@/components/SiteFooter";
-import { useMessages } from "@/i18n";
+import { localizePath, locales, useLocale, useMessages, type Locale } from "@/i18n";
 import { HOME } from "@/seo";
 
-/** The `head` of a legal page: its own title, description and canonical address. */
-export function legalHead(title: string, description: string, path: string) {
+/** The `head` of a legal page in `locale`: its own title, description and address. */
+export function legalHead(
+  locale: Locale,
+  { metaTitle, description }: { metaTitle: string; description: string },
+  path: string,
+) {
   return {
     meta: [
-      { title },
+      { title: metaTitle },
       { name: "description", content: description },
-      { property: "og:title", content: title },
+      { property: "og:title", content: metaTitle },
       { property: "og:description", content: description },
       { property: "og:site_name", content: "Rofoundry" },
+      { property: "og:locale", content: locales[locale].og },
       { property: "og:type", content: "website" },
-      { property: "og:url", content: `${HOME}${path}` },
+      { property: "og:url", content: new URL(localizePath(locale, path), HOME).href },
     ],
   };
 }
@@ -34,15 +39,21 @@ export function LegalPage({
   updated: string;
   children: React.ReactNode;
 }) {
-  const date = new Date(`${updated}T00:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const locale = useLocale();
+  const m = useMessages();
+  // English keeps the day-month-year order the pages have always shown.
+  const date = new Date(`${updated}T00:00:00Z`).toLocaleDateString(
+    locale === "en" ? "en-GB" : locales[locale].tag,
+    {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    },
+  );
   return (
     <>
-      <AccountHeader label={useMessages().site.siteNav} />
+      <AccountHeader label={m.site.siteNav} />
       <main
         id="main"
         className={[
@@ -57,10 +68,10 @@ export function LegalPage({
         ].join(" ")}
       >
         <header className="mb-8 grid gap-3">
-          <Eyebrow>Legal</Eyebrow>
+          <Eyebrow>{m.legal.eyebrow}</Eyebrow>
           <h1 className="text-[length:clamp(2.2rem,6vw,3.2rem)] tracking-tight">{title}</h1>
           <p className="my-0!">
-            Effective and last updated <time dateTime={updated}>{date}</time>
+            {m.legal.updated} <time dateTime={updated}>{date}</time>
           </p>
         </header>
         {children}

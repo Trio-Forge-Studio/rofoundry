@@ -1,6 +1,9 @@
 export const common = {
   connectionError: "Could not reach Rofoundry. Check your connection and try again.",
   unknownError: "Something went wrong. Please try again.",
+  // Answers of the cloud Worker that carry no code, by HTTP status.
+  tooManyAttempts: "Too many attempts. Try again in a minute.",
+  emailDeliveryFailed: "Email delivery failed. Please try again.",
   // Better Auth and Turnstile error codes, as the cloud Worker answers them.
   errors: {
     MISSING_RESPONSE: "Complete the security check and try again.",
@@ -15,5 +18,9 @@ export const common = {
     PASSWORD_TOO_LONG: "Use at most 128 characters for your password.",
     INVALID_PASSWORD: "Your current password is incorrect.",
     INVALID_TOKEN: "This link is invalid or has expired.",
+    EMAIL_ALREADY_VERIFIED: "Your email is already verified. You can sign in.",
+    USER_NOT_FOUND: "This account no longer exists.",
+    FAILED_TO_CREATE_USER: "Could not create your account. Please try again.",
+    FAILED_TO_CREATE_SESSION: "Could not sign you in. Please try again.",
   } as Record<string, string>,
 };

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { auth } from "@/auth";
 import { Alert, AuthForm, Password } from "@/AuthForm";
 import { buttonVariants } from "@/components/ui/button";
-import { useLocaleParams } from "@/i18n";
+import { useLocaleParams, useMessages } from "@/i18n";
 
 export const Route = createFileRoute("/{-$locale}/_auth/reset-password")({
   validateSearch: (
@@ -18,38 +18,40 @@ export const Route = createFileRoute("/{-$locale}/_auth/reset-password")({
 
 function ResetPassword() {
   const localeParams = useLocaleParams();
+  const { auth: messages } = useMessages();
+  const m = messages.resetPassword;
   const [changed, setChanged] = useState(false);
   const { token, error } = Route.useSearch();
   if (!token || error !== undefined)
     return (
       <>
-        <h1>Reset password</h1>
-        <Alert>This link is invalid or has expired.</Alert>
+        <h1>{m.heading}</h1>
+        <Alert>{m.invalidLink}</Alert>
         <Link
           className="text-primary hover:text-foreground"
           to="/{-$locale}/forgot-password"
           params={localeParams}
         >
-          Request a new link
+          {m.requestLink}
         </Link>
       </>
     );
   if (changed)
     return (
       <>
-        <h1>Password reset</h1>
-        <p role="status">You can now sign in with your new password.</p>
+        <h1>{m.doneHeading}</h1>
+        <p role="status">{m.done}</p>
         <Link className={buttonVariants()} to="/{-$locale}/sign-in" params={localeParams}>
-          Sign in
+          {m.signIn}
         </Link>
       </>
     );
   return (
     <>
-      <h1>Reset password</h1>
+      <h1>{m.heading}</h1>
       <AuthForm
         defaultValues={{ password: "", confirm: "" }}
-        submit="Reset password"
+        submit={m.submit}
         action={async ({ password: newPassword }) => {
           const result = await auth.resetPassword({ token, newPassword });
           if (!result.error) setChanged(true);
@@ -59,7 +61,7 @@ function ResetPassword() {
         {(Field) => (
           <>
             <Field name="password">
-              {(field) => <Password field={field} label="New password" />}
+              {(field) => <Password field={field} label={messages.newPassword} />}
             </Field>
             <Field
               name="confirm"
@@ -67,11 +69,11 @@ function ResetPassword() {
                 onChangeListenTo: ["password"],
                 onDynamic: ({ value, fieldApi }) =>
                   value !== fieldApi.form.getFieldValue("password")
-                    ? "The passwords do not match."
+                    ? messages.passwordsDiffer
                     : undefined,
               }}
             >
-              {(field) => <Password field={field} label="Confirm password" />}
+              {(field) => <Password field={field} label={messages.confirmPassword} />}
             </Field>
           </>
         )}

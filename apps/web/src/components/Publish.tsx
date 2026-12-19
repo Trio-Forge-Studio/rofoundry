@@ -1,7 +1,9 @@
 import { SceneCopy, sceneClass, scenePictureClass } from "@/components/Scene";
+import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export function Publish() {
+  const m = useMessages().home.publish;
   return (
     <section
       id="publish"
@@ -21,17 +23,14 @@ export function Publish() {
         alt=""
       />
       <SceneCopy
-        label="Publishing"
+        label={m.label}
         title={
           <>
-            You decide <span className="block text-primary">what goes live.</span>
+            {m.title} <span className="block text-primary">{m.titleAccent}</span>
           </>
         }
       >
-        <p>
-          Try the update in a separate Roblox place first. When you’re happy with it, approve that
-          same version for your players. Your project stays on your PC.
-        </p>
+        <p>{m.body}</p>
       </SceneCopy>
     </section>
   );

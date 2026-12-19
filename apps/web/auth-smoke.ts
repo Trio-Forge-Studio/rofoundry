@@ -274,6 +274,16 @@ assert.equal(
 );
 assert(await page.getByRole("button", { name: "Delete account" }).isDisabled());
 await shot("purchased");
+// The account page in French, with French dates and money. The saved language stays English.
+await page.goto(site + "/fr-FR/account");
+await heading("Player");
+await visible("Rofoundry est à vous.");
+await visible("Télécharger pour Windows");
+await visible("Ce navigateur");
+assert.equal(await page.locator("html").getAttribute("lang"), "fr-FR");
+await shot("purchased-fr");
+await page.goto(site + "/account");
+await visible("Rofoundry is yours.");
 await page.setViewportSize({ width: 1280, height: 900 });
 await shot("purchased", "desktop");
 await page.setViewportSize({ width: 360, height: 800 });

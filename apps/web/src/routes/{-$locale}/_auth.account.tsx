@@ -10,7 +10,7 @@ import {
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { auth, errorMessage } from "@/auth";
-import { useMessages } from "@/i18n";
+import { useLocalePath, useMessages, type Messages } from "@/i18n";
 import { Alert, AuthForm, Name, Password } from "@/AuthForm";
 import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
@@ -43,6 +43,7 @@ function Account() {
   const { user, sessionId } = Route.useRouteContext();
   const { name, email } = user;
   const devices = useDevices();
+  const t = useMessages().account;
   return (
     <>
       <AccountHeader>
@@ -50,7 +51,7 @@ function Account() {
       </AccountHeader>
       <main className="mx-auto grid max-w-[50rem] gap-4 px-5 pt-[clamp(2rem,7svh,4rem)] pb-16 wrap-anywhere">
         <header className="mb-4 grid gap-2">
-          <Eyebrow>Account</Eyebrow>
+          <Eyebrow>{t.eyebrow}</Eyebrow>
           <h1 className="text-[length:clamp(2.2rem,6vw,3rem)] tracking-tight">{name}</h1>
           <p className="text-base text-muted-foreground">{email}</p>
         </header>
@@ -61,9 +62,9 @@ function Account() {
         </div>
         <Devices current={sessionId} {...devices} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 text-sm text-muted-foreground">
-          <span>Delete your account and its license</span>
+          <span>{t.deleteHint}</span>
           <Button variant="link" size="inline" className="text-sm text-destructive" disabled>
-            Delete account
+            {t.deleteAccount}
           </Button>
         </div>
       </main>
@@ -72,6 +73,8 @@ function Account() {
 }
 
 function SignOut() {
+  const t = useMessages().account;
+  const localePath = useLocalePath();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
@@ -87,12 +90,12 @@ function SignOut() {
         setPending(true);
         const result = await auth.signOut().catch(() => ({ error: true }));
         // A full load renders the home page on the server, signed out.
-        if (!result.error) return location.replace("/");
+        if (!result.error) return location.replace(localePath("/"));
         setPending(false);
         setFailed(true);
       }}
     >
-      {failed ? "Sign out failed. Retry" : "Sign out"}
+      {failed ? t.signOutFailed : t.signOut}
     </Button>
   );
 }
@@ -110,16 +113,17 @@ function Row({ label, value, action }: { label: string; value: ReactNode; action
 }
 
 function Profile({ name, email }: { name: string; email: string }) {
+  const t = useMessages().account;
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   return (
     <section className={card}>
-      <h2 className={cardTitle}>Profile</h2>
+      <h2 className={cardTitle}>{t.profile.title}</h2>
       {editing ? (
         <div className="grid gap-2">
           <AuthForm
             defaultValues={{ name }}
-            submit="Save name"
+            submit={t.profile.saveName}
             action={async (value) => {
               const { error } = await auth.updateUser({ name: value.name.trim() });
               if (!error) {
@@ -137,40 +141,41 @@ function Profile({ name, email }: { name: string; email: string }) {
             className="text-sm text-muted-foreground"
             onClick={() => setEditing(false)}
           >
-            Cancel
+            {t.cancel}
           </Button>
         </div>
       ) : (
         <Row
-          label="Name"
+          label={t.profile.name}
           value={name}
           action={
             <button type="button" className={textAction} onClick={() => setEditing(true)}>
-              Edit
+              {t.profile.edit}
             </button>
           }
         />
       )}
       <Row
-        label="Email"
+        label={t.profile.email}
         value={email}
-        action={<span className="text-xs text-muted-foreground">Verified</span>}
+        action={<span className="text-xs text-muted-foreground">{t.profile.verified}</span>}
       />
     </section>
   );
 }
 
 function Security({ devices }: { devices: number | undefined }) {
+  const t = useMessages().account;
   const [editing, setEditing] = useState(false);
   const [changed, setChanged] = useState(false);
   return (
     <section className={card}>
-      <h2 className={cardTitle}>Security</h2>
+      <h2 className={cardTitle}>{t.security.title}</h2>
       {editing ? (
         <div className="grid gap-2">
           <AuthForm
             defaultValues={{ currentPassword: "", password: "", revoke: true }}
-            submit="Change password"
+            submit={t.security.changePassword}
             action={async ({ currentPassword, password, revoke }) => {
               const { error } = await auth.changePassword({
                 currentPassword,
@@ -187,10 +192,10 @@ function Security({ devices }: { devices: number | undefined }) {
             {(Field) => (
               <>
                 <Field name="currentPassword">
-                  {(field) => <Password field={field} label="Current password" />}
+                  {(field) => <Password field={field} label={t.security.currentPassword} />}
                 </Field>
                 <Field name="password">
-                  {(field) => <Password field={field} label="New password" />}
+                  {(field) => <Password field={field} label={t.security.newPassword} />}
                 </Field>
                 <Field name="revoke">
                   {(field) => (
@@ -204,7 +209,7 @@ function Security({ devices }: { devices: number | undefined }) {
                         onBlur={field.handleBlur}
                         onChange={(event) => field.handleChange(event.target.checked)}
                       />
-                      Sign out other devices
+                      {t.security.signOutOthers}
                     </Label>
                   )}
                 </Field>
@@ -217,13 +222,13 @@ function Security({ devices }: { devices: number | undefined }) {
             className="text-sm text-muted-foreground"
             onClick={() => setEditing(false)}
           >
-            Cancel
+            {t.cancel}
           </Button>
         </div>
       ) : (
         <Row
-          label="Password"
-          value={changed ? <span role="status">Password changed.</span> : "••••••••••"}
+          label={t.security.password}
+          value={changed ? <span role="status">{t.security.passwordChanged}</span> : "••••••••••"}
           action={
             <button
               type="button"
@@ -233,17 +238,17 @@ function Security({ devices }: { devices: number | undefined }) {
                 setEditing(true);
               }}
             >
-              Change
+              {t.security.change}
             </button>
           }
         />
       )}
       <Row
-        label="Signed in on"
-        value={devices === undefined ? "…" : devices === 1 ? "1 device" : `${devices} devices`}
+        label={t.security.signedInOn}
+        value={devices === undefined ? "…" : t.security.devices(devices)}
         action={
           <a className={textAction} href="#devices">
-            Manage
+            {t.security.manage}
           </a>
         }
       />
@@ -251,14 +256,16 @@ function Security({ devices }: { devices: number | undefined }) {
   );
 }
 
-const day = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
-
-function money(amount: number, currency: string) {
-  return new Intl.NumberFormat("en", { style: "currency", currency }).format(amount / 100);
+// `amount` is in cents.
+function money(tag: string, amount: number, currency: string) {
+  return new Intl.NumberFormat(tag, { style: "currency", currency }).format(amount / 100);
 }
 
 function License() {
-  const { connectionError } = useMessages().common;
+  const messages = useMessages();
+  const { connectionError } = messages.common;
+  const t = messages.account.license;
+  const localePath = useLocalePath();
   const [status, setStatus] = useState<PurchaseStatus | null>(Route.useLoaderData());
   const owned = status?.owned ?? false;
   // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
@@ -285,28 +292,34 @@ function License() {
   let body: ReactNode = null;
   let actions: ReactNode = null;
   if (waiting) {
-    title = "Thanks!";
+    title = t.thanks;
     body = (
       <p className="flex items-center gap-2 text-base text-muted-foreground" role="status">
         <LoaderCircleIcon className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-        Confirming your payment…
+        {t.confirming}
       </p>
     );
   } else if (!status) {
-    title = "Your license";
+    title = t.yours;
     body = <Alert focus={false}>{connectionError}</Alert>;
   } else if (status.owned) {
     const license = status.license;
-    title = "Rofoundry is yours.";
+    title = t.owned;
     body = (
       <dl className="flex flex-wrap gap-x-8 gap-y-3 text-[0.95rem]">
-        <Fact label="Status">
+        <Fact label={t.status}>
           <span className="mr-2 inline-block size-[7px] rounded-full bg-[#79d6ac] shadow-[0_0_0_3px_#79d6ac2a]" />
-          Active
+          {t.active}
         </Fact>
-        {license && <Fact label="Purchased">{day.format(new Date(license.purchasedAt))}</Fact>}
+        {license && (
+          <Fact label={t.purchased}>
+            {new Intl.DateTimeFormat(messages.tag, { dateStyle: "medium" }).format(
+              new Date(license.purchasedAt),
+            )}
+          </Fact>
+        )}
         {license?.amount != null && license.currency && (
-          <Fact label="Paid">{money(license.amount, license.currency)}</Fact>
+          <Fact label={t.paid}>{money(messages.tag, license.amount, license.currency)}</Fact>
         )}
       </dl>
     );
@@ -314,7 +327,7 @@ function License() {
       <>
         <a className={cn(buttonVariants(), "min-h-12 rounded-[0.6rem]")} href={installerUrl}>
           <DownloadIcon aria-hidden="true" />
-          Download for Windows
+          {t.download}
         </a>
         {license?.receiptUrl && (
           <a
@@ -323,26 +336,28 @@ function License() {
             target="_blank"
             rel="noreferrer"
           >
-            Receipt
+            {t.receipt}
           </a>
         )}
       </>
     );
   } else if (status.open) {
-    title = "One lifetime license.";
+    title = t.lifetime;
     body = (
       <dl className="flex flex-wrap gap-x-8 gap-y-3 text-[0.95rem]">
-        <Fact label="Price">€119.99 or US$129.99</Fact>
-        <Fact label="Taxes">Included</Fact>
+        <Fact label={t.price}>
+          {t.priceValue(money(messages.tag, 11999, "EUR"), money(messages.tag, 12999, "USD"))}
+        </Fact>
+        <Fact label={t.taxes}>{t.included}</Fact>
       </dl>
     );
     actions = <Buy />;
   } else {
-    title = "One lifetime license.";
-    body = <p className="text-base text-muted-foreground">Sales open at launch.</p>;
+    title = t.lifetime;
+    body = <p className="text-base text-muted-foreground">{t.salesOpenAtLaunch}</p>;
     actions = (
-      <a className={textAction} href="/#license">
-        See the Rofoundry license
+      <a className={textAction} href={localePath("/") + "#license"}>
+        {t.seeLicense}
       </a>
     );
   }
@@ -379,7 +394,9 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Buy() {
-  const { connectionError } = useMessages().common;
+  const messages = useMessages();
+  const { connectionError } = messages.common;
+  const t = messages.account.license;
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string>();
   return (
@@ -391,13 +408,21 @@ function Buy() {
         onClick={async () => {
           setPending(true);
           setMessage(undefined);
-          const result = await startPurchase().catch(() => ({ message: connectionError }));
+          const result = await startPurchase().catch(() => ({ status: 0 }));
           if ("url" in result) return location.assign(result.url);
-          setMessage(result.message);
+          setMessage(
+            result.status === 0
+              ? connectionError
+              : result.status === 409
+                ? t.alreadyOwned
+                : result.status === 503
+                  ? t.salesClosed
+                  : t.checkoutFailed,
+          );
           setPending(false);
         }}
       >
-        {pending ? "Please wait…" : "Buy the lifetime license"}
+        {pending ? t.pleaseWait : t.buy}
       </Button>
       {message && <Alert>{message}</Alert>}
     </>
@@ -454,7 +479,10 @@ const systems = [
   ["Linux", "Linux"],
 ] as const;
 
-function describe(userAgent: string | null | undefined): {
+function describe(
+  userAgent: string | null | undefined,
+  t: Messages["account"]["devices"],
+): {
   name: string;
   version?: string;
   icon: LucideIcon;
@@ -462,29 +490,28 @@ function describe(userAgent: string | null | undefined): {
 } {
   const agent = userAgent ?? "";
   const app = /^Rofoundry\/(\S+)/.exec(agent);
-  if (app)
-    return { name: "Rofoundry desktop", version: "v" + app[1], icon: MonitorIcon, app: true };
+  if (app) return { name: t.desktop, version: "v" + app[1], icon: MonitorIcon, app: true };
   // Earlier desktop builds sent the default user agent of Node's fetch.
-  if (agent === "node") return { name: "Rofoundry desktop", icon: MonitorIcon, app: true };
+  if (agent === "node") return { name: t.desktop, icon: MonitorIcon, app: true };
   const browser = browsers.find(([token]) => agent.includes(token))?.[1];
   const system = systems.find(([token]) => agent.includes(token))?.[1];
   const icon = /iPhone|Android.*Mobile/.test(agent) ? SmartphoneIcon : GlobeIcon;
-  if (browser && system) return { name: `${browser} on ${system}`, icon };
-  return { name: browser ?? system ?? "Unknown device", icon };
+  if (browser && system) return { name: t.browserOn(browser, system), icon };
+  return { name: browser ?? system ?? t.unknown, icon };
 }
 
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const units = [
   ["day", 86400],
   ["hour", 3600],
   ["minute", 60],
 ] as const;
 
-function lastActive(date: Date) {
+function lastActive(date: Date, tag: string, t: Messages["account"]["devices"]) {
   const seconds = (date.getTime() - Date.now()) / 1000;
   const unit = units.find(([, size]) => -seconds >= size);
-  if (!unit || (unit[0] === "minute" && seconds > -120)) return "Active now";
-  return "Active " + relative.format(Math.round(seconds / unit[1]), unit[0]);
+  if (!unit || (unit[0] === "minute" && seconds > -120)) return t.activeNow;
+  const relative = new Intl.RelativeTimeFormat(tag, { numeric: "auto" });
+  return t.active(relative.format(Math.round(seconds / unit[1]), unit[0]));
 }
 
 function Devices({
@@ -495,6 +522,7 @@ function Devices({
 }: { current: string } & ReturnType<typeof useDevices>) {
   const messages = useMessages();
   const { connectionError } = messages.common;
+  const t = messages.account.devices;
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<string>();
   const revoke = async (
@@ -518,7 +546,7 @@ function Devices({
   return (
     <section id="devices" className={cn(card, "scroll-mt-6")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className={cn(cardTitle, "mb-0")}>Devices</h2>
+        <h2 className={cn(cardTitle, "mb-0")}>{t.title}</h2>
         <Button
           variant="secondary"
           className="min-h-9 rounded-md border bg-transparent px-3.5 py-1.5 text-sm font-medium"
@@ -526,7 +554,7 @@ function Devices({
           aria-busy={busy === "others"}
           onClick={() => void revoke("others", () => auth.revokeOtherSessions())}
         >
-          Sign out other devices
+          {t.signOutOthers}
         </Button>
       </div>
       {message && (
@@ -541,12 +569,12 @@ function Devices({
       )}
       {!sorted && !failed && (
         <p className="mt-4 text-base text-muted-foreground" role="status">
-          Loading your devices…
+          {t.loading}
         </p>
       )}
       <ul className="mt-3">
         {sorted?.map((device) => {
-          const { name, version, icon: Icon, app } = describe(device.userAgent);
+          const { name, version, icon: Icon, app } = describe(device.userAgent, t);
           const here = device.id === current;
           return (
             <li
@@ -564,14 +592,17 @@ function Devices({
               <div className="min-w-0">
                 <p className="text-[0.95rem]/[1.3] font-medium">{name}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {[version, here ? "Active now" : lastActive(new Date(device.updatedAt))]
+                  {[
+                    version,
+                    here ? t.activeNow : lastActive(new Date(device.updatedAt), messages.tag, t),
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
               </div>
               {here ? (
                 <span className="rounded-full border border-primary/40 px-2.5 py-0.5 text-xs text-primary">
-                  This browser
+                  {t.thisBrowser}
                 </span>
               ) : (
                 <button
@@ -579,12 +610,12 @@ function Devices({
                   className={textAction}
                   disabled={!!busy}
                   aria-busy={busy === device.token}
-                  aria-label={`Sign out ${name}`}
+                  aria-label={t.signOutDevice(name)}
                   onClick={() =>
                     void revoke(device.token, () => auth.revokeSession({ token: device.token }))
                   }
                 >
-                  Sign out
+                  {t.signOut}
                 </button>
               )}
             </li>

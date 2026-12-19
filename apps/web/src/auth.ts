@@ -11,10 +11,16 @@ export const auth = createAuthClient({
 
 /** The message for a Better Auth or Turnstile error, in the page's language. */
 export function errorMessage(
-  error: { code?: string | undefined; message?: string | undefined },
+  error: { code?: string | undefined; message?: string | undefined; status?: number | undefined },
   messages: Messages,
 ) {
-  return messages.common.errors[error.code ?? ""] ?? error.message ?? messages.common.unknownError;
+  const { common } = messages;
+  const coded = common.errors[error.code ?? ""];
+  if (coded) return coded;
+  // The Worker's own rate limit and email failures answer without a code.
+  if (error.status === 429) return common.tooManyAttempts;
+  if (error.status === 502) return common.emailDeliveryFailed;
+  return error.message ?? common.unknownError;
 }
 
 // Where the link in a verification email lands: the sign-in page, which then goes on to `next`.

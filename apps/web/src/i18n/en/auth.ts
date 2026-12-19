@@ -1,1 +1,95 @@
-export const auth = {};
+import type { ReactNode } from "react";
+
+export const auth = {
+  title: "Rofoundry account",
+  // Fields
+  name: "Name",
+  namePlaceholder: "Your name",
+  email: "Email",
+  emailPlaceholder: "you@example.com",
+  password: "Password",
+  currentPassword: "Current password",
+  newPassword: "New password",
+  confirmPassword: "Confirm password",
+  passwordPlaceholders: {
+    currentPassword: "Enter your password",
+    password: "Create a password",
+    confirm: "Repeat your password",
+  },
+  // `label` is the field's label, such as "New password".
+  showPassword: (label: string) => `Show ${label.toLowerCase()}`,
+  hidePassword: (label: string) => `Hide ${label.toLowerCase()}`,
+  showConfirmation: "Show password confirmation",
+  hideConfirmation: "Hide password confirmation",
+  minLength: (count: number) => `At least ${count} characters`,
+  forgotPasswordLink: "Forgot password?",
+  passwordsDiffer: "The passwords do not match.",
+  // Form
+  pleaseWait: "Please wait…",
+  challengeInProgress: "Security check in progress",
+  challenge: {
+    expired: "The security check expired. Please try again.",
+    failed: "The security check failed. Please try again.",
+    unavailableResend: "Could not load the security check. Try resending the email.",
+    unavailableRefresh: "Could not load the security check. Refresh the page to try again.",
+  },
+  resend: "Resend verification email",
+  resent: "Check your email for a new link.",
+  signIn: {
+    heading: "Welcome back",
+    newHere: "New to Rofoundry?",
+    createAccount: "Create an account",
+    invalidLink: "This verification link is invalid or has expired. Sign in to request another.",
+    verified: "Email verified",
+    submit: "Sign in",
+  },
+  signUp: {
+    heading: "Create an account",
+    haveAccount: "Already have an account?",
+    signIn: "Sign in",
+    checkEmail: "Check your email",
+    sent: (address: string) => `Open the link we sent to ${address} to verify your email.`,
+    submit: "Create account",
+    // `terms` and `privacy` are links that read `termsOfService` and `privacyPolicy`.
+    acceptTerms: (terms: ReactNode, privacy: ReactNode): ReactNode => [
+      "By creating an account, you accept the ",
+      terms,
+      " and the ",
+      privacy,
+      ".",
+    ],
+    termsOfService: "Terms of Service",
+    privacyPolicy: "Privacy Policy",
+  },
+  forgotPassword: {
+    heading: "Forgot password?",
+    intro: "Enter the email you use for Rofoundry.",
+    submit: "Send reset link",
+    done: "If you have an account, check your email for a reset link.",
+    back: "Back to sign in",
+  },
+  resetPassword: {
+    heading: "Reset password",
+    invalidLink: "This link is invalid or has expired.",
+    requestLink: "Request a new link",
+    doneHeading: "Password reset",
+    done: "You can now sign in with your new password.",
+    signIn: "Sign in",
+    submit: "Reset password",
+  },
+  device: {
+    heading: "Connect a device",
+    checking: "Checking the code",
+    approved: "Device approved. Return to Rofoundry.",
+    denied: "Device denied. You can close this page.",
+    invalid: "This code is invalid or has expired. Request a new code in Rofoundry.",
+    accountChanged: "Your account changed. Sign in again and check the code.",
+    code: "Device code",
+    submit: "Check code",
+    signedInAs: (email: string) => `Signed in as ${email}`,
+    warning:
+      "Approve only if you started this sign-in and the code matches the one in your Rofoundry desktop app.",
+    approve: "Approve",
+    deny: "Deny",
+  },
+};
