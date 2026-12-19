@@ -1,7 +1,5 @@
-import { useEffect } from "react";
-import { ClientOnly, Outlet, createFileRoute, useMatchRoute } from "@tanstack/react-router";
+import { Link, Outlet, createFileRoute, useMatchRoute } from "@tanstack/react-router";
 
-import { AccountHeader } from "@/components/AccountHeader";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_auth")({
@@ -15,39 +13,14 @@ export const Route = createFileRoute("/_auth")({
   component: AccountLayout,
 });
 
-function AccountPage() {
-  const redirect = location.hostname === "www.rofoundry.com";
-  useEffect(() => {
-    if (redirect) {
-      const url = new URL(location.href);
-      url.hostname = "rofoundry.com";
-      location.replace(url);
-    }
-  }, [redirect]);
-  return redirect ? <p role="status">Opening your account…</p> : <Outlet />;
-}
-
 function AccountLayout() {
   const matchRoute = useMatchRoute();
   // The account page draws its own bar and columns.
   if (matchRoute({ to: "/account" })) {
-    return (
-      <ClientOnly
-        fallback={
-          <>
-            <AccountHeader />
-            <p className="mx-auto max-w-[50rem] px-5 pt-12 text-base" role="status">
-              Loading…
-            </p>
-          </>
-        }
-      >
-        <AccountPage />
-      </ClientOnly>
-    );
+    return <Outlet />;
   }
   const logo = (
-    <a className="flex min-h-11 w-fit items-center" href="/" aria-label="Rofoundry home">
+    <Link className="flex min-h-11 w-fit items-center" to="/" aria-label="Rofoundry home">
       <img
         className="w-36 md:w-42"
         src="/horizontal-dark.svg"
@@ -55,7 +28,7 @@ function AccountLayout() {
         height="100"
         alt="Rofoundry"
       />
-    </a>
+    </Link>
   );
   const content = (
     <div
@@ -65,9 +38,7 @@ function AccountLayout() {
         "[&_p]:text-base [&_p:not([role])]:text-muted-foreground",
       )}
     >
-      <ClientOnly fallback={<p role="status">Loading…</p>}>
-        <AccountPage />
-      </ClientOnly>
+      <Outlet />
     </div>
   );
   if (matchRoute({ to: "/device" })) {

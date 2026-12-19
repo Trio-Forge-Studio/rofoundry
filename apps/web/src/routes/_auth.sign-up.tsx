@@ -1,20 +1,30 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
-import { auth, authLink, verificationURL } from "@/auth";
+import { auth, verificationURL } from "@/auth";
 import { AuthForm, Email, Name, Password, Resend } from "@/AuthForm";
+import { safeNext } from "@/next-path";
 
-export const Route = createFileRoute("/_auth/sign-up")({ component: SignUp });
+export const Route = createFileRoute("/_auth/sign-up")({
+  validateSearch: (search: Record<string, unknown>): { next?: string | undefined } => ({
+    next: safeNext(search.next),
+  }),
+  beforeLoad: ({ context, search }) => {
+    if (context.session) throw redirect({ href: search.next ?? "/account", replace: true });
+  },
+  component: SignUp,
+});
 
 function SignUp() {
   const [address, setAddress] = useState("");
+  const { next } = Route.useSearch();
   const signIn = (
     <p>
       Already have an account?{" "}
-      <a className="font-medium text-primary hover:underline" href={authLink("/sign-in")}>
+      <Link className="font-medium text-primary hover:underline" to="/sign-in" search={{ next }}>
         Sign in
-      </a>
+      </Link>
     </p>
   );
   if (address)
@@ -22,7 +32,7 @@ function SignUp() {
       <>
         <h1>Check your email</h1>
         <p role="status">Open the link we sent to {address} to verify your email.</p>
-        <Resend email={address} />
+        <Resend email={address} next={next} />
         {signIn}
       </>
     );
@@ -42,7 +52,7 @@ function SignUp() {
         captcha="on-mount"
         action={async ({ name, email, password }, options) => {
           const { error } = await auth.signUp.email(
-            { name: name.trim(), email, password, callbackURL: verificationURL() },
+            { name: name.trim(), email, password, callbackURL: verificationURL(next) },
             options,
           );
           if (!error) setAddress(email);

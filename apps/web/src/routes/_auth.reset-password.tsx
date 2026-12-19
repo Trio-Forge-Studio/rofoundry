@@ -1,24 +1,31 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { auth } from "@/auth";
 import { Alert, AuthForm, Password } from "@/AuthForm";
 import { buttonVariants } from "@/components/ui/button";
 
-export const Route = createFileRoute("/_auth/reset-password")({ component: ResetPassword });
+export const Route = createFileRoute("/_auth/reset-password")({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { token?: string | undefined; error?: string | undefined } => ({
+    token: typeof search.token === "string" ? search.token : undefined,
+    error: typeof search.error === "string" ? search.error : undefined,
+  }),
+  component: ResetPassword,
+});
 
 function ResetPassword() {
   const [changed, setChanged] = useState(false);
-  const query = new URLSearchParams(location.search);
-  const token = query.get("token");
-  if (!token || query.has("error"))
+  const { token, error } = Route.useSearch();
+  if (!token || error !== undefined)
     return (
       <>
         <h1>Reset password</h1>
         <Alert>This link is invalid or has expired.</Alert>
-        <a className="text-primary hover:text-foreground" href="/forgot-password">
+        <Link className="text-primary hover:text-foreground" to="/forgot-password">
           Request a new link
-        </a>
+        </Link>
       </>
     );
   if (changed)
@@ -26,9 +33,9 @@ function ResetPassword() {
       <>
         <h1>Password reset</h1>
         <p role="status">You can now sign in with your new password.</p>
-        <a className={buttonVariants()} href="/sign-in">
+        <Link className={buttonVariants()} to="/sign-in">
           Sign in
-        </a>
+        </Link>
       </>
     );
   return (
@@ -38,9 +45,9 @@ function ResetPassword() {
         defaultValues={{ password: "", confirm: "" }}
         submit="Reset password"
         action={async ({ password: newPassword }) => {
-          const { error } = await auth.resetPassword({ token, newPassword });
-          if (!error) setChanged(true);
-          return error;
+          const result = await auth.resetPassword({ token, newPassword });
+          if (!result.error) setChanged(true);
+          return result.error;
         }}
       >
         {(Field) => (

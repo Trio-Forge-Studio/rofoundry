@@ -1,9 +1,13 @@
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
 
 import { textFonts } from "@/fonts";
+import { getSession } from "@/session";
 import styles from "@/styles.css?url";
 
 export const Route = createRootRoute({
+  // Every route reads `context.session`. Each load reads it again, so a session that ended on
+  // the server shows as ended; hovering a link preloads the next one.
+  beforeLoad: async () => ({ session: await getSession() }),
   head: () => ({
     meta: [
       { charSet: "UTF-8" },

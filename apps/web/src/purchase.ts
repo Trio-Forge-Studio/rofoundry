@@ -1,4 +1,7 @@
-import { cloudOrigin } from "@/auth";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequestHeader } from "@tanstack/react-start/server";
+
+import { apiOrigin } from "@/cloud.server";
 
 // Mirrors /v1/purchase in packages/contracts/src/cloud.ts.
 export interface PurchaseStatus {
@@ -15,17 +18,37 @@ export interface PurchaseStatus {
 // The fixed link that each stable release rewrites. See publish-downloads.ts in apps/desktop.
 export const installerUrl = "https://download.rofoundry.com/win/Rofoundry-Setup-x64.exe";
 
-const purchaseURL = cloudOrigin + "/v1/purchase";
-
-export async function purchaseStatus(): Promise<PurchaseStatus> {
-  const response = await fetch(purchaseURL, { credentials: "include" });
-  if (!response.ok) throw new Error(`Purchase status failed with ${response.status}`);
-  return response.json();
-}
+// Reads the visitor's purchases from the cloud Worker with the cookie of the current request.
+// Resolves to null when the cloud Worker cannot answer within 5 seconds.
+export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
+  async (): Promise<PurchaseStatus | null> => {
+    const cookie = getRequestHeader("cookie");
+    const response = await fetch(new URL("/v1/purchase", apiOrigin()), {
+      headers: cookie ? { cookie } : {},
+      signal: AbortSignal.timeout(5000),
+    }).catch(() => null);
+    if (!response?.ok) return null;
+    const body = await response.json().catch(() => null);
+    if (!body) return null;
+    const { license } = body;
+    return {
+      open: body.open === true,
+      owned: body.owned === true,
+      license: license
+        ? {
+            purchasedAt: String(license.purchasedAt),
+            amount: typeof license.amount === "number" ? license.amount : null,
+            currency: typeof license.currency === "string" ? license.currency : null,
+            receiptUrl: typeof license.receiptUrl === "string" ? license.receiptUrl : null,
+          }
+        : null,
+    };
+  },
+);
 
 // Resolves to the Stripe Checkout address, or to a message for the buyer.
 export async function startPurchase(): Promise<{ url: string } | { message: string }> {
-  const response = await fetch(purchaseURL, { method: "POST", credentials: "include" });
+  const response = await fetch("/v1/purchase", { method: "POST" });
   const body = await response.json().catch(() => ({}));
   if (response.status === 201 && typeof body.url === "string") return { url: body.url };
   return { message: body.message ?? "Could not start the checkout. Please try again." };

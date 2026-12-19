@@ -266,6 +266,16 @@
   view-timeline-inset: 0;
 }
 
+/* Fades in after a pause, so a quick answer replaces the spinner before it ever shows. */
+@utility animate-spinner {
+  animation: appear 0.2s ease-out 0.3s both;
+  @media (prefers-reduced-motion: no-preference) {
+    animation:
+      appear 0.2s ease-out 0.3s both,
+      turn 1s linear infinite;
+  }
+}
+
 @utility animate-darken {
   animation: darken linear both;
   animation-timeline: scroll(root);
@@ -307,6 +317,18 @@
   animation: settle ease-out both;
   animation-timeline: view();
   animation-range: entry 0% cover 65%;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 @keyframes darken {

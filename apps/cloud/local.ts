@@ -7,6 +7,7 @@ import {
   compatibility,
   licenseKeyPair,
   migrations,
+  authRateLimit,
   telemetryRateLimit,
   testTurnstile,
 } from "./runtime.ts";
@@ -170,6 +171,11 @@ export async function startLocal(
               type: "rate-limit",
               namespace: telemetryRateLimit.namespaceId,
               simple: telemetryRateLimit.simple,
+            },
+            AUTH_RATE_LIMIT: {
+              type: "rate-limit",
+              namespace: authRateLimit.namespaceId,
+              simple: authRateLimit.simple,
             },
           },
         },

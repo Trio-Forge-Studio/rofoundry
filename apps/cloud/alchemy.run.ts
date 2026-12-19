@@ -7,6 +7,7 @@ import {
   stripeEvents,
   stripeWebhookPath,
   telemetryRateLimit,
+  authRateLimit,
   testTurnstile,
 } from "./runtime.ts";
 import { declareMonitors } from "./src/monitoring.ts";
@@ -172,6 +173,7 @@ export default Alchemy.Stack(
         EMAIL_PROVIDER: provider,
         DB,
         TELEMETRY_RATE_LIMIT: Cloudflare.RateLimit("TELEMETRY_RATE_LIMIT", telemetryRateLimit),
+        AUTH_RATE_LIMIT: Cloudflare.RateLimit("AUTH_RATE_LIMIT", authRateLimit),
       },
     });
     return { url: worker.url };

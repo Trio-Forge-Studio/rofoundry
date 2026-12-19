@@ -1,7 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
-import { cloudOrigin } from "@/auth";
-
 interface Widget {
   render(
     element: HTMLElement,
@@ -36,7 +34,7 @@ function loadScript() {
 }
 
 async function siteKey() {
-  const response = await fetch(cloudOrigin + "/v1/config");
+  const response = await fetch("/v1/config");
   if (!response.ok) throw new Error("Cannot load site config");
   const { turnstileSiteKey } = await response.json();
   if (typeof turnstileSiteKey !== "string" || !turnstileSiteKey)

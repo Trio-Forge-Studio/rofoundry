@@ -1,0 +1,35 @@
+import { env } from "cloudflare:workers";
+
+export function apiOrigin() {
+  return env.API_ORIGIN;
+}
+
+// The cloud Worker answers these paths. The site forwards them, so the session cookie that the
+// cloud Worker sets belongs to the site's own host.
+export function isCloudPath(p: string) {
+  return p.startsWith("/api/auth/") || p === "/v1/purchase" || p === "/v1/config";
+}
+
+export function forwardToCloud(request: Request) {
+  const { pathname, search } = new URL(request.url);
+  const headers = new Headers(
+    [...request.headers].filter(
+      ([name]) =>
+        name !== "host" &&
+        name !== "x-real-ip" &&
+        !name.startsWith("x-forwarded-") &&
+        !name.startsWith("cf-"),
+    ),
+  );
+  // The API reads the visitor's address from CF-Connecting-IP. Cloudflare sets that header on a
+  // request from a Worker on the same zone to the caller's X-Real-IP.
+  const client = request.headers.get("cf-connecting-ip");
+  if (client) headers.set("x-real-ip", client);
+  // An unreachable API answers 503: the cloud Worker itself answers 502 when email delivery fails.
+  return fetch(new URL(pathname + search, apiOrigin()), {
+    method: request.method,
+    headers,
+    body: request.body,
+    redirect: "manual",
+  }).catch(() => new Response(null, { status: 503 }));
+}

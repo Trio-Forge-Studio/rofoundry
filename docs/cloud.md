@@ -18,7 +18,7 @@ The local hub stays the product. The cloud holds the account, what the account b
 
 ## Built
 
-The API Worker in `apps/cloud` runs locally, on staging and in production. The website in `apps/web` serves the account pages. It builds a static HTML shell for each page and checks the session in the browser.
+The API Worker in `apps/cloud` runs locally, on staging and in production. The website in `apps/web` serves the account pages. It is a Worker that reads the session and renders each page on the server, and it forwards the API routes that the pages call. [The website](cloud-deploy.md#the-website) says how it deploys.
 
 | Site route         | What it does                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------- |
@@ -42,9 +42,10 @@ The API Worker in `apps/cloud` runs locally, on staging and in production. The w
 
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `apps/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `apps/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `apps/cloud` after a schema change.
 - **Turnstile.** Sign-up, password reset requests and verification resends require a fresh `x-captcha-response` token. Sign-in needs none. The site reads the public key from `GET /v1/config`. The Worker verifies each token with Cloudflare. Local runs use [Cloudflare's test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) and need access to `challenges.cloudflare.com`.
+- **Rate limits.** Sign-in, sign-up, password change, reset requests, resets and verification resends each allow 10 requests a minute per `CF-Connecting-IP`, counted by a Cloudflare rate limit binding. A request over the limit gets a 429 with `Retry-After: 60`. The counters are approximate and kept per Cloudflare location. Better Auth's own limiter stays off: it counts in one isolate's memory. On staging and previews every request forwarded by the site shares the site Worker's address, so the site's pages there share one counter per endpoint.
 - **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other. Codes expire after 10 minutes.
 - **Email.** `apps/cloud/src/email.ts` sends through the provider that `EMAIL_PROVIDER` names: `cloudflare` uses a `send_email` binding named `EMAIL`, and `resend` calls Resend's HTTP API with `RESEND_API_KEY`. A failed send fails the request with a 502. [Deploying the cloud Worker](cloud-deploy.md#email) says which stage uses which.
-- **Configuration.** The Worker reads `BASE_URL`, `SITE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Email links open the API at `BASE_URL`. The API redirects to `SITE_URL` after verification or a password reset request. Only that site origin can make credentialed cross-origin requests to `/api/auth/*`. The browser sends the session cookie to the API host. The account routes on `www.rofoundry.com` redirect to `rofoundry.com` so both landing pages use the allowed origin. The site build reads `VITE_CLOUD_ORIGIN` and defaults to `https://api.rofoundry.com`.
+- **Configuration.** The Worker reads `BASE_URL`, `SITE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Better Auth's base URL is `SITE_URL`, so email links open the site, which forwards them to the API. The API redirects to `SITE_URL` after verification or a password reset request. The site's pages call only their own host. The site's Worker forwards the API routes to the cloud Worker, so the session cookie belongs to the site's host and the API needs no CORS for the site. [The website](cloud-deploy.md#the-website) gives the routes and the origin. The forwarded request keeps the browser's `Origin`, which Better Auth and `/v1/purchase` check against `SITE_URL`. `www.rofoundry.com` answers with a 301 to `rofoundry.com`. The desktop calls the API directly with a bearer token.
 - **Tracing.** The Worker exports one `rofoundry-cloud` span per request, except for 4xx responses on the telemetry route. A valid W3C `traceparent` links it to the caller. Spans record the HTTP method, route and status. Auth routes share `/api/auth/*` and unknown paths use `/*` to keep tokens and identifiers out of traces. The Worker flushes through `waitUntil` after handling the request.
 - **Trace configuration.** [Alchemy binds a separate Axiom dataset per deployed stage](cloud-deploy.md#axiom). The resource attribute `deployment.environment.name` is `production` on `prod`, `staging` on `staging` and `development` elsewhere. Local export is off by default. To enable it, set `AXIOM_TRACES_URL` to an OTLP HTTP traces endpoint, `AXIOM_TRACES_DATASET` to the dataset name and `AXIOM_INGEST_TOKEN` to its ingest token. Leave the URL unset to disable export.
 
@@ -54,9 +55,9 @@ To run it:
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `vp run @rofoundry/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. It sends no email and prints each email to the console                                                                                              |
 | `vp run @rofoundry/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, password reset, and the license token with its machine limit. It needs no Cloudflare account |
-| `vp run smoke:auth`            | Builds the site against a temporary local Worker, runs the account and device flows in Chromium, and saves screenshots in `.headless/auth/`                                                                                                |
+| `vp run smoke:auth`            | Builds the site against a temporary local Worker, serves it with `vite preview` on workerd, runs the account and device flows in Chromium, and saves screenshots in `.headless/auth/`                                                      |
 
-Install Chromium with `vp exec playwright-core install chromium --only-shell` in `apps/web` before the first browser check. The local Worker defaults to `SITE_URL=http://127.0.0.1:5173`. To use it manually, set `VITE_CLOUD_ORIGIN` to the origin it prints and open the site on that loopback host.
+Install Chromium with `vp exec playwright-core install chromium --only-shell` in `apps/web` before the first browser check. The local Worker defaults to `SITE_URL=http://127.0.0.1:5173`. To use it manually, set `API_ORIGIN` to the origin it prints when you start or build the site, and open the site on that loopback host.
 
 ### Desktop sign-in
 
@@ -107,7 +108,7 @@ The Worker builds OTLP JSON from the decoded fields and uses its own ingest toke
 
 These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) describes staging, production and CI, and the commands that plan, deploy and check a stage.
 
-- **Rate limits.** Better Auth limits requests only when `NODE_ENV` is `production`, and it counts in memory per isolate. Turn the limits on, store the counters in D1, and trust only the `CF-Connecting-IP` header.
+- **Client IP.** The API reads the client's address only from `CF-Connecting-IP`, which Cloudflare sets and a caller cannot. Requests from the site's pages reach the API through the site's Worker, which sets `X-Real-IP` to its visitor's `CF-Connecting-IP`. In production both Workers are on the `rofoundry.com` zone, and Cloudflare's [HTTP headers reference](https://developers.cloudflare.com/fundamentals/reference/http-headers/) says that a same-zone subrequest then carries that `X-Real-IP` as `CF-Connecting-IP`. No deploy has confirmed it yet. On staging and previews the site fetches the API on workers.dev, so the API sees the site Worker's address for every forwarded call.
 - **Concurrent approve and deny.** Better Auth 1.7.30 lets both succeed, and the last write wins. The page disables its buttons during a request. The fix belongs upstream.
 - **Sending domain.** Onboard `rofoundry.com` for Email Sending in the production account and set `EMAIL_FROM` to an address on it.
 
@@ -145,7 +146,7 @@ Better Auth owns users, sessions, device codes, organisations, members and invit
 
 The lifetime license costs €119.99 or US$129.99, VAT included. Stripe Managed Payments is the merchant of record. Checkout shows the US price to American buyers, and Adaptive Pricing converts the euro price for everyone else.
 
-1. The account page calls `POST /v1/purchase` with the session cookie. The Worker refuses another origin and a buyer who already owns the license.
+1. The account page calls `POST /v1/purchase` on the site with the session cookie, and the site forwards it. The Worker refuses another origin and a buyer who already owns the license.
 2. The Worker writes a `pending` entitlement, then creates a hosted Checkout session in `payment` mode with `managed_payments` on. The entitlement id is the idempotency key, and it goes in the metadata of both the session and its payment intent.
 3. The site sends the buyer to Checkout. Stripe returns them to `/account?purchase=complete`, which polls `GET /v1/purchase` until the license shows.
 4. Each webhook event leads to its payment intent. The Worker reads that payment intent, its charge and its disputes from Stripe, and derives the status. It is `active` once paid, and `revoked` after a full refund or a dispute that is open or lost. A won dispute makes it `active` again.
@@ -238,7 +239,7 @@ The **Sold per** column is a suggestion. An addon that attaches to a `game` is s
 These come from memory or from vendor documentation. None was run.
 
 - The device flow from `apps/server`. The token works as a bearer in the Worker's own test.
-- Workers KV cannot back Better Auth's secondary storage. Sessions and rate limits stay in D1 at first.
+- Workers KV cannot back Better Auth's secondary storage. Sessions stay in D1 at first.
 - Discord requires verification before a bot joins 100 servers.
 - `HttpService` allows 500 requests per minute per game server.
 - A first-level wildcard certificate covers `<slug>.<wiki-domain>`.

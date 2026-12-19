@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { chromium } from "playwright-core";
@@ -31,39 +32,74 @@ const worker = await startLocal(
 cleanup.defer(() => worker.dispose());
 
 const { origin } = await worker.ready;
-const outDir = ".headless/auth";
 await promisify(execFile)("vp", ["build"], {
-  env: { ...process.env, ROFOUNDRY_AUTH_SMOKE: "1", VITE_CLOUD_ORIGIN: origin },
+  env: { ...process.env, ROFOUNDRY_AUTH_SMOKE: "1", API_ORIGIN: origin },
 });
+// The build above records its output in .wrangler/deploy, and the Cloudflare plugin serves it.
 const server = await preview({
-  configFile: false,
-  appType: "mpa",
-  build: { outDir: outDir + "/client" },
   preview: { host: "127.0.0.1", port, strictPort: true },
   logLevel: "error",
 });
 cleanup.defer(() => server.close());
-const paths = ["sign-up", "sign-in", "forgot-password", "reset-password", "account", "device"];
+// Plain requests, as a browser without JavaScript or a crawler makes them.
+const get = (path: string, cookie?: string) =>
+  fetch(site + path, {
+    redirect: "manual",
+    headers: { accept: "text/html", ...(cookie ? { cookie } : {}) },
+  });
+// No cache may keep a page the server rendered for one visitor.
+const noStore = (response: Response, path: string) =>
+  assert.equal(response.headers.get("cache-control"), "private, no-store", path);
+async function rendered(path: string, cookie?: string) {
+  const response = await get(path, cookie);
+  assert.equal(response.status, 200, path);
+  noStore(response, path);
+  return response.text();
+}
+// The server answers before any page renders.
+async function redirected(path: string, cookie?: string) {
+  const response = await get(path, cookie);
+  assert.equal(response.status, 307, path);
+  noStore(response, path);
+  return new URL(response.headers.get("location") ?? "", site);
+}
+const signInTo = (location: URL, next: string) => {
+  assert.equal(location.origin + location.pathname, site + "/sign-in");
+  assert.equal(location.searchParams.get("next"), next);
+};
+const accountLink = /<a\b[^>]*\bhref="\/account"[^>]*>Account<\/a>/;
+const signInLink = /<a\b[^>]*\bhref="\/sign-in"[^>]*>Sign in<\/a>/;
+function signedOutHeader(html: string) {
+  assert.match(html, signInLink);
+  assert.doesNotMatch(html, accountLink);
+}
+// A device code of digits around an E must stay a string. A search parser that reads it as a number
+// turns 234567E8 into 23456700000000.
+const numericCode = "234567E8";
+const numericDevice = "/device?user_code=" + numericCode;
+const paths = ["sign-up", "sign-in", "forgot-password", "reset-password"];
 await Promise.all(
-  paths.map(async (path) => {
-    const response = await fetch(site + "/" + path, {
-      redirect: "error",
-      headers: { accept: "text/html" },
-    });
-    assert.equal(response.status, 200, path);
-    assert.match(await response.text(), /Rofoundry account/);
-  }),
+  paths.map(async (path) => assert.match(await rendered("/" + path), /Rofoundry account/)),
 );
-console.log("Direct loads returned 200 for", paths.join(", "));
+signedOutHeader(await rendered("/"));
+assert.doesNotMatch(await rendered("/sign-in"), /challenges\.cloudflare\.com/);
+signInTo(await redirected("/account"), "/account");
+signInTo(await redirected("/device"), "/device");
+signInTo(await redirected(numericDevice), numericDevice);
+console.log("Signed out, direct loads render", paths.join(", "), "and redirect account pages");
 await using browser = await chromium.launch();
 await using page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.setDefaultTimeout(10000);
 const errors: string[] = [];
-const config = origin + "/v1/config";
-const signInEndpoint = origin + "/api/auth/sign-in/email";
+const config = site + "/v1/config";
+const signInEndpoint = site + "/api/auth/sign-in/email";
 let checks = 0;
+// The browser talks only to the site, which forwards the API routes.
+const apiRequests: string[] = [];
 page.on("request", (request) => {
-  if (request.url() === config) checks++;
+  const url = request.url();
+  if (url === config) checks++;
+  if (url.startsWith(origin)) apiRequests.push(url);
 });
 page.on("pageerror", (error) => errors.push(error.message));
 page.on("console", (message) => {
@@ -115,7 +151,7 @@ async function signIn(password: string) {
 }
 async function resend() {
   const before = checks;
-  const request = page.waitForRequest(origin + "/api/auth/send-verification-email");
+  const request = page.waitForRequest(site + "/api/auth/send-verification-email");
   await click("Resend verification email");
   assert(await (await request).headerValue("x-captcha-response"));
   await visible("Check your email for a new link.");
@@ -126,6 +162,7 @@ async function signOut() {
   await click("Sign out");
   await page.waitForURL(site + "/");
   await link("Sign in");
+  await heading("Welcome back");
 }
 const password = crypto.randomUUID();
 await page.goto(site + "/account");
@@ -137,6 +174,7 @@ await input("Email").waitFor();
 await shot("sign-in", "desktop");
 await checkPasswordVisibility();
 await link("Create an account");
+await heading("Create an account");
 await shot("sign-up", "desktop");
 await page.setViewportSize({ width: 360, height: 800 });
 await checkPasswordVisibility();
@@ -154,6 +192,9 @@ await resend();
 assert.equal(messages.length, 2);
 
 await link("Sign in");
+await heading("Welcome back");
+// Sign-up loaded the Turnstile script into this document, so sign-in starts from a full load.
+await page.reload();
 const unverified = page.waitForResponse(signInEndpoint);
 await signIn(password);
 assert.equal((await unverified).status(), 403);
@@ -161,6 +202,7 @@ await visible("Verify your email before signing in.");
 await shot("unverified");
 assert.equal(checks, 2, "Offering to resend on sign-in must not start a challenge");
 assert.equal(await page.locator('script[src^="https://challenges.cloudflare.com/"]').count(), 0);
+assert(!hasChallenge());
 
 // A failed check must leave the resend available without sending any mail.
 const failedCheck = Promise.withResolvers<void>();
@@ -185,13 +227,29 @@ assert.equal(messages.length, 2);
 await resend();
 assert.equal(messages.length, 3);
 messages.splice(0, 2);
-await page.goto(emailLink(origin, messages.shift() ?? "").href);
+// Emailed links point at the site, which forwards them to the API.
+await page.goto(emailLink(site, messages.shift() ?? "").href);
 await visible("Email verified");
 assert.equal(new URL(page.url()).searchParams.get("next"), "/account");
 await shot("sign-in");
+const signedInResponse = page.waitForResponse(signInEndpoint);
 await signIn(password);
 await heading("Player");
 await visible(email);
+// The site's own response sets the session cookie, for the site's host only.
+assert.match((await (await signedInResponse).headerValue("set-cookie")) ?? "", /session_token=/);
+async function readSession() {
+  const cookies = await page.context().cookies(site);
+  const cookie = cookies.find((entry) => entry.name.endsWith("session_token"));
+  assert(cookie, "Missing session cookie");
+  assert.equal(cookie.domain, new URL(site).hostname);
+  assert(cookie.httpOnly);
+  // Better Auth's cookie holds <token>.<signature>.
+  const token = decodeURIComponent(cookie.value).split(".")[0] ?? "";
+  assert(token.length >= 16);
+  return { cookie: cookie.name + "=" + cookie.value, token };
+}
+const session = await readSession();
 await visible("This browser");
 assert(await page.getByRole("button", { name: "Sign out other devices" }).isDisabled());
 await page.getByRole("button", { name: "Buy the lifetime license" }).waitFor();
@@ -200,8 +258,8 @@ await click("Buy the lifetime license");
 await page.waitForURL(site + "/account?purchase=complete");
 await visible("Confirming your payment…");
 stripe.pay();
-const session = { id: stripe.state.session.id, object: "checkout.session" };
-const paid = await stripe.deliver(origin, "evt_paid", "checkout.session.completed", session);
+const checkout = { id: stripe.state.session.id, object: "checkout.session" };
+const paid = await stripe.deliver(origin, "evt_paid", "checkout.session.completed", checkout);
 assert.equal(paid.status, 200);
 await visible("Rofoundry is yours.");
 await visible("€119.99");
@@ -218,6 +276,30 @@ await shot("purchased");
 await page.setViewportSize({ width: 1280, height: 900 });
 await shot("purchased", "desktop");
 await page.setViewportSize({ width: 360, height: 800 });
+{
+  // The server renders the navbar for the session, so it is right before any script runs.
+  const home = await rendered("/", session.cookie);
+  assert.match(home, accountLink);
+  assert.doesNotMatch(home, signInLink);
+  assert.equal((await redirected("/sign-in", session.cookie)).href, site + "/account");
+  assert.equal((await redirected("/sign-up", session.cookie)).href, site + "/account");
+  const next = "/sign-in?next=" + encodeURIComponent(numericDevice);
+  assert.equal((await redirected(next, session.cookie)).href, site + numericDevice);
+  // The page carries the session's user, never its token.
+  const pages = ["/", "/account", "/account?purchase=complete", "/device", numericDevice];
+  await Promise.all(
+    pages.map(async (path) => {
+      const html = await rendered(path, session.cookie);
+      assert(!html.includes(session.token), "Session token in " + path);
+    }),
+  );
+}
+await page.goto(site + "/");
+await page.evaluate(() => Object.assign(window, { stayed: true }));
+await link("Account");
+await page.waitForURL(site + "/account");
+await visible(email);
+assert(await page.evaluate(() => "stayed" in window), "Account must open without a page load");
 await page.goto(site + "/sign-in?next=//example.invalid");
 await page.waitForURL(site + "/account");
 await click("Edit");
@@ -225,12 +307,26 @@ await input("Name").fill("Builder");
 await click("Save name");
 await heading("Builder");
 assert.equal(await input("Name").count(), 0);
+{
+  // Start names a built server function by the SHA-256 of its file and handler, and refuses a
+  // call that does not come from the site's own origin.
+  const id = createHash("sha256")
+    .update("src/session.ts--getSession_createServerFn_handler")
+    .digest("hex");
+  const response = await fetch(site + "/_serverFn/" + id, {
+    headers: { origin: site, cookie: session.cookie, "x-tsr-serverfn": "true" },
+  });
+  assert.equal(response.status, 200);
+  const body = await response.text();
+  assert(body.includes(email), "The session server function answered without the user");
+  assert(!body.includes(session.token), "Session token in the session server function");
+}
 const changed = crypto.randomUUID();
 await click("Change");
 await input("Current password").fill(password);
 await input("New password").fill(changed);
 await input("Sign out other devices").uncheck();
-const changeRequest = page.waitForRequest(origin + "/api/auth/change-password");
+const changeRequest = page.waitForRequest(site + "/api/auth/change-password");
 await click("Change password");
 assert.equal((await changeRequest).postDataJSON().revokeOtherSessions, false);
 await visible("Password changed.");
@@ -238,8 +334,13 @@ assert.equal(await input("Current password").count(), 0);
 await signOut();
 await signIn(changed);
 await heading("Builder");
+const ended = (await readSession()).cookie;
 await signOut();
+// A cookie from a session that ended renders the signed-out navbar and redirects like none.
+signedOutHeader(await rendered("/", ended));
+signInTo(await redirected("/account", ended), "/account");
 await link("Forgot password?");
+await heading("Forgot password?");
 await input("Email").fill(email);
 await shot("forgot-password");
 await click("Send reset link");
@@ -247,7 +348,7 @@ await visible("If you have an account, check your email for a reset link.");
 assert.equal(await input("Email").inputValue(), "");
 await page.locator('button[type="submit"]:enabled').waitFor();
 assert(hasChallenge());
-await page.goto(emailLink(origin, messages.shift() ?? "").href);
+await page.goto(emailLink(site, messages.shift() ?? "").href);
 const reset = crypto.randomUUID();
 await input("New password").waitFor();
 await shot("reset-password");
@@ -268,9 +369,21 @@ await input("Confirm password").fill(reset);
 await page.getByRole("alert").waitFor({ state: "hidden" });
 await click("Reset password");
 await visible("Password reset");
+// No issued code can be chosen, so the API's answer for this one is faked. Signing in from the
+// device link must return to the device page with the code as it was.
+const isNumericCode = (url: URL) =>
+  url.pathname === "/api/auth/device" && url.searchParams.get("user_code") === numericCode;
+const pending = { user_code: numericCode, client_id: "rofoundry-desktop", status: "pending" };
+await page.route(isNumericCode, (route) => route.fulfill({ json: pending }));
+await page.goto(site + numericDevice);
+await page.waitForURL((url) => url.pathname === "/sign-in");
+assert.equal(new URL(page.url()).searchParams.get("next"), numericDevice);
+await signIn(reset);
+await page.waitForURL(site + numericDevice);
+await visible(numericCode);
+await page.unroute(isNumericCode);
 const code = await issueCode(origin, site);
 await page.goto(code.verification_uri_complete);
-await signIn(reset);
 await visible(code.user_code);
 await shot("device");
 await click("Approve");
@@ -297,6 +410,7 @@ await visible(denied.user_code);
 await click("Deny");
 await visible("Device denied. You can close this page.");
 assert.deepEqual(errors, []);
+assert.deepEqual(apiRequests, [], "The browser must reach the API only through the site");
 console.log(
-  "Auth smoke passed. Account, purchase, password change and reset, device approval and sign-out, bearer /v1/me and denial.",
+  "Auth smoke passed. Server-rendered session, redirects, no token in pages, account, purchase, password change and reset, device approval and sign-out, bearer /v1/me and denial.",
 );
