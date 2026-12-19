@@ -2,15 +2,14 @@ import { Link } from "@tanstack/react-router";
 import { ArrowDownIcon } from "lucide-react";
 
 import { Eyebrow } from "@/components/Eyebrow";
-import { lifetimePrice, money, useCurrency } from "@/currency";
 import { buttonVariants } from "@/components/ui/button";
 import { localeParam, locales, useLocale, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { lifetimePrice, money } from "@/price";
 
 export function License() {
   const m = useMessages().home.license;
   const locale = useLocale();
-  const currency = useCurrency();
   return (
     <section id="license" className="px-(--edge) py-[clamp(4rem,8vw,9rem)] text-center">
       <Eyebrow className="justify-center">{m.label}</Eyebrow>
@@ -19,7 +18,7 @@ export function License() {
       </h2>
       <p>{m.body}</p>
       <p className="text-muted-foreground">
-        {m.price(money(locales[locale].tag, lifetimePrice[currency], currency))}
+        {m.price(money(locales[locale].tag, lifetimePrice, "EUR"))}
       </p>
       <div className="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
         <Link

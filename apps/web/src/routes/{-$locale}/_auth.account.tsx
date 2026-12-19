@@ -16,8 +16,8 @@ import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { lifetimePrice, money, useCurrency } from "@/currency";
 import { cn } from "@/lib/utils";
+import { lifetimePrice, money } from "@/price";
 import { getPurchaseStatus, installerUrl, startPurchase, type PurchaseStatus } from "@/purchase";
 
 export const Route = createFileRoute("/{-$locale}/_auth/account")({
@@ -269,7 +269,6 @@ function License() {
   const { connectionError } = messages.common;
   const t = messages.account.license;
   const localePath = useLocalePath();
-  const currency = useCurrency();
   // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
   const confirming = Route.useSearch().purchase === "complete";
   const initial = Route.useLoaderData();
@@ -344,7 +343,7 @@ function License() {
     title = t.lifetime;
     body = (
       <dl className="flex flex-wrap gap-x-8 gap-y-3 text-[0.95rem]">
-        <Fact label={t.price}>{money(messages.tag, lifetimePrice[currency], currency)}</Fact>
+        <Fact label={t.price}>{money(messages.tag, lifetimePrice, "EUR")}</Fact>
         <Fact label={t.taxes}>{t.included}</Fact>
       </dl>
     );

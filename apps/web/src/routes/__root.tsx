@@ -1,6 +1,5 @@
 import { HeadContent, Scripts, createRootRoute, useLocation } from "@tanstack/react-router";
 
-import { getCountry } from "@/currency";
 import { textFonts } from "@/fonts";
 import { locales, localizePath, splitLocale, useLocale, useMessages, type Locale } from "@/i18n";
 import { getSession } from "@/session";
@@ -11,9 +10,6 @@ export const Route = createRootRoute({
   // Every route reads `context.session`. Each load reads it again, so a session that ended on
   // the server shows as ended; hovering a link preloads the next one.
   beforeLoad: async () => ({ session: await getSession() }),
-  // The country picks the currency of the prices. It stays the same for the whole visit.
-  loader: () => getCountry(),
-  staleTime: Infinity,
   head: () => ({
     meta: [
       { charSet: "UTF-8" },
