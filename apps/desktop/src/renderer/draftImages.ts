@@ -361,8 +361,8 @@ export async function attachImages(
   // The images on their way count, so two pastes in a row cannot pass the limit.
   const room = Math.max(0, maxTurnImages - registry.get(images).length - registry.get(preparing));
   const taken = files.slice(0, room);
-  // A refusal in a batch that is still running must outlive this one.
-  const earlier = registry.get(preparing) ? registry.get(imageProblem(key)) : undefined;
+  // With nothing on its way, these files start afresh and the last refusal goes.
+  if (!registry.get(preparing)) registry.set(imageProblem(key), undefined);
   registry.set(preparing, registry.get(preparing) + taken.length);
   const refused = await Promise.all(
     taken.map((file) =>
@@ -374,7 +374,11 @@ export async function attachImages(
       }),
     ),
   );
-  const problem = refused.find(Boolean) ?? (files.length > room ? "count" : undefined) ?? earlier;
+  // Batches that overlap end in turn. One without a refusal keeps the refusal of another.
+  const problem =
+    refused.find(Boolean) ??
+    (files.length > room ? "count" : undefined) ??
+    registry.get(imageProblem(key));
   registry.set(imageProblem(key), problem);
   if (registry.get(preparing)) return;
   const send = sends.get(key);

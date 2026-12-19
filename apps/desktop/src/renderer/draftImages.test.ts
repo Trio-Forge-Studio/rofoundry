@@ -382,6 +382,27 @@ it("drops a waiting send when an image is refused", async () => {
   assert.strictEqual(sends, 0);
 });
 
+it("keeps a refusal and drops a waiting send when a clean batch overlaps it", async () => {
+  const key = thread();
+  const registry = AtomRegistry.make();
+  let sends = 0;
+  const refusing = attachImages(registry, key, [file("notes.pdf", "x"), file("a.png")], prepare);
+  // The second batch is attached while the first is still being prepared.
+  const clean = attachImages(registry, key, [file("b.png"), file("c.png")], prepare);
+  assert.isTrue(sendAfterImages(registry, key, () => sends++));
+  await refusing;
+  assert.strictEqual(registry.get(imageProblem(key)), "type");
+  await clean;
+  assert.deepStrictEqual(names(registry.get(draftImages(key))), ["a.png", "b.png", "c.png"]);
+  assert.strictEqual(registry.get(imageProblem(key)), "type");
+  assert.strictEqual(sends, 0);
+
+  // The next attachment starts afresh: its own outcome replaces the old refusal.
+  await attachImages(registry, key, [file("d.png")], prepare);
+  assert.isUndefined(registry.get(imageProblem(key)));
+  assert.strictEqual(sends, 0);
+});
+
 it("drops the limit message once the draft has room again", async () => {
   const key = thread();
   const registry = AtomRegistry.make();
