@@ -11,10 +11,12 @@ import {
   type DictationView,
 } from "./speech/dictation.ts";
 import {
+  pushToTalkKey,
   voicePreferencesAtom,
   type IndicatorLook,
   type IndicatorPosition,
 } from "./speech/preferences.ts";
+import { pushToTalkKeyName } from "./speech/pushToTalkKey.ts";
 import { AutoLevel, Ink, Scope, type ScopeMode } from "./speech/scope.ts";
 import { Hint } from "./ui/tooltip.tsx";
 import "./voice-indicator.css";
@@ -227,12 +229,13 @@ export function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; di
   const dictation = useAtomValue(dictationControlAtom);
   const phase = useAtomValue(dictationAtom, (view) => composerPhase(view, draftKey));
   const cleanup = useAtomValue(voicePreferencesAtom, (preferences) => preferences.cleanup);
+  const key = useAtomValue(voicePreferencesAtom, pushToTalkKey);
   const plate = useVoicePlate(draftKey, "composer");
   const active = phase !== "idle";
   const action = micAction(t, phase, cleanup);
   const processing = phase === "finishing" || phase === "cleaning";
   return (
-    <Hint side="top" label={action ?? t.dictateHint}>
+    <Hint side="top" label={action ?? t.dictateHint(pushToTalkKeyName(key, t))}>
       <button
         type="button"
         {...(plate ? plateAttributes("composer", plate) : { className: "thread-mic" })}

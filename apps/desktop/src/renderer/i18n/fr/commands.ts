@@ -48,6 +48,7 @@ export const commands = {
   change: "Modifier le raccourci",
   remove: "Supprimer le raccourci",
   reset: "Rétablir la valeur par défaut",
+  pushToTalk: "Dictée : maintenir pour parler",
   command: "Commande",
   newShortcut: "Nouveau raccourci",
   save: "Enregistrer",

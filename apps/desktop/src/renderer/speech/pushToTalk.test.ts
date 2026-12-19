@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Dictation } from "./dictation.ts";
+import { setVoicePreferences } from "./preferences.ts";
 import { bindPushToTalk, pushToTalk, up, type Hold, type KeyInput } from "./pushToTalk.ts";
+import { defaultPushToTalkKey } from "./pushToTalkKey.ts";
 
 const down = (code: string, timeStamp: number, repeat = false): KeyInput => ({
   type: "keydown",
@@ -20,34 +22,37 @@ const release = (code: string, timeStamp: number): KeyInput => ({
 const blur: KeyInput = { type: "blur" };
 const elapsed: KeyInput = { type: "elapsed" };
 
-function play(sequence: readonly KeyInput[]) {
+function play(sequence: readonly KeyInput[], key = defaultPushToTalkKey) {
   let hold: Hold = up;
   return sequence.map((input) => {
-    const step = pushToTalk(hold, input);
+    const step = pushToTalk(hold, input, key);
     hold = step.hold;
     return step.action ?? (step.prevent ? "prevent" : "-");
   });
 }
 
 describe("pushToTalk", () => {
-  it("starts once Right Alt is held past the pending window, and releases on its keyup", () => {
-    expect(play([down("AltRight", 100), elapsed, release("AltRight", 900)])).toEqual([
+  it("starts once Right Ctrl is held past the pending window, and releases on its keyup", () => {
+    expect(defaultPushToTalkKey).toBe("ControlRight");
+    expect(play([down("ControlRight", 100), elapsed, release("ControlRight", 900)])).toEqual([
       "-",
       "start",
       "release",
     ]);
-    expect(pushToTalk({ key: "held", since: 100 }, release("AltRight", 900)).prevent).toBe(true);
+    expect(
+      pushToTalk({ key: "held", since: 100 }, release("ControlRight", 900), "ControlRight").prevent,
+    ).toBe(true);
   });
 
-  it("starts nothing for a Right Alt tap shorter than the pending window", () => {
-    expect(play([down("AltRight", 100), release("AltRight", 160), elapsed])).toEqual([
+  it("starts nothing for a Right Ctrl tap shorter than the pending window", () => {
+    expect(play([down("ControlRight", 100), release("ControlRight", 160), elapsed])).toEqual([
       "-",
       "prevent",
       "-",
     ]);
   });
 
-  it("ignores the Control keys that an AltGr layout adds around Right Alt", () => {
+  it("starts nothing for AltGr, which Windows sends as Left Ctrl and Right Alt", () => {
     expect(
       play([
         down("ControlLeft", 100),
@@ -55,55 +60,76 @@ describe("pushToTalk", () => {
         elapsed,
         down("ControlLeft", 600, true),
         down("AltRight", 600, true),
+        down("Digit0", 700),
+        release("Digit0", 760),
         release("ControlLeft", 900),
         release("AltRight", 900),
       ]),
-    ).toEqual(["-", "-", "start", "-", "-", "-", "release"]);
+    ).toEqual(["-", "-", "-", "-", "-", "-", "-", "-", "-"]);
   });
 
-  it("ignores an AltGr Control key that arrives after Right Alt with the same time stamp", () => {
-    expect(
-      play([down("AltRight", 100), down("ControlLeft", 100), elapsed, release("AltRight", 700)]),
-    ).toEqual(["-", "-", "start", "release"]);
+  it("starts nothing when Right Ctrl is the Ctrl of a shortcut, and lets the shortcut through", () => {
+    for (const code of ["KeyC", "KeyV", "Enter"]) {
+      expect(
+        play([
+          down("ControlRight", 100),
+          down(code, 180),
+          elapsed,
+          release(code, 240),
+          release("ControlRight", 400),
+        ]),
+      ).toEqual(["-", "-", "-", "-", "prevent"]);
+      expect(
+        pushToTalk({ key: "pending", since: 100 }, down(code, 180), "ControlRight").prevent,
+      ).toBe(false);
+    }
   });
 
-  it("lets AltGr characters through without starting a dictation", () => {
-    const sequence = [
-      down("ControlLeft", 100),
-      down("AltRight", 100),
-      down("Digit0", 220),
-      release("Digit0", 300),
-      down("Digit2", 380),
-      elapsed,
-      release("Digit2", 450),
-      release("ControlLeft", 520),
-      release("AltRight", 520),
-    ];
-    expect(play(sequence)).toEqual(["-", "-", "-", "-", "-", "-", "-", "-", "prevent"]);
-    expect(pushToTalk({ key: "pending", since: 100 }, down("Digit0", 220)).prevent).toBe(false);
+  it("stays out of the shortcuts that follow while Right Ctrl remains down", () => {
+    expect(
+      play([
+        down("ControlRight", 100),
+        down("KeyA", 150),
+        release("KeyA", 200),
+        elapsed,
+        down("KeyC", 600),
+        release("KeyC", 650),
+        release("ControlRight", 900),
+      ]),
+    ).toEqual(["-", "-", "-", "-", "-", "-", "prevent"]);
   });
 
-  it("starts nothing when Right Alt is the Alt of a shortcut", () => {
-    expect(
-      play([down("AltRight", 100), down("Tab", 180), elapsed, release("AltRight", 400)]),
-    ).toEqual(["-", "-", "-", "prevent"]);
+  it("cancels when a shortcut key goes down after the start, and lets it through", () => {
+    for (const code of ["KeyC", "ControlLeft", "Escape"])
+      expect(
+        play([down("ControlRight", 100), elapsed, down(code, 400), release("ControlRight", 800)]),
+      ).toEqual(["-", "start", "cancel", "prevent"]);
+    expect(pushToTalk({ key: "held", since: 100 }, down("KeyC", 400), "ControlRight").prevent).toBe(
+      false,
+    );
   });
 
-  it("cancels when another key goes down after the start, a real Control press included", () => {
+  it("cancels when AltGr goes down after the start", () => {
     expect(
-      play([down("AltRight", 100), elapsed, down("ControlLeft", 400), release("AltRight", 800)]),
-    ).toEqual(["-", "start", "cancel", "prevent"]);
-    expect(
-      play([down("AltRight", 100), elapsed, down("Escape", 400), release("AltRight", 800)]),
-    ).toEqual(["-", "start", "cancel", "prevent"]);
+      play([
+        down("ControlRight", 100),
+        elapsed,
+        down("ControlLeft", 400),
+        down("AltRight", 400),
+        down("Digit0", 500),
+        release("ControlRight", 800),
+      ]),
+    ).toEqual(["-", "start", "cancel", "-", "-", "prevent"]);
   });
 
   it("releases on Enter after the start and lets Enter through to send", () => {
     expect(
-      play([down("AltRight", 100), elapsed, down("Enter", 900), release("AltRight", 950)]),
+      play([down("ControlRight", 100), elapsed, down("Enter", 900), release("ControlRight", 950)]),
     ).toEqual(["-", "start", "release", "prevent"]);
-    expect(pushToTalk({ key: "held", since: 100 }, down("Enter", 900)).prevent).toBe(false);
-    expect(play([down("AltRight", 100), elapsed, down("NumpadEnter", 900)])).toEqual([
+    expect(
+      pushToTalk({ key: "held", since: 100 }, down("Enter", 900), "ControlRight").prevent,
+    ).toBe(false);
+    expect(play([down("ControlRight", 100), elapsed, down("NumpadEnter", 900)])).toEqual([
       "-",
       "start",
       "release",
@@ -111,19 +137,23 @@ describe("pushToTalk", () => {
   });
 
   it("treats a window blur while held as a release, and drops a pending press", () => {
-    expect(play([down("AltRight", 100), elapsed, blur, release("AltRight", 900)])).toEqual([
+    expect(play([down("ControlRight", 100), elapsed, blur, release("ControlRight", 900)])).toEqual([
       "-",
       "start",
       "release",
       "-",
     ]);
-    expect(play([down("AltRight", 100), blur, elapsed])).toEqual(["-", "-", "-"]);
+    expect(play([down("ControlRight", 100), blur, elapsed])).toEqual(["-", "-", "-"]);
     expect(play([blur])).toEqual(["-"]);
   });
 
-  it("does not start on Left Alt or on a key repeat that arrives without its first press", () => {
-    expect(play([down("AltLeft", 100), elapsed, release("AltLeft", 400)])).toEqual(["-", "-", "-"]);
-    expect(play([down("AltRight", 100, true), elapsed, release("AltRight", 400)])).toEqual([
+  it("does not start on Left Ctrl or on a key repeat that arrives without its first press", () => {
+    expect(play([down("ControlLeft", 100), elapsed, release("ControlLeft", 400)])).toEqual([
+      "-",
+      "-",
+      "-",
+    ]);
+    expect(play([down("ControlRight", 100, true), elapsed, release("ControlRight", 400)])).toEqual([
       "-",
       "-",
       "-",
@@ -133,14 +163,83 @@ describe("pushToTalk", () => {
   it("starts again after a full release", () => {
     expect(
       play([
-        down("AltRight", 100),
+        down("ControlRight", 100),
         elapsed,
-        release("AltRight", 500),
-        down("AltRight", 900),
+        release("ControlRight", 500),
+        down("ControlRight", 900),
         elapsed,
-        release("AltRight", 1300),
+        release("ControlRight", 1300),
       ]),
     ).toEqual(["-", "start", "release", "-", "start", "release"]);
+  });
+});
+
+describe("pushToTalk with a recorded key", () => {
+  it("starts on the recorded key and no longer on Right Ctrl", () => {
+    expect(
+      play([down("ShiftRight", 100), elapsed, release("ShiftRight", 900)], "ShiftRight"),
+    ).toEqual(["-", "start", "release"]);
+    expect(
+      play([down("ControlRight", 100), elapsed, release("ControlRight", 900)], "ShiftRight"),
+    ).toEqual(["-", "-", "-"]);
+  });
+
+  it("keeps a function key from its own action and from a command while it is held", () => {
+    expect(
+      play([down("F8", 100), elapsed, down("F8", 600, true), release("F8", 900)], "F8"),
+    ).toEqual(["prevent", "start", "prevent", "release"]);
+    expect(play([down("F8", 100), down("KeyA", 150), down("F8", 600, true)], "F8")).toEqual([
+      "prevent",
+      "-",
+      "prevent",
+    ]);
+    expect(play([down("F9", 100), elapsed], "F8")).toEqual(["-", "-"]);
+  });
+
+  it("ignores the Control keys that an AltGr layout adds around a recorded Right Alt", () => {
+    expect(
+      play(
+        [
+          down("ControlLeft", 100),
+          down("AltRight", 100),
+          elapsed,
+          down("ControlLeft", 600, true),
+          down("AltRight", 600, true),
+          release("ControlLeft", 900),
+          release("AltRight", 900),
+        ],
+        "AltRight",
+      ),
+    ).toEqual(["-", "-", "start", "-", "-", "-", "release"]);
+    expect(
+      play(
+        [down("AltRight", 100), down("ControlLeft", 100), elapsed, release("AltRight", 700)],
+        "AltRight",
+      ),
+    ).toEqual(["-", "-", "start", "release"]);
+  });
+
+  it("cancels a recorded Right Alt on an AltGr character and on a real Control press", () => {
+    expect(
+      play(
+        [
+          down("ControlLeft", 100),
+          down("AltRight", 100),
+          down("Digit0", 220),
+          elapsed,
+          release("Digit0", 300),
+          release("ControlLeft", 520),
+          release("AltRight", 520),
+        ],
+        "AltRight",
+      ),
+    ).toEqual(["-", "-", "-", "-", "-", "-", "prevent"]);
+    expect(
+      play(
+        [down("AltRight", 100), elapsed, down("ControlLeft", 400), release("AltRight", 800)],
+        "AltRight",
+      ),
+    ).toEqual(["-", "start", "cancel", "prevent"]);
   });
 });
 
@@ -155,6 +254,7 @@ function page(open: readonly string[] = []) {
     addEventListener: (type: string, listener: (event: unknown) => void) =>
       listeners.set(type, listener),
     removeEventListener: () => undefined,
+    localStorage: { setItem: () => undefined },
   });
   vi.stubGlobal("document", {
     activeElement: {
@@ -215,15 +315,51 @@ describe("bindPushToTalk", () => {
     vi.unstubAllGlobals();
   });
 
-  it("drops only the press's own recording when an AltGr character follows a long hold", () => {
+  it("drops only the press's own recording when a shortcut follows a long hold on Right Ctrl", () => {
     vi.useFakeTimers();
     const p = page();
-    p.press("keydown", "ControlLeft", "Control", 100);
-    p.press("keydown", "AltRight", "AltGraph", 100);
+    p.press("keydown", "ControlRight", "Control", 100);
     vi.advanceTimersByTime(250);
-    p.press("keydown", "Digit2", "é", 400);
-    p.press("keyup", "AltRight", "AltGraph", 500);
+    const copy = p.press("keydown", "KeyC", "c", 400);
+    p.press("keyup", "ControlRight", "Control", 500);
     expect(p.calls).toEqual(["start " + thread, "drop"]);
+    expect(copy.prevented).toBe(false);
+    p.unbind();
+  });
+
+  it("leaves a quick Right Ctrl shortcut and AltGr alone", () => {
+    vi.useFakeTimers();
+    const p = page();
+    p.press("keydown", "ControlRight", "Control", 100);
+    p.press("keydown", "KeyV", "v", 150);
+    vi.advanceTimersByTime(250);
+    p.press("keyup", "ControlRight", "Control", 500);
+    p.press("keydown", "ControlLeft", "Control", 600);
+    p.press("keydown", "AltRight", "AltGraph", 600);
+    vi.advanceTimersByTime(250);
+    p.press("keyup", "AltRight", "AltGraph", 900);
+    expect(p.calls).toEqual([]);
+    p.unbind();
+  });
+
+  it("uses a recorded key from its next press, and Right Ctrl again after a reset", () => {
+    vi.useFakeTimers();
+    const p = page();
+    const hold = (code: string, at: number) => {
+      const event = p.press("keydown", code, code, at);
+      vi.advanceTimersByTime(250);
+      p.press("keyup", code, code, at + 400);
+      return event;
+    };
+    setVoicePreferences({ pushToTalkKey: "F8" });
+    hold("ControlRight", 100);
+    expect(p.calls).toEqual([]);
+    expect(hold("F8", 1000).prevented).toBe(true);
+    expect(p.calls).toEqual(["start " + thread, "release"]);
+    setVoicePreferences({ pushToTalkKey: undefined });
+    hold("F8", 2000);
+    hold("ControlRight", 3000);
+    expect(p.calls).toEqual(["start " + thread, "release", "start " + thread, "release"]);
     p.unbind();
   });
 

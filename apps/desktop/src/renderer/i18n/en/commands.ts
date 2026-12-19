@@ -47,6 +47,7 @@ export const commands = {
   change: "Change shortcut",
   remove: "Remove shortcut",
   reset: "Reset to default",
+  pushToTalk: "Dictation: Hold to talk",
   command: "Command",
   newShortcut: "New shortcut",
   save: "Save",

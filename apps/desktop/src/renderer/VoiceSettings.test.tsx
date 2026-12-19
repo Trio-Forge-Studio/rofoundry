@@ -3,6 +3,8 @@ import type { SpeechModelState } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadMessages } from "./i18n/catalog.ts";
+import { messagesAtom, type Messages } from "./i18n/runtime.ts";
 import { defaults, type ProviderSettings } from "./modelPreferences.ts";
 import {
   defaultVoicePreferences,
@@ -21,12 +23,17 @@ vi.mock("./providerSettings.ts", async (original) => {
 
 const model = { id: "parakeet-unified-en-0.6b", name: "Parakeet", bytes: 731_000_000 } as const;
 
-function render(download: SpeechModelState, voice: Partial<VoicePreferences> = {}) {
+function render(
+  download: SpeechModelState,
+  voice: Partial<VoicePreferences> = {},
+  messages?: Messages,
+) {
   return renderToStaticMarkup(
     <RegistryProvider
       initialValues={[
         [speechStatusAtom, AsyncResult.success({ model, download, device: null })],
         [voicePreferencesAtom, { ...defaultVoicePreferences, ...voice }],
+        ...(messages ? [[messagesAtom, messages] as const] : []),
       ]}
     >
       <VoiceSettings openProviders={() => undefined} />
@@ -35,9 +42,12 @@ function render(download: SpeechModelState, voice: Partial<VoicePreferences> = {
 }
 
 function announced(download: SpeechModelState) {
-  return [
-    ...render(download).matchAll(/role="(?:status|alert)"[^>]*>([\s\S]*?)<\/(?:p|span)>/g),
-  ].map(([, text = ""]) => text.replace(/<[^>]+>/g, "").trim());
+  return (
+    [...render(download).matchAll(/role="(?:status|alert)"[^>]*>([\s\S]*?)<\/(?:p|span)>/g)]
+      .map(([, text = ""]) => text.replace(/<[^>]+>/g, "").trim())
+      // The key recorder's status is silent until it records.
+      .filter((text) => text !== "")
+  );
 }
 
 const downloading = (received: number): SpeechModelState => ({
@@ -234,5 +244,30 @@ describe("Indicator", () => {
     const html = render({ state: "ready" }, { look: "dots", position: "composer" });
     expect(pressed(html, "Indicator style")).toEqual(["Dot scope"]);
     expect(pressed(html, "Indicator position")).toEqual(["Composer"]);
+  });
+});
+
+describe("Hold to talk", () => {
+  const recorder = (html: string) =>
+    html.match(/<button[^>]*aria-label="Hold to talk, ([^"]*)"[\s\S]*?<\/button>/);
+
+  it("shows Right Ctrl until a key is recorded, with no way back to offer", () => {
+    const html = render({ state: "ready" });
+    expect(recorder(html)?.[1]).toBe("Right Ctrl");
+    expect(recorder(html)?.[0]).toContain("<kbd");
+    expect(disabled(html, "Reset to default")).toBe(true);
+  });
+
+  it("shows the recorded key and offers the way back to the default", () => {
+    const html = render({ state: "ready" }, { pushToTalkKey: "F8" });
+    expect(recorder(html)?.[1]).toBe("F8");
+    expect(disabled(html, "Reset to default")).toBe(false);
+  });
+
+  it("names the row and the key in French", async () => {
+    const html = render({ state: "ready" }, {}, await loadMessages("fr"));
+    expect(html).toContain('aria-label="Maintenir pour parler, Ctrl droite"');
+    expect(html).toContain(">Ctrl droite</kbd>");
+    expect(disabled(html, "Rétablir la valeur par défaut")).toBe(true);
   });
 });

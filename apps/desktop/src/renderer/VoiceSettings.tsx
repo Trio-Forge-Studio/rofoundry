@@ -5,8 +5,11 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlert, CircleCheck, Download, Plus, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, Plus, RotateCcw, X } from "lucide-react";
 import { type ReactElement, useState } from "react";
+import { KeyRecorder } from "./keybindings/KeyRecorder.tsx";
+import { getKeybindingRules } from "./keybindings/store.ts";
+import { Warning } from "./keybindings/WhenBuilder.tsx";
 import {
   availableCleanupModel,
   availableOwnCleanupModel,
@@ -27,11 +30,18 @@ import {
   removeDictionaryWord,
 } from "./speech/dictionary.ts";
 import {
+  pushToTalkKey,
   setVoicePreferences,
   voicePreferencesAtom,
   type IndicatorLook,
   type IndicatorPosition,
 } from "./speech/preferences.ts";
+import {
+  canHold,
+  defaultPushToTalkKey,
+  isKeyAlone,
+  pushToTalkKeyName,
+} from "./speech/pushToTalkKey.ts";
 import {
   cancelSpeechModelDownloadAtom,
   deleteSpeechModelAtom,
@@ -434,6 +444,52 @@ function Indicator() {
   );
 }
 
+/** The key to hold: the recorder waits past a key that types, and names the command a key belongs to. */
+function HoldKey() {
+  const { appearance: t, commands } = useMessages();
+  const key = useAtomValue(voicePreferencesAtom, pushToTalkKey);
+  const [taken, setTaken] = useState<readonly string[]>([]);
+  const read = ({ code }: KeyboardEvent) => {
+    if (!canHold(code)) return undefined;
+    const labels = new Set(
+      getKeybindingRules()
+        .filter(({ shortcut }) => isKeyAlone(shortcut, code))
+        .map(({ command }) => commands.labels[command]),
+    );
+    setTaken([...labels].toSorted());
+    return labels.size ? undefined : code;
+  };
+  return (
+    <div className="pref-line">
+      <strong>{t.holdToTalk}</strong>
+      <div className="flex items-center gap-1" onBlur={() => setTaken([])}>
+        {taken.length > 0 && <Warning message={commands.conflict(taken)} />}
+        <KeyRecorder
+          parts={[pushToTalkKeyName(key, t)]}
+          label={t.holdToTalk}
+          prompt={t.pressKey}
+          read={read}
+          onRecord={(code) =>
+            setVoicePreferences({ pushToTalkKey: code === defaultPushToTalkKey ? undefined : code })
+          }
+        />
+        <button
+          className="icon"
+          aria-label={commands.reset}
+          title={commands.reset}
+          disabled={key === defaultPushToTalkKey}
+          onClick={() => {
+            setTaken([]);
+            setVoicePreferences({ pushToTalkKey: undefined });
+          }}
+        >
+          <RotateCcw size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function VoiceSettings({ openProviders }: { openProviders: () => void }) {
   const t = useMessages().appearance;
   const result = useAtomValue(speechStatusAtom);
@@ -451,13 +507,7 @@ export function VoiceSettings({ openProviders }: { openProviders: () => void }) 
               <p>{deviceText(t, result.value.device)}</p>
             </div>
           </div>
-          <div className="pref-line">
-            <div>
-              <strong>{t.shortcut}</strong>
-              <p>{t.shortcutHint}</p>
-            </div>
-            <kbd className="bg-panel py-0.5">{t.rightAlt}</kbd>
-          </div>
+          <HoldKey />
         </div>
       ) : (
         <p role="status" className="text-muted">

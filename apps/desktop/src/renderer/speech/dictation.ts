@@ -285,7 +285,7 @@ export class Dictation {
     return [...this.#composers.keys()].find((target) => target === key);
   }
 
-  /** Right Alt went down: it ends the recording that runs, or records here. */
+  /** The push-to-talk key went down: it ends the recording that runs, or records here. */
   start(target: DraftKey) {
     if (this.#recording()) this.release();
     else this.#begin(target);
@@ -342,7 +342,7 @@ export class Dictation {
     return true;
   }
 
-  /** A key typed during a Right Alt hold: drops the recording the press started, never a text on its way. */
+  /** A key typed during a hold: drops the recording the press started, never a text on its way. */
   drop() {
     const recording = this.#recording();
     if (recording) this.#drop(recording);

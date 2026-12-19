@@ -554,7 +554,7 @@ describe("Dictation", () => {
     expect(t.server.filter((call) => call === "dictate")).toHaveLength(1);
   });
 
-  it("finishes a recording started with the button when Right Alt is pressed", async () => {
+  it("finishes a recording started with the button when the push-to-talk key is pressed", async () => {
     const t = rig();
     t.dictation.toggle(thread);
     t.microphone().open();
