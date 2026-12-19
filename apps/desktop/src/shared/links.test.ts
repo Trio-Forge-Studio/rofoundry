@@ -1,7 +1,6 @@
-import * as Option from "effect/Option";
 import { expect, it } from "vitest";
 
-import * as WebLink from "./WebLink.ts";
+import { webAddress } from "./links.ts";
 
 it.each([
   ["https://example.com/a?b=1#c", "https://example.com/a?b=1#c"],
@@ -11,8 +10,10 @@ it.each([
   ],
   ["HTTPS://Example.com", "https://example.com/"],
   ["https://example.com/a b", "https://example.com/a%20b"],
+  // A Cyrillic "а": the browser gets the encoded host, so that is what the hub shows.
+  ["https://аpple.com/", "https://xn--pple-43d.com/"],
 ])("opens the web page %s", (address, expected) => {
-  expect(WebLink.parse(address)).toEqual(Option.some(expected));
+  expect(webAddress(address)).toBe(expected);
 });
 
 it.each([
@@ -29,6 +30,11 @@ it.each([
   "//example.com/a",
   "/docs",
   "example.com",
+  "https://",
+  "https://example.com:99999",
+  "https://accounts.roblox.com@evil.example/login",
+  "https://user:secret@example.com/",
+  "https://:secret@example.com/",
   " ",
   "",
   undefined,
@@ -36,5 +42,5 @@ it.each([
   { href: "https://example.com/" },
   ["https://example.com/"],
 ])("refuses %j", (address) => {
-  expect(WebLink.parse(address)).toEqual(Option.none());
+  expect(webAddress(address)).toBeUndefined();
 });

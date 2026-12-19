@@ -2,7 +2,7 @@ import { useMessages } from "./i18n/runtime.ts";
 import { createHtmlSession } from "@pierre/words";
 import { fromHtml } from "hast-util-from-html";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
-import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
+import { toJsxRuntime, type Components, type ExtraProps } from "hast-util-to-jsx-runtime";
 import { Check, Copy } from "lucide-react";
 import {
   Children,
@@ -19,7 +19,7 @@ import {
 } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { InlineCode, MessageText } from "./FileChip.tsx";
-import { isWebLink, WebLink } from "./WebLink.tsx";
+import { WebLink } from "./WebLink.tsx";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
 const Streaming = createContext(false);
@@ -158,6 +158,10 @@ function MermaidDiagram({ code }: { code: string }) {
   );
 }
 
+type Element = NonNullable<ExtraProps["node"]>;
+const textOf = (node: Element | Element["children"][number]): string =>
+  "value" in node ? node.value : "children" in node ? node.children.map(textOf).join("") : "";
+
 const components: Partial<Components> = {
   code: ({ children }) => <InlineCode>{children}</InlineCode>,
   p: ({ children }) => (
@@ -224,8 +228,11 @@ const components: Partial<Components> = {
       </CodeFence>
     );
   },
-  a: ({ href, children }) =>
-    href && isWebLink(href) ? <WebLink href={href}>{children}</WebLink> : <>{children}</>,
+  a: ({ href, node, children }) => (
+    <WebLink href={href ?? ""} text={node && textOf(node)}>
+      {children}
+    </WebLink>
+  ),
   img: ({ alt }) => <>{alt}</>,
   table: ({ children }) => (
     <div className="overflow-x-auto">

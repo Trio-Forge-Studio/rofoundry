@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import { BrowserWindow } from "electron";
 import type * as Electron from "electron";
 
 import type { AppInfo } from "../../shared/bootstrap.ts";
@@ -471,6 +472,59 @@ const readPage = `(async () => {
   return { readyAt, settingsMs, projectsMs, title: document.title, appVersion, projectCount, text: document.body.innerText };
 })()`;
 
+const openLinks = `(() => {
+  const denied = ["https://example.com/smoke-link", "file:///C:/Windows/System32/calc.exe"]
+    .map(address => window.open(address) === null);
+  for (const href of ["data:text/plain,smoke", URL.createObjectURL(new Blob(["smoke"]))]) {
+    const save = document.createElement("a");
+    save.href = href;
+    save.download = "smoke.txt";
+    save.click();
+  }
+  return denied;
+})()`;
+
+/**
+ * Opens a web link and a file link from the page, then saves a foreign file and one the page made.
+ * The window must stay the only one, on the hub, and refuse the foreign file alone. The launcher
+ * checks that the app named the web link and no other.
+ */
+const checkLinks = Effect.fn("Smoke.checkLinks")(function* (window: Electron.BrowserWindow) {
+  const url = window.webContents.getURL();
+  const { session } = window.webContents;
+  const downloads = new Promise<string>((resolve) => {
+    const seen: Array<string> = [];
+    const listener = (event: Electron.Event, item: Electron.DownloadItem) => {
+      seen.push(item.getURL().split(":", 1)[0] + (event.defaultPrevented ? " refused" : " saved"));
+      // A save dialog must not appear on the desktop.
+      event.preventDefault();
+      if (seen.length < 2) return;
+      session.off("will-download", listener);
+      resolve(seen.toSorted().join());
+    };
+    session.on("will-download", listener);
+  });
+  const denied = yield* Effect.tryPromise({
+    try: (): Promise<unknown> => window.webContents.executeJavaScript(openLinks, true),
+    catch: (cause) => new SmokeError({ reason: String(cause) }),
+  });
+  const saved = yield* Effect.promise(() => downloads).pipe(
+    Effect.timeoutOrElse({
+      duration: "5 seconds",
+      orElse: () => Effect.fail(new SmokeError({ reason: "The downloads never started" })),
+    }),
+  );
+  const reason =
+    saved !== "blob saved,data refused"
+      ? "Expected the window to save its own file and refuse a foreign one, got " + saved
+      : !Array.isArray(denied) || denied.length !== 2 || denied.some((value) => value !== true)
+        ? "A link opened a window in the hub"
+        : BrowserWindow.getAllWindows().length !== 1 || window.webContents.getURL() !== url
+          ? "A link moved the window off the hub"
+          : undefined;
+  return yield* reason ? Effect.fail(new SmokeError({ reason })) : Effect.void;
+});
+
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */
 export const run = Effect.fn("Smoke.run")(function* (
   window: Electron.BrowserWindow,
@@ -483,14 +537,16 @@ export const run = Effect.fn("Smoke.run")(function* (
 
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
+  const explain = <A, R>(check: Effect.Effect<A, SmokeError, R>) =>
+    Effect.tapError(check, (error) =>
+      fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
+    );
   const page = yield* Effect.tryPromise({
     try: () => window.webContents.executeJavaScript(readPage, true),
     catch: (cause) => new SmokeError({ reason: String(cause) }),
-  }).pipe(
-    Effect.tapError((error) =>
-      fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
-    ),
-  );
+  }).pipe(explain);
+  // A visible window would open the page in the user's browser.
+  if (window.webContents.isOffscreen()) yield* checkLinks(window).pipe(explain);
   const report = yield* Schema.decodeUnknownEffect(PageReport)(page).pipe(
     Effect.mapError((error) => new SmokeError({ reason: error.message })),
   );

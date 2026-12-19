@@ -194,7 +194,7 @@ function launch() {
   if (headed) args.push("--headed");
   const child = NodeChildProcess.spawn(electron, args, {
     cwd: packaged ? workDirectory : desktopDirectory,
-    stdio: "inherit",
+    stdio: ["inherit", "pipe", "inherit"],
     env: electronEnvironment({
       ROFOUNDRY_HOME: home,
       ROFOUNDRY_SMOKE_WSL: linux?.distro ?? "",
@@ -202,6 +202,11 @@ function launch() {
     }),
   });
   active = child;
+  let output = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    output += chunk;
+    process.stdout.write(chunk);
+  });
   const timeout = setTimeout(() => {
     process.stderr.write(`smoke: FAIL, the app did not finish within ${TIMEOUT_MS / 1000} s\n`);
     killTree(child);
@@ -267,6 +272,10 @@ function launch() {
       process.stdout.write(
         `smoke: ${linux ? "WSL2 " + linux.distro : "Windows"} database ${database}\n`,
       );
+      // The app names a link instead of opening the browser. A headed run skips the link check.
+      const links = output.split(/\r?\n/).filter((line) => line.startsWith("link "));
+      if (links.join() !== (headed ? "" : "link https://example.com/smoke-link"))
+        failures.push(`expected the app to open one web link, got ${JSON.stringify(links)}`);
       if (report.projectCount !== 1 || !report.text.includes("Release launch check"))
         failures.push("the seeded project and thread did not open");
       if (!linux) {

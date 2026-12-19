@@ -2,49 +2,71 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { Copy } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { webAddress } from "../shared/links.ts";
 import { useMessages } from "./i18n/runtime.ts";
-
-export const isWebLink = (href: string) => /^https?:\/\//i.test(href);
 
 /** The web addresses in plain text, without the punctuation of the sentence around them. */
 export function webLinkMatches(text: string) {
-  return Array.from(text.matchAll(/https?:\/\/[^\s<>"'`]+/gi), (match) => {
+  return Array.from(text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)).flatMap((match) => {
     let href = match[0];
     while (
       /[.,;:!?]$/.test(href) ||
       (href.endsWith(")") && href.split("(").length < href.split(")").length)
     )
       href = href.slice(0, -1);
-    return { index: match.index, href };
+    return webAddress(href) ? [{ index: match.index, href }] : [];
   });
 }
 
-/** A link to a web page. The main process opens it in the browser, so the window stays on the hub. */
+/** True when a link reads as a web address but does not show the host that the browser will open. */
+function misnames(text: string, address: string) {
+  const name = text.trim();
+  if (!/^(?:https?:\/\/|www\.)/i.test(name)) return false;
+  const named = webAddress(/^www\./i.test(name) ? "http://" + name : name);
+  const { host, hostname } = new URL(address);
+  return !named || new URL(named).host !== host || !name.toLowerCase().includes(hostname);
+}
+
+/**
+ * A link to a web page. The main process opens it in the browser, so the window stays on the hub.
+ * An address the main process would refuse stays plain text. `text` is what the link reads as, when
+ * its content is more than a string.
+ */
 export function WebLink({
   href,
+  text,
   className = "text-mark underline underline-offset-2",
-  children = href,
+  children,
 }: {
   href: string;
+  text?: string;
   className?: string;
   children?: ReactNode;
 }) {
   const t = useMessages().threads;
+  const address = webAddress(href);
+  const name = text ?? (typeof children === "string" ? children : href);
+  if (!address) return <>{children ?? name}</>;
+  const real = misnames(name, address);
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger
-        render={<a href={href} target="_blank" rel="noreferrer" />}
+        render={<a href={address} target="_blank" rel="noreferrer" />}
         className={className}
-        title={children === href ? undefined : href}
+        title={real || webAddress(name.trim()) === address ? undefined : address}
+        // Chromium saves a link on Alt+click by itself, which would skip the main process.
+        onClick={(event) => {
+          if (event.altKey) event.preventDefault();
+        }}
       >
-        {children}
+        {real ? address : (children ?? name)}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Positioner className="isolate z-50">
           <ContextMenu.Popup className="dropdown-glass min-w-40 rounded-lg p-1 text-[13px] outline-none">
             <ContextMenu.Item
               className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-raised data-highlighted:text-raised-ink"
-              onClick={() => void navigator.clipboard.writeText(href).catch(() => undefined)}
+              onClick={() => void navigator.clipboard.writeText(address).catch(() => undefined)}
             >
               <Copy size={14} />
               {t.copyLink}
