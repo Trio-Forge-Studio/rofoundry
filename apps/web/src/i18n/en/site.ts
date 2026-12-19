@@ -14,6 +14,7 @@ export const site = {
   terms: "Terms",
   backToTop: "Back to top",
   backToSite: "Back to site",
+  language: "Language",
   siteNav: "Site",
   accountNav: "Account",
   notFound: "This page does not exist.",

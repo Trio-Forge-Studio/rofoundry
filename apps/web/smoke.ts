@@ -105,13 +105,19 @@ async function checkFrench(
   await page.screenshot({ path: `${path}-fr-sign-in.png` });
 
   // The switcher picks English for good, though the browser still asks for French.
-  await page.getByRole("link", { name: "English" }).click();
+  const picker = page.getByRole("combobox", { name: "Langue" });
+  assert.match(await picker.innerText(), /Français/);
+  await picker.click();
+  await page.getByRole("option", { name: "Français" }).waitFor();
+  await page.screenshot({ path: `${path}-fr-language.png` });
+  await page.getByRole("option", { name: "English" }).click();
   await page.waitForURL(new URL("/sign-in", url).href);
   await page.getByRole("heading", { level: 1, name: "Welcome back" }).waitFor();
   await page.goto(url);
   assert.equal(page.url(), url);
   assert.equal(await page.locator("html").getAttribute("lang"), "en-US");
-  await page.getByRole("link", { name: "Français" }).click();
+  await page.getByRole("combobox", { name: "Language" }).click();
+  await page.getByRole("option", { name: "Français" }).click();
   await page.waitForURL(new URL("/fr-FR", url).href);
   await page.goto(new URL("terms-of-service", url).href);
   assert.equal(page.url(), new URL("/fr-FR/terms-of-service", url).href);
