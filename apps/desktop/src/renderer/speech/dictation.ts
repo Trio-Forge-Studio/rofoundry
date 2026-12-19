@@ -253,8 +253,8 @@ const records = (job: Job): job is Listening =>
 export class Dictation {
   #jobs: readonly Job[] = [];
   #failure: Failure | null = null;
-  /** The model problem the last press raised. It goes with the press when the press is cancelled. */
-  #raised: Failure | null = null;
+  /** What the model lacks for the press that runs. The press says it when the key comes up. */
+  #unmet: Failure | null = null;
   #order = 0;
   #serving: Fiber.Fiber<void, SpeechFailure> | undefined;
   /** Ends the microphone tail of a released dictation at once. */
@@ -293,22 +293,34 @@ export class Dictation {
       this.release();
       return;
     }
-    const before = this.#failure;
-    this.#begin(target);
-    this.#raised = this.#failure === before ? null : this.#failure;
+    const problem = this.#composers.has(target)
+      ? modelProblems[this.#driver.model() ?? "unknown"]()
+      : null;
+    // A shortcut that cancels the press must raise no alert, so the alert waits for the release.
+    if (problem) this.#unmet = { target, ...problem };
+    else this.#begin(target);
   }
 
+  /** Ends the recording. True when its text is on its way, false when nothing was kept. */
   release() {
+    const unmet = this.#unmet;
+    this.#unmet = null;
     const job = this.#recording();
-    if (!job) return;
+    if (!job) {
+      if (unmet) {
+        this.#failure = unmet;
+        this.#show();
+      }
+      return false;
+    }
     if (job.phase === "starting") {
       this.#drop(job);
-      return;
+      return false;
     }
     const { committed, tentative } = job.preview;
     if (this.#driver.now() - job.since < TAP_MS && !(committed + tentative).trim()) {
       this.#drop(job);
-      return;
+      return false;
     }
     this.#replace({ ...job, phase: "finishing" });
     const end = () => Queue.endUnsafe(job.chunks);
@@ -317,6 +329,7 @@ export class Dictation {
       void job.capture.stop().then(end, end);
     });
     void this.#driver.delay(TAIL_MS).then(() => this.#tails.get(job.id)?.());
+    return true;
   }
 
   /** Enter: sends once the texts this composer waits for are in. False when it waits for none. */
@@ -350,17 +363,13 @@ export class Dictation {
   }
 
   /**
-   * A key typed during a hold, or the window losing focus: drops the recording the press started,
-   * never a text on its way, and the model problem the press raised.
+   * A key typed, a click or the window losing focus during a hold: drops the recording the press
+   * started, never a text on its way, and says nothing about the model.
    */
   drop() {
+    this.#unmet = null;
     const recording = this.#recording();
     if (recording) this.#drop(recording);
-    else if (this.#raised && this.#failure === this.#raised) {
-      this.#failure = null;
-      this.#show();
-    }
-    this.#raised = null;
   }
 
   /**

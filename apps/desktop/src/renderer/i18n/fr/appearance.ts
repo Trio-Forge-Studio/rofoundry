@@ -147,12 +147,12 @@ export const appearance = {
   holdToTalk: "Maintenir pour parler",
   shortcut: "Raccourci",
   pressKey: "Appuyez sur une touche…",
+  cannotHold: "Cette touche ne peut pas être maintenue.",
   holdKeys: {
     ControlLeft: "Ctrl gauche",
     ControlRight: "Ctrl droite",
     AltLeft: "Alt gauche",
     AltRight: "Alt droite",
-    ShiftLeft: "Maj gauche",
   },
   statusError: "Impossible de lire l’état de la dictée.",
   checking: "Vérification de la dictée…",

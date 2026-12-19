@@ -18,6 +18,7 @@ export type KeyInput =
       readonly timeStamp: number;
     }
   | { readonly type: "blur" }
+  | { readonly type: "pointer" }
   | { readonly type: "elapsed" };
 
 export interface Step {
@@ -43,6 +44,11 @@ export function pushToTalk(hold: Hold, input: KeyInput, key: string): Step {
   // Windows takes Ctrl+Esc for the Start menu, so a hold on Ctrl sees the blur and never the Esc.
   if (input.type === "blur")
     return { hold: up, action: hold.key === "held" ? "cancel" : null, prevent: false };
+  // A click or the wheel makes the key the Ctrl of a mouse chord, as a typed key makes it a shortcut's.
+  if (input.type === "pointer")
+    return hold.key === "pending" || hold.key === "held"
+      ? { hold: { key: "typing" }, action: hold.key === "held" ? "cancel" : null, prevent: false }
+      : stay;
   if (input.type === "elapsed")
     return hold.key === "pending"
       ? { hold: { key: "held", since: hold.since }, action: "start", prevent: false }
@@ -101,7 +107,7 @@ export function bindPushToTalk(dictation: Dictation) {
     pressed.field.focus();
     return true;
   };
-  /** True when a release moved the focus to the composer. */
+  /** True when a release moved the focus to the composer, for a text that is on its way. */
   const apply = (input: KeyInput, event?: Event) => {
     const step = pushToTalk(hold, input, key);
     hold = step.hold;
@@ -112,10 +118,8 @@ export function bindPushToTalk(dictation: Dictation) {
     if (step.action === "start" && pressed) dictation.start(pressed.target);
     // Only the recording this press started goes, never a text on its way.
     if (step.action === "cancel") dictation.drop();
-    if (step.action !== "release") return false;
-    const moved = focus();
-    dictation.release();
-    return moved;
+    // A tap that recorded nothing leaves the focus and the selection alone.
+    return step.action === "release" && dictation.release() && focus();
   };
   const keydown = (event: KeyboardEvent) => {
     if (
@@ -151,13 +155,18 @@ export function bindPushToTalk(dictation: Dictation) {
       event,
     );
   const blur = (event: FocusEvent) => apply({ type: "blur" }, event);
+  const pointer = () => apply({ type: "pointer" });
   window.addEventListener("keydown", keydown, true);
   window.addEventListener("keyup", keyup, true);
   window.addEventListener("blur", blur);
+  window.addEventListener("pointerdown", pointer, true);
+  window.addEventListener("wheel", pointer, { capture: true, passive: true });
   return () => {
     clearTimeout(timer);
     window.removeEventListener("keydown", keydown, true);
     window.removeEventListener("keyup", keyup, true);
     window.removeEventListener("blur", blur);
+    window.removeEventListener("pointerdown", pointer, true);
+    window.removeEventListener("wheel", pointer, true);
   };
 }

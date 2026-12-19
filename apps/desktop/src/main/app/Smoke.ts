@@ -233,9 +233,11 @@ const readPage = `(async () => {
   };
   await waitFor(() => holdRow() && holdShows("Right Ctrl"));
   await holdRecord();
+  const holdStatus = () => holdRow().querySelector('[role="status"]').textContent;
   for (const code of ["KeyA", "ShiftRight", "F9"]) {
     holdPress("keydown", code);
     holdPress("keyup", code);
+    if (code !== "F9") await waitFor(() => holdRecording() && holdStatus() === "This key can't be held.");
   }
   await waitFor(() => holdRow().querySelector('[role="status"]').textContent === "Also bound to: Command Palette: Toggle");
   if (!holdRecording() || !holdRow().querySelector('[aria-label="Also bound to: Command Palette: Toggle"]'))

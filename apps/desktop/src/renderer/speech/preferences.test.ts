@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 /** The preferences as the app reads them on start, from what an earlier run saved. */
 async function start(saved?: object) {
@@ -13,6 +13,11 @@ async function start(saved?: object) {
   });
   return { ...(await import("./preferences.ts")), storage };
 }
+
+// The first import transforms the module and what it imports, which can take seconds under load.
+beforeAll(async () => {
+  await import("./preferences.ts");
+}, 30_000);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -50,7 +55,7 @@ it("goes back to Right Ctrl on a reset, and saves no key", async () => {
   expect(JSON.parse(storage.get("voice-preferences-v1") ?? "")).toEqual(before);
 });
 
-it.each(["KeyA", "ShiftRight"])(
+it.each(["KeyA", "ShiftLeft", "ShiftRight"])(
   "holds Right Ctrl when the saved key is %s, which cannot be held, and keeps the other preferences",
   async (saved) => {
     const { pushToTalkKey, voicePreferences } = await start({ ...before, pushToTalkKey: saved });

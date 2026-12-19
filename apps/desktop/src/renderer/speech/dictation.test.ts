@@ -346,6 +346,7 @@ describe("Dictation", () => {
     async (model, message) => {
       const t = rig({ model });
       t.dictation.start(thread);
+      t.dictation.release();
       await settle();
       expect(t.view()).toEqual({
         jobs: [],
@@ -359,6 +360,7 @@ describe("Dictation", () => {
   it("opens nothing while the model status is still unknown", async () => {
     const t = rig({ model: "unknown" });
     t.dictation.start(thread);
+    t.dictation.release();
     await settle();
     expect(t.view()).toMatchObject({ jobs: [], failure: { target: thread } });
     expect(t.microphones).toEqual([]);
@@ -1122,25 +1124,39 @@ describe("Dictation while an earlier text cleans", () => {
     expect(t.inserted).toEqual(["First."]);
   });
 
-  it("takes the model alert with a press that a key cancels, and keeps it for a press that ends", async () => {
+  it("says what the model lacks when the key comes up, and nothing when the press is cancelled", async () => {
     const t = rig({ model: "missing" });
     t.dictation.start(thread);
-    expect(t.view().failure).toMatchObject({ target: thread, reason: "model" });
     t.dictation.drop();
-    expect(t.view()).toEqual({ jobs: [], failure: null });
+    expect(t.dictation.release()).toBe(false);
+    // Nothing was shown at all: no alert appeared and went.
+    expect(() => t.view()).toThrow("Nothing was recorded yet.");
 
     t.dictation.start(thread);
-    t.dictation.release();
+    expect(t.dictation.release()).toBe(false);
     expect(t.view().failure).toMatchObject({ target: thread, reason: "model" });
   });
 
-  it("keeps an alert that the cancelled press did not raise", async () => {
+  it("keeps the alert of the mic button when a press is cancelled", async () => {
     const t = rig({ model: "missing" });
     t.dictation.toggle(thread);
     const raised = t.view().failure;
     expect(raised).toMatchObject({ reason: "model" });
+    t.dictation.start(thread);
     t.dictation.drop();
     expect(t.view().failure).toBe(raised);
+  });
+
+  it("tells a release that kept a recording from one that dropped a tap", async () => {
+    const t = rig();
+    t.dictation.start(thread);
+    expect(t.dictation.release()).toBe(false);
+    t.dictation.start(thread);
+    t.microphone().open();
+    t.say(listening);
+    await settle();
+    t.wait(1500);
+    expect(t.dictation.release()).toBe(true);
   });
 
   it("drops nothing when a key is typed after the press ended a recording that now finishes", async () => {

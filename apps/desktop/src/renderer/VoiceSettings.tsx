@@ -459,7 +459,9 @@ function HoldKey() {
     if (!recorded) return undefined;
     if ("key" in recorded) return recorded.key;
     setRefusal(
-      commands.conflict(recorded.taken.map((command) => commands.labels[command]).toSorted()),
+      "taken" in recorded
+        ? commands.conflict(recorded.taken.map((command) => commands.labels[command]).toSorted())
+        : t.cannotHold,
     );
     return undefined;
   };

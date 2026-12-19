@@ -20,6 +20,7 @@ const release = (code: string, timeStamp: number): KeyInput => ({
   repeat: false,
 });
 const blur: KeyInput = { type: "blur" };
+const pointer: KeyInput = { type: "pointer" };
 const elapsed: KeyInput = { type: "elapsed" };
 
 function play(sequence: readonly KeyInput[], key = defaultPushToTalkKey) {
@@ -147,6 +148,19 @@ describe("pushToTalk", () => {
     expect(play([blur])).toEqual(["-"]);
   });
 
+  it("starts nothing when a click or the wheel makes Right Ctrl the Ctrl of a mouse chord", () => {
+    expect(
+      play([down("ControlRight", 100), pointer, elapsed, release("ControlRight", 900)]),
+    ).toEqual(["-", "-", "-", "prevent"]);
+    expect(play([pointer, down("ControlRight", 100), elapsed])).toEqual(["-", "-", "start"]);
+  });
+
+  it("cancels on a click or the wheel after the start, and inserts nothing on the release", () => {
+    expect(
+      play([down("ControlRight", 100), elapsed, pointer, pointer, release("ControlRight", 900)]),
+    ).toEqual(["-", "start", "cancel", "-", "prevent"]);
+  });
+
   it("does not start on Left Ctrl or on a key repeat that arrives without its first press", () => {
     expect(play([down("ControlLeft", 100), elapsed, release("ControlLeft", 400)])).toEqual([
       "-",
@@ -176,11 +190,13 @@ describe("pushToTalk", () => {
 
 describe("pushToTalk with a recorded key", () => {
   it("starts on the recorded key and no longer on Right Ctrl", () => {
-    expect(play([down("ShiftLeft", 100), elapsed, release("ShiftLeft", 900)], "ShiftLeft")).toEqual(
-      ["-", "start", "release"],
-    );
+    expect(play([down("AltLeft", 100), elapsed, release("AltLeft", 900)], "AltLeft")).toEqual([
+      "-",
+      "start",
+      "release",
+    ]);
     expect(
-      play([down("ControlRight", 100), elapsed, release("ControlRight", 900)], "ShiftLeft"),
+      play([down("ControlRight", 100), elapsed, release("ControlRight", 900)], "AltLeft"),
     ).toEqual(["-", "-", "-"]);
   });
 
@@ -249,7 +265,11 @@ const thread = ThreadId.make(crypto.randomUUID());
  * A window with one composer and the surfaces that are open over it. The focus is in the composer,
  * or on a message of its panel.
  */
-function page(open: readonly string[] = [], focused: "composer" | "message" = "composer") {
+function page(
+  open: readonly string[] = [],
+  focused: "composer" | "message" = "composer",
+  kept = true,
+) {
   const listeners = new Map<string, (event: unknown) => void>();
   const calls: string[] = [];
   let inside = focused === "composer";
@@ -300,7 +320,10 @@ function page(open: readonly string[] = [], focused: "composer" | "message" = "c
   );
   dictation.attach(thread, { pin: () => ({ before: "", after: "" }), insert: () => true });
   vi.spyOn(dictation, "start").mockImplementation((target) => calls.push("start " + target));
-  vi.spyOn(dictation, "release").mockImplementation(() => calls.push("release"));
+  vi.spyOn(dictation, "release").mockImplementation(() => {
+    calls.push("release");
+    return kept;
+  });
   vi.spyOn(dictation, "drop").mockImplementation(() => calls.push("drop"));
   vi.spyOn(dictation, "escape").mockImplementation((target) => {
     calls.push("escape " + target);
@@ -327,7 +350,9 @@ function page(open: readonly string[] = [], focused: "composer" | "message" = "c
     return event;
   };
   const leave = () => listeners.get("blur")?.({});
-  return { calls, press, leave, unbind };
+  const click = () => listeners.get("pointerdown")?.({});
+  const scroll = () => listeners.get("wheel")?.({});
+  return { calls, press, leave, click, scroll, unbind };
 }
 
 describe("bindPushToTalk", () => {
@@ -403,7 +428,50 @@ describe("bindPushToTalk", () => {
     vi.advanceTimersByTime(250);
     expect(p.calls).toEqual(["start " + thread]);
     p.press("keyup", "ControlRight", "Control", 900);
-    expect(p.calls).toEqual(["start " + thread, "focus", "release"]);
+    expect(p.calls).toEqual(["start " + thread, "release", "focus"]);
+    p.unbind();
+  });
+
+  it("leaves the focus on a message when the release kept no recording", () => {
+    vi.useFakeTimers();
+    const p = page([], "message", false);
+    p.press("keydown", "ControlRight", "Control", 100);
+    vi.advanceTimersByTime(250);
+    p.press("keyup", "ControlRight", "Control", 400);
+    expect(p.calls).toEqual(["start " + thread, "release"]);
+    p.unbind();
+  });
+
+  it("sends no draft on Enter when the hold recorded nothing, and leaves Enter alone", () => {
+    vi.useFakeTimers();
+    const p = page([], "message", false);
+    p.press("keydown", "ControlRight", "Control", 100);
+    vi.advanceTimersByTime(250);
+    const enter = p.press("keydown", "Enter", "Enter", 400);
+    expect(p.calls).toEqual(["start " + thread, "release"]);
+    expect(enter).toMatchObject({ prevented: false, stopped: false });
+    p.unbind();
+  });
+
+  it.each(["click", "scroll"] as const)("drops the recording on a %s during the hold", (act) => {
+    vi.useFakeTimers();
+    const p = page([], "message");
+    p.press("keydown", "ControlRight", "Control", 100);
+    vi.advanceTimersByTime(250);
+    p[act]();
+    p.press("keyup", "ControlRight", "Control", 900);
+    expect(p.calls).toEqual(["start " + thread, "drop"]);
+    p.unbind();
+  });
+
+  it("starts nothing for a quick Right Ctrl click", () => {
+    vi.useFakeTimers();
+    const p = page([], "message");
+    p.press("keydown", "ControlRight", "Control", 100);
+    p.click();
+    vi.advanceTimersByTime(250);
+    p.press("keyup", "ControlRight", "Control", 900);
+    expect(p.calls).toEqual([]);
     p.unbind();
   });
 
@@ -413,7 +481,7 @@ describe("bindPushToTalk", () => {
     p.press("keydown", "ControlRight", "Control", 100);
     vi.advanceTimersByTime(250);
     const enter = p.press("keydown", "Enter", "Enter", 900);
-    expect(p.calls).toEqual(["start " + thread, "focus", "release", "submit"]);
+    expect(p.calls).toEqual(["start " + thread, "release", "focus", "submit"]);
     expect(enter).toMatchObject({ prevented: true, stopped: true });
     p.unbind();
   });

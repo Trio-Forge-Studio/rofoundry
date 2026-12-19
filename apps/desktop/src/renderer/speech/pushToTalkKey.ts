@@ -5,8 +5,9 @@ import type { ResolvedRule, Shortcut } from "../keybindings/rules.ts";
 /** A `KeyboardEvent.code`: the physical key, so the left and right keys differ on every layout. */
 export const defaultPushToTalkKey = "ControlRight";
 
-// Not Right Shift: Windows offers Filter Keys once it is held for 8 seconds.
-const modifier = /^(Control|Alt)(Left|Right)$|^ShiftLeft$/;
+// Not Shift: it types capitals, Shift+Enter is a new line in the composer, and Windows offers
+// Filter Keys once Right Shift is held for 8 seconds.
+const modifier = /^(Control|Alt)(Left|Right)$/;
 const functionKey = /^F([1-9]|1\d|2[0-4])$/;
 
 export const isModifier = (code: string) => modifier.test(code);
@@ -30,19 +31,24 @@ export function isKeyAlone(shortcut: Shortcut, code: string) {
   );
 }
 
-export type Recorded = { readonly key: string } | { readonly taken: readonly CommandId[] };
+export type Recorded =
+  | { readonly key: string }
+  | { readonly taken: readonly CommandId[] }
+  | { readonly refused: true };
 
 /**
  * What a press records once a key comes up: the last key that went down and can be held. Windows
  * sends AltGr as Left Ctrl then Right Alt, so the first key down would record the wrong one. A key
- * that commands use alone is theirs. Undefined when no key of the press can be held.
+ * that commands use alone is theirs, and a press with no key that can be held is refused.
+ * Undefined when no key went down.
  */
 export function recordedKey(
   down: readonly string[],
   rules: readonly Pick<ResolvedRule, "command" | "shortcut">[],
 ): Recorded | undefined {
+  if (!down.length) return undefined;
   const key = down.findLast(canHold);
-  if (key === undefined) return undefined;
+  if (key === undefined) return { refused: true };
   const taken = new Set(
     rules.filter(({ shortcut }) => isKeyAlone(shortcut, key)).map(({ command }) => command),
   );

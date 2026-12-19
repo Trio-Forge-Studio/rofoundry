@@ -141,12 +141,12 @@ export const appearance = {
   holdToTalk: "Hold to talk",
   shortcut: "Shortcut",
   pressKey: "Press a key…",
+  cannotHold: "This key can't be held.",
   holdKeys: {
     ControlLeft: "Left Ctrl",
     ControlRight: "Right Ctrl",
     AltLeft: "Left Alt",
     AltRight: "Right Alt",
-    ShiftLeft: "Left Shift",
   },
   statusError: "Could not read the dictation status.",
   checking: "Checking dictation…",
