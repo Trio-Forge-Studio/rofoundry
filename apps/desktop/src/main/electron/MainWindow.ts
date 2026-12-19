@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import * as NodeURL from "node:url";
 
+import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -11,6 +12,7 @@ import type { UpdateSnapshot } from "../../shared/updates.ts";
 import { UPDATE_STATE } from "../../shared/channels.ts";
 import { AppPaths } from "../app/AppPaths.ts";
 import type { WindowSize } from "../app/Headless.ts";
+import * as WebLink from "./WebLink.ts";
 
 /** An offscreen window never shows on the desktop. It may take any size. */
 type WindowMode = "visible" | { readonly offscreen: WindowSize };
@@ -49,6 +51,19 @@ export class MainWindow extends Context.Service<
           () => NodeURL.pathToFileURL(paths.rendererIndexPath).href,
         );
 
+        const browse = Effect.fn("MainWindow.browse")(function* (
+          address: string,
+          mode: WindowMode,
+        ) {
+          const url = WebLink.parse(address);
+          if (Option.isNone(url)) return;
+          // A headless or smoke run must not take over the desktop, so it names the page instead.
+          yield* mode === "visible"
+            ? Effect.promise(() => Electron.shell.openExternal(url.value).catch(() => undefined))
+            : Console.log("link " + url.value);
+        });
+        const runFork = Effect.runForkWith(yield* Effect.context());
+
         const open = Effect.fn("MainWindow.open")(function* (mode: WindowMode) {
           if (current !== undefined) {
             const window = current;
@@ -83,8 +98,11 @@ export class MainWindow extends Context.Service<
           window.once("closed", () => {
             current = undefined;
           });
-          // The hub is the only page this window shows. Links open nothing until a feature needs them.
-          window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+          // The hub is the only page this window shows. A link to a web page opens in the browser.
+          window.webContents.setWindowOpenHandler(({ url }) => {
+            runFork(browse(url, mode));
+            return { action: "deny" };
+          });
           window.webContents.on("will-redirect", (event) => event.preventDefault());
           window.webContents.on("will-navigate", (event, url) => {
             if (url !== rendererUrl) event.preventDefault();

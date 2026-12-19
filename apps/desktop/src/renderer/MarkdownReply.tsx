@@ -19,6 +19,7 @@ import {
 } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { InlineCode, MessageText } from "./FileChip.tsx";
+import { isWebLink, WebLink } from "./WebLink.tsx";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
 const Streaming = createContext(false);
@@ -56,31 +57,17 @@ const mathAttributes = {
 } satisfies Schema["attributes"];
 const tagNames = [...(defaultSchema.tagNames ?? []), ...Object.keys(mathAttributes)];
 
-function CopyButton({
-  value,
-  children,
-  code = false,
-}: {
-  value: string;
-  children?: ReactNode;
-  code?: boolean;
-}) {
+function CopyButton({ value, code = false }: { value: string; code?: boolean }) {
   const t = useMessages().threads;
   const [status, setStatus] = useState<"copied" | "copyFailed">();
   const feedback = status && t[status];
-  const label = feedback || (code ? t.copyCode : children ? t.copyLink : t.copyMarkdown);
+  const label = feedback || (code ? t.copyCode : t.copyMarkdown);
   return (
     <button
       type="button"
-      className={
-        code
-          ? "toolbar"
-          : children
-            ? "text-mark underline underline-offset-2"
-            : "icon mt-1 -ml-1 size-6"
-      }
-      aria-label={children ? undefined : label}
-      title={children ? label + " · " + value : label}
+      className={code ? "toolbar" : "icon mt-1 -ml-1 size-6"}
+      aria-label={label}
+      title={label}
       onBlur={() => setStatus(undefined)}
       onClick={async () => {
         try {
@@ -91,7 +78,7 @@ function CopyButton({
         }
       }}
     >
-      {children ?? (status === "copied" ? <Check size={14} /> : <Copy size={14} />)}
+      {status === "copied" ? <Check size={14} /> : <Copy size={14} />}
       {code && (feedback || t.copy)}
     </button>
   );
@@ -238,11 +225,7 @@ const components: Partial<Components> = {
     );
   },
   a: ({ href, children }) =>
-    href && /^https?:\/\//i.test(href) ? (
-      <CopyButton value={href}>{children}</CopyButton>
-    ) : (
-      <>{children}</>
-    ),
+    href && isWebLink(href) ? <WebLink href={href}>{children}</WebLink> : <>{children}</>,
   img: ({ alt }) => <>{alt}</>,
   table: ({ children }) => (
     <div className="overflow-x-auto">

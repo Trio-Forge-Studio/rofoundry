@@ -10,6 +10,7 @@ import { Check, Copy, LoaderCircle, RefreshCw, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Session, licenseAtom, runtime } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
+import { WebLink } from "./WebLink.tsx";
 
 // Signing in or out changes the license, so the account is read again with it.
 export const accountAtom = runtime.atom((get) => {
@@ -172,7 +173,9 @@ function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }
           <div className="pref-line">
             <div className="min-w-0">
               <p>{step.opened ? t.opened : t.openManually}</p>
-              <p className="mt-1 font-mono text-sm break-all text-muted select-text">{step.url}</p>
+              <p className="mt-1 font-mono text-sm break-all text-muted select-text">
+                <WebLink href={step.url} className="hover:underline" />
+              </p>
             </div>
             <button
               className="secondary shrink-0"

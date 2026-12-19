@@ -32,6 +32,29 @@ it("keeps repeated paths intact and skips property names and URLs", () => {
   expect(sent).toContain('data-file-type="default"');
 });
 
+it("opens web addresses from replies and sent messages in the browser", () => {
+  const link = (href: string, text = href) =>
+    new RegExp(' href="' + href + '" target="_blank" rel="noreferrer"[^>]*>' + text + "</a>");
+  const reply = renderToStaticMarkup(
+    createReplyRenderer()(
+      "Read https://example.com/docs. Then [the guide](https://example.org/guide), " +
+        "not [this](file:///C:/Windows/System32/calc.exe) or [that](ms-settings:privacy).",
+      false,
+    ),
+  );
+  expect(reply).toMatch(link("https://example.com/docs"));
+  expect(reply).toMatch(link("https://example.org/guide", "the guide"));
+  expect(reply.match(/<a /g)).toHaveLength(2);
+  expect(reply).toContain("not this or that.");
+
+  const sent = renderToStaticMarkup(
+    <MessageText text="Copy (https://example.com/wiki/Brick_(toy)), then http://127.0.0.1:8787/a?b=1! Not ftp://example.com/a.ts" />,
+  );
+  expect(sent).toMatch(link("https://example.com/wiki/Brick_\\(toy\\)"));
+  expect(sent).toMatch(link("http://127.0.0.1:8787/a\\?b=1"));
+  expect(sent.match(/<a /g)).toHaveLength(2);
+});
+
 function codeText(html: string) {
   return html.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)?.[1]?.replaceAll(/<[^>]+>/g, "");
 }

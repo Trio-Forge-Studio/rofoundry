@@ -27,6 +27,7 @@ Use `vp run headless` to look at or try a change. It needs `vp run build`, shows
 - `vp run headless start --size 760x520` starts it. `vp run headless` with no command lists the rest: `eval`, `wait`, `hover`, `click`, `type`, `press`, `theme`, `shot` and `stop`.
 - For a project with a thread, run `vp run smoke` once, then start with `--profile <folder>\home`, where `<folder>` holds the `window.png` that the smoke printed. `--profile` refuses the real and dev data folders.
 - If `start` exits with code 13, retry once.
+- A click on a link opens no browser in a headless or smoke run. The app writes `link <url>` to `.headless/electron.log` instead.
 - Run `vp run headless stop` when you are done.
 
 ## Screenshots for a pull request
