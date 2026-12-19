@@ -57,6 +57,10 @@ function SignUp() {
           </>
         )}
       </AuthForm>
+      <p className="text-sm! [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-3 [&_a:hover]:text-primary">
+        By creating an account, you accept the <a href="/terms-of-service">Terms of Service</a> and
+        the <a href="/privacy-policy">Privacy Policy</a>.
+      </p>
     </>
   );
 }
