@@ -1,6 +1,6 @@
-import { RegistryContext, useAtom } from "@effect/atom-react";
+import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import { maxTurnImages, turnImageTypes } from "@rofoundry/contracts";
-import { ImageOff, ImagePlus, X } from "lucide-react";
+import { ImageOff, ImagePlus, LoaderCircle, X } from "lucide-react";
 import {
   useContext,
   useRef,
@@ -10,7 +10,13 @@ import {
   type HTMLAttributes,
 } from "react";
 
-import { attachImages, draftImages, imageProblem, imageType } from "./draftImages.ts";
+import {
+  attachImages,
+  draftImages,
+  imageProblem,
+  imageType,
+  preparingImages,
+} from "./draftImages.ts";
 import type { DraftKey } from "./drafts.ts";
 import { ImageViewer } from "./ImageViewer.tsx";
 import { useMessages } from "./i18n/runtime.ts";
@@ -127,12 +133,13 @@ export function ImageAlert({ draftKey }: { readonly draftKey: DraftKey }) {
 export function ComposerImages({ draftKey }: { readonly draftKey: DraftKey }) {
   const t = useMessages().workspace;
   const [images, setImages] = useAtom(draftImages(draftKey));
+  const preparing = useAtomValue(preparingImages(draftKey));
   const [open, setOpen] = useState<string>();
   const index = images.findIndex((image) => image.id === open);
   const shown = images[index];
-  if (!images.length) return null;
+  if (!images.length && !preparing) return null;
   return (
-    <ul className="composer-images" aria-label={t.attachedImages}>
+    <ul className="composer-images" aria-label={t.attachedImages} aria-busy={preparing > 0}>
       {images.map((image) => (
         <li key={image.id}>
           <button
@@ -148,10 +155,15 @@ export function ComposerImages({ draftKey }: { readonly draftKey: DraftKey }) {
             type="button"
             className="composer-image-remove"
             aria-label={t.removeImage(image.name)}
-            onClick={() => setImages(images.filter((other) => other.id !== image.id))}
+            onClick={() => setImages((current) => current.filter((other) => other.id !== image.id))}
           >
             <X size={11} strokeWidth={2.5} />
           </button>
+        </li>
+      ))}
+      {Array.from({ length: preparing }, (_, at) => (
+        <li key={at} className="composer-image composer-image-pending" aria-hidden>
+          <LoaderCircle size={16} className="animate-spin" />
         </li>
       ))}
       {shown && (

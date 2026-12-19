@@ -91,7 +91,7 @@ import { Modal } from "./Dialogs.tsx";
 import { Diff } from "./Diff.tsx";
 import { PromptEditor } from "./PromptEditor.tsx";
 import { AttachImages, ComposerImages, ImageAlert, useImageIntake } from "./ComposerImages.tsx";
-import { draftImages, imageUploads, unsentImages } from "./draftImages.ts";
+import { draftImages, imageUploads, sendAfterImages, unsentImages } from "./draftImages.ts";
 import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { DictationButton, VoiceIsland } from "./VoiceIndicator.tsx";
@@ -657,6 +657,7 @@ function Composer({
         event.preventDefault();
         const form = event.currentTarget;
         if (dictation.submit(draftKey, () => form.requestSubmit())) return;
+        if (sendAfterImages(registry, draftKey, () => form.requestSubmit())) return;
         const prompt = registry.get(draftMessage(draftKey));
         const images = imageUploads(registry.get(draftImages(draftKey)));
         if (idle && prompt?.trim())

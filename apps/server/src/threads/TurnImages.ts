@@ -61,7 +61,7 @@ export function make(dataDirectory: string) {
     uploads: ReadonlyArray<TurnImageUpload>,
   ) {
     const images = new Map<string, TurnImage & { bytes: Buffer; small: Buffer | undefined }>();
-    for (const { name, data, thumbnail } of uploads) {
+    for (const { name, data, thumbnail, width, height } of uploads) {
       const bytes = Buffer.from(data, "base64");
       const mimeType = turnImageType(bytes);
       if (!mimeType) return yield* problem("Attach a PNG, JPEG, GIF or WebP image.");
@@ -73,7 +73,14 @@ export function make(dataDirectory: string) {
       const shown = small && small.byteLength <= maxTurnThumbnailBytes && turnImageType(small);
       // The same image attached twice is sent once.
       if (!images.has(id))
-        images.set(id, { id, name, mimeType, bytes, small: shown ? small : undefined });
+        images.set(id, {
+          id,
+          name,
+          mimeType,
+          ...(width && height && { width, height }),
+          bytes,
+          small: shown ? small : undefined,
+        });
     }
     yield* Effect.tryPromise({
       try: async () => {

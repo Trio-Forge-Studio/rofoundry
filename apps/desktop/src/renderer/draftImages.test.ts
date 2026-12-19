@@ -17,9 +17,13 @@ import {
   imageProblem,
   imageType,
   imageUploads,
+  maxImagePixels,
   prepareImage,
+  preparingImages,
+  sendAfterImages,
   shrink,
   unsentImages,
+  type Decoder,
   type DraftImage,
   type Encoding,
   type Picture,
@@ -42,6 +46,7 @@ const names = (images: readonly DraftImage[]) => images.map(({ name }) => name);
 function picture(weigh: (encoding: Encoding) => number, size = { width: 800, height: 600 }) {
   const drawn: Encoding[] = [];
   let closed = false;
+  let opened = 0;
   const decoded: Picture = {
     ...size,
     encode: async (encoding) => {
@@ -52,7 +57,14 @@ function picture(weigh: (encoding: Encoding) => number, size = { width: 800, hei
       closed = true;
     },
   };
-  return { drawn, closed: () => closed, open: async () => decoded };
+  const decoder: Decoder = {
+    measure: async () => size,
+    open: async () => {
+      opened++;
+      return decoded;
+    },
+  };
+  return { drawn, decoded, decoder, closed: () => closed, opened: () => opened };
 }
 const light = (_encoding: Encoding) => 64;
 const bytes = (url: string | undefined) => atob(url?.slice(url.indexOf(",") + 1) ?? "");
@@ -109,20 +121,21 @@ it("stops at the first encoding that fits and gives up when none does", async ()
   const ladder = encodings(true);
   // Each step down the ladder halves the bytes.
   const weigh = (encoding: Encoding) => 1000 / 2 ** ladder.indexOf(encoding);
-  const { drawn, open } = picture(weigh);
-  const decoded = await open();
-  const blob = await shrink(decoded, ladder, 300);
-  assert.strictEqual(blob?.size, 250);
+  const { drawn, decoded } = picture(weigh);
+  const fit = await shrink(decoded, ladder, 300);
+  assert.strictEqual(fit?.blob.size, 250);
+  assert.strictEqual(fit?.edge, 2000);
   assert.deepStrictEqual(drawn, ladder.slice(0, 3));
-  assert.strictEqual((await shrink(decoded, ladder, 1000))?.type, "image/png");
+  assert.strictEqual((await shrink(decoded, ladder, 1000))?.blob.type, "image/png");
+  assert.strictEqual((await shrink(decoded, ladder, 1000 / 2 ** 5))?.edge, 1500);
   assert.isUndefined(await shrink(decoded, ladder, 1));
   assert.isUndefined(await shrink(decoded, [], 1000));
 });
 
 it("redraws a photo, so its location data is never sent", async () => {
-  const { drawn, closed, open } = picture(light);
+  const { drawn, closed, decoder } = picture(light);
   const source = file("beach.jpg", "image/jpeg", jpegWithLocation);
-  const draft = await prepareImage(source, open);
+  const draft = await prepareImage(source, decoder);
   assert(typeof draft === "object");
   assert.strictEqual(draft.name, "beach.jpg");
   assert.isTrue(draft.url.startsWith("data:image/jpeg;base64,"));
@@ -136,7 +149,7 @@ it("redraws a photo, so its location data is never sent", async () => {
 
 it("names a redrawn image after its new type", async () => {
   const draw = async (source: File, weigh = light) => {
-    const draft = await prepareImage(source, picture(weigh).open);
+    const draft = await prepareImage(source, picture(weigh).decoder);
     assert(typeof draft === "object");
     return [draft.name, draft.url.slice(5, draft.url.indexOf(";"))];
   };
@@ -156,7 +169,7 @@ it("names a redrawn image after its new type", async () => {
 it("keeps a GIF that fits as it is and redraws one that is too large", async () => {
   const gif = "GIF89a animation";
   const small = picture(light);
-  const kept = await prepareImage(file("dance.png", "image/png", [gif]), small.open);
+  const kept = await prepareImage(file("dance.png", "image/png", [gif]), small.decoder);
   assert(typeof kept === "object");
   // The bytes say GIF whatever the name says.
   assert.strictEqual(kept.name, "dance.gif");
@@ -164,28 +177,65 @@ it("keeps a GIF that fits as it is and redraws one that is too large", async () 
   assert.isTrue(small.drawn.every(({ type }) => type === "image/webp"));
 
   const huge = picture(light, { width: 12000, height: 400 });
-  const still = await prepareImage(file("banner.gif", "image/gif", [gif]), huge.open);
+  const still = await prepareImage(file("banner.gif", "image/gif", [gif]), huge.decoder);
   assert(typeof still === "object");
   assert.strictEqual(still.name, "banner.png");
   assert.isTrue(still.url.startsWith("data:image/png;base64,"));
 });
 
 it("refuses what it cannot send and goes without a thumbnail that is too heavy", async () => {
-  const { open } = picture(light);
-  assert.strictEqual(await prepareImage(file("notes.pdf", "application/pdf"), open), "type");
-  assert.strictEqual(await prepareImage(file("icon.bmp", "image/bmp"), open), "type");
-  const broken = () => Promise.reject(new Error("The source image could not be decoded"));
-  assert.strictEqual(await prepareImage(file("notes.png"), broken), "unreadable");
+  const { decoder } = picture(light);
+  assert.strictEqual(await prepareImage(file("notes.pdf", "application/pdf"), decoder), "type");
+  assert.strictEqual(await prepareImage(file("icon.bmp", "image/bmp"), decoder), "type");
+  const fail = () => Promise.reject(new Error("The source image could not be decoded"));
+  assert.strictEqual(
+    await prepareImage(file("notes.png"), { ...decoder, measure: fail }),
+    "unreadable",
+  );
+  assert.strictEqual(
+    await prepareImage(file("half.png"), { ...decoder, open: fail }),
+    "unreadable",
+  );
   const heavy = picture(() => maxTurnImageBytes + 1);
-  assert.strictEqual(await prepareImage(file("noise.png"), heavy.open), "size");
+  assert.strictEqual(await prepareImage(file("noise.png"), heavy.decoder), "size");
   assert.isTrue(heavy.closed());
 
   const heavyThumbnail = ({ type }: Encoding) =>
     type === "image/webp" ? maxTurnThumbnailBytes + 1 : 64;
-  const draft = await prepareImage(file("noise.png"), picture(heavyThumbnail).open);
+  const draft = await prepareImage(file("noise.png"), picture(heavyThumbnail).decoder);
   assert(typeof draft === "object");
   assert.isUndefined(draft.thumbnail);
-  assert.deepStrictEqual(imageUploads([draft]), [{ name: "noise.png", data: bytesOf(64) }]);
+  assert.deepStrictEqual(imageUploads([draft]), [
+    { name: "noise.png", data: bytesOf(64), width: 800, height: 600 },
+  ]);
+});
+
+it("refuses an image over the pixel budget before it decodes it", async () => {
+  // 10000 by 5000 is the budget of 50 megapixels to the pixel.
+  assert.strictEqual(10000 * 5000, maxImagePixels);
+  const within = picture(light, { width: 10000, height: 5000 });
+  assert(typeof (await prepareImage(file("wall.png"), within.decoder)) === "object");
+  assert.strictEqual(within.opened(), 1);
+
+  const over = picture(light, { width: 10000, height: 5001 });
+  assert.strictEqual(await prepareImage(file("mural.png"), over.decoder), "pixels");
+  assert.strictEqual(over.opened(), 0);
+});
+
+it("states the size of the image it sends, for the box the timeline keeps", async () => {
+  const size = async (weigh: (encoding: Encoding) => number, source = file("map.png")) => {
+    const draft = await prepareImage(source, picture(weigh, { width: 4000, height: 1000 }).decoder);
+    assert(typeof draft === "object");
+    return [draft.width, draft.height];
+  };
+  assert.deepStrictEqual(await size(light), [2000, 500]);
+  // Only the smallest step of the ladder fits.
+  const lastStep = ({ edge }: Encoding) => (edge > 1100 ? maxTurnImageBytes + 1 : 64);
+  assert.deepStrictEqual(await size(lastStep), [1100, 275]);
+  const gif = picture(light, { width: 300, height: 200 }).decoder;
+  const kept = await prepareImage(file("dance.gif", "image/gif", ["GIF89a animation"]), gif);
+  assert(typeof kept === "object");
+  assert.deepStrictEqual([kept.width, kept.height], [300, 200]);
 });
 const bytesOf = (count: number) => btoa("\0".repeat(count));
 
@@ -227,6 +277,109 @@ it("adds images up to the limit and reports the first refused file", async () =>
   await attachImages(registry, key, [file("last.png")], prepare);
   assert.strictEqual(registry.get(images).at(-1)?.name, "last.png");
   assert.isUndefined(registry.get(problem));
+});
+
+it("prepares one image at a time across every draft, in the order given", async () => {
+  const registry = AtomRegistry.make();
+  const [first, second] = [thread(), thread()];
+  let running = 0;
+  let most = 0;
+  const started: string[] = [];
+  const slow = async (source: File) => {
+    started.push(source.name);
+    most = Math.max(most, ++running);
+    // The first files take the longest, so files prepared together would finish in reverse.
+    await new Promise((resolve) => setTimeout(resolve, source.name < "c" ? 15 : 1));
+    running--;
+    return source.name === "bad.png" ? ("unreadable" as const) : image(source.name);
+  };
+  const batches = [
+    attachImages(registry, first, [file("a.png"), file("b.png"), file("c.png")], slow),
+    attachImages(registry, second, [file("x.png"), file("bad.png"), file("y.png")], slow),
+    attachImages(registry, first, [file("d.png")], slow),
+  ];
+  // Every accepted file has a tile in its composer until it is in the draft.
+  assert.deepStrictEqual(
+    [first, second].map((key) => registry.get(preparingImages(key))),
+    [4, 3],
+  );
+  await Promise.all(batches);
+  assert.strictEqual(most, 1);
+  assert.deepStrictEqual(started, [
+    "a.png",
+    "b.png",
+    "c.png",
+    "x.png",
+    "bad.png",
+    "y.png",
+    "d.png",
+  ]);
+  assert.deepStrictEqual(names(registry.get(draftImages(first))), [
+    "a.png",
+    "b.png",
+    "c.png",
+    "d.png",
+  ]);
+  assert.deepStrictEqual(names(registry.get(draftImages(second))), ["x.png", "y.png"]);
+  assert.deepStrictEqual(
+    [first, second].map((key) => registry.get(preparingImages(key))),
+    [0, 0],
+  );
+  assert.deepStrictEqual(
+    [first, second].map((key) => registry.get(imageProblem(key))),
+    [undefined, "unreadable"],
+  );
+});
+
+it("counts the images on their way toward the limit", async () => {
+  const key = thread();
+  const registry = AtomRegistry.make();
+  const five = () => Array.from({ length: 5 }, (_, index) => file(index + ".png"));
+  const batches = [
+    attachImages(registry, key, five(), prepare),
+    attachImages(registry, key, five(), prepare),
+  ];
+  assert.strictEqual(registry.get(preparingImages(key)), maxTurnImages);
+  await Promise.all(batches);
+  assert.strictEqual(registry.get(draftImages(key)).length, maxTurnImages);
+  assert.strictEqual(registry.get(imageProblem(key)), "count");
+});
+
+it("holds a send until the images being prepared are in the draft", async () => {
+  const key = thread();
+  const registry = AtomRegistry.make();
+  const sent: string[][] = [];
+  const send = () => sent.push(names(registry.get(draftImages(key))));
+  assert.isFalse(sendAfterImages(registry, key, send));
+
+  let finish: ((image: DraftImage) => void) | undefined;
+  const slow = () => new Promise<DraftImage>((resolve) => (finish = resolve));
+  const attached = attachImages(registry, key, [file("late.png")], slow);
+  // The user presses Enter twice while the image is prepared.
+  assert.isTrue(sendAfterImages(registry, key, send));
+  assert.isTrue(sendAfterImages(registry, key, send));
+  await vi.waitFor(() => assert.isDefined(finish));
+  assert.deepStrictEqual(sent, []);
+  finish?.(image("late.png"));
+  await attached;
+  // One message leaves, with the image.
+  assert.deepStrictEqual(sent, [["late.png"]]);
+  assert.isFalse(sendAfterImages(registry, key, send));
+});
+
+it("drops a waiting send when an image is refused", async () => {
+  const key = thread();
+  const registry = AtomRegistry.make();
+  let sends = 0;
+  const attached = attachImages(registry, key, [file("notes.pdf", "x"), file("ok.png")], prepare);
+  assert.isTrue(sendAfterImages(registry, key, () => sends++));
+  await attached;
+  assert.strictEqual(sends, 0);
+  assert.strictEqual(registry.get(imageProblem(key)), "type");
+  assert.deepStrictEqual(names(registry.get(draftImages(key))), ["ok.png"]);
+  // The next attachment does not send the message the user gave up on.
+  await attachImages(registry, key, [file("more.png")], prepare);
+  assert.strictEqual(sends, 0);
 });
 
 it("drops the limit message once the draft has room again", async () => {

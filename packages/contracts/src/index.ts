@@ -191,10 +191,20 @@ const imageName = Schema.String.check(Schema.isMaxLength(255));
 const base64 = (bytes: number) =>
   Schema.NonEmptyString.check(Schema.isMaxLength(Math.ceil(bytes / 3) * 4));
 /** An image as the composer sends it. The server reads its type from the bytes. */
+/**
+ * The pixel size of an image as its sender states it. The timeline keeps that
+ * much room for the image before it loads. The server does not decode images,
+ * so it cannot check the size.
+ */
+const imageSize = {
+  width: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }))),
+  height: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }))),
+};
 export const TurnImageUpload = Schema.Struct({
   name: imageName,
   data: base64(maxTurnImageBytes),
   thumbnail: Schema.optionalKey(base64(maxTurnThumbnailBytes)),
+  ...imageSize,
 });
 export type TurnImageUpload = typeof TurnImageUpload.Type;
 /** An image the server stored with a turn, named by the hash of its bytes. */
@@ -202,6 +212,7 @@ export const TurnImage = Schema.Struct({
   id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}\.(?:png|jpg|gif|webp)$/)),
   name: imageName,
   mimeType: Schema.Literals(turnImageTypes),
+  ...imageSize,
 });
 export type TurnImage = typeof TurnImage.Type;
 /** Reads the image type from the first bytes, so a wrong label cannot reach a provider. */

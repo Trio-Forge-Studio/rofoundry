@@ -21,12 +21,21 @@ const DraftImage = Schema.Struct({
   url: Schema.String,
   /** A small copy for the composer and the timeline, as a data URL. */
   thumbnail: Schema.optionalKey(Schema.String),
+  /** The pixel size of the image to send. */
+  width: Schema.optionalKey(Schema.Int),
+  height: Schema.optionalKey(Schema.Int),
 });
 export type DraftImage = typeof DraftImage.Type;
-export type ImageProblem = "type" | "size" | "count" | "unreadable";
+export type ImageProblem = "type" | "size" | "pixels" | "count" | "unreadable";
 
 /** The largest file the composer tries to shrink. */
 const maxSourceImageBytes = 50 * 1024 * 1024;
+/**
+ * The most pixels the composer decodes. A decoded image takes four bytes a
+ * pixel, and decoding one of 48 megapixels peaks above 600 MB. 50 megapixels
+ * covers the full resolution of a phone camera and an 8K screenshot.
+ */
+export const maxImagePixels = 50_000_000;
 const maxEdge = 2000;
 const jpegQualities = [0.92, 0.85, 0.78, 0.68];
 const smallerEdges = [1500, 1100];
@@ -66,10 +75,11 @@ export function fitWithin(width: number, height: number, edge: number) {
 const base64 = (url: string | undefined) => url?.slice(url.indexOf(",") + 1);
 
 export const imageUploads = (images: readonly DraftImage[]): TurnImageUpload[] =>
-  images.map(({ name, url, thumbnail }) => ({
+  images.map(({ name, url, thumbnail, width, height }) => ({
     name,
     data: base64(url)!,
     ...(thumbnail && { thumbnail: base64(thumbnail)! }),
+    ...(width && height && { width, height }),
   }));
 
 /** The draft images that a turn did not send. */
@@ -97,12 +107,21 @@ export interface Encoding {
   readonly quality?: number;
 }
 
-/** A decoded image that can be drawn again at another size and in another format. */
-export interface Picture {
+interface Size {
   readonly width: number;
   readonly height: number;
+}
+
+/** A decoded image that can be drawn again at another size and in another format. */
+export interface Picture extends Size {
   readonly encode: (encoding: Encoding) => Promise<Blob | undefined>;
   readonly close: () => void;
+}
+
+export interface Decoder {
+  /** The pixel size of an image, read without decoding its pixels. */
+  readonly measure: (file: Blob) => Promise<Size>;
+  readonly open: (file: Blob) => Promise<Picture>;
 }
 
 /** The encodings to try in order: the least loss first. */
@@ -126,14 +145,30 @@ export async function shrink(
   picture: Pick<Picture, "encode">,
   [encoding, ...rest]: readonly Encoding[],
   limit: number,
-): Promise<Blob | undefined> {
+): Promise<{ readonly blob: Blob; readonly edge: number } | undefined> {
   if (!encoding) return undefined;
   const blob = await picture.encode(encoding);
-  return blob && blob.size <= limit ? blob : shrink(picture, rest, limit);
+  return blob && blob.size <= limit ? { blob, edge: encoding.edge } : shrink(picture, rest, limit);
 }
 
+/** An image element reads the size from the file's header and decodes nothing until it is shown. */
+const measure = (file: Blob) =>
+  new Promise<Size>((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.addEventListener("load", () => {
+      URL.revokeObjectURL(url);
+      resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    });
+    image.addEventListener("error", () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Unreadable image"));
+    });
+    image.src = url;
+  });
+
 /** Decodes a file as the browser shows it: a photo is turned the way its camera held it. */
-async function decode(file: Blob): Promise<Picture> {
+async function open(file: Blob): Promise<Picture> {
   const bitmap = await createImageBitmap(file);
   return {
     width: bitmap.width,
@@ -170,29 +205,32 @@ function renamed(name: string, type: string) {
  */
 export async function prepareImage(
   file: File,
-  open: (file: Blob) => Promise<Picture> = decode,
+  decoder: Decoder = { measure, open },
 ): Promise<DraftImage | ImageProblem> {
   if (!imageType(file)) return "type";
   if (file.size > maxSourceImageBytes) return "size";
   try {
     const actual = turnImageType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
-    const picture = await open(file);
+    const size = await decoder.measure(file);
+    if (size.width * size.height > maxImagePixels) return "pixels";
+    const picture = await decoder.open(file);
     try {
       const animated =
         actual === "image/gif" &&
         file.size <= maxTurnImageBytes &&
         Math.max(picture.width, picture.height) <= maxEdge;
-      const blob = animated
-        ? file
+      const sent = animated
+        ? { blob: file, edge: maxEdge }
         : await shrink(picture, encodings(actual !== "image/jpeg"), maxTurnImageBytes);
-      if (!blob) return "size";
-      const type = animated ? actual : blob.type;
+      if (!sent) return "size";
+      const type = animated ? actual : sent.blob.type;
       const small = await shrink(picture, thumbnails, maxTurnThumbnailBytes);
       return {
         id: crypto.randomUUID(),
         name: renamed(file.name || "image", type),
-        url: await dataUrl(blob, type),
-        ...(small && { thumbnail: await dataUrl(small) }),
+        url: await dataUrl(sent.blob, type),
+        ...(small && { thumbnail: await dataUrl(small.blob) }),
+        ...fitWithin(picture.width, picture.height, sent.edge),
       };
     } finally {
       picture.close();
@@ -278,7 +316,40 @@ export const draftImages = Atom.family((key: DraftKey) =>
   ).pipe(Atom.keepAlive),
 );
 
-/** Adds files to a draft, up to the image limit. Reports the first file it refuses. */
+/** How many images of a draft are still being prepared. The composer shows a tile for each. */
+export const preparingImages = Atom.family((_key: DraftKey) => Atom.make(0).pipe(Atom.keepAlive));
+
+let last: Promise<unknown> = Promise.resolve();
+/** Runs the tasks one after another, so only one image is decoded at a time in the whole app. */
+function inTurn<A>(task: () => Promise<A>) {
+  const result = last.then(task, task);
+  last = result.catch(() => undefined);
+  return result;
+}
+
+/** The sends that wait for the images of their draft. */
+const sends = new Map<DraftKey, () => void>();
+
+/**
+ * Holds a send back while images of the draft are being prepared, so they leave
+ * with the message. Returns whether it did. The send runs once they are in the
+ * draft. It is dropped when one of them is refused, which the user must see first.
+ */
+export function sendAfterImages(
+  registry: AtomRegistry.AtomRegistry,
+  key: DraftKey,
+  send: () => void,
+) {
+  if (!registry.get(preparingImages(key))) return false;
+  // A second press while the first one waits must not send twice.
+  if (!sends.has(key)) sends.set(key, send);
+  return true;
+}
+
+/**
+ * Adds files to a draft, up to the image limit, in the order given. Reports the
+ * first file it refuses.
+ */
 export async function attachImages(
   registry: AtomRegistry.AtomRegistry,
   key: DraftKey,
@@ -286,15 +357,27 @@ export async function attachImages(
   prepare: (file: File) => Promise<DraftImage | ImageProblem> = prepareImage,
 ) {
   const images = draftImages(key);
-  const room = Math.max(0, maxTurnImages - registry.get(images).length);
-  const prepared = await Promise.all(files.slice(0, room).map((file) => prepare(file)));
-  let problem: ImageProblem | undefined;
-  for (const image of prepared) {
-    if (typeof image === "string") problem ??= image;
-    // Another paste can fill the draft while these files are read.
-    else if (registry.get(images).length < maxTurnImages)
-      registry.set(images, [...registry.get(images), image]);
-    else problem ??= "count";
-  }
-  registry.set(imageProblem(key), problem ?? (files.length > room ? "count" : undefined));
+  const preparing = preparingImages(key);
+  // The images on their way count, so two pastes in a row cannot pass the limit.
+  const room = Math.max(0, maxTurnImages - registry.get(images).length - registry.get(preparing));
+  const taken = files.slice(0, room);
+  // A refusal in a batch that is still running must outlive this one.
+  const earlier = registry.get(preparing) ? registry.get(imageProblem(key)) : undefined;
+  registry.set(preparing, registry.get(preparing) + taken.length);
+  const refused = await Promise.all(
+    taken.map((file) =>
+      inTurn(async () => {
+        const image = await prepare(file).catch(() => "unreadable" as const);
+        if (typeof image !== "string") registry.set(images, [...registry.get(images), image]);
+        registry.set(preparing, registry.get(preparing) - 1);
+        return typeof image === "string" ? image : undefined;
+      }),
+    ),
+  );
+  const problem = refused.find(Boolean) ?? (files.length > room ? "count" : undefined) ?? earlier;
+  registry.set(imageProblem(key), problem);
+  if (registry.get(preparing)) return;
+  const send = sends.get(key);
+  sends.delete(key);
+  if (!problem) send?.();
 }

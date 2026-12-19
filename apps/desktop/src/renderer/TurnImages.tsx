@@ -1,10 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ThreadId, TurnImage } from "@rofoundry/contracts";
+import type { CSSProperties } from "react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ImageOff } from "lucide-react";
 import { useState } from "react";
 
 import { turnImageAtom } from "./atoms.ts";
+import { fitWithin } from "./draftImages.ts";
 import { ImageViewer } from "./ImageViewer.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 
@@ -36,6 +38,17 @@ function StoredImage({
   );
 }
 
+/** The box of an image's thumbnail, which is at most 512 pixels wide or high. */
+function reserved({ width, height }: TurnImage) {
+  if (!width || !height) return undefined;
+  const shown = fitWithin(width, height, 512);
+  const style: CSSProperties & Record<`--${string}`, string> = {
+    "--image-height": `${shown.height}px`,
+    "--image-ratio": String(shown.width / shown.height),
+  };
+  return { "data-sized": true, style };
+}
+
 /** The images a user sent with a message. A click opens one at full size. */
 export function TurnImages({
   threadId,
@@ -56,6 +69,7 @@ export function TurnImages({
           aria-label={t.openImage(image.name)}
           title={image.name}
           onClick={() => setOpen(index)}
+          {...reserved(image)}
         >
           <StoredImage threadId={threadId} image={image} alt="" />
         </button>

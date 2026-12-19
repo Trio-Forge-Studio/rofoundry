@@ -101,6 +101,7 @@ export const workspace = {
   imageProblems: {
     type: "PNG, JPEG, GIF or WebP only",
     size: "Image over 50 MB",
+    pixels: "Image over 50 megapixels",
     unreadable: "Unreadable image",
     count: (limit: number) => `${limit} images at most`,
   },

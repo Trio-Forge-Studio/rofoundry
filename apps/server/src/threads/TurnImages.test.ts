@@ -37,7 +37,7 @@ it.effect("stores an image once under the hash of its bytes and reads it back", 
     const images = make(directory);
     const files = () => Effect.promise(() => readdir(join(directory, "attachments", threadId)));
     const [stored, ...others] = yield* images.save(threadId, [
-      { name: "bug.jpg", data: png, thumbnail: webp },
+      { name: "bug.jpg", data: png, thumbnail: webp, width: 1, height: 1 },
       { name: "again.png", data: png },
     ]);
     assert.deepStrictEqual(others, []);
@@ -45,6 +45,8 @@ it.effect("stores an image once under the hash of its bytes and reads it back", 
       id: createHash("sha256").update(Buffer.from(png, "base64")).digest("hex") + ".png",
       name: "bug.jpg",
       mimeType: "image/png",
+      width: 1,
+      height: 1,
     });
     const { id } = stored!;
     assert.strictEqual(images.path(threadId, id), join(directory, "attachments", threadId, id));
@@ -55,7 +57,7 @@ it.effect("stores an image once under the hash of its bytes and reads it back", 
     // A later turn with the same image adds no file and keeps the first thumbnail.
     assert.deepStrictEqual(
       yield* images.save(threadId, [{ name: "later.png", data: png, thumbnail: png }]),
-      [{ ...stored!, name: "later.png" }],
+      [{ id: stored!.id, name: "later.png", mimeType: "image/png" }],
     );
     assert.deepStrictEqual((yield* files()).toSorted(), [id, id.replace(".png", ".thumb")]);
     assert.strictEqual(yield* images.url(threadId, id, true), "data:image/webp;base64," + webp);

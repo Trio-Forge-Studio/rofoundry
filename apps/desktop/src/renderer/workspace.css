@@ -318,6 +318,14 @@
   }
 }
 
+.composer-image-pending {
+  display: grid;
+  place-items: center;
+  cursor: default;
+  color: var(--color-muted);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
 .composer-image-remove {
   position: absolute;
   inset: -6px -6px auto auto;
@@ -370,6 +378,18 @@
     max-height: 12rem;
     max-width: 100%;
     object-fit: contain;
+  }
+  /* A lone image of a known size keeps its box while it loads, so the row does not jump. */
+  &[data-count="1"] > [data-sized] {
+    min-width: 0;
+    & img,
+    & .thread-image-missing {
+      height: auto;
+      width: calc(min(12rem, var(--image-height)) * var(--image-ratio));
+      max-height: none;
+      max-width: 100%;
+      aspect-ratio: var(--image-ratio);
+    }
   }
 }
 
