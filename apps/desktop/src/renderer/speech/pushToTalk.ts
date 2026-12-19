@@ -40,8 +40,9 @@ function synthetic(input: Extract<KeyInput, { code: string }>, key: string, sinc
 /** `key` is the `KeyboardEvent.code` to hold. */
 export function pushToTalk(hold: Hold, input: KeyInput, key: string): Step {
   const stay: Step = { hold, action: null, prevent: false };
+  // Windows takes Ctrl+Esc for the Start menu, so a hold on Ctrl sees the blur and never the Esc.
   if (input.type === "blur")
-    return { hold: up, action: hold.key === "held" ? "release" : null, prevent: false };
+    return { hold: up, action: hold.key === "held" ? "cancel" : null, prevent: false };
   if (input.type === "elapsed")
     return hold.key === "pending"
       ? { hold: { key: "held", since: hold.since }, action: "start", prevent: false }
@@ -93,18 +94,28 @@ export function bindPushToTalk(dictation: Dictation) {
   let key = pushToTalkKey();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pressed: ReturnType<typeof activeComposer>;
+  /** Puts the caret where the text goes. True when it was elsewhere, outside any text field. */
+  const focus = () => {
+    const active = document.activeElement;
+    if (!pressed || pressed.field.contains(active) || active?.closest(editable)) return false;
+    pressed.field.focus();
+    return true;
+  };
+  /** True when a release moved the focus to the composer. */
   const apply = (input: KeyInput, event?: Event) => {
     const step = pushToTalk(hold, input, key);
     hold = step.hold;
     if (hold.key !== "pending") clearTimeout(timer);
     if (step.prevent) event?.preventDefault();
-    if (step.action === "start" && pressed) {
-      if (!pressed.field.contains(document.activeElement)) pressed.field.focus();
-      dictation.start(pressed.target);
-    }
-    if (step.action === "release") dictation.release();
-    // Typing during the hold: only the recording this press started goes, never a text on its way.
+    // The focus stays where it is until text is on its way, so a shortcut that cancels the hold
+    // acts on what it would act on without the hold.
+    if (step.action === "start" && pressed) dictation.start(pressed.target);
+    // Only the recording this press started goes, never a text on its way.
     if (step.action === "cancel") dictation.drop();
+    if (step.action !== "release") return false;
+    const moved = focus();
+    dictation.release();
+    return moved;
   };
   const keydown = (event: KeyboardEvent) => {
     if (
@@ -128,7 +139,11 @@ export function bindPushToTalk(dictation: Dictation) {
       if (!pressed) return;
       timer = setTimeout(() => apply({ type: "elapsed" }), PENDING_MS);
     }
-    apply(input, event);
+    if (!apply(input, event)) return;
+    // Enter went to what had the focus, so the composer never saw it: the hold sends for it.
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.shiftKey) pressed?.field.closest("form")?.requestSubmit();
   };
   const keyup = (event: KeyboardEvent) =>
     apply(

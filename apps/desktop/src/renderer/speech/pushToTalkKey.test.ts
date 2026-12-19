@@ -1,15 +1,15 @@
 import { expect, it } from "vitest";
 import { loadMessages } from "../i18n/catalog.ts";
 import { parseShortcut, type Shortcut } from "../keybindings/rules.ts";
-import { canHold, isKeyAlone, pushToTalkKeyName } from "./pushToTalkKey.ts";
+import { canHold, isKeyAlone, pushToTalkKeyName, recordedKey } from "./pushToTalkKey.ts";
 
-it("holds Ctrl, Alt and Shift on either side and the function keys", () => {
+it("holds Ctrl and Alt on either side, Left Shift and the function keys", () => {
   for (const code of [
     "ControlRight",
     "ControlLeft",
     "AltRight",
     "AltLeft",
-    "ShiftRight",
+    "ShiftLeft",
     "F1",
     "F24",
   ])
@@ -18,6 +18,8 @@ it("holds Ctrl, Alt and Shift on either side and the function keys", () => {
 
 it("refuses a key that types, edits, moves, cancels or belongs to Windows", () => {
   for (const code of [
+    // Windows offers Filter Keys once Right Shift is held for 8 seconds.
+    "ShiftRight",
     "KeyA",
     "Digit1",
     "Space",
@@ -58,4 +60,36 @@ it("finds a command on the key alone, never one that only adds Ctrl to another k
   expect(isKeyAlone(shortcut("ctrl+f8"), "F8")).toBe(false);
   expect(isKeyAlone(shortcut("f9"), "F8")).toBe(false);
   expect(isKeyAlone(shortcut("ctrl+k"), "ControlRight")).toBe(false);
+});
+
+const rules = [
+  {
+    command: "view.map",
+    shortcut: { key: "f9", ctrl: false, alt: false, shift: false, meta: false },
+  },
+  {
+    command: "tab.next",
+    shortcut: { key: "f9", ctrl: false, alt: false, shift: false, meta: false },
+  },
+  {
+    command: "tab.close",
+    shortcut: { key: "f8", ctrl: true, alt: false, shift: false, meta: false },
+  },
+] as const;
+
+it("records the key of a press, and waits past a press that holds no such key", () => {
+  expect(recordedKey(["ControlRight"], rules)).toEqual({ key: "ControlRight" });
+  expect(recordedKey(["F8"], rules)).toEqual({ key: "F8" });
+  for (const press of [[], ["KeyA"], ["Space"], ["Enter"], ["ShiftRight"]])
+    expect(recordedKey(press, rules), press.join()).toBeUndefined();
+});
+
+it("records Right Alt for AltGr, which Windows sends as Left Ctrl then Right Alt", () => {
+  expect(recordedKey(["ControlLeft", "AltRight"], rules)).toEqual({ key: "AltRight" });
+  expect(recordedKey(["ControlLeft"], rules)).toEqual({ key: "ControlLeft" });
+});
+
+it("refuses a function key that commands use alone, and names each command once", () => {
+  expect(recordedKey(["F9"], rules)).toEqual({ taken: ["view.map", "tab.next"] });
+  expect(recordedKey(["F9"], [...rules, ...rules])).toEqual({ taken: ["view.map", "tab.next"] });
 });

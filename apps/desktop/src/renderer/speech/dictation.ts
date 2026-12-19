@@ -253,6 +253,8 @@ const records = (job: Job): job is Listening =>
 export class Dictation {
   #jobs: readonly Job[] = [];
   #failure: Failure | null = null;
+  /** The model problem the last press raised. It goes with the press when the press is cancelled. */
+  #raised: Failure | null = null;
   #order = 0;
   #serving: Fiber.Fiber<void, SpeechFailure> | undefined;
   /** Ends the microphone tail of a released dictation at once. */
@@ -287,8 +289,13 @@ export class Dictation {
 
   /** The push-to-talk key went down: it ends the recording that runs, or records here. */
   start(target: DraftKey) {
-    if (this.#recording()) this.release();
-    else this.#begin(target);
+    if (this.#recording()) {
+      this.release();
+      return;
+    }
+    const before = this.#failure;
+    this.#begin(target);
+    this.#raised = this.#failure === before ? null : this.#failure;
   }
 
   release() {
@@ -342,10 +349,18 @@ export class Dictation {
     return true;
   }
 
-  /** A key typed during a hold: drops the recording the press started, never a text on its way. */
+  /**
+   * A key typed during a hold, or the window losing focus: drops the recording the press started,
+   * never a text on its way, and the model problem the press raised.
+   */
   drop() {
     const recording = this.#recording();
     if (recording) this.#drop(recording);
+    else if (this.#raised && this.#failure === this.#raised) {
+      this.#failure = null;
+      this.#show();
+    }
+    this.#raised = null;
   }
 
   /**

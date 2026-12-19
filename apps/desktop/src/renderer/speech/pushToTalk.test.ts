@@ -136,11 +136,11 @@ describe("pushToTalk", () => {
     ]);
   });
 
-  it("treats a window blur while held as a release, and drops a pending press", () => {
+  it("cancels on a window blur while held, and drops a pending press", () => {
     expect(play([down("ControlRight", 100), elapsed, blur, release("ControlRight", 900)])).toEqual([
       "-",
       "start",
-      "release",
+      "cancel",
       "-",
     ]);
     expect(play([down("ControlRight", 100), blur, elapsed])).toEqual(["-", "-", "-"]);
@@ -176,11 +176,11 @@ describe("pushToTalk", () => {
 
 describe("pushToTalk with a recorded key", () => {
   it("starts on the recorded key and no longer on Right Ctrl", () => {
+    expect(play([down("ShiftLeft", 100), elapsed, release("ShiftLeft", 900)], "ShiftLeft")).toEqual(
+      ["-", "start", "release"],
+    );
     expect(
-      play([down("ShiftRight", 100), elapsed, release("ShiftRight", 900)], "ShiftRight"),
-    ).toEqual(["-", "start", "release"]);
-    expect(
-      play([down("ControlRight", 100), elapsed, release("ControlRight", 900)], "ShiftRight"),
+      play([down("ControlRight", 100), elapsed, release("ControlRight", 900)], "ShiftLeft"),
     ).toEqual(["-", "-", "-"]);
   });
 
@@ -245,11 +245,27 @@ describe("pushToTalk with a recorded key", () => {
 
 const thread = ThreadId.make(crypto.randomUUID());
 
-/** A window with one focused composer, and the surfaces that are open over it. */
-function page(open: readonly string[] = []) {
+/**
+ * A window with one composer and the surfaces that are open over it. The focus is in the composer,
+ * or on a message of its panel.
+ */
+function page(open: readonly string[] = [], focused: "composer" | "message" = "composer") {
   const listeners = new Map<string, (event: unknown) => void>();
-  const field = { focus: () => undefined, contains: () => true };
-  const editor = { dataset: { promptEditor: thread }, querySelector: () => field };
+  const calls: string[] = [];
+  let inside = focused === "composer";
+  const field = {
+    focus: () => {
+      inside = true;
+      calls.push("focus");
+    },
+    contains: () => inside,
+    closest: () => ({ requestSubmit: () => calls.push("submit") }),
+  };
+  const editor = {
+    dataset: { promptEditor: thread },
+    querySelector: () => field,
+    checkVisibility: () => true,
+  };
   vi.stubGlobal("window", {
     addEventListener: (type: string, listener: (event: unknown) => void) =>
       listeners.set(type, listener),
@@ -258,12 +274,12 @@ function page(open: readonly string[] = []) {
   });
   vi.stubGlobal("document", {
     activeElement: {
-      closest: (selector: string) => (selector === "[data-prompt-editor]" ? editor : null),
+      closest: (selector: string) =>
+        focused === "composer" && selector === "[data-prompt-editor]" ? editor : null,
     },
     querySelector: (selector: string) => (open.some((role) => selector.includes(role)) ? {} : null),
-    querySelectorAll: () => [],
+    querySelectorAll: () => [editor],
   });
-  const calls: string[] = [];
   const dictation = new Dictation(
     {
       now: () => 0,
@@ -297,16 +313,21 @@ function page(open: readonly string[] = []) {
       key,
       timeStamp,
       repeat: false,
+      shiftKey: false,
       prevented: false,
+      stopped: false,
       preventDefault() {
         event.prevented = true;
       },
-      stopPropagation: () => undefined,
+      stopPropagation() {
+        event.stopped = true;
+      },
     };
     listeners.get(type)?.(event);
     return event;
   };
-  return { calls, press, unbind };
+  const leave = () => listeners.get("blur")?.({});
+  return { calls, press, leave, unbind };
 }
 
 describe("bindPushToTalk", () => {
@@ -360,6 +381,62 @@ describe("bindPushToTalk", () => {
     hold("F8", 2000);
     hold("ControlRight", 3000);
     expect(p.calls).toEqual(["start " + thread, "release", "start " + thread, "release"]);
+    p.unbind();
+  });
+
+  it("leaves the focus on a message when a shortcut cancels a long hold", () => {
+    vi.useFakeTimers();
+    const p = page([], "message");
+    p.press("keydown", "ControlRight", "Control", 100);
+    vi.advanceTimersByTime(250);
+    const copy = p.press("keydown", "KeyC", "c", 500);
+    p.press("keyup", "ControlRight", "Control", 600);
+    expect(p.calls).toEqual(["start " + thread, "drop"]);
+    expect(copy).toMatchObject({ prevented: false, stopped: false });
+    p.unbind();
+  });
+
+  it("moves the focus to the composer when the key comes up and the text is on its way", () => {
+    vi.useFakeTimers();
+    const p = page([], "message");
+    p.press("keydown", "ControlRight", "Control", 100);
+    vi.advanceTimersByTime(250);
+    expect(p.calls).toEqual(["start " + thread]);
+    p.press("keyup", "ControlRight", "Control", 900);
+    expect(p.calls).toEqual(["start " + thread, "focus", "release"]);
+    p.unbind();
+  });
+
+  it("sends on Enter during a hold that began on a message, and keeps Enter from the message", () => {
+    vi.useFakeTimers();
+    const p = page([], "message");
+    p.press("keydown", "ControlRight", "Control", 100);
+    vi.advanceTimersByTime(250);
+    const enter = p.press("keydown", "Enter", "Enter", 900);
+    expect(p.calls).toEqual(["start " + thread, "focus", "release", "submit"]);
+    expect(enter).toMatchObject({ prevented: true, stopped: true });
+    p.unbind();
+  });
+
+  it("leaves Enter to the composer when the hold began there", () => {
+    vi.useFakeTimers();
+    const p = page();
+    p.press("keydown", "ControlRight", "Control", 100);
+    vi.advanceTimersByTime(250);
+    const enter = p.press("keydown", "Enter", "Enter", 900);
+    expect(p.calls).toEqual(["start " + thread, "release"]);
+    expect(enter).toMatchObject({ prevented: false, stopped: false });
+    p.unbind();
+  });
+
+  it("drops the recording when the window loses focus during the hold", () => {
+    vi.useFakeTimers();
+    const p = page([], "message");
+    p.press("keydown", "ControlRight", "Control", 100);
+    vi.advanceTimersByTime(250);
+    p.leave();
+    p.press("keyup", "ControlRight", "Control", 900);
+    expect(p.calls).toEqual(["start " + thread, "drop"]);
     p.unbind();
   });
 

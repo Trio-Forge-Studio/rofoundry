@@ -153,7 +153,6 @@ export const appearance = {
     AltLeft: "Alt gauche",
     AltRight: "Alt droite",
     ShiftLeft: "Maj gauche",
-    ShiftRight: "Maj droite",
   },
   statusError: "Impossible de lire l’état de la dictée.",
   checking: "Vérification de la dictée…",

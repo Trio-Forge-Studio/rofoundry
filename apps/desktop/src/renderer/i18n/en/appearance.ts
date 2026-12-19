@@ -147,7 +147,6 @@ export const appearance = {
     AltLeft: "Left Alt",
     AltRight: "Right Alt",
     ShiftLeft: "Left Shift",
-    ShiftRight: "Right Shift",
   },
   statusError: "Could not read the dictation status.",
   checking: "Checking dictation…",

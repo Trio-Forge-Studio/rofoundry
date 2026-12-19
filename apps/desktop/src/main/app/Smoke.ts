@@ -211,11 +211,49 @@ const readPage = `(async () => {
   await checkShortcut(defaultKey, false);
   await record("j", true);
   await checkShortcut("Ctrl J", true);
-  paletteRow().querySelector('[aria-label^="Shortcut actions"]').click();
   const resetShortcut = () => [...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Reset to default");
-  await waitFor(resetShortcut);
-  resetShortcut().click();
-  await checkShortcut(defaultKey, false);
+  const resetPalette = async () => {
+    paletteRow().querySelector('[aria-label^="Shortcut actions"]').click();
+    await waitFor(resetShortcut);
+    resetShortcut().click();
+    await checkShortcut(defaultKey, false);
+  };
+  await resetPalette();
+  await record("F9", false);
+  await checkShortcut("F9", true);
+  buttonWithText("Voice").click();
+  const holdRow = () => [...document.querySelectorAll(modal + " .pref-line")].find(row => row.querySelector("strong")?.textContent === "Hold to talk");
+  const holdKey = () => holdRow().querySelector("button:not(.icon)");
+  const holdRecording = () => holdKey().hasAttribute("data-keybinding-capture");
+  const holdShows = key => !holdRecording() && holdRow().querySelector("kbd")?.textContent === key && holdRow().querySelector('[role="status"]').textContent === "";
+  const holdPress = (type, code) => holdKey().dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
+  const holdRecord = async () => {
+    holdKey().click();
+    await waitFor(() => holdRecording() && document.activeElement === holdKey());
+  };
+  await waitFor(() => holdRow() && holdShows("Right Ctrl"));
+  await holdRecord();
+  for (const code of ["KeyA", "ShiftRight", "F9"]) {
+    holdPress("keydown", code);
+    holdPress("keyup", code);
+  }
+  await waitFor(() => holdRow().querySelector('[role="status"]').textContent === "Also bound to: Command Palette: Toggle");
+  if (!holdRecording() || !holdRow().querySelector('[aria-label="Also bound to: Command Palette: Toggle"]'))
+    throw new Error("The hold key recorder should wait past a letter and warn about a key that a command uses alone");
+  holdPress("keydown", "Escape");
+  await waitFor(() => holdShows("Right Ctrl"));
+  if (holdRow().querySelector(".text-warning") || !holdRow().querySelector('[aria-label="Reset to default"]').disabled)
+    throw new Error("Esc should keep Right Ctrl and take the warning with it");
+  await holdRecord();
+  // Windows sends AltGr as Left Ctrl then Right Alt.
+  for (const [type, code] of [["keydown", "ControlLeft"], ["keydown", "AltRight"], ["keyup", "ControlLeft"], ["keyup", "AltRight"]])
+    holdPress(type, code);
+  await waitFor(() => holdShows("Right Alt"));
+  holdRow().querySelector('[aria-label="Reset to default"]').click();
+  await waitFor(() => holdShows("Right Ctrl") && holdRow().querySelector('[aria-label="Reset to default"]').disabled);
+  buttonWithText("Keyboard").click();
+  await waitFor(paletteRow);
+  await resetPalette();
   buttonWithText("Appearance").click();
   await waitFor(()=>buttonWithText("Create theme"));
   if (buttonWithText("System").getAttribute("aria-pressed") !== "true")

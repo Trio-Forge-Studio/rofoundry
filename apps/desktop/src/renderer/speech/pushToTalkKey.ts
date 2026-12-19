@@ -1,10 +1,12 @@
 import type { Messages } from "../i18n/runtime.ts";
-import type { Shortcut } from "../keybindings/rules.ts";
+import type { CommandId } from "../keybindings/commands.ts";
+import type { ResolvedRule, Shortcut } from "../keybindings/rules.ts";
 
 /** A `KeyboardEvent.code`: the physical key, so the left and right keys differ on every layout. */
 export const defaultPushToTalkKey = "ControlRight";
 
-const modifier = /^(Control|Alt|Shift)(Left|Right)$/;
+// Not Right Shift: Windows offers Filter Keys once it is held for 8 seconds.
+const modifier = /^(Control|Alt)(Left|Right)$|^ShiftLeft$/;
 const functionKey = /^F([1-9]|1\d|2[0-4])$/;
 
 export const isModifier = (code: string) => modifier.test(code);
@@ -26,4 +28,23 @@ export function isKeyAlone(shortcut: Shortcut, code: string) {
     !shortcut.meta &&
     shortcut.key === code.toLowerCase()
   );
+}
+
+export type Recorded = { readonly key: string } | { readonly taken: readonly CommandId[] };
+
+/**
+ * What a press records once a key comes up: the last key that went down and can be held. Windows
+ * sends AltGr as Left Ctrl then Right Alt, so the first key down would record the wrong one. A key
+ * that commands use alone is theirs. Undefined when no key of the press can be held.
+ */
+export function recordedKey(
+  down: readonly string[],
+  rules: readonly Pick<ResolvedRule, "command" | "shortcut">[],
+): Recorded | undefined {
+  const key = down.findLast(canHold);
+  if (key === undefined) return undefined;
+  const taken = new Set(
+    rules.filter(({ shortcut }) => isKeyAlone(shortcut, key)).map(({ command }) => command),
+  );
+  return taken.size ? { taken: [...taken] } : { key };
 }

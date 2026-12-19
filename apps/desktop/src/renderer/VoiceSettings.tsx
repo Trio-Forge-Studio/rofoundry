@@ -6,7 +6,7 @@ import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlert, CircleCheck, Download, Plus, RotateCcw, X } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import { KeyRecorder } from "./keybindings/KeyRecorder.tsx";
 import { getKeybindingRules } from "./keybindings/store.ts";
 import { Warning } from "./keybindings/WhenBuilder.tsx";
@@ -36,12 +36,7 @@ import {
   type IndicatorLook,
   type IndicatorPosition,
 } from "./speech/preferences.ts";
-import {
-  canHold,
-  defaultPushToTalkKey,
-  isKeyAlone,
-  pushToTalkKeyName,
-} from "./speech/pushToTalkKey.ts";
+import { defaultPushToTalkKey, pushToTalkKeyName, recordedKey } from "./speech/pushToTalkKey.ts";
 import {
   cancelSpeechModelDownloadAtom,
   deleteSpeechModelAtom,
@@ -444,44 +439,58 @@ function Indicator() {
   );
 }
 
-/** The key to hold: the recorder waits past a key that types, and names the command a key belongs to. */
+/** The key to hold. A press records on release, so that AltGr records Right Alt and not its Left Ctrl. */
 function HoldKey() {
   const { appearance: t, commands } = useMessages();
   const key = useAtomValue(voicePreferencesAtom, pushToTalkKey);
-  const [taken, setTaken] = useState<readonly string[]>([]);
-  const read = ({ code }: KeyboardEvent) => {
-    if (!canHold(code)) return undefined;
-    const labels = new Set(
-      getKeybindingRules()
-        .filter(({ shortcut }) => isKeyAlone(shortcut, code))
-        .map(({ command }) => commands.labels[command]),
+  const down = useRef<string[]>([]);
+  const [refusal, setRefusal] = useState("");
+  const forget = () => {
+    down.current = [];
+    setRefusal("");
+  };
+  const read = ({ code, repeat }: KeyboardEvent) => {
+    if (!repeat) down.current.push(code);
+    return undefined;
+  };
+  const readUp = () => {
+    const recorded = recordedKey(down.current, getKeybindingRules());
+    down.current = [];
+    if (!recorded) return undefined;
+    if ("key" in recorded) return recorded.key;
+    setRefusal(
+      commands.conflict(recorded.taken.map((command) => commands.labels[command]).toSorted()),
     );
-    setTaken([...labels].toSorted());
-    return labels.size ? undefined : code;
+    return undefined;
   };
   return (
     <div className="pref-line">
       <strong>{t.holdToTalk}</strong>
-      <div className="flex items-center gap-1" onBlur={() => setTaken([])}>
-        {taken.length > 0 && <Warning message={commands.conflict(taken)} />}
+      <div className="flex items-center gap-1">
+        <span role="status" className="sr-only">
+          {refusal}
+        </span>
+        {refusal && <Warning message={refusal} />}
         <KeyRecorder
           parts={[pushToTalkKeyName(key, t)]}
           label={t.holdToTalk}
           prompt={t.pressKey}
           read={read}
-          onRecord={(code) =>
-            setVoicePreferences({ pushToTalkKey: code === defaultPushToTalkKey ? undefined : code })
-          }
+          readUp={readUp}
+          onRecord={(code) => {
+            forget();
+            setVoicePreferences({
+              pushToTalkKey: code === defaultPushToTalkKey ? undefined : code,
+            });
+          }}
+          onCancel={forget}
         />
         <button
           className="icon"
           aria-label={commands.reset}
           title={commands.reset}
           disabled={key === defaultPushToTalkKey}
-          onClick={() => {
-            setTaken([]);
-            setVoicePreferences({ pushToTalkKey: undefined });
-          }}
+          onClick={() => setVoicePreferences({ pushToTalkKey: undefined })}
         >
           <RotateCcw size={14} />
         </button>

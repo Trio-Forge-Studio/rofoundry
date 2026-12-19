@@ -8,7 +8,9 @@ export function KeyRecorder<T>({
   prompt,
   unassigned,
   read,
+  readUp,
   onRecord,
+  onCancel,
   ref,
 }: {
   parts: readonly string[];
@@ -18,10 +20,24 @@ export function KeyRecorder<T>({
   unassigned?: string;
   /** What a key press records. Without a value the recorder waits for the next press. */
   read: (event: KeyboardEvent) => T | undefined;
+  /** What a key release records, for a setting that waits for the whole press. */
+  readUp?: (event: KeyboardEvent) => T | undefined;
   onRecord: (value: T) => void;
+  /** The recording ended and the old keys stay. */
+  onCancel?: () => void;
   ref?: Ref<HTMLButtonElement> | undefined;
 }) {
   const [recording, setRecording] = useState(false);
+  const cancel = () => {
+    if (!recording) return;
+    setRecording(false);
+    onCancel?.();
+  };
+  const record = (next: T | undefined) => {
+    if (next === undefined) return;
+    setRecording(false);
+    onRecord(next);
+  };
   return (
     <button
       ref={ref}
@@ -33,7 +49,7 @@ export function KeyRecorder<T>({
         event.currentTarget.focus();
         setRecording(true);
       }}
-      onBlur={() => setRecording(false)}
+      onBlur={cancel}
       onKeyDown={(event) => {
         if (!recording) return;
         event.preventDefault();
@@ -45,13 +61,15 @@ export function KeyRecorder<T>({
           !event.shiftKey &&
           !event.metaKey
         ) {
-          setRecording(false);
+          cancel();
           return;
         }
-        const next = read(event.nativeEvent);
-        if (next === undefined) return;
-        setRecording(false);
-        onRecord(next);
+        record(read(event.nativeEvent));
+      }}
+      onKeyUp={(event) => {
+        if (!recording || !readUp) return;
+        event.preventDefault();
+        record(readUp(event.nativeEvent));
       }}
     >
       <span role="status" className={recording ? "" : "sr-only"}>

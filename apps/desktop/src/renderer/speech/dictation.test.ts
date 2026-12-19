@@ -1122,6 +1122,27 @@ describe("Dictation while an earlier text cleans", () => {
     expect(t.inserted).toEqual(["First."]);
   });
 
+  it("takes the model alert with a press that a key cancels, and keeps it for a press that ends", async () => {
+    const t = rig({ model: "missing" });
+    t.dictation.start(thread);
+    expect(t.view().failure).toMatchObject({ target: thread, reason: "model" });
+    t.dictation.drop();
+    expect(t.view()).toEqual({ jobs: [], failure: null });
+
+    t.dictation.start(thread);
+    t.dictation.release();
+    expect(t.view().failure).toMatchObject({ target: thread, reason: "model" });
+  });
+
+  it("keeps an alert that the cancelled press did not raise", async () => {
+    const t = rig({ model: "missing" });
+    t.dictation.toggle(thread);
+    const raised = t.view().failure;
+    expect(raised).toMatchObject({ reason: "model" });
+    t.dictation.drop();
+    expect(t.view().failure).toBe(raised);
+  });
+
   it("drops nothing when a key is typed after the press ended a recording that now finishes", async () => {
     const t = rig();
     t.dictation.toggle(thread);
