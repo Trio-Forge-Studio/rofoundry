@@ -46,6 +46,7 @@ import { DictationCleanup } from "./speech/Cleanup.ts";
 import { SpeechEngine } from "./speech/Engine.ts";
 import { ModelStore } from "./speech/ModelStore.ts";
 import { Speech } from "./speech/Speech.ts";
+import { removeLinuxModels, speechHandlers } from "./speech/SpeechServer.ts";
 import { Telemetry } from "./telemetry/Telemetry.ts";
 import * as Account from "./account/Account.ts";
 import { License, type LicenseOptions } from "./account/License.ts";
@@ -88,6 +89,7 @@ export const layer = (
       const memory = Memory.make(dataDirectory);
       const catalog = Providers.agentCatalog();
       const lifetime = yield* Effect.scope;
+      if (inLinuxEngine) yield* removeLinuxModels(dataDirectory).pipe(Effect.forkIn(lifetime));
       const account = Account.make({ origin: injected.cloudOrigin ?? null });
       const license = yield* License;
       const orchestrator = Orchestrator.make(catalog);
@@ -270,14 +272,7 @@ export const layer = (
         listProjects: () => projects.list,
         telemetrySetting: () => telemetry.setting,
         setTelemetry: ({ enabled }) => telemetry.set(enabled),
-        watchSpeech: () => speech.status,
-        downloadSpeechModel: () => speech.download,
-        cancelSpeechModelDownload: () => speech.cancel,
-        deleteSpeechModel: () => speech.remove,
-        warmDictation: () => speech.warm,
-        dictate: ({ id, words }) => speech.dictate(id, words),
-        dictationAudio: ({ id, pcm }) => speech.audio(id, pcm),
-        finishDictation: ({ id }) => speech.finish(id),
+        ...speechHandlers(speech),
         cleanupDictation: (input) => cleanup.clean(input),
         updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
         getProjectArtwork: ({ projectId }) => projects.getArtwork(projectId),

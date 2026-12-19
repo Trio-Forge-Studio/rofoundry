@@ -29,6 +29,8 @@ function audio() {
   let brokenGraphs = 0;
   let brokenModules = 0;
   let liveTracks = 0;
+  let opened = 0;
+  const tracks: { readyState: string; stop: () => void }[] = [];
 
   class FakeContext {
     state: AudioContextState = "running";
@@ -91,7 +93,16 @@ function audio() {
     mediaDevices: {
       getUserMedia: () => {
         liveTracks += 1;
-        const track = { stop: () => void (liveTracks -= 1) };
+        opened += 1;
+        const track = {
+          readyState: "live",
+          stop: () => {
+            if (track.readyState === "ended") return;
+            track.readyState = "ended";
+            liveTracks -= 1;
+          },
+        };
+        tracks.push(track);
         return Promise.resolve({ getTracks: () => [track] });
       },
     },
@@ -101,6 +112,11 @@ function audio() {
     breakNextGraph: () => void (brokenGraphs += 1),
     breakNextModule: () => void (brokenModules += 1),
     liveTracks: () => liveTracks,
+    opened: () => opened,
+    unplug: () => {
+      for (const track of tracks) track.readyState = "ended";
+      liveTracks = 0;
+    },
   };
 }
 
@@ -148,4 +164,33 @@ it("closes the context of a pipeline that failed to prepare, and prepares a new 
   expect(fake.states()).toEqual(["closed"]);
   await prepareCapture();
   expect(fake.states()).toEqual(["closed", "suspended"]);
+});
+
+it("keeps the microphone open between dictations until the preference is off", async () => {
+  vi.resetModules();
+  const fake = audio();
+  const { holdMicrophone, startCapture: capture } = await import("./capture.ts");
+  await holdMicrophone(true);
+  expect(fake.liveTracks()).toBe(1);
+  const first = await capture(() => undefined, true);
+  await first.stop();
+  const second = await capture(() => undefined, true);
+  await second.stop();
+  expect(fake.opened()).toBe(1);
+  expect(fake.liveTracks()).toBe(1);
+  await holdMicrophone(false);
+  expect(fake.liveTracks()).toBe(0);
+});
+
+it("opens the held microphone again when its device went away", async () => {
+  vi.resetModules();
+  const fake = audio();
+  const { holdMicrophone, startCapture: capture } = await import("./capture.ts");
+  await holdMicrophone(true);
+  fake.unplug();
+  const recording = await capture(() => undefined, true);
+  await recording.stop();
+  expect(fake.opened()).toBe(2);
+  expect(fake.liveTracks()).toBe(1);
+  await holdMicrophone(false);
 });

@@ -34,6 +34,7 @@ const view = (
 const idle: DictationView = { jobs: [], failure: null };
 const driver: DictationDriver = {
   now: () => 0,
+  every: () => () => undefined,
   delay: () => Promise.resolve(),
   dictate: () => Stream.empty,
   send: () => Effect.void,

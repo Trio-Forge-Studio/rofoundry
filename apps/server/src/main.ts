@@ -13,7 +13,10 @@ import { StudioError } from "./studio/Companion.ts";
 import { bundledPlugin, installPlugin } from "./studio/Plugin.ts";
 import { prepare } from "./toolchain/Toolchain.ts";
 import * as Server from "./Server.ts";
+import * as SpeechServer from "./speech/SpeechServer.ts";
 import { cloudOrigin, licenseKey } from "./telemetry/config.ts";
+
+const speechWorker = Path.resolve(__dirname, "speechWorker.cjs");
 
 const services = Layer.unwrap(
   Effect.gen(function* () {
@@ -34,7 +37,7 @@ const services = Layer.unwrap(
             Effect.mapError((cause) => new ProjectError({ reason: cause.message })),
           ),
       },
-      Path.resolve(__dirname, "speechWorker.cjs"),
+      speechWorker,
       { cloudOrigin, license: { publicKey: licenseKey } },
     );
   }),
@@ -64,8 +67,12 @@ const program = Effect.gen(function* () {
 const distro = process.env.ROFOUNDRY_WSL_DISTRO;
 const startLinux = Effect.gen(function* () {
   const home = yield* Config.NonEmptyString("ROFOUNDRY_HOME");
+  // Dictation stays on Windows, where the model can use the GPU.
+  const speech = yield* Layer.build(SpeechServer.layer(home, speechWorker)).pipe(
+    Effect.flatMap((context) => SpeechServer.listen.pipe(Effect.provide(context))),
+  );
   yield* Effect.tryPromise({
-    try: () => launchLinux(distro ?? "", home, Path.resolve(__dirname, "../../..")),
+    try: () => launchLinux(distro ?? "", home, Path.resolve(__dirname, "../../.."), speech),
     catch: (cause) =>
       cause instanceof WslError
         ? cause

@@ -24,6 +24,8 @@ afterEach(() => {
 });
 
 const before = { look: "dots", position: "composer", cleanup: true } as const;
+/** What the app reads from `before`: settings added since take their default. */
+const read = { ...before, compute: "gpu", keepMicrophoneOpen: false } as const;
 
 it("holds Right Ctrl when no key was ever chosen", async () => {
   expect((await start()).pushToTalkKey()).toBe("ControlRight");
@@ -31,7 +33,7 @@ it("holds Right Ctrl when no key was ever chosen", async () => {
 
 it("gives Right Ctrl to preferences saved before the key could be chosen, and keeps them", async () => {
   const { pushToTalkKey, voicePreferences } = await start(before);
-  expect(voicePreferences()).toEqual(before);
+  expect(voicePreferences()).toEqual(read);
   expect(pushToTalkKey()).toBe("ControlRight");
 });
 
@@ -40,7 +42,7 @@ it("applies a recorded key at once and reads it again on the next start", async 
   first.setVoicePreferences({ pushToTalkKey: "F8" });
   expect(first.pushToTalkKey()).toBe("F8");
   const saved: unknown = JSON.parse(first.storage.get("voice-preferences-v1") ?? "");
-  expect(saved).toEqual({ ...before, pushToTalkKey: "F8" });
+  expect(saved).toEqual({ ...read, pushToTalkKey: "F8" });
   expect((await start({ ...before, pushToTalkKey: "F8" })).pushToTalkKey()).toBe("F8");
 });
 
@@ -52,7 +54,7 @@ it("goes back to Right Ctrl on a reset, and saves no key", async () => {
   expect(pushToTalkKey()).toBe("AltLeft");
   setVoicePreferences({ pushToTalkKey: undefined });
   expect(pushToTalkKey()).toBe("ControlRight");
-  expect(JSON.parse(storage.get("voice-preferences-v1") ?? "")).toEqual(before);
+  expect(JSON.parse(storage.get("voice-preferences-v1") ?? "")).toEqual(read);
 });
 
 it.each(["KeyA", "ShiftLeft", "ShiftRight"])(

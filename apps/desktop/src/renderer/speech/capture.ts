@@ -86,16 +86,53 @@ const openGraph = async (context: AudioContext, stream: MediaStream) => {
   return { source, analyser, worklet };
 };
 
-export const startCapture = async (onChunk: (pcmBase64: string) => void): Promise<Capture> => {
+const openMicrophone = () => navigator.mediaDevices.getUserMedia({ audio: MICROPHONE });
+
+const closeMicrophone = (stream: MediaStream) => {
+  for (const track of stream.getTracks()) track.stop();
+};
+
+/** The microphone kept open between dictations, when the preference asks for it. */
+let held: Promise<MediaStream> | undefined;
+
+const keepOpen = (): Promise<MediaStream> => {
+  held ??= openMicrophone().catch((cause: unknown) => {
+    held = undefined;
+    return Promise.reject(cause);
+  });
+  return held;
+};
+
+/** A held microphone ends when its device goes away, so a dictation then opens it again. */
+const heldMicrophone = async () => {
+  const holding = keepOpen();
+  const stream = await holding;
+  if (stream.getTracks().some((track) => track.readyState === "live")) return stream;
+  if (held === holding) held = undefined;
+  return keepOpen();
+};
+
+/** Opens the microphone now and keeps it open, or closes the one kept open. */
+export const holdMicrophone = (keep: boolean): Promise<void> => {
+  if (keep) return keepOpen().then(() => undefined);
+  const holding = held;
+  held = undefined;
+  return holding ? holding.then(closeMicrophone, () => undefined) : Promise.resolve();
+};
+
+export const startCapture = async (
+  onChunk: (pcmBase64: string) => void,
+  keepMicrophoneOpen = false,
+): Promise<Capture> => {
   const preparing = prepareCapture();
   const [microphone, prepared] = await Promise.allSettled([
-    navigator.mediaDevices.getUserMedia({ audio: MICROPHONE }),
+    keepMicrophoneOpen ? heldMicrophone() : openMicrophone(),
     preparing,
   ]);
   if (microphone.status === "rejected") return Promise.reject(microphoneError(microphone.reason));
   const stream = microphone.value;
   const stopTracks = () => {
-    for (const track of stream.getTracks()) track.stop();
+    if (!keepMicrophoneOpen) closeMicrophone(stream);
   };
   if (prepared.status === "rejected") {
     stopTracks();

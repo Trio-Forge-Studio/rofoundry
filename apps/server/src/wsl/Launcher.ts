@@ -5,7 +5,7 @@ import { join, dirname, posix } from "node:path";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
-import { Connection } from "@rofoundry/contracts";
+import { Connection, type Endpoint } from "@rofoundry/contracts";
 import {
   AssetUploadReply,
   CloudSessionRequest,
@@ -80,7 +80,7 @@ async function waitForLoopback(
   throw new WslError({ message: "Windows could not reach WSL. Check localhost forwarding." });
 }
 
-export async function launchLinux(distro: string, home: string, root: string) {
+export async function launchLinux(distro: string, home: string, root: string, speech: Endpoint) {
   const controller = new AbortController();
   const stop = () => controller.abort();
   process.once("disconnect", stop);
@@ -154,7 +154,7 @@ export async function launchLinux(distro: string, home: string, root: string) {
         } else if (!started && isConnection(message)) {
           await waitForLoopback(message, controller.signal);
           started = true;
-          if (process.connected) process.send?.(message);
+          if (process.connected) process.send?.({ ...message, speech });
         } else if (started && isDesktopMessage(message) && process.connected)
           process.send?.(message);
       }
