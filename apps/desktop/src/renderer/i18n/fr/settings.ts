@@ -47,6 +47,9 @@ export const settings = {
   suggest: "Suggérer la prochaine instruction",
   suggestHint:
     "Chaque suggestion utilise une requête supplémentaire. Appuyez sur Tab pour l’accepter.",
+  followUp: "Message pendant un tour",
+  followUpSteer: "Envoyer maintenant",
+  followUpQueue: "Mettre en file",
   resume: "Reprendre les discussions au redémarrage",
   resumeHint: "La reprise des agents peut consommer des crédits du modèle.",
   disabled: "Désactivé",

@@ -196,6 +196,7 @@ export const threads = {
   error: "Erreur",
   hub: "Centre de contrôle",
   turnStopped: "Tour arrêté.",
+  unread: "L’agent n’a pas lu un message envoyé pendant ce tour.",
   serverStopped: "Le serveur s’est arrêté avant la fin de ce tour.",
   running: "Ce tour est toujours en cours.",
   continuing: "Reprise après le redémarrage du serveur.",

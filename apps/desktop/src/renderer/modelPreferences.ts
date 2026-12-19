@@ -1,6 +1,7 @@
 import { registry, messagesAtom } from "./i18n/runtime.ts";
 import {
   availableModels,
+  FollowUp,
   modelEffort,
   Model,
   ModelAccess,
@@ -29,6 +30,7 @@ export const ProviderSettings = Schema.Struct({
   scriptModel: Schema.optional(TextModel),
   cleanupModel: Schema.optional(TextModel),
   suggestNextPrompt: Schema.optional(Schema.Boolean),
+  followUp: Schema.optional(FollowUp),
   continueAfterRestart: Schema.optional(Schema.Boolean),
 });
 export type ProviderSettings = typeof ProviderSettings.Type;

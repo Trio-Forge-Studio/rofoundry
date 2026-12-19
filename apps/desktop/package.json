@@ -51,6 +51,7 @@
     "electron": "catalog:",
     "electron-builder": "catalog:",
     "fake-indexeddb": "catalog:",
+    "happy-dom": "catalog:",
     "oxc-transform-react": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",

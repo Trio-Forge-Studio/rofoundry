@@ -30,6 +30,8 @@ import { useEffectEvent, useLayoutEffect, useMemo, useRef } from "react";
 import { threadsAtom } from "./atoms.ts";
 import { fileIcon, fileMatches } from "./FileChip.tsx";
 import { draftMessage, isDraft, type DraftKey } from "./drafts.ts";
+import { enterKey } from "./followUp.ts";
+import { boundCommand } from "./keybindings/dispatcher.ts";
 import {
   composerPhase,
   dictationAtom,
@@ -399,7 +401,9 @@ export function PromptEditor({
           if (event.isComposing || view.compositionStarted) return false;
           if (completionStatus(view.state) === "active") return false;
           if (event.key === "Enter") {
-            if (event.shiftKey) insertNewline(view);
+            const action = enterKey(event, () => boundCommand(event) !== null);
+            if (action === "shortcut") return false;
+            if (action === "newline") insertNewline(view);
             else view.dom.closest("form")?.requestSubmit();
             return true;
           }

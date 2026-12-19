@@ -18,16 +18,14 @@ const reserved = new Set(["ctrl+w"]);
 const editable =
   'input,textarea,select,[contenteditable]:not([contenteditable="false"]),.cm-editor';
 
-function keydown(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing) return;
+/** The command the rules bind this key press to, where it happens. */
+export function boundCommand(event: KeyboardEvent): CommandId | null {
   const target = event.target instanceof Element ? event.target : null;
-  const shortcut = shortcutFromEvent(event, isMac);
-  if (shortcut && reserved.has(chordId(shortcut))) event.preventDefault();
-  if (target?.closest("[data-keybinding-capture]")) return;
+  if (target?.closest("[data-keybinding-capture]")) return null;
   const editableFocus = Boolean(target?.closest(editable));
   // A character typed into a text field is text, whatever a rule binds that bare key to.
   const typing = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
-  if (typing && editableFocus) return;
+  if (typing && editableFocus) return null;
   const readContext = () => {
     const context: ShortcutContext = {
       isMac,
@@ -39,7 +37,14 @@ function keydown(event: KeyboardEvent) {
     for (const scope of scopes) Object.assign(context, scope.context?.());
     return context;
   };
-  const command = matchCommand(event, getKeybindingRules(), readContext, isMac);
+  return matchCommand(event, getKeybindingRules(), readContext, isMac);
+}
+
+function keydown(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing) return;
+  const shortcut = shortcutFromEvent(event, isMac);
+  if (shortcut && reserved.has(chordId(shortcut))) event.preventDefault();
+  const command = boundCommand(event);
   if (!command) return;
   const definition = commands[command];
   for (let i = scopes.length - 1; i >= 0; i--) {

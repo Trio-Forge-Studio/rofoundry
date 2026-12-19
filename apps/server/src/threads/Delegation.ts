@@ -5,9 +5,13 @@ import {
   type ThreadId,
 } from "@rofoundry/contracts";
 
+export const unreadNotice = "The agent did not read a message you sent during this turn.";
+
 export function outcome(messages: readonly Message[]) {
+  // The unread notice follows the turn's real ending, so it says nothing about how the turn ended.
   const end = messages.findLast(
-    ({ kind }) => kind === "assistant" || kind === "error" || kind === "notice",
+    ({ kind, text }) =>
+      kind === "assistant" || kind === "error" || (kind === "notice" && text !== unreadNotice),
   );
   if (end?.kind === "error") return { status: "failed", error: end.text } as const;
   if (end?.kind === "notice" && end.text === "Turn stopped.")

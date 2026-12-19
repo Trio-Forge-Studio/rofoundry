@@ -227,6 +227,15 @@ export const TurnInput = Schema.Struct({
   ...TurnOptions.fields,
 });
 export type TurnInput = typeof TurnInput.Type;
+/** What a message sent during a running turn does: join that turn, or wait for it to end. */
+export const FollowUp = Schema.Literals(["steer", "queue"]);
+export type FollowUp = typeof FollowUp.Type;
+export const QueuedMessage = Schema.Struct({
+  id: Schema.String,
+  prompt: Schema.NonEmptyString,
+  images: Schema.optionalKey(Schema.Array(TurnImage)),
+});
+export type QueuedMessage = typeof QueuedMessage.Type;
 
 export const StartThreadInput = Schema.Struct({
   ...TurnInput.fields,
@@ -282,6 +291,9 @@ export const Conversation = Schema.Struct({
   ...ThreadHistory.fields,
   running: Schema.Boolean,
   permission: Schema.NullOr(Permission),
+  queued: Schema.Array(QueuedMessage),
+  /** True while the queued messages wait for the user instead of going out after the turn. */
+  queueHeld: Schema.Boolean,
 });
 export type Conversation = typeof Conversation.Type;
 export const ThreadStatus = Schema.Literals(["working", "waiting", "done", "failed"]);
@@ -606,7 +618,19 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("sendMessage", {
-    payload: { ...thread, ...TurnInput.fields },
+    payload: { ...thread, ...TurnInput.fields, followUp: Schema.optionalKey(FollowUp) },
+    error: ThreadError,
+  }),
+  Rpc.make("editQueuedMessage", {
+    payload: { ...thread, id: Schema.String, prompt: Schema.NonEmptyString },
+    error: ThreadError,
+  }),
+  Rpc.make("removeQueuedMessage", {
+    payload: { ...thread, id: Schema.String },
+    error: ThreadError,
+  }),
+  Rpc.make("sendQueuedMessage", {
+    payload: { ...thread, id: Schema.String },
     error: ThreadError,
   }),
   Rpc.make("turnImage", {

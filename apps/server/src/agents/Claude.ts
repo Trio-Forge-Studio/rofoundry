@@ -1,3 +1,4 @@
+import { randomUUID, type UUID } from "node:crypto";
 import type {
   CanUseTool,
   Options,
@@ -17,6 +18,7 @@ import {
   redactor,
   claudeCredentials,
   runWithSuggestion,
+  type Steer,
   TextProblem,
   type TextRequest,
   validGateway,
@@ -159,11 +161,86 @@ function permissions(
   };
 }
 
+// Claude Code reports what happens to each message it was sent. The SDK types leave the frame out.
+const isLifecycle = Schema.is(
+  Schema.Struct({
+    type: Schema.Literal("command_lifecycle"),
+    command_uuid: Schema.String,
+    state: Schema.String,
+  }),
+);
+const unreadGraceMs = 15_000;
+
+type ImageBlock = Extract<
+  Exclude<SDKUserMessage["message"]["content"], string>[number],
+  { type: "image" }
+>;
+const isImageType = Schema.is(
+  Schema.Literals(["image/png", "image/jpeg", "image/gif", "image/webp"]),
+);
+
+/** A user message that shows its images before the text that refers to them. */
+function userMessage(
+  text: string,
+  images: ReadonlyArray<AgentImage> = [],
+  uuid?: UUID,
+): SDKUserMessage {
+  const blocks = images.map(({ mimeType, data }): ImageBlock => {
+    if (!isImageType(mimeType))
+      throw new ClaudeError({ reason: "sdk", message: "Claude cannot read this image type." });
+    return { type: "image", source: { type: "base64", media_type: mimeType, data } };
+  });
+  return {
+    type: "user",
+    message: { role: "user", content: blocks.length ? [...blocks, { type: "text", text }] : text },
+    parent_tool_use_id: null,
+    // "next" waits for the running tool calls. "now" would cancel them.
+    ...(uuid && { priority: "next" as const, uuid }),
+  };
+}
+
+/** The messages Claude reads during a turn: the prompt, then what the user sends while it runs. */
+function mailbox() {
+  const pending: SDKUserMessage[] = [];
+  const end = { done: true, value: undefined } as const;
+  let waiter: ((next: IteratorResult<SDKUserMessage, undefined>) => void) | undefined;
+  let closed = false;
+  const messages: AsyncIterable<SDKUserMessage> = {
+    [Symbol.asyncIterator]: () => ({
+      next: () => {
+        const value = pending.shift();
+        if (value) return Promise.resolve({ done: false, value });
+        if (closed) return Promise.resolve(end);
+        return new Promise((resolve) => {
+          waiter = resolve;
+        });
+      },
+    }),
+  };
+  return {
+    messages,
+    push(message: SDKUserMessage) {
+      if (closed) return false;
+      if (waiter) waiter({ done: false, value: message });
+      else pending.push(message);
+      waiter = undefined;
+      return true;
+    },
+    close() {
+      closed = true;
+      waiter?.(end);
+      waiter = undefined;
+    },
+  };
+}
+
 function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<typeof output>) {
   let streamed = "";
   let session: string | undefined;
   const edits = new Map<string, string>();
-  return (frame: SDKMessage) => {
+  const usage = { input: 0, cached: 0, written: 0, output: 0, usd: 0 };
+  const reportUsage = () => emit({ type: "usage", usage: { ...usage } });
+  const consume = (frame: SDKMessage, held = false) => {
     if (
       session &&
       (frame.type === "stream_event" ||
@@ -234,16 +311,14 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
         break;
       case "result":
         flush();
-        emit({
-          type: "usage",
-          usage: {
-            input: frame.usage.input_tokens,
-            cached: frame.usage.cache_read_input_tokens ?? 0,
-            written: frame.usage.cache_creation_input_tokens ?? 0,
-            output: frame.usage.output_tokens,
-            usd: frame.total_cost_usd,
-          },
-        });
+        // Each reply reports its own tokens, and the cost is the total since the process started.
+        usage.input += frame.usage.input_tokens;
+        usage.cached += frame.usage.cache_read_input_tokens ?? 0;
+        usage.written += frame.usage.cache_creation_input_tokens ?? 0;
+        usage.output += frame.usage.output_tokens;
+        usage.usd = frame.total_cost_usd;
+        if (held) break;
+        reportUsage();
         if (frame.subtype !== "success" || frame.is_error) {
           throw new ClaudeError({
             reason: "turn",
@@ -253,31 +328,7 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
         break;
     }
   };
-}
-
-type ImageBlock = Extract<
-  Exclude<SDKUserMessage["message"]["content"], string>[number],
-  { type: "image" }
->;
-const isImageType = Schema.is(
-  Schema.Literals(["image/png", "image/jpeg", "image/gif", "image/webp"]),
-);
-
-/** A user message that shows the images before the text that refers to them. */
-export async function* imagePrompt(
-  text: string,
-  images: ReadonlyArray<AgentImage>,
-): AsyncGenerator<SDKUserMessage> {
-  const blocks = images.map(({ mimeType, data }): ImageBlock => {
-    if (!isImageType(mimeType))
-      throw new ClaudeError({ reason: "sdk", message: "Claude cannot read this image type." });
-    return { type: "image", source: { type: "base64", media_type: mimeType, data } };
-  });
-  yield {
-    type: "user",
-    parent_tool_use_id: null,
-    message: { role: "user", content: [...blocks, { type: "text", text }] },
-  };
+  return { consume, reportUsage };
 }
 
 export const run = (input: AgentInput) =>
@@ -297,12 +348,22 @@ export const run = (input: AgentInput) =>
       const cancel = () => abortController.abort();
       signal.addEventListener("abort", cancel, { once: true });
       const { permissionMode, ask } = policies[input.mode ?? "ask"];
-      const consume = events(input.onEvent, streamOutput);
+      const { consume, reportUsage } = events(input.onEvent, streamOutput);
+      const inbox = mailbox();
+      const unread = new Map<string, () => void>();
+      const lifecycle = (frame: unknown) => (isLifecycle(frame) ? frame : undefined);
+      const steer: Steer = async (text, read, images) => {
+        const uuid = randomUUID();
+        if (!inbox.push(userMessage(clean(text), images, uuid)))
+          throw new ClaudeError({ reason: "turn", message: "This turn has ended." });
+        unread.set(uuid, read);
+      };
+      // Set while a reply has ended and Claude still holds a message it has not started.
+      let grace: ReturnType<typeof setTimeout> | undefined;
       try {
+        inbox.push(userMessage(clean(input.prompt), input.images));
         const stream = query({
-          prompt: input.images?.length
-            ? imagePrompt(clean(input.prompt), input.images)
-            : clean(input.prompt),
+          prompt: inbox.messages,
           options: {
             cwd: input.folder,
             pathToClaudeCodeExecutable,
@@ -343,6 +404,7 @@ export const run = (input: AgentInput) =>
         });
         try {
           let finished = false;
+          input.onSteerable?.(steer);
           for await (const frame of stream) {
             signal.throwIfAborted();
             if (finished) {
@@ -350,16 +412,50 @@ export const run = (input: AgentInput) =>
               input.suggestion?.publish(clean(frame.suggestion));
               return;
             }
+            const command = lifecycle(frame);
+            if (command) {
+              const read = unread.get(command.command_uuid);
+              if (!read) continue;
+              if (command.state === "started") {
+                clearTimeout(grace);
+                grace = undefined;
+                unread.delete(command.command_uuid);
+                read();
+              } else if (["cancelled", "discarded", "refused"].includes(command.state)) {
+                unread.delete(command.command_uuid);
+                if (grace !== undefined && !unread.size) inbox.close();
+              }
+              continue;
+            }
+            // Claude answers a message it has not read yet in a reply of its own, after this one.
+            const held =
+              frame.type === "result" &&
+              frame.subtype === "success" &&
+              !frame.is_error &&
+              unread.size > 0;
+            if (held) {
+              consume(frame, true);
+              grace ??= setTimeout(() => inbox.close(), unreadGraceMs);
+              continue;
+            }
             if (frame.type === "result" || (frame.type === "assistant" && frame.error))
               input.onSettled?.();
             consume(frame);
             if (frame.type === "result") {
+              input.onSteerable?.(undefined);
+              inbox.close();
               if (!input.suggestion) return;
               finished = true;
               complete();
             }
           }
           if (finished) return;
+          if (grace !== undefined) {
+            // The last reply completed and Claude dropped the message that came after it.
+            input.onSettled?.();
+            reportUsage();
+            return;
+          }
           throw new ClaudeError({
             reason: "sdk",
             message: "Claude stopped before returning a result.",
@@ -368,6 +464,9 @@ export const run = (input: AgentInput) =>
           stream.close();
         }
       } finally {
+        clearTimeout(grace);
+        input.onSteerable?.(undefined);
+        inbox.close();
         signal.removeEventListener("abort", cancel);
         cancel();
       }

@@ -2,6 +2,7 @@ import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
 import { randomUUID } from "node:crypto";
 
 import {
+  type FollowUp,
   UsageSummary,
   Message,
   Project,
@@ -16,7 +17,7 @@ import {
   ThreadError,
   ThreadId,
   TurnImage,
-  type TurnInput,
+  TurnInput,
   TurnOptions,
 } from "@rofoundry/contracts";
 import { log } from "@rofoundry/contracts/diagnostics";
@@ -34,8 +35,15 @@ import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 
 import { Database } from "../persistence/Database.ts";
-import { projects, threads, turns } from "../persistence/schema.ts";
-import { conversation, problem, promptMessage, type Activity, type Run } from "./Conversation.ts";
+import { projects, queuedMessages, threads, turns } from "../persistence/schema.ts";
+import {
+  conversation,
+  problem,
+  promptMessage,
+  type Activity,
+  type Run,
+  type Steered,
+} from "./Conversation.ts";
 import { completionPrompt, delegations, outcome, withMentions, type Task } from "./Delegation.ts";
 import type { TurnImages } from "./TurnImages.ts";
 
@@ -90,6 +98,17 @@ const decodeWorkspace = Schema.decodeUnknownEffect(
 );
 const decodeTurn = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Message)));
 const decodeImages = Schema.decodeUnknownEffect(Schema.Array(TurnImage));
+const decodeInput = Schema.decodeUnknownEffect(TurnInput);
+const sentError = () => problem("This message was already sent.");
+/** A message joins a running turn only when it asks for the turn's own options. */
+const sameOptions = (turn: TurnOptions | undefined, message: TurnOptions) =>
+  !!turn &&
+  turn.mode === message.mode &&
+  turn.model === message.model &&
+  turn.effort === message.effort &&
+  !turn.fast === !message.fast;
+const visibleQueue = (rows: ReadonlyArray<typeof queuedMessages.$inferSelect>) =>
+  rows.map(({ id, prompt, images }) => ({ id, prompt, ...(images?.length && { images }) }));
 const pageTurns = 20;
 const stoppedEarly = "The server stopped before this turn finished.";
 const transcriptKinds = new Set<Message["kind"]>(["user", "assistant", "file", "error", "notice"]);
@@ -299,8 +318,35 @@ export const make = Effect.fn("Threads.make")(function* (
     before: string;
     all: boolean;
   }) => history(threadId, before, all);
+  // Threads whose queued messages go out on their own. A stop, a failed turn and a server restart
+  // hold the queue until the user sends a message again.
+  const flowing = new Set<ThreadId>();
+  /** The options of each thread's running turn. */
+  const turnOptions = new Map<ThreadId, TurnOptions>();
+  /**
+   * Queued messages the running turn was offered. `later` is the answer of an agent that had not
+   * given it in time: the message may still join the turn.
+   */
+  const offers = new Map<
+    string,
+    { readonly prompt: string; readonly later?: Deferred.Deferred<boolean> }
+  >();
+  /** Whether a message with these options can join the thread's running turn. */
+  const joins = (thread: Thread, options: TurnOptions) =>
+    sameOptions(turnOptions.get(thread.id), {
+      ...options,
+      mode: options.mode ?? thread.initialOptions?.mode ?? "ask",
+    });
+  const queuedFor = (id: ThreadId) =>
+    database
+      .select()
+      .from(queuedMessages)
+      .where(eq(queuedMessages.threadId, id))
+      .orderBy(queuedMessages.createdAt, sql`rowid`)
+      .pipe(Effect.mapError(storageError));
   const loadChat = Effect.fn("Threads.loadChat")(function* (id: ThreadId) {
     const { messages, before } = yield* history(id);
+    const queued = yield* queuedFor(id);
     const [last] = yield* database
       .select({ session: turns.sessionId })
       .from(turns)
@@ -334,6 +380,7 @@ export const make = Effect.fn("Threads.make")(function* (
         PubSub.publishUnsafe(updates, undefined);
       },
     );
+    chat.setQueue(visibleQueue(queued), !flowing.has(id));
     yield* Effect.addFinalizer(() => chat.interrupt);
     return chat;
   });
@@ -416,18 +463,26 @@ export const make = Effect.fn("Threads.make")(function* (
       senderThreadId,
       wake,
       restart,
+      queuedId,
+      stored,
     }: {
       first?: boolean;
       senderThreadId?: ThreadId | undefined;
       wake?: Task;
       restart?: Restart;
+      queuedId?: string;
+      /** The message's images when the thread already holds them, as a queued message's. */
+      stored?: ReadonlyArray<TurnImage> | undefined;
     } = {},
   ) {
     const threadId = thread.id;
     const id = randomUUID();
-    const images = uploads?.length ? yield* services.images.save(threadId, uploads) : undefined;
+    const images =
+      stored ?? (uploads?.length ? yield* services.images.save(threadId, uploads) : undefined);
     let task = wake?.continuation;
     let completion: string | undefined;
+    let failed = true;
+    let applied: TurnOptions | undefined;
     const save = (
       messages: ReadonlyArray<Message>,
       sessionId: string | undefined,
@@ -440,7 +495,9 @@ export const make = Effect.fn("Threads.make")(function* (
           continueAfterRestart &&
           resumable &&
           (!task || task.notify);
-        const result = task && outcome(messages);
+        const ended = outcome(messages);
+        failed = ended.status === "failed";
+        const result = task && ended;
         const taskState =
           task && resume
             ? "waiting"
@@ -508,6 +565,18 @@ export const make = Effect.fn("Threads.make")(function* (
         if (thread.parentThreadId && restart.kind === "delegated") {
           task = tasks.start(threadId, thread.parentThreadId);
         }
+      } else if (queuedId) {
+        yield* cancelRestart(threadId);
+        yield* database.transaction((tx) =>
+          Effect.gen(function* () {
+            const taken = yield* tx
+              .delete(queuedMessages)
+              .where(eq(queuedMessages.id, queuedId))
+              .returning({ id: queuedMessages.id });
+            if (!taken.length) return yield* sentError();
+            return yield* tx.insert(turns).values(turn);
+          }),
+        );
       } else {
         yield* cancelRestart(threadId);
         yield* database.insert(turns).values(turn);
@@ -542,6 +611,8 @@ export const make = Effect.fn("Threads.make")(function* (
                 const mentionable = input.prompt.includes("@")
                   ? listThreads(recipient)
                   : Effect.succeed([]);
+                applied = options;
+                turnOptions.set(threadId, applied);
                 return mentionable.pipe(
                   Effect.flatMap((peers) =>
                     services.run({
@@ -573,8 +644,14 @@ export const make = Effect.fn("Threads.make")(function* (
             )
           : Effect.void,
       ),
+      Effect.andThen(() => advance(thread, failed)),
+      // A turn that was refused changed nothing, so it leaves the queue as it was.
+      Effect.onError(() =>
+        Deferred.isDoneUnsafe(accepted) ? Effect.ignore(holdQueue(threadId)) : Effect.void,
+      ),
       Effect.ensuring(
         Effect.sync(() => {
+          if (applied && turnOptions.get(threadId) === applied) turnOptions.delete(threadId);
           if (task?.remaining === 0) tasks.release(threadId);
         }),
       ),
@@ -591,6 +668,128 @@ export const make = Effect.fn("Threads.make")(function* (
         if (!options?.first && (yield* getThread(thread.id)).paused) return yield* pausedError();
         return yield* runTurn(thread, input, options);
       }),
+    );
+
+  const existing = Effect.fnUntraced(function* (id: ThreadId) {
+    const current = yield* RcMap.getOption(chats, id);
+    if (Option.isSome(current)) return current.value;
+    yield* getThread(id);
+    return undefined;
+  });
+  const busy = (id: ThreadId) =>
+    existing(id).pipe(
+      Effect.map((current) => !!current?.busy()),
+      Effect.scoped,
+    );
+  const publishQueue = (id: ThreadId) =>
+    Effect.gen(function* () {
+      const current = yield* existing(id);
+      if (!current) return;
+      current.setQueue(visibleQueue(yield* queuedFor(id)), !flowing.has(id));
+    }).pipe(Effect.scoped);
+  const holdQueue = (id: ThreadId) =>
+    Effect.suspend(() => (flowing.delete(id) ? publishQueue(id) : Effect.void));
+  const resumeQueue = (id: ThreadId) =>
+    Effect.suspend(() => {
+      if (flowing.has(id)) return Effect.void;
+      flowing.add(id);
+      return publishQueue(id);
+    });
+  /** Offers a message to the running turn, outside the thread's gate: an agent can be slow to answer. */
+  const steer = (
+    thread: Thread,
+    prompt: string,
+    images?: ReadonlyArray<TurnImage>,
+  ): Effect.Effect<Steered, ThreadError> =>
+    Effect.gen(function* () {
+      const current = yield* existing(thread.id);
+      if (!current) return { taken: false };
+      const peers = prompt.includes("@") ? yield* listThreads(thread) : [];
+      return yield* current.steer(prompt, withMentions(prompt, peers), images);
+    }).pipe(Effect.scoped);
+  const queuedRow = (threadId: ThreadId, id: string) =>
+    and(eq(queuedMessages.threadId, threadId), eq(queuedMessages.id, id));
+  /**
+   * Takes a queued message out when the agent accepted it into its turn after all: it is in the
+   * conversation. An edit made since stays, as a new message. Runs inside the thread's gate.
+   */
+  const acceptedLate = (threadId: ThreadId, id: string) =>
+    Effect.gen(function* () {
+      const offer = offers.get(id);
+      if (!offer?.later || !Deferred.isDoneUnsafe(offer.later)) return false;
+      if (!(yield* Deferred.await(offer.later))) return false;
+      const taken = yield* database
+        .delete(queuedMessages)
+        .where(and(queuedRow(threadId, id), eq(queuedMessages.prompt, offer.prompt)))
+        .returning({ id: queuedMessages.id })
+        .pipe(Effect.mapError(storageError));
+      return taken.length > 0;
+    });
+  /** Follows a queued message that the agent had not answered in time, until it answers. */
+  const follow = (
+    threadId: ThreadId,
+    id: string,
+    prompt: string,
+    later: Deferred.Deferred<boolean>,
+  ) =>
+    Effect.suspend(() => {
+      const offer = { prompt, later };
+      offers.set(id, offer);
+      return Deferred.await(later).pipe(
+        Effect.flatMap((taken) =>
+          taken
+            ? exclusive(
+                threadId,
+                Effect.andThen(acceptedLate(threadId, id), publishQueue(threadId)),
+              )
+            : Effect.void,
+        ),
+        Effect.catch((error) => Effect.logWarning(error.reason)),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (offers.get(id) === offer) offers.delete(id);
+          }),
+        ),
+        Effect.forkIn(runs),
+      );
+    });
+  const startQueued = (thread: Thread, row: typeof queuedMessages.$inferSelect) =>
+    decodeInput({ ...row.options, prompt: row.prompt }).pipe(
+      Effect.mapError(storageError),
+      Effect.flatMap((input) =>
+        runTurn(thread, input, {
+          queuedId: row.id,
+          stored: row.images?.length ? row.images : undefined,
+        }),
+      ),
+      Effect.andThen(publishQueue(thread.id)),
+    );
+  /**
+   * Sends the next queued message once a turn has ended and nothing else is running. A failed turn
+   * holds the queue. A stopped one already held it when the user stopped it, so a message sent
+   * after the stop goes out.
+   */
+  const advance = (thread: Thread, failed: boolean): Effect.Effect<void> =>
+    exclusive(
+      thread.id,
+      Effect.gen(function* () {
+        if (failed) yield* holdQueue(thread.id);
+        if (!flowing.has(thread.id) || (yield* busy(thread.id))) return;
+        let dropped = false;
+        for (const next of yield* queuedFor(thread.id)) {
+          dropped = yield* acceptedLate(thread.id, next.id);
+          if (dropped) continue;
+          const current = yield* verified(thread.id);
+          if (current.paused) yield* holdQueue(thread.id);
+          else yield* startQueued(current, next);
+          return;
+        }
+        if (dropped) yield* publishQueue(thread.id);
+      }),
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning(error.reason).pipe(Effect.andThen(Effect.ignore(holdQueue(thread.id)))),
+      ),
     );
 
   const restartLimitReached = Effect.fn("Threads.restartLimitReached")(function* (source: {
@@ -671,10 +870,171 @@ export const make = Effect.fn("Threads.make")(function* (
 
   const sendMessage = Effect.fn("Threads.send")(function* ({
     threadId,
+    followUp,
     ...input
-  }: TurnInput & { threadId: ThreadId }) {
+  }: TurnInput & { threadId: ThreadId; followUp?: FollowUp }) {
     if (!input.prompt.trim()) return yield* problem("Enter a message.");
-    return yield* submit(yield* verified(threadId), input).pipe(Effect.asVoid);
+    const thread = yield* verified(threadId);
+    const { prompt, images: uploads, ...options } = input;
+    // A message that waits or joins a turn stores its images first, so they stay with it.
+    let stored: ReadonlyArray<TurnImage> | undefined;
+    const queue = (later?: Deferred.Deferred<boolean>) =>
+      Effect.gen(function* () {
+        const id = randomUUID();
+        yield* database
+          .insert(queuedMessages)
+          .values({
+            id,
+            threadId,
+            prompt,
+            images: stored ?? null,
+            options,
+            createdAt: new Date().toISOString(),
+          })
+          .pipe(Effect.mapError(storageError));
+        if (later) yield* follow(threadId, id, prompt, later);
+        yield* publishQueue(threadId);
+      });
+    /**
+     * Starts a turn, or queues the message behind the running one, unless that turn can be offered
+     * it. A message that is accepted releases a held queue, and one that is refused does not.
+     */
+    const offered = yield* exclusive(
+      threadId,
+      Effect.gen(function* () {
+        if ((yield* getThread(threadId)).paused) return yield* pausedError();
+        if (!followUp || !(yield* busy(threadId))) {
+          yield* runTurn(thread, input);
+          yield* resumeQueue(threadId);
+          return false;
+        }
+        if (uploads?.length) stored = yield* services.images.save(threadId, uploads);
+        yield* resumeQueue(threadId);
+        if (followUp === "steer" && joins(thread, options)) return true;
+        yield* queue();
+        return false;
+      }),
+    );
+    if (!offered) return undefined;
+    const { taken, later } = yield* steer(thread, prompt, stored);
+    if (taken) return undefined;
+    // The agent did not take it. A queue held since, as by a stop, keeps the message and starts nothing.
+    return yield* exclusive(
+      threadId,
+      Effect.gen(function* () {
+        if ((yield* getThread(threadId)).paused) return yield* pausedError();
+        if (later && Deferred.isDoneUnsafe(later) && (yield* Deferred.await(later)))
+          return undefined;
+        if (flowing.has(threadId) && !(yield* busy(threadId))) {
+          yield* runTurn(thread, input, { stored });
+          return undefined;
+        }
+        yield* queue(later);
+        return undefined;
+      }),
+    );
+  });
+  const editQueuedMessage = ({
+    threadId,
+    id,
+    prompt,
+  }: {
+    threadId: ThreadId;
+    id: string;
+    prompt: string;
+  }) =>
+    exclusive(
+      threadId,
+      Effect.gen(function* () {
+        if (!prompt.trim()) return yield* problem("Enter a message.");
+        const saved = yield* database
+          .update(queuedMessages)
+          .set({ prompt })
+          .where(queuedRow(threadId, id))
+          .returning({ id: queuedMessages.id })
+          .pipe(Effect.mapError(storageError));
+        if (!saved.length) return yield* sentError();
+        return yield* publishQueue(threadId);
+      }),
+    );
+  /** Takes a message out of the queue. It fails when the message already left, so a caller that takes it back knows. */
+  const removeQueuedMessage = ({ threadId, id }: { threadId: ThreadId; id: string }) =>
+    exclusive(
+      threadId,
+      Effect.gen(function* () {
+        const removed = yield* database
+          .delete(queuedMessages)
+          .where(queuedRow(threadId, id))
+          .returning({ id: queuedMessages.id })
+          .pipe(Effect.mapError(storageError));
+        if (!removed.length) return yield* sentError();
+        return yield* publishQueue(threadId);
+      }),
+    );
+  /** Sends a queued message now: into the running turn, or as a new turn when none runs. */
+  const sendQueuedMessage = Effect.fn("Threads.sendQueued")(function* ({
+    threadId,
+    id,
+  }: {
+    threadId: ThreadId;
+    id: string;
+  }) {
+    const thread = yield* verified(threadId);
+    /**
+     * Starts the message as a turn, or returns it when the running turn can be offered it. The
+     * first try releases a held queue. The second, after the agent did not take the message, keeps
+     * a hold made since, as by a stop, and starts nothing.
+     */
+    const place = (first: boolean) =>
+      exclusive(
+        threadId,
+        Effect.gen(function* () {
+          if ((yield* getThread(threadId)).paused) return yield* pausedError();
+          const queued = yield* queuedFor(threadId);
+          const row = queued.find((entry) => entry.id === id);
+          if (!row) return yield* sentError();
+          if (yield* acceptedLate(threadId, id)) {
+            yield* publishQueue(threadId);
+            return undefined;
+          }
+          if ((first || flowing.has(threadId)) && !(yield* busy(threadId))) {
+            yield* startQueued(thread, row);
+            yield* resumeQueue(threadId);
+            return undefined;
+          }
+          if (first) {
+            yield* resumeQueue(threadId);
+            if (!offers.has(id) && joins(thread, row.options)) {
+              offers.set(id, { prompt: row.prompt });
+              return row;
+            }
+          }
+          // An agent that cannot take it now gets it first when the turn ends.
+          yield* database
+            .update(queuedMessages)
+            .set({ createdAt: new Date(Date.parse(queued[0]!.createdAt) - 1).toISOString() })
+            .where(queuedRow(threadId, id))
+            .pipe(Effect.mapError(storageError));
+          yield* publishQueue(threadId);
+          return undefined;
+        }),
+      );
+    const row = yield* place(true);
+    if (!row) return;
+    const { taken, later } = yield* steer(thread, row.prompt, row.images ?? undefined).pipe(
+      Effect.onError(() => Effect.sync(() => offers.delete(id))),
+    );
+    if (later) yield* follow(threadId, id, row.prompt, later);
+    else offers.delete(id);
+    if (taken)
+      yield* exclusive(
+        threadId,
+        database
+          .delete(queuedMessages)
+          .where(queuedRow(threadId, id))
+          .pipe(Effect.mapError(storageError), Effect.andThen(publishQueue(threadId))),
+      );
+    else yield* place(false);
   });
 
   const generateTitle = Effect.fn("Threads.generateTitle")(function* (
@@ -782,15 +1142,10 @@ export const make = Effect.fn("Threads.make")(function* (
       }),
     );
 
-  const existing = Effect.fnUntraced(function* (id: ThreadId) {
-    const current = yield* RcMap.getOption(chats, id);
-    if (Option.isSome(current)) return current.value;
-    yield* getThread(id);
-    return undefined;
-  });
   const interrupt = ({ threadId }: { threadId: ThreadId }) =>
     existing(threadId).pipe(
       Effect.tap(() => Effect.sync(() => tasks.stop(threadId))),
+      Effect.tap(() => holdQueue(threadId)),
       Effect.flatMap((current) => current?.interrupt ?? Effect.void),
       Effect.tap(() => cancelRestart(threadId)),
       Effect.scoped,
@@ -811,6 +1166,7 @@ export const make = Effect.fn("Threads.make")(function* (
             yield* PubSub.publish(changes, thread.projectId);
           }
           if (paused) {
+            yield* holdQueue(threadId);
             tasks.stop(threadId);
             yield* cancelRestart(threadId);
             yield* existing(threadId).pipe(
@@ -953,6 +1309,9 @@ export const make = Effect.fn("Threads.make")(function* (
     }) =>
       getThread(threadId).pipe(Effect.andThen(services.images.url(threadId, imageId, thumbnail))),
     sendMessage,
+    editQueuedMessage,
+    removeQueuedMessage,
+    sendQueuedMessage,
     pauseThread: setPaused(true),
     resumeThread: setPaused(false),
     interrupt,

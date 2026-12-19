@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
-import type { ReasoningEffort } from "@rofoundry/contracts";
+import type { ReasoningEffort, ThreadId, TurnImage } from "@rofoundry/contracts";
 import { titleRequest } from "../agents/Agent.ts";
 import { providers } from "../agents/Adapters.ts";
 import * as Worktrees from "../worktrees/Worktrees.ts";
@@ -38,6 +38,23 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   };
   const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
   const images = TurnImages.make(dataDirectory);
+  /** A message's stored images as an agent takes them, and its text with the path of each file. */
+  const attach = (threadId: ThreadId, text: string, sent: ReadonlyArray<TurnImage>) =>
+    Effect.forEach(sent, ({ id, mimeType }) =>
+      images.read(threadId, id).pipe(Effect.map((data) => ({ mimeType, data }))),
+    ).pipe(
+      Effect.map((attached) => ({
+        attached,
+        // The path lets the agent copy or reopen the file with its own tools.
+        text: [
+          text,
+          ...sent.map(
+            ({ id, name }) =>
+              `[Attached image ${JSON.stringify(name)} is saved at: ${images.path(threadId, id)}]`,
+          ),
+        ].join("\n"),
+      })),
+    );
   return {
     ...worktrees,
     images,
@@ -54,18 +71,13 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       onSession,
       onSettled,
       restart,
+      onSteerable,
       images: sent = [],
       ...options
     }) =>
       Effect.gen(function* () {
-        const attached = yield* Effect.forEach(sent, ({ id, mimeType }) =>
-          images.read(thread.id, id).pipe(Effect.map((data) => ({ mimeType, data }))),
-        );
-        // The path lets the agent copy or reopen the file with its own tools.
-        const saved = sent.map(
-          ({ id, name }) =>
-            `[Attached image ${JSON.stringify(name)} is saved at: ${images.path(thread.id, id)}]`,
-        );
+        const { attached, text } = yield* attach(thread.id, prompt, sent);
+        const services = yield* Effect.context();
         const index = yield* memory.instructions(thread.projectId);
         const context = [
           thread.parentThreadId &&
@@ -146,9 +158,19 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         let session = sessionId;
         yield* providers[thread.provider].run({
           folder: thread.folder,
-          prompt: [context, source, [prompt, ...saved].join("\n")].filter(Boolean).join("\n\n"),
+          prompt: [context, source, text].filter(Boolean).join("\n\n"),
           ...(attached.length && { images: attached }),
           ...options,
+          ...(onSteerable && {
+            onSteerable: (steer) =>
+              onSteerable(
+                steer &&
+                  ((message, read, pictures = []) =>
+                    Effect.runPromiseWith(services)(attach(thread.id, message, pictures)).then(
+                      (joined) => steer(joined.text, read, joined.attached),
+                    )),
+              ),
+          }),
           signal,
           mcp,
           ask,

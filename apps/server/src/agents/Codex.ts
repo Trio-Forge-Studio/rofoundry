@@ -4,7 +4,14 @@ import { createInterface } from "node:readline";
 import type { PermissionMode } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type AgentInput, output, runWithSuggestion, TextProblem, validGateway } from "./Agent.ts";
+import {
+  type AgentImage,
+  type AgentInput,
+  output,
+  runWithSuggestion,
+  TextProblem,
+  validGateway,
+} from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
 
@@ -80,6 +87,18 @@ const sandboxTypes = {
   "danger-full-access": "dangerFullAccess",
 };
 
+/** Reads `source` until `failed` rejects, which ends the read with that failure. */
+const racing = <T>(source: AsyncIterable<T>, failed: Promise<never>): AsyncIterable<T> => ({
+  [Symbol.asyncIterator]: () => {
+    const reader = source[Symbol.asyncIterator]();
+    return { next: () => Promise.race([reader.next(), failed]) };
+  },
+});
+
+/** A message's images as Codex takes them, after its text. */
+const pictures = (images: ReadonlyArray<AgentImage> = []) =>
+  images.map(({ mimeType, data }) => ({ type: "image", url: `data:${mimeType};base64,${data}` }));
+
 export async function exchange(
   input: AgentInput,
   signal: AbortSignal,
@@ -101,6 +120,27 @@ export async function exchange(
   const emit = input.onEvent;
   let sampling = false;
   let servers: string[] = [];
+  // Request ids below 100 belong to the fixed startup sequence.
+  let steerId = 100;
+  const steers = new Map<number, { accept: () => void; reject: (error: CodexError) => void }>();
+  const closeSteering = () => {
+    input.onSteerable?.(undefined);
+    for (const { reject } of steers.values()) reject(failure("This turn has ended."));
+    steers.clear();
+  };
+  signal.addEventListener("abort", closeSteering, { once: true });
+  // Codex waits for the answer to a permission or a tool call. They are answered one at a time
+  // beside the loop, which keeps reading, so the response to a steer is not held behind them.
+  let fail: (cause: unknown) => void = () => {};
+  const failed = new Promise<never>((_, reject) => {
+    fail = reject;
+  });
+  failed.catch(() => {});
+  let answers = Promise.resolve();
+  const answer = (work: () => Promise<void>) => {
+    answers = answers.then(work);
+    answers.catch(fail);
+  };
   function openSession() {
     send({
       id: 2,
@@ -128,11 +168,18 @@ export async function exchange(
       capabilities: { experimentalApi: true },
     },
   });
-  for await (const line of lines) {
+  for await (const line of racing(lines, failed)) {
     signal.throwIfAborted();
     const { id, method, result, error, params } = decode(line);
     const p = record(params);
     const response = record(result);
+    const steer = !method && typeof id === "number" ? steers.get(id) : undefined;
+    if (steer) {
+      steers.delete(Number(id));
+      if (error) steer.reject(failure("Codex could not take this message."));
+      else steer.accept();
+      continue;
+    }
     if (sampling) {
       if (method && id !== undefined)
         send({ id, error: { code: -32601, message: "Unsupported request" } });
@@ -190,10 +237,7 @@ export async function exchange(
             threadId,
             input: [
               { type: "text", text: clean(input.prompt), text_elements: [] },
-              ...(input.images ?? []).map(({ mimeType, data }) => ({
-                type: "image",
-                url: `data:${mimeType};base64,${data}`,
-              })),
+              ...pictures(input.images),
             ],
             model: input.model,
             effort: input.effort,
@@ -206,6 +250,31 @@ export async function exchange(
           throw failure("Codex did not start a turn.");
         turnId = turn;
         emit({ type: "session", sessionId: threadId });
+        input.onSteerable?.(
+          (message, read, images = []) =>
+            new Promise<void>((resolve, reject) => {
+              const request = steerId++;
+              steers.set(request, {
+                accept: () => {
+                  read();
+                  resolve();
+                },
+                reject,
+              });
+              send({
+                id: request,
+                method: "turn/steer",
+                params: {
+                  threadId,
+                  expectedTurnId: turnId,
+                  input: [
+                    { type: "text", text: clean(message), text_elements: [] },
+                    ...pictures(images),
+                  ],
+                },
+              });
+            }),
+        );
       }
       continue;
     }
@@ -219,68 +288,73 @@ export async function exchange(
         send({ id, error: { code: -32602, message: "Unknown turn" } });
         continue;
       }
-      if (method === "item/tool/call") {
-        const name = p.tool;
-        const allowed =
-          typeof name === "string" &&
-          catalog.some((t) => t.name === name) &&
-          (full ||
-            (await input.ask(
-              { tool: name, description: clean(JSON.stringify(p.arguments ?? {}, null, 2)) },
-              signal,
-            )));
-        signal.throwIfAborted();
-        if (!allowed) {
-          send({
-            id,
-            result: {
-              success: false,
-              contentItems: [{ type: "inputText", text: "Permission denied." }],
-            },
+      answer(async () => {
+        if (method === "item/tool/call") {
+          const name = p.tool;
+          const allowed =
+            typeof name === "string" &&
+            catalog.some((t) => t.name === name) &&
+            (full ||
+              (await input.ask(
+                { tool: name, description: clean(JSON.stringify(p.arguments ?? {}, null, 2)) },
+                signal,
+              )));
+          signal.throwIfAborted();
+          if (!allowed) {
+            send({
+              id,
+              result: {
+                success: false,
+                contentItems: [{ type: "inputText", text: "Permission denied." }],
+              },
+            });
+            return;
+          }
+          const call = await gateway(input, signal, "tools/call", {
+            name,
+            arguments: p.arguments ?? {},
           });
-          continue;
-        }
-        const call = await gateway(input, signal, "tools/call", {
-          name,
-          arguments: p.arguments ?? {},
-        });
-        if (!call.content) {
-          send({
-            id,
-            result: {
-              success: false,
-              contentItems: [{ type: "inputText", text: "The tool rejected these arguments." }],
-            },
-          });
-          continue;
-        }
-        const contentItems = content(call.content).map((part) =>
-          part.type === "text"
-            ? { type: "inputText", text: part.text }
-            : { type: "inputImage", imageUrl: "data:image/png;base64," + part.data },
-        );
-        send({ id, result: { success: !call.isError, contentItems } });
-      } else if (
-        method === "item/commandExecution/requestApproval" ||
-        method === "item/fileChange/requestApproval"
-      ) {
-        const command = method === "item/commandExecution/requestApproval";
-        const description = command
-          ? p.command
-          : p.grantRoot
-            ? undefined
-            : changes.get(String(p.itemId));
-        const allow =
-          typeof description === "string" &&
-          !!description &&
-          (full ||
-            (await input.ask(
-              { tool: command ? "Run command" : "Apply changes", description: clean(description) },
-              signal,
-            )));
-        signal.throwIfAborted();
-        send({ id, result: { decision: allow ? "accept" : "decline" } });
-      } else send({ id, error: { code: -32601, message: "Unsupported permission request" } });
+          if (!call.content) {
+            send({
+              id,
+              result: {
+                success: false,
+                contentItems: [{ type: "inputText", text: "The tool rejected these arguments." }],
+              },
+            });
+            return;
+          }
+          const contentItems = content(call.content).map((part) =>
+            part.type === "text"
+              ? { type: "inputText", text: part.text }
+              : { type: "inputImage", imageUrl: "data:image/png;base64," + part.data },
+          );
+          send({ id, result: { success: !call.isError, contentItems } });
+        } else if (
+          method === "item/commandExecution/requestApproval" ||
+          method === "item/fileChange/requestApproval"
+        ) {
+          const command = method === "item/commandExecution/requestApproval";
+          const description = command
+            ? p.command
+            : p.grantRoot
+              ? undefined
+              : changes.get(String(p.itemId));
+          const allow =
+            typeof description === "string" &&
+            !!description &&
+            (full ||
+              (await input.ask(
+                {
+                  tool: command ? "Run command" : "Apply changes",
+                  description: clean(description),
+                },
+                signal,
+              )));
+          signal.throwIfAborted();
+          send({ id, result: { decision: allow ? "accept" : "decline" } });
+        } else send({ id, error: { code: -32601, message: "Unsupported permission request" } });
+      });
       continue;
     }
     if (!ours) continue;
@@ -344,6 +418,8 @@ export async function exchange(
       )
         emit({ type: "toolCompleted", id: item.id });
     } else if (method === "turn/completed") {
+      closeSteering();
+      await answers;
       input.onSettled?.();
       flush();
       if (lastTotal > 0) emit({ type: "usage", usage });
@@ -427,6 +503,7 @@ export const run = (input: AgentInput) =>
           clearTimeout(terminate);
         }
       } finally {
+        input.onSteerable?.(undefined);
         clearTimeout(startup);
         stop();
       }

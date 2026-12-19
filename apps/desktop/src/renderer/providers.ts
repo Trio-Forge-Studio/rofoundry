@@ -10,6 +10,7 @@ import { Session, runtime } from "./atoms.ts";
 export {
   change,
   setContinueAfterRestart,
+  setFollowUp,
   setSuggestNextPrompt,
   setTextModel,
   setScriptModel,

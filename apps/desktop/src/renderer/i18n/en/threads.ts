@@ -173,6 +173,7 @@ export const threads = {
   error: "Error",
   hub: "Hub",
   turnStopped: "Turn stopped.",
+  unread: "The agent did not read a message you sent during this turn.",
   serverStopped: "The server stopped before this turn finished.",
   running: "This turn is still running.",
   continuing: "Continuing after the server restarted.",
