@@ -28,6 +28,7 @@ import * as FileSystem from "effect/FileSystem";
 
 import * as Server from "./Server.ts";
 import * as Worktrees from "./worktrees/Worktrees.ts";
+import * as TurnImages from "./threads/TurnImages.ts";
 import { archive } from "./playtest/Evidence.ts";
 import { encodePng } from "./studio/Screenshot.ts";
 
@@ -81,6 +82,7 @@ const startAt = (
                     : verify,
                 rename: (_, _thread, title, save) => save(title),
                 discard: () => Effect.void,
+                images: TurnImages.make(home),
                 generateTitle: (provider, name, prompt, model, effort) =>
                   Effect.succeed([provider, model, effort, name, prompt].filter(Boolean).join(" ")),
                 run: ({ emit, ask, sessionId, thread, model, effort, fast, onSession, prompt }) =>

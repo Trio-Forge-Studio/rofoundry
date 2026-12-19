@@ -90,6 +90,8 @@ import {
 import { Modal } from "./Dialogs.tsx";
 import { Diff } from "./Diff.tsx";
 import { PromptEditor } from "./PromptEditor.tsx";
+import { AttachImages, ComposerImages, ImageAlert, useImageIntake } from "./ComposerImages.tsx";
+import { draftImages, imageUploads, sendAfterImages, unsentImages } from "./draftImages.ts";
 import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { DictationButton, VoiceIsland } from "./VoiceIndicator.tsx";
@@ -270,10 +272,11 @@ function HiddenDraft({ id, onOpen }: { id: DraftId; onOpen: () => void }) {
   const t = useMessages().workspace;
 
   const text = useAtomValue(draftMessage(id));
+  const images = useAtomValue(draftImages(id)).length;
   return (
     <button onClick={onOpen}>
       <SquarePen size={14} />
-      <span className="truncate">{t.draft(text ?? "")}</span>
+      <span className="truncate">{t.draft(text || (images ? t.imageCount(images) : ""))}</span>
     </button>
   );
 }
@@ -642,6 +645,7 @@ function Composer({
 
   const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
   const composer = useRef<HTMLDivElement>(null);
+  const intake = useImageIntake(draftKey);
   const idle = pref.enabled && !unavailable && !pending && !running && !paused;
   const suggest = prefs.suggestNextPrompt && !delegated;
   const canSend = idle && hasDraft;
@@ -653,10 +657,13 @@ function Composer({
         event.preventDefault();
         const form = event.currentTarget;
         if (dictation.submit(draftKey, () => form.requestSubmit())) return;
+        if (sendAfterImages(registry, draftKey, () => form.requestSubmit())) return;
         const prompt = registry.get(draftMessage(draftKey));
+        const images = imageUploads(registry.get(draftImages(draftKey)));
         if (idle && prompt?.trim())
           onSend({
             prompt,
+            ...(images.length && { images }),
             ...(suggest && { suggestNextPrompt: true }),
             mode,
             fast,
@@ -671,8 +678,10 @@ function Composer({
         </p>
       )}
       <DictationFailure draftKey={draftKey} />
-      <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2">
+      <ImageAlert draftKey={draftKey} />
+      <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2" {...intake}>
         <VoiceIsland draftKey={draftKey} />
+        <ComposerImages draftKey={draftKey} />
         <PromptEditor
           suggestion={idle && suggest ? suggestion : undefined}
           projectId={projectId}
@@ -700,6 +709,7 @@ function Composer({
             <span className="text-xs text-muted">{t.enable(name)}</span>
           )}
 
+          <AttachImages draftKey={draftKey} disabled={pending} />
           <DictationButton draftKey={draftKey} disabled={pending} />
           {onStop ? (
             <button
@@ -781,6 +791,7 @@ function Chat({
   );
   const draft = draftMessage(threadId);
   const setDraft = useAtomSet(draft);
+  const setImages = useAtomSet(draftImages(threadId));
   const [error, setError] = useState("");
   const [sending, setPending] = useState(false);
   const pending = sending || pauseRequest.waiting;
@@ -943,8 +954,10 @@ function Chat({
           onStop={running && !thread.paused ? () => void handle(stop(undefined)) : undefined}
           onSend={async (message) => {
             pinned.current = true;
-            if (await handle(send(message)))
+            if (await handle(send(message))) {
               setDraft((current) => (current === message.prompt ? undefined : current));
+              setImages((current) => unsentImages(current, message.images));
+            }
           }}
         />
       </div>

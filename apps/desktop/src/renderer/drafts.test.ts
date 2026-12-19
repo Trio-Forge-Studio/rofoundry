@@ -4,6 +4,7 @@ import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterEach, vi } from "vitest";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
+import { draftImages, imageUploads } from "./draftImages.ts";
 import {
   acceptStartedThread,
   initialPanels,
@@ -266,6 +267,25 @@ it("keeps an empty draft listed when its panel hides while dictated text is on t
   assert.strictEqual(registry.get(draftSetup(id)), undefined);
   registry.set(draftMessage(id), "unsent");
   assert.isTrue(keepHiddenDraft(registry, id, false));
+});
+
+it("keeps a hidden draft that holds only images and forgets the images a first turn sent", () => {
+  profile();
+  const registry = AtomRegistry.make();
+  const id = `draft:${project}:pictures` as const;
+  const images = ["bug", "idea"].map((name) => ({
+    id: name,
+    name: name + ".png",
+    url: "data:image/png;base64," + btoa(name),
+  }));
+  assert.isFalse(keepHiddenDraft(registry, id, false));
+  registry.set(draftImages(id), images);
+  assert.isTrue(keepHiddenDraft(registry, id, false));
+  acceptStartedThread(registry, id, accepted, {
+    prompt: "Look",
+    images: imageUploads(images.slice(0, 1)),
+  });
+  assert.deepStrictEqual(registry.get(draftImages(id)), images.slice(1));
 });
 
 it("lists a draft that neither a panel nor the drafts list holds any more", () => {

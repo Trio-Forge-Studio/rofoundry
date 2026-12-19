@@ -15,6 +15,7 @@ import {
   type ThreadAlert,
   ThreadError,
   ThreadId,
+  TurnImage,
   type TurnInput,
   TurnOptions,
 } from "@rofoundry/contracts";
@@ -36,6 +37,7 @@ import { Database } from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
 import { conversation, problem, promptMessage, type Activity, type Run } from "./Conversation.ts";
 import { completionPrompt, delegations, outcome, withMentions, type Task } from "./Delegation.ts";
+import type { TurnImages } from "./TurnImages.ts";
 
 type Restart = {
   id: string;
@@ -71,6 +73,7 @@ export interface Services {
     tree: Workspace,
   ) => Effect.Effect<unknown, Error>;
   readonly run: Run;
+  readonly images: Pick<TurnImages, "save" | "url">;
   readonly generateTitle: (
     provider: Provider,
     projectName: string,
@@ -86,6 +89,7 @@ const decodeWorkspace = Schema.decodeUnknownEffect(
   Schema.Struct({ thread: Thread, project: Project }),
 );
 const decodeTurn = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Message)));
+const decodeImages = Schema.decodeUnknownEffect(Schema.Array(TurnImage));
 const pageTurns = 20;
 const stoppedEarly = "The server stopped before this turn finished.";
 const transcriptKinds = new Set<Message["kind"]>(["user", "assistant", "file", "error", "notice"]);
@@ -252,6 +256,7 @@ export const make = Effect.fn("Threads.make")(function* (
       .select({
         id: turns.id,
         prompt: turns.prompt,
+        images: turns.images,
         restartOf: turns.restartOf,
         senderThreadId: turns.senderThreadId,
         result: turns.result,
@@ -269,6 +274,7 @@ export const make = Effect.fn("Threads.make")(function* (
         promptMessage(row.id, {
           prompt: row.prompt,
           restart: !!row.restartOf,
+          ...(row.images ? { images: yield* decodeImages(row.images) } : {}),
           ...(row.senderThreadId
             ? { senderThreadId: yield* Schema.decodeEffect(ThreadId)(row.senderThreadId) }
             : {}),
@@ -404,7 +410,7 @@ export const make = Effect.fn("Threads.make")(function* (
 
   const runTurn = Effect.fn("Threads.submit")(function* (
     thread: Thread,
-    { prompt, suggestNextPrompt, ...options }: TurnInput,
+    { prompt, suggestNextPrompt, images: uploads, ...options }: TurnInput,
     {
       first,
       senderThreadId,
@@ -419,6 +425,7 @@ export const make = Effect.fn("Threads.make")(function* (
   ) {
     const threadId = thread.id;
     const id = randomUUID();
+    const images = uploads?.length ? yield* services.images.save(threadId, uploads) : undefined;
     let task = wake?.continuation;
     let completion: string | undefined;
     const save = (
@@ -474,6 +481,7 @@ export const make = Effect.fn("Threads.make")(function* (
         id,
         threadId,
         prompt,
+        images: images ?? null,
         restartOf: restart?.id,
         senderThreadId: senderThreadId ?? null,
         options,
@@ -512,6 +520,7 @@ export const make = Effect.fn("Threads.make")(function* (
           thread,
           {
             prompt,
+            ...(images && { images }),
             ...(suggestNextPrompt && { suggestNextPrompt }),
             ...(restart && { restart: true }),
             ...(senderThreadId && { senderThreadId }),
@@ -727,7 +736,7 @@ export const make = Effect.fn("Threads.make")(function* (
           projectId,
           title,
           initialOptions: first
-            ? Struct.omit(input, ["prompt", "suggestNextPrompt"])
+            ? Struct.omit(input, ["prompt", "suggestNextPrompt", "images"])
             : defaults
               ? Struct.omit(defaults, ["provider"])
               : null,
@@ -933,6 +942,16 @@ export const make = Effect.fn("Threads.make")(function* (
     watchThreadActivity: () => watchThreadActivity,
     watchThread,
     readHistory,
+    turnImage: ({
+      threadId,
+      imageId,
+      thumbnail,
+    }: {
+      threadId: ThreadId;
+      imageId: string;
+      thumbnail?: true;
+    }) =>
+      getThread(threadId).pipe(Effect.andThen(services.images.url(threadId, imageId, thumbnail))),
     sendMessage,
     pauseThread: setPaused(true),
     resumeThread: setPaused(false),

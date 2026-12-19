@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { assert, it } from "@effect/vitest";
 import { ProjectId, ThreadError, ThreadId } from "@rofoundry/contracts";
 import { sql } from "drizzle-orm";
@@ -13,6 +15,7 @@ import * as Stream from "effect/Stream";
 import * as Database from "../persistence/Database.ts";
 import { projects, threads, turns } from "../persistence/schema.ts";
 import { launchGuard, make, type Services } from "./Threads.ts";
+import * as TurnImages from "./TurnImages.ts";
 
 const database = Database.layer({
   filename: ":memory:",
@@ -34,6 +37,10 @@ const services: Services = {
   discard: () => Effect.void,
   generateTitle: () => Effect.die("Unexpected title request"),
   run: () => Effect.die("Unexpected turn"),
+  images: {
+    save: () => Effect.die("Unexpected images"),
+    url: () => Effect.die("Unexpected image read"),
+  },
 };
 const snapshot = <A, E>(stream: Stream.Stream<A, E>) =>
   stream.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
@@ -645,6 +652,99 @@ it.effect("the first prompt starts immediately and the title updates once during
     assert.deepStrictEqual(yield* snapshot(reopened.watchThreads({ projectId })), renamed);
     assert.deepStrictEqual(context, [["codex", "Game", prompt]]);
   }).pipe(Effect.provide(database)),
+);
+
+it.effect("images sent with a prompt reach the agent and stay with the saved message", () =>
+  Effect.gen(function* () {
+    const db = yield* game;
+    const home = yield* Effect.acquireRelease(
+      Effect.promise(() => mkdtemp(join(tmpdir(), "rofoundry-images-"))),
+      (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+    );
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const thumbnail = Buffer.from("RIFF\0\0\0\0WEBPVP8 ").toString("base64");
+    const upload = { name: "bug.png", data: png, thumbnail };
+    const seen: LiveTurn[] = [];
+    const release = yield* Deferred.make<void>();
+    const agent: Services = {
+      ...services,
+      images: TurnImages.make(home),
+      generateTitle: () => Effect.succeed("Fix the bug"),
+      run: (input) =>
+        Effect.sync(() => seen.push(input)).pipe(
+          Effect.andThen(seen.length ? Deferred.await(release) : Effect.void),
+          Effect.as("session"),
+        ),
+    };
+    const hub = yield* make(agent);
+    const thread = yield* hub.startThread({
+      projectId,
+      provider: "claude",
+      prompt: "What is wrong here?",
+      images: [upload],
+    });
+    const threadId = thread.id;
+    const watch = hub.watchThread({ threadId });
+    const idle = watch.pipe(
+      Stream.filter((state) => !state.running),
+      Stream.runHead,
+    );
+    yield* idle;
+    const [first] = (yield* snapshot(watch)).messages;
+    assert.strictEqual(first?.images?.length, 1);
+    const stored = first!.images![0]!;
+    assert.deepStrictEqual(
+      { name: stored.name, mimeType: stored.mimeType },
+      { name: "bug.png", mimeType: "image/png" },
+    );
+    assert.deepStrictEqual(seen[0]?.images, [stored]);
+    const imageId = stored.id;
+    assert.strictEqual(yield* hub.turnImage({ threadId, imageId }), "data:image/png;base64," + png);
+    assert.strictEqual(
+      yield* hub.turnImage({ threadId, imageId, thumbnail: true }),
+      "data:image/webp;base64," + thumbnail,
+    );
+    // The thread's saved settings never hold the image bytes.
+    const [row] = yield* db.select({ preset: threads.initialOptions }).from(threads);
+    assert.notInclude(JSON.stringify(row), png);
+
+    // The first image is already stored and comes twice in this message. Its file is reused.
+    const second = {
+      name: "second.png",
+      data: Buffer.concat([Buffer.from(png, "base64"), Buffer.alloc(1)]).toString("base64"),
+    };
+    yield* hub.sendMessage({ threadId, prompt: "And this one?", images: [upload, second, upload] });
+    const refused = yield* Effect.flip(
+      hub.sendMessage({ threadId, prompt: "Too early", images: [upload] }),
+    );
+    assert.strictEqual(refused.reason, "Wait for this turn to finish or stop it first.");
+    const files = () => Effect.promise(() => readdir(join(home, "attachments", threadId)));
+    // A refused turn leaves the stored files alone: an earlier message shows them.
+    assert.strictEqual((yield* files()).length, 3);
+    yield* Deferred.succeed(release, undefined);
+    yield* idle;
+
+    const reopened = yield* make(agent);
+    const restored = yield* snapshot(reopened.watchThread({ threadId }));
+    const sent = restored.messages.filter(({ kind }) => kind === "user");
+    assert.deepStrictEqual(
+      sent.map(({ text, images }) => [text, images?.length]),
+      [
+        ["What is wrong here?", 1],
+        ["And this one?", 2],
+      ],
+    );
+    assert.deepStrictEqual(sent[0]?.images, [stored]);
+    assert.deepStrictEqual(sent[1]?.images?.[0], stored);
+    assert.strictEqual(sent[1]?.images?.[1]?.name, "second.png");
+    assert.deepStrictEqual(
+      (yield* files()).toSorted(),
+      [imageId, imageId.replace(".png", ".thumb"), sent[1]!.images![1]!.id].toSorted(),
+    );
+    const other = yield* reopened.createThread({ projectId, title: "Other" });
+    yield* Effect.flip(reopened.turnImage({ threadId: other.id, imageId: stored.id }));
+  }).pipe(Effect.scoped, Effect.provide(database)),
 );
 
 it.effect("the first turn saves only the chosen settings alongside the thread", () =>

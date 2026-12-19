@@ -9,6 +9,7 @@ import { providers } from "../agents/Adapters.ts";
 import * as Worktrees from "../worktrees/Worktrees.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 import type { Services } from "./Threads.ts";
+import * as TurnImages from "./TurnImages.ts";
 
 export const makeServices = Effect.fn("Threads.services")(function* (
   dataDirectory: string,
@@ -36,8 +37,10 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       Worktrees.cleanup({ dataDirectory, project, threadId, worktree }),
   };
   const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
+  const images = TurnImages.make(dataDirectory);
   return {
     ...worktrees,
+    images,
     generateTitle: (provider, project, prompt, model?: string, effort?: ReasoningEffort) =>
       providers[provider].generateText(dataDirectory, titleRequest(project, prompt, model, effort)),
     run: ({
@@ -51,9 +54,18 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       onSession,
       onSettled,
       restart,
+      images: sent = [],
       ...options
     }) =>
       Effect.gen(function* () {
+        const attached = yield* Effect.forEach(sent, ({ id, mimeType }) =>
+          images.read(thread.id, id).pipe(Effect.map((data) => ({ mimeType, data }))),
+        );
+        // The path lets the agent copy or reopen the file with its own tools.
+        const saved = sent.map(
+          ({ id, name }) =>
+            `[Attached image ${JSON.stringify(name)} is saved at: ${images.path(thread.id, id)}]`,
+        );
         const index = yield* memory.instructions(thread.projectId);
         const context = [
           thread.parentThreadId &&
@@ -134,7 +146,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
         let session = sessionId;
         yield* providers[thread.provider].run({
           folder: thread.folder,
-          prompt: [context, source, prompt].filter(Boolean).join("\n\n"),
+          prompt: [context, source, [prompt, ...saved].join("\n")].filter(Boolean).join("\n\n"),
+          ...(attached.length && { images: attached }),
           ...options,
           signal,
           mcp,

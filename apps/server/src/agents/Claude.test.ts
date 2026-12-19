@@ -6,14 +6,15 @@ import { join } from "node:path";
 import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import { makeServices } from "../threads/Runtime.ts";
 import * as Memory from "../projects/Memory.ts";
-import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import { expect, it, vi, onTestFinished } from "vitest";
 
 import { ClaudeError, generateText, run } from "./Claude.ts";
 import type { AgentEvent, AgentInput } from "./Agent.ts";
 
-const query = vi.hoisted(() => vi.fn<(params: { prompt: string; options: Options }) => unknown>());
+type Params = { prompt: string | AsyncIterable<SDKUserMessage>; options: Options };
+const query = vi.hoisted(() => vi.fn<(params: Params) => unknown>());
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({ query }));
 vi.mock("./CodexText.ts", () => ({ generateText: () => Effect.succeed("Codex session") }));
 // The SDK mock never starts Claude. On Linux, pnpm keeps the CLI package out of the server's reach.
@@ -39,7 +40,7 @@ function fixture(frames: (options: Options) => AsyncIterable<unknown>) {
   const events: AgentEvent[] = [];
   const controller = new AbortController();
   const close = vi.fn();
-  const start = vi.fn(({ options }: { prompt: string; options: Options }) => ({
+  const start = vi.fn(({ options }: Params) => ({
     close,
     async *[Symbol.asyncIterator]() {
       yield* frames(options);
@@ -380,6 +381,63 @@ it("streams a text block once and holds the longest credential prefix across chu
     { type: "text", text: "First " },
     { type: "text", text: "[redacted] done" },
     { type: "usage", usage: { input: 9, cached: 41, written: 3, output: 7, usd: 0.125 } },
+  ]);
+});
+
+it("shows Claude the stored images before the prompt and names their files", async () => {
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-claude-"));
+  onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const threadId = ThreadId.make(randomUUID());
+  const { start } = fixture(async function* () {
+    yield result;
+  });
+  const [image] = await Effect.runPromise(
+    Effect.gen(function* () {
+      const services = yield* makeServices(home, []);
+      const images = yield* services.images.save(threadId, [{ name: "bug.png", data: png }]);
+      yield* services.run({
+        thread: {
+          defaultModel: null,
+          id: threadId,
+          projectId: ProjectId.make(randomUUID()),
+          title: "Bug",
+          provider: "claude",
+          folder: home,
+          branch: "test",
+          baseCommit: "test",
+          createdAt: "",
+        },
+        sessionId: undefined,
+        prompt: "What is wrong here?",
+        images,
+        mode: "ask",
+        ask: async () => true,
+        emit: () => {},
+        onTool: () => {},
+      });
+      return images;
+    }).pipe(Effect.scoped),
+  );
+  const { prompt } = start.mock.calls[0]![0];
+  if (typeof prompt === "string") throw new Error("Expected a message with image blocks");
+  const path = join(home, "attachments", threadId, image!.id);
+  expect(await Array.fromAsync(prompt)).toEqual([
+    {
+      type: "user",
+      parent_tool_use_id: null,
+      message: {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/png", data: png } },
+          {
+            type: "text",
+            text: `What is wrong here?\n[Attached image "bug.png" is saved at: ${path}]`,
+          },
+        ],
+      },
+    },
   ]);
 });
 

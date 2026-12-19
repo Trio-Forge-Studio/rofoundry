@@ -10,6 +10,8 @@ Run `vp run build` and `vp run smoke` to check that the app migrates a database 
 
 To check a real Claude edit and build, run `vp exec node apps/server/src/threads/verify.ts`. This uses the local Claude login and incurs model usage. It approves only the fixture config edit and the build tool. Add `--studio` to open a managed Studio and authorize a read of the edited module. The check compares the source read through the companion with the compiled Luau, declines the reviewed commit and verifies that the server rejects an attempt to reuse the expired request.
 
+To check that Claude and Codex see an attached image, run `vp exec node apps/server/src/threads/verifyImages.ts` after a build. It sends each provider a generated image of four coloured squares and passes when the reply names the colours in order. Add `--provider=claude` or `--provider=codex` to check one provider and `--wsl=Debian` to run the server in that distro. This uses the local logins and incurs model usage.
+
 Run `vp exec node apps/server/src/studio/verify.ts --recover` to test recovery after the owner exits. The probe checks that the hub stops the owned Studio session and reuses the unchanged companion installation for the next launch. It verifies source sync, edit-mode Luau, logs, a viewport capture and the status panel.
 
 Use [Bramble Bay](../benchmarks/bramble-bay/README.md) to compare Wave 1 builds and exercise isolated worktrees on a playable game. `pnpm run benchmark` opens a separate desktop profile. `pnpm run benchmark:verify` tests a clean copy without sending any model prompts.
@@ -103,7 +105,7 @@ Drag a header to swap panels or dock one at an edge. Drag a divider to resize th
 
 **Panel actions** lets you split right, split below or hide a panel. Hiding a panel leaves the agent running. **Thread history** lists saved threads and hidden drafts and opens **Project memory**.
 
-The local Electron profile stores panel positions, divider proportions, the active panel, focus mode, composer settings and unsent text. Reopening the app restores hidden drafts and unsent replies without sending them. Clearing a composer or successfully sending its message removes the saved text. Drafts use the profile's local storage and have no separate encryption.
+The local Electron profile stores panel positions, divider proportions, the active panel, focus mode, composer settings and unsent text. Reopening the app restores hidden drafts and unsent replies without sending them. Clearing a composer or successfully sending its message removes the saved text. Drafts use the profile's local storage and have no separate encryption. Attached images stay with the draft in the profile's IndexedDB until the message is sent.
 
 The desktop can create a game in a new folder, list saved projects and reopen them after a restart. The Windows title bar contains project tabs. The desktop restores the open tabs and active project on restart. Closing a tab leaves the project and its threads intact. Press Ctrl+, for Settings. About combines versions from the desktop with Node, SQLite and storage paths from the server. The first client runs inside Electron. Standalone browser access, remote environments, and mobile clients are outside this scaffold.
 
@@ -212,6 +214,8 @@ Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `me
 Call `thread_read` with `threadId` to read another thread's saved transcript on the same project. A page holds 20 turns, newest last. Pass the returned `before` to read earlier turns. The result omits tool calls and usage, and a running turn appears once it finishes.
 
 Type `@` in a composer to mention another thread on the project and pick its title from the list. The transcript and the agent's prompt keep `@<title>` as typed. The hub appends the thread ID of each mention to the prompt the agent receives. Select a mention in a sent message to open that thread.
+
+Paste, drop or attach up to 8 PNG, JPEG, GIF or WebP images in a composer. The desktop draws each image again, at most 2000 pixels on its longest side and 3.5 MiB, so a photo's location and camera data are never sent. A GIF within those limits stays as it is and keeps its animation, though both providers see only its first frame. The desktop prepares one image at a time and refuses an image over 50 megapixels before it decodes it, because a decoded image takes four bytes a pixel. A tile stands for each image while it is prepared, and a message sent meanwhile leaves once its images are ready. The desktop sends a small thumbnail with each image. The server checks the type from the file's bytes and stores the image under `attachments/<thread id>` in its data folder, named by the hash of its bytes, so a thread stores an image once however often it is sent. It records the image on the turn. The agent receives the image itself and the path of the stored file, so the WSL engine reads a Linux path. A sent image shows as its thumbnail above the message and opens at full size in a viewer. Nothing deletes a stored image yet: removing `attachments/<thread id>` belongs with thread deletion.
 
 The hub saves each message before it reports it as queued. **Stop** cancels the active turn and any messages waiting behind it. The hub never replays queued messages on restart.
 

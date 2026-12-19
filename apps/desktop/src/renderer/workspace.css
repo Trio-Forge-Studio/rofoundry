@@ -284,6 +284,181 @@
   }
 }
 
+.thread-composer[data-dropping] {
+  border-color: var(--color-ember);
+  outline: 3px solid color-mix(in srgb, var(--color-ember) 22%, transparent);
+}
+
+.composer-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 6px 2px;
+  & li {
+    position: relative;
+  }
+}
+
+.composer-image {
+  display: block;
+  height: 56px;
+  width: 56px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  cursor: zoom-in;
+  & img {
+    height: 100%;
+    width: 100%;
+    object-fit: cover;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-ember);
+    outline-offset: 2px;
+  }
+}
+
+.composer-image-pending {
+  display: grid;
+  place-items: center;
+  cursor: default;
+  color: var(--color-muted);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.composer-image-remove {
+  position: absolute;
+  inset: -6px -6px auto auto;
+  display: grid;
+  place-items: center;
+  height: 18px;
+  width: 18px;
+  border-radius: 50%;
+  color: var(--color-canvas);
+  background: var(--color-ink);
+  box-shadow: 0 0 0 2px var(--color-panel);
+  &:focus-visible {
+    outline: 2px solid var(--color-ember);
+    outline-offset: 2px;
+  }
+}
+
+.thread-images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  max-width: 80%;
+  & + .thread-user {
+    margin-top: 6px;
+  }
+  & > button {
+    display: block;
+    overflow: hidden;
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+    background: var(--color-bubble);
+    cursor: zoom-in;
+    &:focus-visible {
+      outline: 2px solid var(--color-ember);
+      outline-offset: 2px;
+    }
+  }
+  & img,
+  & .thread-image-missing {
+    display: block;
+    height: 7rem;
+    width: 7rem;
+    object-fit: cover;
+  }
+  &[data-count="1"] img {
+    height: auto;
+    width: auto;
+    max-height: 12rem;
+    max-width: 100%;
+    object-fit: contain;
+  }
+  /* A lone image of a known size keeps its box while it loads, so the row does not jump. */
+  &[data-count="1"] > [data-sized] {
+    min-width: 0;
+    & img,
+    & .thread-image-missing {
+      height: auto;
+      width: calc(min(12rem, var(--image-height)) * var(--image-ratio));
+      max-height: none;
+      max-width: 100%;
+      aspect-ratio: var(--image-ratio);
+    }
+  }
+}
+
+.thread-image-missing {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  padding: 8px;
+  font-size: 0.75rem;
+  text-align: center;
+  color: var(--color-muted);
+}
+
+.image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  place-items: center;
+  gap: 12px;
+  padding: 56px 4vw 20px;
+  outline: none;
+  & > img,
+  & > .thread-image-missing {
+    max-height: 100%;
+    max-width: 100%;
+    min-height: 0;
+    border-radius: 10px;
+    object-fit: contain;
+    box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+  }
+  & > .thread-image-missing {
+    height: 12rem;
+    width: 16rem;
+    background: var(--color-panel);
+  }
+}
+
+.image-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  border-radius: 12px;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+
+.thread-attach {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-left: auto;
+  height: 32px;
+  width: 32px;
+  border-radius: 50%;
+  color: var(--subtle);
+  transition: background-color 150ms;
+  &:enabled:hover {
+    color: inherit;
+    background: var(--over);
+  }
+  & + :is(.thread-mic, button.voice-plate) {
+    margin-left: 0;
+  }
+}
+
 .thread-mic {
   display: grid;
   place-items: center;

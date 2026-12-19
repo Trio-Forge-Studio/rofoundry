@@ -177,6 +177,21 @@ it("stops before the model request when the provider cannot isolate this thread"
   expect(JSON.stringify(resumed.sent)).not.toContain("turn/start");
   expect(JSON.stringify(sent)).not.toContain("turn/start");
 });
+it("sends attached images to Codex as data URLs after the prompt", async () => {
+  const { run, sent } = fixture();
+  await run([...startup, done], { images: [{ mimeType: "image/png", data: "aW1hZ2U=" }] });
+  expect(sent).toContainEqual(
+    expect.objectContaining({
+      method: "turn/start",
+      params: expect.objectContaining({
+        input: [
+          { type: "text", text: "Change the game", text_elements: [] },
+          { type: "image", url: "data:image/png;base64,aW1hZ2U=" },
+        ],
+      }),
+    }),
+  );
+});
 it("cancellation during approval never invokes the tool", async () => {
   const { run, ask, controller, fetch } = fixture();
   ask.mockImplementation(async () => {

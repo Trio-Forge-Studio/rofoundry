@@ -3,6 +3,7 @@ import type {
   Options,
   SDKAssistantMessageError,
   SDKMessage,
+  SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { PermissionMode, ReasoningEffort } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
@@ -10,6 +11,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import {
+  type AgentImage,
   type AgentInput,
   output,
   redactor,
@@ -253,6 +255,31 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
   };
 }
 
+type ImageBlock = Extract<
+  Exclude<SDKUserMessage["message"]["content"], string>[number],
+  { type: "image" }
+>;
+const isImageType = Schema.is(
+  Schema.Literals(["image/png", "image/jpeg", "image/gif", "image/webp"]),
+);
+
+/** A user message that shows the images before the text that refers to them. */
+export async function* imagePrompt(
+  text: string,
+  images: ReadonlyArray<AgentImage>,
+): AsyncGenerator<SDKUserMessage> {
+  const blocks = images.map(({ mimeType, data }): ImageBlock => {
+    if (!isImageType(mimeType))
+      throw new ClaudeError({ reason: "sdk", message: "Claude cannot read this image type." });
+    return { type: "image", source: { type: "base64", media_type: mimeType, data } };
+  });
+  yield {
+    type: "user",
+    parent_tool_use_id: null,
+    message: { role: "user", content: [...blocks, { type: "text", text }] },
+  };
+}
+
 export const run = (input: AgentInput) =>
   Effect.tryPromise({
     try: runWithSuggestion(input, async (signal, complete) => {
@@ -273,7 +300,9 @@ export const run = (input: AgentInput) =>
       const consume = events(input.onEvent, streamOutput);
       try {
         const stream = query({
-          prompt: clean(input.prompt),
+          prompt: input.images?.length
+            ? imagePrompt(clean(input.prompt), input.images)
+            : clean(input.prompt),
           options: {
             cwd: input.folder,
             pathToClaudeCodeExecutable,

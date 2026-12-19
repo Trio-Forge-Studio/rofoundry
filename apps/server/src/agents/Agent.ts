@@ -10,9 +10,16 @@ export type AgentEvent =
   | { type: "file"; path: string; id: string }
   | { type: "usage"; usage: TurnUsage };
 
+/** An image the user sent with the prompt, as base64 bytes. */
+export interface AgentImage {
+  mimeType: string;
+  data: string;
+}
+
 export interface AgentInput extends TurnOptions {
   folder: string;
   prompt: string;
+  images?: ReadonlyArray<AgentImage>;
   sessionId?: string;
   mcp: { url: string; token: string };
   signal: AbortSignal;
