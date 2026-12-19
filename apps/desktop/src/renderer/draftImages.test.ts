@@ -22,6 +22,7 @@ import {
   preparingImages,
   sendAfterImages,
   shrink,
+  storedImage,
   unsentImages,
   type Decoder,
   type DraftImage,
@@ -455,4 +456,18 @@ it("keeps the saved images when another is attached before they load", async () 
   await vi.waitFor(() => assert.deepStrictEqual(after.get(draftImages(key)), all));
   await vi.waitFor(async () => assert.deepStrictEqual(await saved(key), all));
   assert.deepStrictEqual(names((await saved(key)) ?? []), ["a.png", "b.png", "pasted.png"]);
+});
+
+it("a stored image goes back into a draft, without a small copy that is too large to send", () => {
+  const stored = { id: "a".repeat(64) + ".png", name: "bug.png", mimeType: "image/png" } as const;
+  const url = "data:image/png;base64," + btoa("bug");
+  const small = "data:image/webp;base64," + btoa("small");
+  const kept = storedImage(stored, url, small);
+  assert.deepStrictEqual({ ...kept, id: "" }, { id: "", name: "bug.png", url, thumbnail: small });
+  assert.deepStrictEqual(imageUploads([kept]), [
+    { name: "bug.png", data: btoa("bug"), thumbnail: btoa("small") },
+  ]);
+  // An image stored without a thumbnail is served in its place.
+  const large = "data:image/png;base64," + "A".repeat(200 * 1024);
+  assert.isUndefined(storedImage(stored, large, large).thumbnail);
 });

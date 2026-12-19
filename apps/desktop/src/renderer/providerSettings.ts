@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   AgentModels,
   type AgentModelSettings,
+  type FollowUp,
   type Provider,
   type Model,
   type TextModel,
@@ -50,6 +51,9 @@ export function change(id: Provider, patch: Partial<Preference>) {
 }
 export function setSuggestNextPrompt(suggestNextPrompt: boolean) {
   save({ ...prefs, suggestNextPrompt });
+}
+export function setFollowUp(followUp: FollowUp) {
+  save({ ...prefs, followUp });
 }
 export function setContinueAfterRestart(continueAfterRestart: boolean) {
   save({ ...prefs, continueAfterRestart });

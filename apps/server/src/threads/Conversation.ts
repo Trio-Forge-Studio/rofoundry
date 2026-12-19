@@ -4,6 +4,7 @@ import {
   type Conversation,
   type Message,
   type Permission,
+  type QueuedMessage,
   type Thread,
   type ThreadStatus,
   type ThreadId,
@@ -14,12 +15,13 @@ import {
 import { logFailure } from "@rofoundry/contracts/diagnostics";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import type { AgentEvent, AgentInput } from "../agents/Agent.ts";
-import { outcome } from "./Delegation.ts";
+import { outcome, unreadNotice } from "./Delegation.ts";
 
 export type Activity = {
   thread: Thread;
@@ -47,6 +49,16 @@ export function promptMessage(
   };
 }
 
+/**
+ * Sends a user message into a thread's running turn, with the images stored for it. It rejects
+ * when the agent cannot take the message, and `read` runs once the agent has taken it.
+ */
+export type ThreadSteer = (
+  text: string,
+  read: () => void,
+  images?: ReadonlyArray<TurnImage>,
+) => Promise<void>;
+
 export type Run = (
   input: TurnOptions &
     Prompt & {
@@ -55,6 +67,7 @@ export type Run = (
       readonly sessionId: string | undefined;
       readonly onSession?: (id: string) => void;
       readonly onSettled?: () => void;
+      readonly onSteerable?: (steer: ThreadSteer | undefined) => void;
       readonly onTool: (event: Extract<AgentEvent, { type: "tool" | "toolCompleted" }>) => void;
       readonly emit: (message: Omit<Message, "id">) => void;
       readonly ask: (permission: Omit<Permission, "id">, signal?: AbortSignal) => Promise<boolean>;
@@ -83,6 +96,12 @@ function promptPrediction(
 }
 
 const assistantBatchMs = 50;
+/** How long a send waits for the agent to accept a message into its turn. */
+export const steerWait = "2 seconds";
+export type Steered = {
+  readonly taken: boolean;
+  readonly later?: Effect.Effect<boolean>;
+};
 
 export function conversation(
   history: ReadonlyArray<Message>,
@@ -97,6 +116,8 @@ export function conversation(
     activeToolIds: [],
     running: false,
     permission: null,
+    queued: [],
+    queueHeld: true,
     before,
     ...(earlierUsage ? { earlierUsage } : {}),
   };
@@ -186,6 +207,48 @@ export function conversation(
 
   const admission = Semaphore.makeUnsafe(1);
   let tail: Deferred.Deferred<void> | undefined;
+  // The running turn's sender, with the messages its agent has accepted and not read yet.
+  let steering:
+    | { readonly send: ThreadSteer; readonly unread: Set<object>; readonly live: () => boolean }
+    | undefined;
+  /**
+   * Sends a message into the running turn. `taken` says whether the agent accepted it. An agent
+   * that has not answered in time leaves `later`, which ends with its answer: the message may
+   * still join the turn, and it is shown in the conversation when it does.
+   */
+  const steer = (prompt: string, text: string, images?: ReadonlyArray<TurnImage>) =>
+    Effect.suspend(() => {
+      const target = steering;
+      if (!target?.live()) return Effect.succeed<Steered>({ taken: false });
+      const entry = { read: false };
+      const read = () => {
+        entry.read = true;
+        target.unread.delete(entry);
+      };
+      const answer = Deferred.makeUnsafe<boolean>();
+      const settle = (taken: boolean) => {
+        if (taken) {
+          flush();
+          publishMessage({ kind: "user", text: prompt, ...(images?.length && { images }) });
+          if (!entry.read) target.unread.add(entry);
+        }
+        Deferred.doneUnsafe(answer, Effect.succeed(taken));
+      };
+      target.send(text, read, images).then(
+        () => settle(steering === target),
+        () => settle(false),
+      );
+      const later = Deferred.await(answer);
+      return later.pipe(
+        Effect.timeoutOption(steerWait),
+        Effect.map(
+          Option.match({
+            onNone: (): Steered => ({ taken: false, later }),
+            onSome: (taken): Steered => ({ taken }),
+          }),
+        ),
+      );
+    });
   const runTurn = (
     thread: Thread,
     input: Prompt & { suggestNextPrompt?: true },
@@ -219,6 +282,8 @@ export function conversation(
       if (previous && submitted !== generation) Deferred.doneUnsafe(controller, Effect.void);
       const receiving = () => active === controller && !Deferred.isDoneUnsafe(controller);
       const calls = new Map<string, string>();
+      const unread = new Set<object>();
+      let sender: typeof steering;
       const offset = state.messages.length + 1;
       const updateTurn = (patch: Partial<Conversation>, idle?: "done" | "failed") => {
         update(patch);
@@ -273,6 +338,11 @@ export function conversation(
               onSettled: () => {
                 phase = "settled";
               },
+              onSteerable: (send) => {
+                if (steering === sender) steering = undefined;
+                sender = send && receiving() ? { send, unread, live: receiving } : undefined;
+                if (sender) steering = sender;
+              },
               onTool: (event) => {
                 if (!receiving()) return;
                 flush();
@@ -326,6 +396,8 @@ export function conversation(
           Effect.gen(function* () {
             flush();
             decide?.(false);
+            if (steering === sender) steering = undefined;
+            if (unread.size) emit({ kind: "notice", text: unreadNotice });
             if (!Deferred.doneUnsafe(controller, Effect.void)) {
               emit({ kind: "notice", text: "Turn stopped." });
             }
@@ -360,5 +432,15 @@ export function conversation(
       );
     });
   const awaitFirstWatcher = Deferred.await(firstWatcher).pipe(Effect.timeoutOption("10 seconds"));
-  return { watch, runTurn, interrupt, respond, awaitFirstWatcher };
+  return {
+    watch,
+    runTurn,
+    interrupt,
+    respond,
+    awaitFirstWatcher,
+    steer,
+    busy: () => tail !== undefined,
+    setQueue: (queued: ReadonlyArray<QueuedMessage>, queueHeld: boolean) =>
+      update({ queued, queueHeld }),
+  };
 }

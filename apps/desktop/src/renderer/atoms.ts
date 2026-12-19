@@ -2,6 +2,7 @@ import { registry as appRegistry, messagesAtom } from "./i18n/runtime.ts";
 import type {
   BranchReview,
   FactInput,
+  FollowUp,
   FactVersion,
   MapAction,
   NewProject,
@@ -9,10 +10,11 @@ import type {
   ProjectId,
   ProjectSettings,
   PublishTarget,
+  QueuedMessage,
   StartThreadInput,
   TurnInput,
 } from "@rofoundry/contracts";
-import { ThreadError, ThreadId } from "@rofoundry/contracts";
+import { maxTurnImages, ThreadError, ThreadId } from "@rofoundry/contracts";
 import { connect } from "@rofoundry/contracts/client";
 import { Diagnostics, log } from "@rofoundry/contracts/diagnostics";
 import * as Context from "effect/Context";
@@ -25,7 +27,8 @@ import * as Atom from "effect/reactivity/Atom";
 import type { UpdateSnapshot, UpdateTrack } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
 import { syncAgentModels } from "./providerSettings.ts";
-import { acceptStartedThread, type DraftId } from "./drafts.ts";
+import { acceptStartedThread, draftMessage, type DraftId } from "./drafts.ts";
+import { draftImages, imageProblem, preparingImages, storedImage } from "./draftImages.ts";
 import { withThreadUsage } from "./threadUsage.ts";
 
 declare global {
@@ -197,8 +200,56 @@ export const startThreadAtom = Atom.family((id: DraftId) =>
     .pipe(Atom.keepAlive),
 );
 export const sendMessageAtom = Atom.family((threadId: ThreadId) =>
-  runtime.fn((input: TurnInput) =>
+  runtime.fn((input: TurnInput & { followUp?: FollowUp }) =>
     Session.use(({ client }) => client.sendMessage({ threadId, ...input })),
+  ),
+);
+export const editQueuedAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((input: { id: string; prompt: string }) =>
+    Session.use(({ client }) => client.editQueuedMessage({ threadId, ...input })),
+  ),
+);
+export const removeQueuedAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((id: string) =>
+    Session.use(({ client }) => client.removeQueuedMessage({ threadId, id })),
+  ),
+);
+/**
+ * Takes a queued message back into the composer with its images. The message leaves the queue
+ * first, so one that already went out stays out of the composer.
+ */
+export const takeQueuedAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((message: QueuedMessage, { registry }) =>
+    Session.use(({ client }) =>
+      Effect.gen(function* () {
+        const images = draftImages(threadId);
+        const stored = message.images ?? [];
+        const held = registry.get(images).length + registry.get(preparingImages(threadId));
+        if (held + stored.length > maxTurnImages) {
+          registry.set(imageProblem(threadId), "count");
+          return;
+        }
+        const taken = yield* Effect.forEach(
+          stored,
+          (image) =>
+            Effect.all([
+              client.turnImage({ threadId, imageId: image.id }),
+              client.turnImage({ threadId, imageId: image.id, thumbnail: true }),
+            ]).pipe(Effect.map(([url, thumbnail]) => storedImage(image, url, thumbnail))),
+          { concurrency: 4 },
+        );
+        yield* client.removeQueuedMessage({ threadId, id: message.id });
+        const text = draftMessage(threadId);
+        const current = registry.get(text);
+        registry.set(text, current ? current + "\n\n" + message.prompt : message.prompt);
+        registry.set(images, [...registry.get(images), ...taken].slice(0, maxTurnImages));
+      }),
+    ),
+  ),
+);
+export const sendQueuedAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn((id: string) =>
+    Session.use(({ client }) => client.sendQueuedMessage({ threadId, id })),
   ),
 );
 export const interruptAtom = Atom.family((threadId: ThreadId) =>

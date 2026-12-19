@@ -16,6 +16,16 @@ export interface AgentImage {
   data: string;
 }
 
+/**
+ * Sends a user message into the running turn, with its images if it has any. It rejects when the
+ * agent cannot take the message, and `read` runs once the agent has taken it.
+ */
+export type Steer = (
+  text: string,
+  read: () => void,
+  images?: ReadonlyArray<AgentImage>,
+) => Promise<void>;
+
 export interface AgentInput extends TurnOptions {
   folder: string;
   prompt: string;
@@ -25,6 +35,8 @@ export interface AgentInput extends TurnOptions {
   signal: AbortSignal;
   suggestion?: { signal: AbortSignal; publish: (text: string) => void };
   onSettled?: () => void;
+  /** Called with a sender while the turn can take messages, and with nothing once it cannot. */
+  onSteerable?: (steer: Steer | undefined) => void;
   onEvent: (event: AgentEvent) => void;
   ask: (request: { tool: string; description: string }, signal: AbortSignal) => Promise<boolean>;
 }

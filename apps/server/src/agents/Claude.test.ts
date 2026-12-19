@@ -11,9 +11,10 @@ import * as Effect from "effect/Effect";
 import { expect, it, vi, onTestFinished } from "vitest";
 
 import { ClaudeError, generateText, run } from "./Claude.ts";
-import type { AgentEvent, AgentInput } from "./Agent.ts";
+import type { AgentEvent, AgentInput, Steer } from "./Agent.ts";
 
-type Params = { prompt: string | AsyncIterable<SDKUserMessage>; options: Options };
+type Prompt = string | AsyncIterable<SDKUserMessage>;
+type Params = { prompt: Prompt; options: Options };
 const query = vi.hoisted(() => vi.fn<(params: Params) => unknown>());
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({ query }));
 vi.mock("./CodexText.ts", () => ({ generateText: () => Effect.succeed("Codex session") }));
@@ -36,14 +37,26 @@ const result = {
 };
 const token = "test-thread-credential";
 
-function fixture(frames: (options: Options) => AsyncIterable<unknown>) {
+/** The messages a turn sends Claude, in order: its prompt, then what arrives while it runs. */
+function sentMessages(prompt: Prompt) {
+  if (typeof prompt === "string") throw new Error("A turn streams its messages.");
+  const messages = prompt[Symbol.asyncIterator]();
+  return async () => {
+    const next = await messages.next();
+    if (next.done) throw new Error("The turn sent no more messages.");
+    return next.value;
+  };
+}
+const firstPrompt = async (prompt: Prompt) => (await sentMessages(prompt)()).message.content;
+
+function fixture(frames: (options: Options, prompt: Prompt) => AsyncIterable<unknown>) {
   const events: AgentEvent[] = [];
   const controller = new AbortController();
   const close = vi.fn();
-  const start = vi.fn(({ options }: Params) => ({
+  const start = vi.fn(({ options, prompt }: Params) => ({
     close,
     async *[Symbol.asyncIterator]() {
-      yield* frames(options);
+      yield* frames(options, prompt);
     },
   }));
   query.mockImplementation(start);
@@ -227,8 +240,8 @@ it("resumes in the worktree and reports successful edits once in result order", 
   await Effect.runPromise(
     run({ ...input, model: "claude-opus-5-5", sessionId: "session", prompt: "edit " + token }),
   );
+  expect(await firstPrompt(start.mock.calls[0]![0].prompt)).toBe("edit [redacted]");
   expect(start.mock.calls[0]?.[0]).toMatchObject({
-    prompt: "edit [redacted]",
     options: {
       cwd: input.folder,
       resume: "session",
@@ -482,12 +495,12 @@ it("tells Claude the project memory index and who sent an agent message", async 
       });
     }).pipe(Effect.scoped),
   );
-  const params = start.mock.calls[0]![0];
-  expect(params.prompt).toContain("Show the streak");
-  expect(params.prompt).not.toContain("Private detail.");
-  expect(params.prompt).toContain(senderThreadId);
-  expect(params.prompt).not.toContain("User request:");
-  expect(params.prompt).toContain("Inspect the score.");
+  const prompt = await firstPrompt(start.mock.calls[0]![0].prompt);
+  expect(prompt).toContain("Show the streak");
+  expect(prompt).not.toContain("Private detail.");
+  expect(prompt).toContain(senderThreadId);
+  expect(prompt).not.toContain("User request:");
+  expect(prompt).toContain("Inspect the score.");
 });
 
 for (const resume of [false, true]) {
@@ -597,4 +610,107 @@ it("bounds the wait for a missing Claude suggestion", async () => {
   await vi.advanceTimersByTimeAsync(10_000);
   expect(close).toHaveBeenCalledOnce();
   expect(publish).not.toHaveBeenCalled();
+});
+
+/** A turn that sends "Also <credential>" as soon as Claude can take messages. */
+function steering(frames: (uuid: string) => AsyncIterable<unknown>) {
+  const read = vi.fn();
+  const senders: (Steer | undefined)[] = [];
+  const turn = fixture(async function* (_, prompt) {
+    const next = sentMessages(prompt);
+    expect((await next()).priority).toBeUndefined();
+    const message = await next();
+    expect(message).toMatchObject({
+      priority: "next",
+      message: { role: "user", content: "Also [redacted]" },
+    });
+    yield* frames(message.uuid!);
+  });
+  const input: AgentInput = {
+    ...turn.input,
+    onSteerable: (steer) => {
+      senders.push(steer);
+      if (senders.length === 1) void steer?.("Also " + token, read);
+    },
+  };
+  return { ...turn, input, read, senders };
+}
+
+it("sends a message into the running turn and ends on the reply that answers it", async () => {
+  const { input, events, read, senders } = steering(async function* (uuid) {
+    yield { type: "command_lifecycle", command_uuid: uuid, state: "queued" };
+    expect(read).not.toHaveBeenCalled();
+    yield { type: "command_lifecycle", command_uuid: uuid, state: "started" };
+    expect(read).toHaveBeenCalledOnce();
+    yield result;
+  });
+  await Effect.runPromise(run(input));
+  expect(events).toEqual([
+    { type: "usage", usage: { input: 9, cached: 41, written: 3, output: 7, usd: 0.125 } },
+  ]);
+  expect(senders.at(-1)).toBeUndefined();
+  await expect(senders[0]!("Too late", read)).rejects.toBeInstanceOf(ClaudeError);
+  expect(read).toHaveBeenCalledOnce();
+});
+
+it("keeps the turn open for a message Claude answers after its reply, and bills both once", async () => {
+  const settled = vi.fn();
+  const { input, events, read } = steering(async function* (uuid) {
+    yield { type: "assistant", message: { content: [{ type: "text", text: "First." }] } };
+    yield result;
+    expect(settled).not.toHaveBeenCalled();
+    yield { type: "command_lifecycle", command_uuid: uuid, state: "started" };
+    yield { type: "assistant", message: { content: [{ type: "text", text: "Second." }] } };
+    yield { ...result, total_cost_usd: 0.5 };
+  });
+  await Effect.runPromise(run({ ...input, onSettled: settled }));
+  expect(read).toHaveBeenCalledOnce();
+  expect(settled).toHaveBeenCalledOnce();
+  expect(events).toEqual([
+    { type: "text", text: "First." },
+    { type: "text", text: "Second." },
+    { type: "usage", usage: { input: 18, cached: 82, written: 6, output: 14, usd: 0.5 } },
+  ]);
+});
+
+it("ends a completed turn when Claude drops the message that came after its reply", async () => {
+  const settled = vi.fn();
+  const { input, events, read } = steering(async function* (uuid) {
+    yield result;
+    yield { type: "command_lifecycle", command_uuid: uuid, state: "cancelled" };
+  });
+  await Effect.runPromise(run({ ...input, onSettled: settled }));
+  expect(read).not.toHaveBeenCalled();
+  expect(settled).toHaveBeenCalledOnce();
+  expect(events).toEqual([
+    { type: "usage", usage: { input: 9, cached: 41, written: 3, output: 7, usd: 0.125 } },
+  ]);
+});
+
+it("shows Claude the images of a message sent into the running turn", async () => {
+  const outcomes: Promise<unknown>[] = [];
+  const { input } = fixture(async function* (_, prompt) {
+    const next = sentMessages(prompt);
+    await next();
+    expect((await next()).message.content).toEqual([
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+      { type: "text", text: "Look" },
+    ]);
+    yield result;
+  });
+  await Effect.runPromise(
+    run({
+      ...input,
+      onSteerable: (steer) => {
+        if (!steer || outcomes.length) return;
+        outcomes.push(
+          steer("Look", () => {}, [{ mimeType: "image/png", data: "AAAA" }]),
+          steer("Bad", () => {}, [{ mimeType: "image/bmp", data: "AAAA" }]).catch(
+            (error: unknown) => error,
+          ),
+        );
+      },
+    }),
+  );
+  expect(await outcomes[1]).toBeInstanceOf(ClaudeError);
 });

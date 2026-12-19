@@ -44,6 +44,10 @@ export const commands = {
     defaults: [{ key: "ctrl+shift+tab", when: "projectOpen && !dialogOpen" }],
     repeat: true,
   },
+  "composer.sendAlternate": {
+    group: "composer",
+    defaults: [{ key: "mod+enter", when: "composerFocus" }],
+  },
   "view.agents": { group: "views", defaults: [] },
   "view.map": { group: "views", defaults: [] },
   "view.assets": { group: "views", defaults: [] },

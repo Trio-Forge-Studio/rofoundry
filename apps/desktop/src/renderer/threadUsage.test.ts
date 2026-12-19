@@ -44,6 +44,8 @@ it("counts history and new turns once per subscription while text streams", asyn
     messages: [{ id: "1", kind: "cost", text: "$0.2500" }],
     running: true,
     permission: null,
+    queued: [],
+    queueHeld: true,
   };
   const reply: Message = { id: "2", kind: "assistant", text: "Hi" };
   const messages = [...initial.messages, { ...reply, text: "Hi there" }];

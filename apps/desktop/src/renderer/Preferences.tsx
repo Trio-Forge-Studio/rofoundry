@@ -6,7 +6,8 @@ import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
-import { type Project, type ProjectId, type Provider } from "@rofoundry/contracts";
+import { type FollowUp, type Project, type ProjectId, type Provider } from "@rofoundry/contracts";
+import { defaultFollowUp } from "./followUp.ts";
 import { type Preference, availableScriptModel, availableTextModel } from "./modelPreferences.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
 import * as Exit from "effect/Exit";
@@ -41,6 +42,7 @@ import {
   loginAtom,
   names,
   setContinueAfterRestart,
+  setFollowUp,
   setSuggestNextPrompt,
   setTextModel,
   setScriptModel,
@@ -139,6 +141,9 @@ function settingsGroups(
           t.scriptModel,
           t.models,
           t.suggest,
+          t.followUp,
+          t.followUpSteer,
+          t.followUpQueue,
           t.resume,
           t.account,
           t.usage,
@@ -548,6 +553,18 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
           label={t.suggest}
           checked={prefs.suggestNextPrompt ?? false}
           set={setSuggestNextPrompt}
+        />
+      </div>
+      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
+        <strong>{t.followUp}</strong>
+        <Select<FollowUp>
+          label={t.followUp}
+          value={prefs.followUp ?? defaultFollowUp}
+          items={[
+            { value: "steer", label: t.followUpSteer },
+            { value: "queue", label: t.followUpQueue },
+          ]}
+          onValueChange={setFollowUp}
         />
       </div>
       <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">

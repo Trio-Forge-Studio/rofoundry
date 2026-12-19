@@ -1,4 +1,4 @@
-import type { ReasoningEffort, TurnImage, TurnOptions } from "@rofoundry/contracts";
+import type { ReasoningEffort, TurnImage, TurnInput, TurnOptions } from "@rofoundry/contracts";
 import { isNotNull } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
@@ -88,6 +88,22 @@ export const turns = sqliteTable(
     uniqueIndex("turns_restart_source").on(table.restartOf).where(isNotNull(table.restartOf)),
     uniqueIndex("turns_pending_restart").on(table.threadId).where(isNotNull(table.restart)),
   ],
+);
+
+export const queuedMessages = sqliteTable(
+  "queued_messages",
+  {
+    id: text().primaryKey(),
+    threadId: text()
+      .notNull()
+      .references(() => threads.id),
+    prompt: text().notNull(),
+    /** The message's images, already stored with the thread. */
+    images: text({ mode: "json" }).$type<ReadonlyArray<TurnImage>>(),
+    options: text({ mode: "json" }).notNull().$type<Omit<TurnInput, "prompt" | "images">>(),
+    createdAt: text().notNull(),
+  },
+  (table) => [index("queued_messages_thread_created").on(table.threadId, table.createdAt)],
 );
 
 export const publications = sqliteTable(

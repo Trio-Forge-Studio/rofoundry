@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import type { AgentEvent, AgentInput } from "./Agent.ts";
+import type { AgentEvent, AgentInput, Steer } from "./Agent.ts";
 import { exchange } from "./Codex.ts";
 
 const threadId = "session-one",
@@ -55,16 +55,16 @@ function fixture() {
       Response.json({ result: { content: [{ type: "text", text: "Built" }] } }),
     );
   vi.stubGlobal("fetch", fetch);
+  const stream = (lines: AsyncIterable<string>, patch: Partial<AgentInput> = {}) =>
+    exchange({ ...input, ...patch }, controller.signal, lines, (message) => sent.push(message));
   const run = (frames: unknown[], patch: Partial<AgentInput> = {}) =>
-    exchange(
-      { ...input, ...patch },
-      controller.signal,
+    stream(
       (async function* () {
         for (const frame of frames) yield JSON.stringify(frame);
       })(),
-      (message) => sent.push(message),
+      patch,
     );
-  return { events, sent, ask, fetch, run, controller };
+  return { events, sent, ask, fetch, run, stream, controller };
 }
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -372,4 +372,121 @@ it("ignores unsupported sampling and skips it entirely by default", async () => 
     suggestion: { signal: controller.signal, publish },
   });
   expect(publish).not.toHaveBeenCalled();
+});
+
+it("sends a message into the running turn and reports whether Codex took it", async () => {
+  const { sent, run } = fixture();
+  const read = vi.fn();
+  const outcomes: Promise<string>[] = [];
+  const senders: unknown[] = [];
+  await run(
+    [
+      ...startup,
+      { id: 100, result: { turnId } },
+      { id: 101, error: { code: -32600, message: token } },
+      done,
+    ],
+    {
+      onSteerable: (steer) => {
+        senders.push(steer);
+        if (senders.length > 1) return;
+        for (const text of ["Also " + token, "Again"])
+          outcomes.push(
+            steer!(text, read).then(
+              () => "taken",
+              (error: Error) => error.message,
+            ),
+          );
+      },
+    },
+  );
+  expect(await Promise.all(outcomes)).toEqual(["taken", "Codex could not take this message."]);
+  expect(read).toHaveBeenCalledOnce();
+  expect(senders.at(-1)).toBeUndefined();
+  expect(sent).toContainEqual({
+    id: 100,
+    method: "turn/steer",
+    params: {
+      threadId,
+      expectedTurnId: turnId,
+      input: [{ type: "text", text: "Also [redacted]", text_elements: [] }],
+    },
+  });
+});
+
+it("reads the answer to a steer while a permission waits for the user", async () => {
+  const { sent, ask, stream } = fixture();
+  const asked = Promise.withResolvers<void>();
+  const decision = Promise.withResolvers<boolean>();
+  ask.mockImplementationOnce(() => {
+    asked.resolve();
+    return decision.promise;
+  });
+  const read = vi.fn();
+  let steer: Steer | undefined;
+  const approval = {
+    id: 21,
+    ...notify("item/commandExecution/requestApproval", { command: "run" }),
+  };
+  await stream(
+    (async function* () {
+      for (const frame of [...startup, approval]) yield JSON.stringify(frame);
+      await asked.promise;
+      const taken = steer!("Do this instead", read);
+      yield JSON.stringify({ id: 100, result: { turnId } });
+      await taken;
+      expect(sent).not.toContainEqual(expect.objectContaining({ id: 21 }));
+      decision.resolve(true);
+      yield JSON.stringify(done);
+    })(),
+    {
+      onSteerable: (sender) => {
+        steer ??= sender;
+      },
+    },
+  );
+  expect(read).toHaveBeenCalledOnce();
+  expect(sent).toContainEqual({ id: 21, result: { decision: "accept" } });
+});
+
+it("refuses the messages Codex has not answered when the turn is stopped", async () => {
+  const { stream, controller } = fixture();
+  let outcome: Promise<string> | undefined;
+  const stopped = stream(
+    (async function* () {
+      for (const frame of startup) yield JSON.stringify(frame);
+      controller.abort();
+      yield JSON.stringify(done);
+    })(),
+    {
+      onSteerable: (steer) => {
+        outcome ??= steer?.("Late", () => {}).then(
+          () => "taken",
+          (error: Error) => error.message,
+        );
+      },
+    },
+  );
+  await expect(stopped).rejects.toThrow();
+  expect(await outcome).toBe("This turn has ended.");
+});
+
+it("sends the images of a steered message after its text", async () => {
+  const { sent, run } = fixture();
+  await run([...startup, { id: 100, result: { turnId } }, done], {
+    onSteerable: (steer) =>
+      void steer?.("Look", () => {}, [{ mimeType: "image/png", data: "AAAA" }]),
+  });
+  expect(sent).toContainEqual({
+    id: 100,
+    method: "turn/steer",
+    params: {
+      threadId,
+      expectedTurnId: turnId,
+      input: [
+        { type: "text", text: "Look", text_elements: [] },
+        { type: "image", url: "data:image/png;base64,AAAA" },
+      ],
+    },
+  });
 });

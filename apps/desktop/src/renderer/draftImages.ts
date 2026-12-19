@@ -82,6 +82,22 @@ export const imageUploads = (images: readonly DraftImage[]): TurnImageUpload[] =
     ...(width && height && { width, height }),
   }));
 
+/**
+ * A stored image as a draft holds it, from its data URLs. An image stored without a small copy
+ * stands in for it, and is too large to send as one, so the draft keeps none.
+ */
+export function storedImage(image: TurnImage, url: string, thumbnail: string): DraftImage {
+  const small = base64(thumbnail)!.length <= Math.ceil(maxTurnThumbnailBytes / 3) * 4;
+  const { name, width, height } = image;
+  return {
+    id: crypto.randomUUID(),
+    name,
+    url,
+    ...(small && { thumbnail }),
+    ...(width && height && { width, height }),
+  };
+}
+
 /** The draft images that a turn did not send. */
 export function unsentImages(
   images: readonly DraftImage[],

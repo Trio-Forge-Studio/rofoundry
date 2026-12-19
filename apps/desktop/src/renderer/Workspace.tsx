@@ -15,6 +15,7 @@ import {
   useAtomValue,
 } from "@effect/atom-react";
 import type {
+  FollowUp,
   Project,
   ProjectId,
   TurnInput,
@@ -96,6 +97,9 @@ import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { DictationButton, VoiceIsland } from "./VoiceIndicator.tsx";
 import { Timeline } from "./Timeline.tsx";
+import { QueuedMessages } from "./QueuedMessages.tsx";
+import { followUpFor, submitWay } from "./followUp.ts";
+import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 
 import { branchLabel } from "./threadRows.ts";
@@ -619,7 +623,7 @@ function Composer({
   paused?: boolean;
   suggestion?: Conversation["suggestion"];
   delegated?: boolean;
-  onSend: (input: TurnInput) => void;
+  onSend: (input: TurnInput, followUp: FollowUp) => void;
   onStop?: (() => void) | undefined;
 }) {
   const t = useMessages().workspace;
@@ -646,9 +650,22 @@ function Composer({
   const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
   const composer = useRef<HTMLDivElement>(null);
   const intake = useImageIntake(draftKey);
-  const idle = pref.enabled && !unavailable && !pending && !running && !paused;
+  const ready = pref.enabled && !unavailable && !pending && !paused;
+  const idle = ready && !running;
   const suggest = prefs.suggestNextPrompt && !delegated;
-  const canSend = idle && hasDraft;
+  const canSend = ready && hasDraft;
+  // Set for one submit by the shortcut that sends a message the other way during a turn.
+  const otherWay = useRef(false);
+  const usual = followUpFor(prefs.followUp, false);
+  useCommands({
+    "composer.sendAlternate": (event) => {
+      const form = composer.current?.closest("form");
+      if (!form || !(event.target instanceof Node) || !form.contains(event.target)) return false;
+      otherWay.current = true;
+      form.requestSubmit();
+      return true;
+    },
+  });
   return (
     <form
       className="flex flex-col gap-3"
@@ -656,20 +673,24 @@ function Composer({
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
-        if (dictation.submit(draftKey, () => form.requestSubmit())) return;
-        if (sendAfterImages(registry, draftKey, () => form.requestSubmit())) return;
+        const { other, later } = submitWay(otherWay, () => form.requestSubmit());
+        if (dictation.submit(draftKey, later)) return;
+        if (sendAfterImages(registry, draftKey, later)) return;
         const prompt = registry.get(draftMessage(draftKey));
         const images = imageUploads(registry.get(draftImages(draftKey)));
-        if (idle && prompt?.trim())
-          onSend({
-            prompt,
-            ...(images.length && { images }),
-            ...(suggest && { suggestNextPrompt: true }),
-            mode,
-            fast,
-            ...(effort && { effort }),
-            ...(model ? { model } : {}),
-          });
+        if (ready && prompt?.trim())
+          onSend(
+            {
+              prompt,
+              ...(images.length && { images }),
+              ...(suggest && { suggestNextPrompt: true }),
+              mode,
+              fast,
+              ...(effort && { effort }),
+              ...(model ? { model } : {}),
+            },
+            followUpFor(prefs.followUp, other),
+          );
       }}
     >
       {pref.enabled && unavailable && (
@@ -711,24 +732,26 @@ function Composer({
 
           <AttachImages draftKey={draftKey} disabled={pending} />
           <DictationButton draftKey={draftKey} disabled={pending} />
-          {onStop ? (
+          {onStop && (
             <button
               type="button"
               className="thread-send stop"
               title={t.stop}
               aria-label={t.stop}
-              disabled={pending}
               onClick={onStop}
             >
               <Square size={14} fill="currentColor" />
             </button>
-          ) : (
+          )}
+          {(!onStop || hasDraft) && (
             <button
               type="submit"
               className="thread-send"
-              aria-label={t.send}
+              aria-label={onStop ? (usual === "queue" ? t.queue : t.sendNow) : t.send}
               aria-keyshortcuts="Enter"
-              title={paused ? t.resume : t.sendHint}
+              title={
+                paused ? t.resume : onStop ? (usual === "queue" ? t.queue : t.sendNow) : t.sendHint
+              }
               disabled={!canSend}
             >
               <ArrowUp size={19} strokeWidth={2.25} />
@@ -794,16 +817,24 @@ function Chat({
   const setImages = useAtomSet(draftImages(threadId));
   const [error, setError] = useState("");
   const [sending, setPending] = useState(false);
+  // A message on its way to the agent, which can take a moment to accept it into its turn. Stop
+  // and the answer to a permission stay usable meanwhile.
+  const [posting, setPosting] = useState(false);
+  // A change to the queue. The composer stays usable meanwhile, so it can take the focus after.
+  const [arranging, setArranging] = useState(false);
   const pending = sending || pauseRequest.waiting;
   const pinned = useRef(true);
-  const handle = async (action: Promise<Exit.Exit<void, unknown>>) => {
-    setPending(true);
-    setError("");
-    const result = await action;
-    setPending(false);
-    if (Exit.isFailure(result)) setError(describe(t, result.cause));
-    return Exit.isSuccess(result);
-  };
+  const track =
+    (busy: (value: boolean) => void) => async (action: Promise<Exit.Exit<void, unknown>>) => {
+      busy(true);
+      setError("");
+      const result = await action;
+      busy(false);
+      if (Exit.isFailure(result)) setError(describe(t, result.cause));
+      return Exit.isSuccess(result);
+    };
+  const handle = track(setPending);
+  const post = track(setPosting);
   return (
     <section className="thread-chat" aria-label={t.conversation}>
       <PanelHead controls={controls} busy={pending}>
@@ -940,6 +971,16 @@ function Chat({
             {error}
           </p>
         )}
+        {!state && (
+          <QueuedMessages
+            threadId={threadId}
+            disabled={pending || arranging || !!thread.paused}
+            handle={track(setArranging)}
+            restore={(prompt) =>
+              setDraft((current) => (current ? current + "\n\n" + prompt : prompt))
+            }
+          />
+        )}
         <Composer
           projectId={thread.projectId}
           draftKey={threadId}
@@ -947,14 +988,14 @@ function Chat({
           defaults={thread.defaultModel ? { model: thread.defaultModel } : undefined}
           settings={settings}
           configure={configure}
-          pending={pending || !!state}
+          pending={pending || posting || !!state}
           paused={!!thread.paused}
           delegated={!!thread.parentThreadId}
           suggestion={suggestion}
           onStop={running && !thread.paused ? () => void handle(stop(undefined)) : undefined}
-          onSend={async (message) => {
+          onSend={async (message, followUp) => {
             pinned.current = true;
-            if (await handle(send(message))) {
+            if (await post(send({ ...message, followUp }))) {
               setDraft((current) => (current === message.prompt ? undefined : current));
               setImages((current) => unsentImages(current, message.images));
             }

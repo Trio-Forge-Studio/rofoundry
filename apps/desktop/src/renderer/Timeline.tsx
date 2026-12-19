@@ -69,6 +69,8 @@ function noticeLabel(text: string, t: Messages["threads"]) {
   switch (text) {
     case "Turn stopped.":
       return t.turnStopped;
+    case "The agent did not read a message you sent during this turn.":
+      return t.unread;
     case "The server stopped before this turn finished.":
       return t.serverStopped;
     case "This turn is still running.":
