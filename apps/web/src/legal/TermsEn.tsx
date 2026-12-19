@@ -30,8 +30,9 @@ export function TermsEn() {
       <h2>The license</h2>
       <p>
         Rofoundry is sold as a lifetime license. It is a one-time purchase that lets the person who
-        owns the account use the desktop app and its updates, for as long as we offer Rofoundry,
-        without paying again. The license is personal and you cannot transfer or resell it.
+        owns the account use Rofoundry and its updates on every platform we release it for, for as
+        long as we offer Rofoundry, without paying again. The license is personal and you cannot
+        transfer or resell it.
       </p>
       <ul>
         <li>

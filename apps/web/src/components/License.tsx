@@ -3,11 +3,13 @@ import { ArrowDownIcon } from "lucide-react";
 
 import { Eyebrow } from "@/components/Eyebrow";
 import { buttonVariants } from "@/components/ui/button";
-import { localeParam, useLocale, useMessages } from "@/i18n";
+import { localeParam, locales, useLocale, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { lifetimePrice, money } from "@/price";
 
 export function License() {
   const m = useMessages().home.license;
+  const locale = useLocale();
   return (
     <section id="license" className="px-(--edge) py-[clamp(4rem,8vw,9rem)] text-center">
       <Eyebrow className="justify-center">{m.label}</Eyebrow>
@@ -15,12 +17,14 @@ export function License() {
         {m.title}
       </h2>
       <p>{m.body}</p>
-      <p className="text-muted-foreground">{m.price}</p>
+      <p className="text-muted-foreground">
+        {m.price(money(locales[locale].tag, lifetimePrice, "EUR"))}
+      </p>
       <div className="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
         <Link
           className={buttonVariants({ variant: "inverse" })}
           to="/{-$locale}/account"
-          params={{ locale: localeParam(useLocale()) }}
+          params={{ locale: localeParam(locale) }}
         >
           {m.buy}
         </Link>

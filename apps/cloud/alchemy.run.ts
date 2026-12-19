@@ -75,7 +75,6 @@ export const stripeCatalog = Effect.fnUntraced(function* (baseUrl: string) {
     currency: "eur",
     unitAmount: lifetimePrice.eur,
     taxBehavior: "inclusive",
-    currencyOptions: { usd: { unitAmount: lifetimePrice.usd, taxBehavior: "inclusive" } },
   });
   const webhook = yield* Stripe.WebhookEndpoint("Billing", {
     url: new URL(stripeWebhookPath, baseUrl).href,

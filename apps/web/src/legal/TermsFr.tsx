@@ -33,9 +33,10 @@ export function TermsFr() {
       <h2>La licence</h2>
       <p>
         Rofoundry est vendu sous la forme d’une licence à vie. Il s’agit d’un achat unique qui
-        permet à la personne titulaire du compte d’utiliser l’application de bureau et ses mises à
-        jour, aussi longtemps que nous proposons Rofoundry, sans payer à nouveau. La licence est
-        personnelle : vous ne pouvez ni la céder ni la revendre.
+        permet à la personne titulaire du compte d’utiliser Rofoundry et ses mises à jour sur toutes
+        les plateformes pour lesquelles nous le publions, aussi longtemps que nous proposons
+        Rofoundry, sans payer à nouveau. La licence est personnelle : vous ne pouvez ni la céder ni
+        la revendre.
       </p>
       <ul>
         <li>

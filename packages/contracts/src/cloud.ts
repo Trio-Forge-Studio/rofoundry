@@ -52,7 +52,7 @@ export type PurchaseStatus = typeof PurchaseStatus.Type;
 export const PurchaseStarted = Schema.Struct({ url: Schema.String });
 
 // Minor units, VAT included. The deploy declares the Stripe price from these.
-export const lifetimePrice = { eur: 11999, usd: 12999 } as const;
+export const lifetimePrice = { eur: 11999 } as const;
 
 /** The product key of the hub itself. A license token must list it. */
 export const hubProduct = "lifetime";

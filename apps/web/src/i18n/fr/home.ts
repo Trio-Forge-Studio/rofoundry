@@ -53,10 +53,10 @@ export const home = {
     body: "Testez d’abord la mise à jour dans un emplacement Roblox à part. Quand elle vous convient, approuvez cette même version pour vos joueurs. Votre projet reste sur votre PC.",
   },
   license: {
-    label: "Rofoundry pour Windows",
+    label: "Tarif",
     title: "Une licence à vie.",
-    body: "Payez une seule fois pour l’application Windows. Votre forfait Claude Code ou Codex est distinct.",
-    price: "119,99 € ou 129,99 $ US, TVA incluse.",
+    body: "Payez une seule fois. Votre forfait Claude Code ou Codex est distinct.",
+    price: (amount: string) => `${amount} TTC.`,
     buy: "Acheter Rofoundry",
     requirements: "Voir ce qu’il vous faut",
   },
@@ -81,7 +81,7 @@ export const home = {
       license: {
         question: "Que comprend la licence ?",
         answer:
-          "L’achat unique vous donne un accès à vie à l’application de bureau Rofoundry. Votre forfait Claude Code ou Codex est distinct. Les services optionnels comme ElevenLabs vous facturent directement.",
+          "L’achat unique vous donne un accès à vie à Rofoundry. Votre forfait Claude Code ou Codex est distinct. Les services optionnels comme ElevenLabs vous facturent directement.",
       },
       storage: {
         question: "Où est stocké mon jeu ?",
