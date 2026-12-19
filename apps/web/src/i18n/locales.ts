@@ -10,7 +10,10 @@ export const defaultLocale: Locale = "en";
 // Remembers the language of the first visit, or the one picked in the language switcher.
 export const localeCookie = "locale";
 
-const entries = (["en", "fr"] as const).map((locale) => [locale, locales[locale]] as const);
+/** Every locale, in the order the language switcher lists them. */
+export const localeList = ["en", "fr"] as const satisfies readonly Locale[];
+
+const entries = localeList.map((locale) => [locale, locales[locale]] as const);
 
 /** The locale whose tag is `tag`, compared without case. */
 export function localeOfTag(tag: string | undefined): Locale | undefined {

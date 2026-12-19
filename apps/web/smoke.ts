@@ -100,19 +100,37 @@ async function checkFrench(
     }),
   );
 
+  // At the bottom of the page the footer's language list opens upward.
+  const footer = page.getByRole("contentinfo").getByRole("combobox", { name: "Langue" });
+  await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  await footer.click();
+  const list = page.getByRole("listbox");
+  await page.getByRole("option", { name: "English" }).waitFor();
+  const [trigger, popup] = await Promise.all([footer.boundingBox(), list.boundingBox()]);
+  assert(trigger && popup && popup.y + popup.height <= trigger.y);
+  await page.screenshot({ path: `${path}-fr-footer-language.png` });
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "hidden" });
+
   await page.goto(new URL("sign-in", url).href);
   assert.equal(page.url(), new URL("/fr-FR/sign-in", url).href);
   await page.getByRole("heading", { level: 1, name: "Bon retour parmi nous" }).waitFor();
   await page.screenshot({ path: `${path}-fr-sign-in.png` });
 
   // The switcher picks English for good, though the browser still asks for French.
-  await page.getByRole("link", { name: "English" }).click();
+  const picker = page.getByRole("combobox", { name: "Langue" });
+  assert.match(await picker.innerText(), /Français/);
+  await picker.click();
+  await page.getByRole("option", { name: "Français" }).waitFor();
+  await page.screenshot({ path: `${path}-fr-language.png` });
+  await page.getByRole("option", { name: "English" }).click();
   await page.waitForURL(new URL("/sign-in", url).href);
   await page.getByRole("heading", { level: 1, name: "Welcome back" }).waitFor();
   await page.goto(url);
   assert.equal(page.url(), url);
   assert.equal(await page.locator("html").getAttribute("lang"), "en-US");
-  await page.getByRole("link", { name: "Français" }).click();
+  await page.getByRole("combobox", { name: "Language" }).click();
+  await page.getByRole("option", { name: "Français" }).click();
   await page.waitForURL(new URL("/fr-FR", url).href);
   await page.goto(new URL("terms-of-service", url).href);
   assert.equal(page.url(), new URL("/fr-FR/terms-of-service", url).href);

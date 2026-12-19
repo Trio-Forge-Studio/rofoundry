@@ -16,6 +16,7 @@ export const site = {
   terms: "Conditions",
   backToTop: "Haut de page",
   backToSite: "Retour au site",
+  language: "Langue",
   siteNav: "Site",
   accountNav: "Compte",
   notFound: "Cette page n’existe pas.",
