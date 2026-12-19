@@ -99,6 +99,18 @@ async function checkFrench(
     }),
   );
 
+  // At the bottom of the page the footer's language list opens upward.
+  const footer = page.getByRole("contentinfo").getByRole("combobox", { name: "Langue" });
+  await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  await footer.click();
+  const list = page.getByRole("listbox");
+  await page.getByRole("option", { name: "English" }).waitFor();
+  const [trigger, popup] = await Promise.all([footer.boundingBox(), list.boundingBox()]);
+  assert(trigger && popup && popup.y + popup.height <= trigger.y);
+  await page.screenshot({ path: `${path}-fr-footer-language.png` });
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "hidden" });
+
   await page.goto(new URL("sign-in", url).href);
   assert.equal(page.url(), new URL("/fr-FR/sign-in", url).href);
   await page.getByRole("heading", { level: 1, name: "Bon retour parmi nous" }).waitFor();
