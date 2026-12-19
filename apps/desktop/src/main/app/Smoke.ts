@@ -1,11 +1,12 @@
-import { releaseChannel } from "@rofoundry/contracts/release";
+import { connect } from "@rofoundry/contracts/client";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import type * as Electron from "electron";
 
-import { AppInfo } from "../../shared/bootstrap.ts";
+import type { AppInfo } from "../../shared/bootstrap.ts";
+import type * as Backend from "./Backend.ts";
 
 export class SmokeError extends Schema.TaggedError<SmokeError>()("SmokeError", {
   reason: Schema.String,
@@ -20,7 +21,7 @@ const PageReport = Schema.Struct({
   settingsMs: Schema.Finite,
   projectsMs: Schema.Finite,
   title: Schema.String,
-  appInfo: AppInfo,
+  appVersion: Schema.String,
   projectCount: Schema.Finite,
   text: Schema.String,
 });
@@ -102,6 +103,8 @@ const readPage = `(async () => {
   const active = tabs + '[aria-selected="true"]';
   const projectName = () => find(active + " .truncate")?.textContent;
   const modal = '[role="dialog"]';
+  const aboutVersion = () => [...document.querySelectorAll(modal + " strong")]
+    .find(label => label.textContent === "Version")?.nextElementSibling?.textContent;
   const option = modal + ' [role="option"]';
   const switcher = 'button[aria-keyshortcuts="Control+P"]';
   const root = document.documentElement;
@@ -263,7 +266,7 @@ const readPage = `(async () => {
     autoPanel().click();
     await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="true" && !autoPanel().disabled);
     buttonWithText("About").click();
-    await waitFor(() => find(modal+" dl"));
+    await waitFor(() => aboutVersion());
     buttonWithText("Studio Plugin").click();
     await waitFor(() => autoPanel()?.getAttribute("aria-checked")==="true" && !autoPanel().disabled);
     autoPanel().click();
@@ -370,7 +373,7 @@ const readPage = `(async () => {
   await checkSwitch(true);
   await checkSwitch(false);
   buttonWithText("About").click();
-  await waitFor(()=>find(modal+" dl"));
+  await waitFor(()=>aboutVersion());
   buttonWithText("Providers").click();
   await waitFor(()=>modelSwitch()?.getAttribute("aria-checked")==="false" && find(modal).innerText.includes("Hidden from picker"));
   if (resumeThreads()?.getAttribute("aria-checked") !== "false")
@@ -392,14 +395,8 @@ const readPage = `(async () => {
   find('[aria-label="Remove smoke-custom"]').click();
   await waitFor(()=>!find('[aria-label="Remove smoke-custom"]'));
   buttonWithText("About").click();
-  await waitFor(() => find(modal + " dl"));
-  const rows = Object.fromEntries([...document.querySelectorAll(modal + " dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]));
-  const suffix = " (${releaseChannel})";
-  if (!rows.Rofoundry.endsWith(suffix)) throw new Error("Unexpected release channel in About");
-  const appInfo = {
-    appVersion: rows.Rofoundry.slice(0, -suffix.length), electronVersion: rows.Electron, chromeVersion: rows.Chromium,
-    nodeVersion: rows["Node.js"], sqliteVersion: rows.SQLite, dataDirectory: rows["Data folder"], databasePath: rows.Database,
-  };
+  await waitFor(aboutVersion);
+  const appVersion = aboutVersion();
   await closeDialog();
   const palette = await openPalette({ ctrlKey: true });
   const answer = () => find(modal + " output")?.textContent;
@@ -471,14 +468,15 @@ const readPage = `(async () => {
   await waitFor(() => prompt()?.checkVisibility() &&
     inPanel(".thread-head h2")?.textContent === "Release launch check");
   await afterPaint();
-  return { readyAt, settingsMs, projectsMs, title: document.title, appInfo, projectCount, text: document.body.innerText };
+  return { readyAt, settingsMs, projectsMs, title: document.title, appVersion, projectCount, text: document.body.innerText };
 })()`;
 
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */
 export const run = Effect.fn("Smoke.run")(function* (
   window: Electron.BrowserWindow,
   directory: string,
-  serverPid: number,
+  server: Backend.Server,
+  versions: Pick<AppInfo, "electronVersion" | "chromeVersion">,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -496,6 +494,13 @@ export const run = Effect.fn("Smoke.run")(function* (
   const report = yield* Schema.decodeUnknownEffect(PageReport)(page).pipe(
     Effect.mapError((error) => new SmokeError({ reason: error.message })),
   );
+  const serverInfo = yield* connect(server.connection).pipe(
+    Effect.flatMap((client) => client.serverInfo()),
+    Effect.scoped,
+    Effect.mapError((error) => new SmokeError({ reason: String(error) })),
+  );
+  const { appVersion, ...pageReport } = report;
+  const appInfo: AppInfo = { ...serverInfo, ...versions, appVersion };
   const image = yield* Effect.promise(() => window.webContents.capturePage());
 
   yield* fs.makeDirectory(directory, { recursive: true });
@@ -504,8 +509,9 @@ export const run = Effect.fn("Smoke.run")(function* (
     path.join(directory, "report.json"),
     JSON.stringify(
       {
-        ...report,
-        serverPid,
+        ...pageReport,
+        appInfo,
+        serverPid: server.pid,
         visible: window.isVisible(),
         focused: window.isFocused(),
         offscreen: window.webContents.isOffscreen(),
