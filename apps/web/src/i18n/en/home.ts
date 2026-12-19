@@ -50,10 +50,10 @@ export const home = {
     body: "Try the update in a separate Roblox place first. When you’re happy with it, approve that same version for your players. Your project stays on your PC.",
   },
   license: {
-    label: "Rofoundry for Windows",
+    label: "Pricing",
     title: "One lifetime license.",
-    body: "Pay once for the Windows app. Your Claude Code or Codex plan is separate.",
-    price: "€119.99 or US$129.99, taxes included.",
+    body: "Pay once. Your Claude Code or Codex plan is separate.",
+    price: (amount: string) => `${amount}, taxes included.`,
     buy: "Buy Rofoundry",
     requirements: "Check what you’ll need",
   },
@@ -79,7 +79,7 @@ export const home = {
       license: {
         question: "What does the license cover?",
         answer:
-          "The one-time purchase gives you lifetime access to the Rofoundry desktop app. Your Claude Code or Codex plan is separate. Optional services such as ElevenLabs bill you directly.",
+          "The one-time purchase gives you lifetime access to Rofoundry. Your Claude Code or Codex plan is separate. Optional services such as ElevenLabs bill you directly.",
       },
       storage: {
         question: "Where does my game live?",

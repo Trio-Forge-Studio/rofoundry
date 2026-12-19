@@ -41,7 +41,6 @@ export const account = {
     receipt: "Reçu",
     lifetime: "Une licence à vie.",
     price: "Prix",
-    priceValue: (eur: string, usd: string) => `${eur} ou ${usd}`,
     taxes: "TVA",
     included: "Incluse",
     salesOpenAtLaunch: "En vente dès le lancement.",

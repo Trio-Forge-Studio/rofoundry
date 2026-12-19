@@ -16,6 +16,7 @@ import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { lifetimePrice, money, useCurrency } from "@/currency";
 import { cn } from "@/lib/utils";
 import { getPurchaseStatus, installerUrl, startPurchase, type PurchaseStatus } from "@/purchase";
 
@@ -263,16 +264,12 @@ function day(tag: string, date: string) {
   );
 }
 
-// `amount` is in cents.
-function money(tag: string, amount: number, currency: string) {
-  return new Intl.NumberFormat(tag, { style: "currency", currency }).format(amount / 100);
-}
-
 function License() {
   const messages = useMessages();
   const { connectionError } = messages.common;
   const t = messages.account.license;
   const localePath = useLocalePath();
+  const currency = useCurrency();
   // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
   const confirming = Route.useSearch().purchase === "complete";
   const initial = Route.useLoaderData();
@@ -347,9 +344,7 @@ function License() {
     title = t.lifetime;
     body = (
       <dl className="flex flex-wrap gap-x-8 gap-y-3 text-[0.95rem]">
-        <Fact label={t.price}>
-          {t.priceValue(money(messages.tag, 11999, "EUR"), money(messages.tag, 12999, "USD"))}
-        </Fact>
+        <Fact label={t.price}>{money(messages.tag, lifetimePrice[currency], currency)}</Fact>
         <Fact label={t.taxes}>{t.included}</Fact>
       </dl>
     );

@@ -146,7 +146,7 @@ Better Auth owns users, sessions, device codes, organisations, members and invit
 
 ### Payment
 
-The lifetime license costs €119.99 or US$129.99, VAT included. Stripe Managed Payments is the merchant of record. Checkout shows the US price to American buyers, and Adaptive Pricing converts the euro price for everyone else.
+The lifetime license costs €119.99 or US$129.99, VAT included. Stripe Managed Payments is the merchant of record. Checkout shows the US price to American buyers, and Adaptive Pricing converts the euro price for everyone else. The website shows one of the two prices, picked from the visitor's country, which Cloudflare reads from their IP address.
 
 1. The account page calls `POST /v1/purchase` on the site with the session cookie, and the site forwards it. The Worker refuses another origin and a buyer who already owns the license.
 2. The Worker writes a `pending` entitlement, then creates a hosted Checkout session in `payment` mode with `managed_payments` on. The entitlement id is the idempotency key, and it goes in the metadata of both the session and its payment intent.
