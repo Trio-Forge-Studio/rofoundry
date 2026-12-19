@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import { BrowserWindow } from "electron";
 import type * as Electron from "electron";
 
 import type { AppInfo } from "../../shared/bootstrap.ts";
@@ -471,6 +472,107 @@ const readPage = `(async () => {
   return { readyAt, settingsMs, projectsMs, title: document.title, appVersion, projectCount, text: document.body.innerText };
 })()`;
 
+const smokeLink = "https://example.com/smoke-link";
+
+const findLink = `(() => {
+  const link = document.querySelector('.thread-reply a[href="${smokeLink}"]');
+  if (!link) throw new Error("The reply shows no link to ${smokeLink}");
+  link.scrollIntoView({ block: "center" });
+  const { x, y, width, height } = link.getBoundingClientRect();
+  const point = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+  if (document.elementFromPoint(point.x, point.y) !== link) throw new Error("The link is covered");
+  window.smokeClicks = [];
+  // The link's own handler runs first. A click with Alt that it let through would fetch the page.
+  window.addEventListener("click", event => {
+    window.smokeClicks.push((event.altKey ? "alt" : "plain") + (event.defaultPrevented ? " cancelled" : ""));
+    if (event.altKey) event.preventDefault();
+  });
+  return point;
+})()`;
+
+const openLinks = `(async () => {
+  const deadline = Date.now() + 5000;
+  while (window.smokeClicks.length < 2 && Date.now() < deadline)
+    await new Promise(resolve => setTimeout(resolve, 50));
+  const opened = window.open("file:///C:/Windows/System32/calc.exe") !== null;
+  for (const href of [
+    "data:text/plain,smoke",
+    "blob:https://example.com/" + crypto.randomUUID(),
+    URL.createObjectURL(new Blob(["smoke"])),
+  ]) {
+    const save = document.createElement("a");
+    save.href = href;
+    save.download = "smoke.txt";
+    save.click();
+  }
+  return window.smokeClicks.join() + (opened ? ",file window" : "");
+})()`;
+
+const Point = Schema.Struct({ x: Schema.Finite, y: Schema.Finite });
+
+/**
+ * Clicks the link in the seeded reply, alone and then with Alt, opens a file link, and saves two
+ * foreign files and one the page made. The window must stay the only one, on the hub, cancel the
+ * click with Alt and refuse the foreign files. The launcher checks that the app named the web link
+ * once and nothing else.
+ */
+const checkLinks = Effect.fn("Smoke.checkLinks")(function* (window: Electron.BrowserWindow) {
+  const page = <A>(
+    script: string,
+    decode: (value: unknown) => Effect.Effect<A, Schema.SchemaError>,
+  ) =>
+    Effect.tryPromise({
+      try: (): Promise<unknown> => window.webContents.executeJavaScript(script, true),
+      catch: (cause) => new SmokeError({ reason: String(cause) }),
+    }).pipe(
+      Effect.flatMap(decode),
+      Effect.mapError((error) => new SmokeError({ reason: error.message })),
+    );
+  const url = window.webContents.getURL();
+  const { session } = window.webContents;
+  const seen: Array<string> = [];
+  const downloads = new Promise<void>((resolve) => {
+    session.on("will-download", (event, item) => {
+      const [kind = item.getURL()] =
+        /^(?:data|blob:file|blob:https)(?=:)/.exec(item.getURL()) ?? [];
+      seen.push(kind + (event.defaultPrevented ? " refused" : " saved"));
+      // A save dialog must not appear on the desktop.
+      event.preventDefault();
+      if (seen.length === 3) resolve();
+    });
+  });
+  const point = yield* page(findLink, Schema.decodeUnknownEffect(Point));
+  for (const modifiers of [[], ["alt" as const]]) {
+    window.webContents.sendInputEvent({ type: "mouseMove", ...point });
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      window.webContents.sendInputEvent({
+        type,
+        ...point,
+        button: "left",
+        clickCount: 1,
+        modifiers,
+      });
+  }
+  const clicks = yield* page(openLinks, Schema.decodeUnknownEffect(Schema.String));
+  yield* Effect.promise(() => downloads).pipe(
+    Effect.timeoutOrElse({
+      duration: "5 seconds",
+      orElse: () =>
+        Effect.fail(new SmokeError({ reason: "Expected three downloads to start, got " + seen })),
+    }),
+  );
+  const saved = seen.toSorted().join();
+  const reason =
+    clicks !== "plain,alt cancelled"
+      ? "Expected the link to take a click and cancel one with Alt, got " + clicks
+      : saved !== "blob:file saved,blob:https refused,data refused"
+        ? "Expected the window to save its own file and refuse foreign ones, got " + saved
+        : BrowserWindow.getAllWindows().length !== 1 || window.webContents.getURL() !== url
+          ? "A link moved the window off the hub"
+          : undefined;
+  return yield* reason ? Effect.fail(new SmokeError({ reason })) : Effect.void;
+});
+
 /** Checks the loaded window from the inside, then writes `report.json` and `window.png` to the directory. */
 export const run = Effect.fn("Smoke.run")(function* (
   window: Electron.BrowserWindow,
@@ -483,14 +585,16 @@ export const run = Effect.fn("Smoke.run")(function* (
 
   // Dialogs finish closing on an animation frame, even when another window covers the smoke run.
   window.webContents.setBackgroundThrottling(false);
+  const explain = <A, R>(check: Effect.Effect<A, SmokeError, R>) =>
+    Effect.tapError(check, (error) =>
+      fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
+    );
   const page = yield* Effect.tryPromise({
     try: () => window.webContents.executeJavaScript(readPage, true),
     catch: (cause) => new SmokeError({ reason: String(cause) }),
-  }).pipe(
-    Effect.tapError((error) =>
-      fs.writeFileString(path.join(directory, "failure.txt"), error.reason),
-    ),
-  );
+  }).pipe(explain);
+  // A visible window would open the page in the user's browser.
+  if (window.webContents.isOffscreen()) yield* checkLinks(window).pipe(explain);
   const report = yield* Schema.decodeUnknownEffect(PageReport)(page).pipe(
     Effect.mapError((error) => new SmokeError({ reason: error.message })),
   );

@@ -32,6 +32,7 @@ const levels = {
   "restart.started": "Info",
   "restart.failed": "Warn",
   "tool.failed": "Warn",
+  "link.failed": "Warn",
 } as const;
 
 type Event = keyof typeof levels;

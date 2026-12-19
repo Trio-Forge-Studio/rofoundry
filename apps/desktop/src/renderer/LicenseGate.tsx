@@ -8,6 +8,7 @@ import { reason, signOutAtom, useAccountUser, useSignIn } from "./Account.tsx";
 import { Anvil } from "./Anvil.tsx";
 import { checkLicenseAtom, openLicensePageAtom, updateAtom } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
+import { WebLink } from "./WebLink.tsx";
 
 const heading = "mb-6 text-[28px] leading-tight font-semibold tracking-tight";
 const lead = "-mt-4 mb-6 text-[15px] leading-6 text-muted";
@@ -106,7 +107,9 @@ function Approval({ finish }: { finish: (failure: AccountFailure | null) => void
       <p className="mt-3 text-[13px] leading-5 text-muted">
         {step.opened ? t.opened : t.openManually}
       </p>
-      <p className="mt-1 font-mono text-[13px] break-all text-muted select-text">{step.url}</p>
+      <p className="mt-1 font-mono text-[13px] break-all text-muted select-text">
+        <WebLink href={step.url} className="hover:underline" />
+      </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           className="secondary"
@@ -169,7 +172,9 @@ function Unlicensed({ url }: { readonly url: string }) {
           {busy === "signOut" ? account.signingOut : account.signOut}
         </button>
       </div>
-      <p className="mt-6 font-mono text-[13px] break-all text-muted select-text">{url}</p>
+      <p className="mt-6 font-mono text-[13px] break-all text-muted select-text">
+        <WebLink href={url} className="hover:underline" />
+      </p>
     </>
   );
 }

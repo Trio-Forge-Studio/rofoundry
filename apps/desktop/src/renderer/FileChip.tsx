@@ -1,6 +1,8 @@
 import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees";
 import type { ReactNode } from "react";
 
+import { WebLink, webLinkMatches } from "./WebLink.tsx";
+
 const icons = createFileTreeIconResolver("complete");
 const sprite = { __html: getBuiltInSpriteSheet("complete") };
 
@@ -42,12 +44,28 @@ export function InlineCode({ children }: { children: ReactNode }) {
   );
 }
 
-export function MessageText({ text }: { text: string }) {
+function fileChips(text: string, offset: number) {
   const parts: ReactNode[] = [];
   let start = 0;
   for (const match of fileMatches(text)) {
-    parts.push(text.slice(start, match.index), <FileChip key={match.index}>{match[0]}</FileChip>);
+    parts.push(
+      text.slice(start, match.index),
+      <FileChip key={offset + match.index}>{match[0]}</FileChip>,
+    );
     start = match.index + match[0].length;
   }
   return [...parts, text.slice(start)];
+}
+
+export function MessageText({ text }: { text: string }) {
+  const parts: ReactNode[] = [];
+  let start = 0;
+  for (const { index, href } of webLinkMatches(text)) {
+    parts.push(
+      ...fileChips(text.slice(start, index), start),
+      <WebLink key={index} href={href} className="underline underline-offset-2" />,
+    );
+    start = index + href.length;
+  }
+  return [...parts, ...fileChips(text.slice(start), start)];
 }

@@ -11,6 +11,7 @@ import type { UpdateSnapshot } from "../../shared/updates.ts";
 import { UPDATE_STATE } from "../../shared/channels.ts";
 import { AppPaths } from "../app/AppPaths.ts";
 import type { WindowSize } from "../app/Headless.ts";
+import { browse, isOwnDownload } from "./Browser.ts";
 
 /** An offscreen window never shows on the desktop. It may take any size. */
 type WindowMode = "visible" | { readonly offscreen: WindowSize };
@@ -49,6 +50,11 @@ export class MainWindow extends Context.Service<
           () => NodeURL.pathToFileURL(paths.rendererIndexPath).href,
         );
 
+        const keepOwnDownloads = (event: Electron.Event, item: Electron.DownloadItem) => {
+          if (!isOwnDownload(item.getURL(), rendererUrl)) event.preventDefault();
+        };
+        const runFork = Effect.runForkWith(yield* Effect.context());
+
         const open = Effect.fn("MainWindow.open")(function* (mode: WindowMode) {
           if (current !== undefined) {
             const window = current;
@@ -80,11 +86,22 @@ export class MainWindow extends Context.Service<
             },
           });
           current = window;
+          const { session } = window.webContents;
+          session.on("will-download", keepOwnDownloads);
           window.once("closed", () => {
             current = undefined;
+            session.off("will-download", keepOwnDownloads);
           });
-          // The hub is the only page this window shows. Links open nothing until a feature needs them.
-          window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+          // The hub is the only page this window shows. A link to a web page opens in the browser.
+          window.webContents.setWindowOpenHandler(({ url }) => {
+            runFork(
+              browse(
+                url,
+                mode === "visible" ? (page) => Electron.shell.openExternal(page) : undefined,
+              ),
+            );
+            return { action: "deny" };
+          });
           window.webContents.on("will-redirect", (event) => event.preventDefault());
           window.webContents.on("will-navigate", (event, url) => {
             if (url !== rendererUrl) event.preventDefault();
@@ -96,16 +113,15 @@ export class MainWindow extends Context.Service<
             contents === current?.webContents &&
             frame.isMainFrame &&
             frame.requestingUrl === rendererUrl;
-          window.webContents.session.setPermissionRequestHandler(
-            (contents, permission, callback, details) =>
-              callback(
-                permission !== "media" ||
-                  ("mediaTypes" in details &&
-                    details.mediaTypes?.join() === "audio" &&
-                    isRenderer(contents, details)),
-              ),
+          session.setPermissionRequestHandler((contents, permission, callback, details) =>
+            callback(
+              permission !== "media" ||
+                ("mediaTypes" in details &&
+                  details.mediaTypes?.join() === "audio" &&
+                  isRenderer(contents, details)),
+            ),
           );
-          window.webContents.session.setPermissionCheckHandler(
+          session.setPermissionCheckHandler(
             (contents, permission, _origin, details) =>
               permission !== "media" ||
               (details.mediaType === "audio" && isRenderer(contents, details)),

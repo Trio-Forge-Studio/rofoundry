@@ -32,6 +32,80 @@ it("keeps repeated paths intact and skips property names and URLs", () => {
   expect(sent).toContain('data-file-type="default"');
 });
 
+const link = (href: string, text = href) =>
+  new RegExp(' href="' + href + '" target="_blank" rel="noreferrer"[^>]*>' + text + "</a>");
+
+it("opens web addresses from replies and sent messages in the browser", () => {
+  const reply = renderToStaticMarkup(
+    createReplyRenderer()(
+      "Read https://example.com/docs. Then [the guide](https://example.org/guide), " +
+        "not [this](file:///C:/Windows/System32/calc.exe) or [that](ms-settings:privacy).",
+      false,
+    ),
+  );
+  expect(reply).toMatch(link("https://example.com/docs"));
+  expect(reply).toMatch(link("https://example.org/guide", "the guide"));
+  expect(reply.match(/<a /g)).toHaveLength(2);
+  expect(reply).toContain("not this or that.");
+
+  const sent = renderToStaticMarkup(
+    <MessageText text="Copy (https://example.com/wiki/Brick_(toy)), then http://127.0.0.1:8787/a?b=1! Not ftp://example.com/a.ts" />,
+  );
+  expect(sent).toMatch(link("https://example.com/wiki/Brick_\\(toy\\)"));
+  expect(sent).toMatch(link("http://127.0.0.1:8787/a\\?b=1"));
+  expect(sent.match(/<a /g)).toHaveLength(2);
+});
+
+it("shows the address the browser will open when a link reads as another one", () => {
+  const html = (text: string) => renderToStaticMarkup(createReplyRenderer()(text, false));
+  const evil = "https://evil.example/login";
+  for (const name of [
+    "https://roblox.com/login",
+    "**https://roblox.com**/login",
+    "www.roblox.com",
+    // Characters that take no room, before the address and inside it.
+    "\u200Bhttps://roblox.com/login",
+    "\u200Ehttps://roblox.com/login",
+    "&#8203;https://roblox.com/login",
+    "https:/\u200B/roblox.com/login",
+    "https://rob\u00ADlox.com/login",
+    "\u3164https://roblox.com/login",
+    // An address after other words, and one in an image's text.
+    "Roblox (https://roblox.com/login)",
+    "![https://roblox.com/login](x.png)",
+    "https://evil.example/login or https://roblox.com/login",
+  ])
+    expect(html("[" + name + "](" + evil + ")"), name).toMatch(link(evil));
+  expect(html("[Read (https://evil.example/login).](" + evil + ")")).toMatch(
+    link(evil, "Read \\(https://evil.example/login\\)\\."),
+  );
+  // A Cyrillic "а" in the host.
+  expect(html("Sign in at https://аpple.com/ now")).toMatch(link("https://xn--pple-43d.com/"));
+  expect(html("[Apple](https://аpple.com/)")).toMatch(
+    / href="https:\/\/xn--pple-43d\.com\/"[^>]* title="https:\/\/xn--pple-43d\.com\/"[^>]*>Apple<\/a>/,
+  );
+  // The text names the page it opens, so it stays as written.
+  expect(html("[https://Example.com/docs](https://example.com/docs/intro)")).toMatch(
+    link("https://example.com/docs/intro", "https://Example.com/docs"),
+  );
+  expect(html("See www.example.org.")).toMatch(link("http://www.example.org/", "www.example.org"));
+  expect(html("[main.ts](https://example.com/main.ts)")).toMatch(
+    link("https://example.com/main.ts", ".*main.ts.*"),
+  );
+});
+
+it("leaves an address the main process refuses as plain text", () => {
+  const text =
+    "Not https://accounts.roblox.com@evil.example/login, https://example.com:99999 or https://";
+  for (const html of [
+    renderToStaticMarkup(createReplyRenderer()(text + " or [x](https://).", false)),
+    renderToStaticMarkup(<MessageText text={text} />),
+  ]) {
+    expect(html).not.toContain("<a ");
+    expect(html).toContain("https://accounts.roblox.com@evil.example/login");
+  }
+});
+
 function codeText(html: string) {
   return html.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)?.[1]?.replaceAll(/<[^>]+>/g, "");
 }

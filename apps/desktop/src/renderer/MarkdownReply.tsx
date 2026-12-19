@@ -2,7 +2,7 @@ import { useMessages } from "./i18n/runtime.ts";
 import { createHtmlSession } from "@pierre/words";
 import { fromHtml } from "hast-util-from-html";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
-import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
+import { toJsxRuntime, type Components, type ExtraProps } from "hast-util-to-jsx-runtime";
 import { Check, Copy } from "lucide-react";
 import {
   Children,
@@ -19,6 +19,7 @@ import {
 } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { InlineCode, MessageText } from "./FileChip.tsx";
+import { WebLink } from "./WebLink.tsx";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
 const Streaming = createContext(false);
@@ -56,31 +57,17 @@ const mathAttributes = {
 } satisfies Schema["attributes"];
 const tagNames = [...(defaultSchema.tagNames ?? []), ...Object.keys(mathAttributes)];
 
-function CopyButton({
-  value,
-  children,
-  code = false,
-}: {
-  value: string;
-  children?: ReactNode;
-  code?: boolean;
-}) {
+function CopyButton({ value, code = false }: { value: string; code?: boolean }) {
   const t = useMessages().threads;
   const [status, setStatus] = useState<"copied" | "copyFailed">();
   const feedback = status && t[status];
-  const label = feedback || (code ? t.copyCode : children ? t.copyLink : t.copyMarkdown);
+  const label = feedback || (code ? t.copyCode : t.copyMarkdown);
   return (
     <button
       type="button"
-      className={
-        code
-          ? "toolbar"
-          : children
-            ? "text-mark underline underline-offset-2"
-            : "icon mt-1 -ml-1 size-6"
-      }
-      aria-label={children ? undefined : label}
-      title={children ? label + " · " + value : label}
+      className={code ? "toolbar" : "icon mt-1 -ml-1 size-6"}
+      aria-label={label}
+      title={label}
       onBlur={() => setStatus(undefined)}
       onClick={async () => {
         try {
@@ -91,7 +78,7 @@ function CopyButton({
         }
       }}
     >
-      {children ?? (status === "copied" ? <Check size={14} /> : <Copy size={14} />)}
+      {status === "copied" ? <Check size={14} /> : <Copy size={14} />}
       {code && (feedback || t.copy)}
     </button>
   );
@@ -171,6 +158,17 @@ function MermaidDiagram({ code }: { code: string }) {
   );
 }
 
+type Element = NonNullable<ExtraProps["node"]>;
+/** What an element reads as. An image reads as its `alt`, which is all the reply shows of it. */
+const textOf = (node: Element | Element["children"][number]): string =>
+  "value" in node
+    ? node.value
+    : node.type !== "element"
+      ? ""
+      : node.tagName === "img"
+        ? (node.properties.alt ?? "")
+        : node.children.map(textOf).join("");
+
 const components: Partial<Components> = {
   code: ({ children }) => <InlineCode>{children}</InlineCode>,
   p: ({ children }) => (
@@ -237,12 +235,11 @@ const components: Partial<Components> = {
       </CodeFence>
     );
   },
-  a: ({ href, children }) =>
-    href && /^https?:\/\//i.test(href) ? (
-      <CopyButton value={href}>{children}</CopyButton>
-    ) : (
-      <>{children}</>
-    ),
+  a: ({ href, node, children }) => (
+    <WebLink href={href ?? ""} text={node && textOf(node)}>
+      {children}
+    </WebLink>
+  ),
   img: ({ alt }) => <>{alt}</>,
   table: ({ children }) => (
     <div className="overflow-x-auto">
