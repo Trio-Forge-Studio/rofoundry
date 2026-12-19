@@ -1,6 +1,6 @@
 # Cloud backend and paid features
 
-This document records the decisions of 13 and 14 December 2026, what is built, a sketch of the rest of the backend, and feature ideas to return to. Each section says which of the four it is. Only [Built](#built) exists in code. Staging and production run it, and [Deploying the cloud Worker and the website](cloud-deploy.md) says what each stage has proven.
+This document records the decisions of 13, 14 and 18 December 2026, what is built, a sketch of the rest of the backend, and feature ideas to return to. Each section says which of the four it is. Only [Built](#built) exists in code. Staging and production run it, and [Deploying the cloud Worker and the website](cloud-deploy.md) says what each stage has proven.
 
 The local hub stays the product. The cloud holds the account, what the account bought, and the features that need a server.
 
@@ -14,6 +14,7 @@ The local hub stays the product. The cloud holds the account, what the account b
 - **Tax.** Stripe Managed Payments is the merchant of record. Stripe collects and remits sales tax and VAT for a 3.5% fee on top of the processing fee.
 - **Sign-in.** The desktop and a headless host both use the OAuth device authorization flow. `apps/server` asks for a code, opens the browser and polls for a session token. The preload stays as it is.
 - **Sign-in method.** Email and password. Cloudflare Email Sending sends the verification and password reset emails in production, and [Resend](https://resend.com) sends them on staging. No Google.
+- **License.** The account owns the license, and there are no license keys. A license token lasts 7 days and a license covers three machines.
 
 ## Built
 
@@ -28,13 +29,14 @@ The API Worker in `apps/cloud` runs locally, on staging and in production. The w
 | `/account`         | Shows the name and email. You can edit the name, change the password and sign out. Purchases are not available yet. |
 | `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                             |
 
-| API route            | What it does                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| `/api/auth/*`        | Better Auth. Email and password, the device authorization flow, and bearer sessions |
-| `GET /v1/config`     | Returns the public `turnstileSiteKey` for the site's account forms                  |
-| `GET /v1/health`     | Returns `{ "status": "ok" }`                                                        |
-| `GET /v1/me`         | Returns the signed-in user. Needs `Authorization: Bearer <token>`                   |
-| `POST /v1/telemetry` | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required       |
+| API route            | What it does                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `/api/auth/*`        | Better Auth. Email and password, the device authorization flow, and bearer sessions              |
+| `GET /v1/config`     | Returns the public `turnstileSiteKey` for the site's account forms                               |
+| `GET /v1/health`     | Returns `{ "status": "ok" }`                                                                     |
+| `GET /v1/me`         | Returns the signed-in user. Needs `Authorization: Bearer <token>`                                |
+| `POST /v1/telemetry` | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required                    |
+| `POST /v1/license`   | Returns a signed license token for the bearer's account. See [Desktop license](#desktop-license) |
 
 `packages/contracts/src/cloud.ts` declares health and account routes as an Effect `HttpApi`. The Worker handles [desktop telemetry](#desktop-telemetry) directly in `fetch` so it can limit requests and count bytes before decoding JSON.
 
@@ -48,17 +50,17 @@ The API Worker in `apps/cloud` runs locally, on staging and in production. The w
 
 To run it:
 
-| Command                        | What it does                                                                                                                                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `vp run @rofoundry/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. It sends no email and prints each email to the console                                                    |
-| `vp run @rofoundry/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, and password reset. It needs no Cloudflare account |
-| `vp run smoke:auth`            | Builds the site against a temporary local Worker, runs the account and device flows in Chromium, and saves screenshots in `.headless/auth/`                                                      |
+| Command                        | What it does                                                                                                                                                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `vp run @rofoundry/cloud#dev`  | Starts the Worker in the local Workers runtime on a free port, with an empty local D1. It sends no email and prints each email to the console                                                                                              |
+| `vp run @rofoundry/cloud#test` | Runs the device flow against the real Worker code: sign-up, the verification link, the device code, approval and denial, the token, `/v1/me`, password reset, and the license token with its machine limit. It needs no Cloudflare account |
+| `vp run smoke:auth`            | Builds the site against a temporary local Worker, runs the account and device flows in Chromium, and saves screenshots in `.headless/auth/`                                                                                                |
 
 Install Chromium with `vp exec playwright-core install chromium --only-shell` in `apps/web` before the first browser check. The local Worker defaults to `SITE_URL=http://127.0.0.1:5173`. To use it manually, set `VITE_CLOUD_ORIGIN` to the origin it prints and open the site on that loopback host.
 
 ### Desktop sign-in
 
-**Settings → Account** signs the desktop in and out. The license is not checked yet, so a signed-out hub still works.
+**Settings → Account** signs the desktop in and out. A build that [requires a license](#desktop-license) also signs in from its first screen, and signing out locks it.
 
 1. `apps/server` posts to `/api/auth/device/code` with the client id `rofoundry-desktop`. It opens the verification page in the default browser and returns the code and the page address to the renderer. A headless or smoke run opens no browser, and the page shows the address to open by hand.
 2. The server polls `/api/auth/device/token` at the interval the Worker gave and adds 5 seconds on `slow_down`. A dropped connection is retried until the code expires. `access_denied` and `expired_token` end the attempt. Leaving the page or choosing **Cancel** stops the poll.
@@ -68,6 +70,24 @@ Install Chromium with `vp exec playwright-core install chromium --only-shell` in
 The server never writes the token to disk. It asks desktop main over the private parent-child IPC, as it does for the image and audio API keys, and desktop main encrypts it with `safeStorage` under `cloud-session` in the data folder. Each cloud origin has its own slot, so a staging build never sends its token to production. The Linux engine asks through the same channel, and Windows opens the browser for it. On start, a token that `/v1/me` refuses with 401 is removed.
 
 The server reads the cloud origin from `ROFOUNDRY_CLOUD_URL` at build time, like telemetry. A build without it shows that it cannot sign in. To try sign-in locally, start the Worker with `vp run @rofoundry/cloud#dev`, then build with `ROFOUNDRY_CLOUD_URL` set to the origin it prints.
+
+### Desktop license
+
+A license is an `active` `entitlement` row for the product `lifetime`. The hub proves it by signing in.
+
+- **Token.** `POST /v1/license` takes the desktop's bearer token and returns a compact JWS signed with Ed25519. Its claims are the user id, a SHA-256 digest of the session token, the account's active products and an expiry 7 days ahead. The digest ties the token to one desktop session. The Worker answers 401 without a valid bearer, 403 with a `purchaseUrl` when the account owns no license, and 503 when the stage has no signing key.
+- **Machines.** A machine is a desktop session that asked for a license. The `environment` table holds one row per such session, and a license covers three. A fourth deletes the session that asked least recently, which signs that hub out. Signing out frees the place. Web sessions do not count.
+- **Sessions.** Each token moves its desktop session's expiry 90 days ahead. Web sessions keep Better Auth's 7 days.
+- **Check.** `apps/server` verifies the signature with the public key in the build, then the session digest, the product and the expiry. Desktop main encrypts the token under `cloud-license`, next to the session. The server asks the Worker again every day, and every minute while it is locked offline. It asks for nothing before the first client connects, because the launcher reads the server's first IPC message as its address.
+- **Gate.** Every product RPC runs behind the `Licensed` middleware and fails with `LicenseRequired`. Only the account and license calls stay open. Without a license the renderer shows one of three screens instead of the workspace: sign in, no license on this account, or could not reach Rofoundry.
+- **The Worker refuses.** A 401 or a 403 locks the hub at once and deletes the saved token. A refund, or a dispute that is open or lost, locks an online hub at its next daily check.
+- **The Worker gives no answer.** The hub runs on the saved token until it expires. A refunded hub that stays offline runs up to 7 days.
+- **Which builds ask.** A build asks only when it names both `ROFOUNDRY_CLOUD_URL` and `ROFOUNDRY_LICENSE_KEY`. A smoke run never asks, because it drives the window and quits. [Licenses](cloud-deploy.md#licenses) says how to turn the check on for releases.
+- **License without payment.** `node scripts/grant.ts <email>` in `apps/cloud` writes an `active` row with no Checkout. The Stripe webhook finds rows by the entitlement id in a payment, so it never changes this one.
+
+The repository is public, so the check inside the hub is honor-level. It gates the released build. A person who builds from source can remove it. The addons run on the Worker, so their paywall is enforced.
+
+To try it locally, start the Worker with `vp run @rofoundry/cloud#dev`. It prints its origin and its license key. Build with `ROFOUNDRY_CLOUD_URL` and `ROFOUNDRY_LICENSE_KEY` set to them.
 
 ### Desktop telemetry
 
@@ -117,7 +137,7 @@ Better Auth owns users, sessions, device codes, organisations, members and invit
 | `entitlement` | One row per Checkout. User, product key (`lifetime`), status (`pending`, `active` or `revoked`), Checkout session id, payment intent id. Addons will add an organisation owner, a period end and a game. |
 | `stripeEvent` | Processed event ids. A redelivered webhook changes nothing.                                                                                                                                              |
 | `game`        | Owner, unique slug, Roblox universe id. The local project stores the id of its cloud game.                                                                                                               |
-| `environment` | Owner, host public key, label, last seen, revoked time                                                                                                                                                   |
+| `environment` | One row per desktop session that asked for a license: owner, created and last seen. Remote hosts will add a public key, a label and a revoked time.                                                      |
 
 `game` is the record that the wiki, the Discord link and analytics all attach to. Create it before any of the three.
 
@@ -133,18 +153,6 @@ The lifetime license costs €119.99 or US$129.99, VAT included. Stripe Managed 
 Reading the current state on every event means order does not matter. In a sandbox test, `charge.dispute.created` arrived before `checkout.session.completed`. A Stripe error answers 500, and Stripe delivers the event again. D1 has no interactive transactions, so the handler writes the event id and the entitlement in one batch.
 
 Better Auth's Stripe plugin documents subscriptions only. Do not use it for the lifetime purchase. It supports subscriptions owned by an organisation with a seat count, which may fit the addons.
-
-### License
-
-The Worker signs a license token with an Ed25519 key. The token lists the account's product keys and is valid for about 30 days. The hub verifies it with an embedded public key and refreshes it when online.
-
-Sign-in is required, so the hub's first screen is the sign-in screen. Three cases follow from that.
-
-- **First run.** The hub needs the network once, to sign in and fetch a token.
-- **Offline.** The hub runs on its stored token until the token expires. Past that it asks the user to reconnect.
-- **Refund or dispute.** The Worker stops issuing tokens. The hub stops when the stored token expires, so access can outlast a refund by up to 30 days.
-
-The repository is public, so the check inside the hub is honor-level. It gates the released build. A person who builds from source can remove it. The addons run on the Worker, so their paywall is enforced.
 
 ## Remote features (sketch)
 
@@ -243,4 +251,3 @@ These wait until the hub works end to end.
 - Do the addons share one subscription with several items, or does each addon have its own?
 - Which addon comes first? The wiki is the cheapest to run. Analytics is the most expensive.
 - Which store keeps analytics history?
-- How long is the license token valid? A shorter life closes the refund gap and shortens offline use.

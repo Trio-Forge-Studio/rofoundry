@@ -1,8 +1,15 @@
 import type { ReleaseChannel } from "@rofoundry/contracts/release";
 
-export function cloudDefine(value: string | undefined) {
+/** `licenseKey` is the Worker's Ed25519 public key in base64. A build that names it needs a license. */
+export function cloudDefine(value: string | undefined, licenseKey?: string) {
+  if (licenseKey && !/^[A-Za-z0-9+/]{43}=$/.test(licenseKey))
+    throw new Error("Invalid ROFOUNDRY_LICENSE_KEY. Expected 32 bytes in base64.");
+  if (licenseKey && !value)
+    throw new Error(
+      "ROFOUNDRY_LICENSE_KEY needs ROFOUNDRY_CLOUD_URL, the Worker that issues licenses.",
+    );
   // GitHub Actions passes a variable that is not set as an empty string.
-  if (!value) return { ROFOUNDRY_BUILD_CLOUD: "null" };
+  if (!value) return { ROFOUNDRY_BUILD_CLOUD: "null", ROFOUNDRY_BUILD_LICENSE_KEY: "null" };
   const url = URL.parse(value);
   if (
     !url ||
@@ -15,13 +22,19 @@ export function cloudDefine(value: string | undefined) {
       "Invalid ROFOUNDRY_CLOUD_URL. Expected an HTTPS origin or http://127.0.0.1:<port>.",
     );
   }
-  return { ROFOUNDRY_BUILD_CLOUD: JSON.stringify(url.origin) };
+  return {
+    ROFOUNDRY_BUILD_CLOUD: JSON.stringify(url.origin),
+    ROFOUNDRY_BUILD_LICENSE_KEY: JSON.stringify(licenseKey || null),
+  };
 }
 
 declare const ROFOUNDRY_BUILD_CLOUD: string | null;
+declare const ROFOUNDRY_BUILD_LICENSE_KEY: string | null;
 declare const ROFOUNDRY_BUILD_VERSION: string;
 export const cloudOrigin =
   typeof ROFOUNDRY_BUILD_CLOUD === "undefined" ? null : ROFOUNDRY_BUILD_CLOUD;
+export const licenseKey =
+  typeof ROFOUNDRY_BUILD_LICENSE_KEY === "undefined" ? null : ROFOUNDRY_BUILD_LICENSE_KEY;
 export const appVersion =
   typeof ROFOUNDRY_BUILD_VERSION === "undefined" ? "0.0.0" : ROFOUNDRY_BUILD_VERSION;
 

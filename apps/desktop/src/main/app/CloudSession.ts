@@ -6,10 +6,14 @@ import * as Schema from "effect/Schema";
 import { keySlot } from "./EncryptedKeys.ts";
 
 // One slot per cloud origin, so a staging build never sends its token to production.
-const slot = (home: string, origin: string) => keySlot(join(home, "cloud-session"), origin);
+const slot = (home: string, request: CloudSessionRequest) =>
+  keySlot(
+    join(home, request.slot === "license" ? "cloud-license" : "cloud-session"),
+    request.origin,
+  );
 
 export const sessionAction = (home: string, request: CloudSessionRequest) => {
-  const key = slot(home, request.origin);
+  const key = slot(home, request);
   if (request.action === "read") return key.read;
   const saved = request.action === "write" && request.token ? key.write(request.token) : key.remove;
   return saved.pipe(Effect.as(null));

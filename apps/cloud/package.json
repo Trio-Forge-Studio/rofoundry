@@ -6,6 +6,8 @@
     "dev": "node --env-file-if-exists=.env local.ts",
     "plan": "node scripts/deploy.ts plan",
     "deploy": "node scripts/deploy.ts apply",
+    "license-key": "node scripts/license-key.ts",
+    "grant": "node scripts/grant.ts",
     "test": "vp test run"
   },
   "dependencies": {

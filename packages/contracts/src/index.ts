@@ -10,7 +10,7 @@ import {
   TargetId,
   ThreadId,
 } from "./ipc.ts";
-import { accountCalls } from "./account.ts";
+import { accountCalls, Licensed } from "./account.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
 import { StoryBundle } from "./stories.ts";
@@ -422,7 +422,6 @@ const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
   ...providerCalls,
-  ...accountCalls,
   Rpc.make("listStories", {
     payload: thread,
     success: Schema.Array(Schema.String),
@@ -617,7 +616,9 @@ export const Hub = RpcGroup.make(
     success: Schema.String,
     error: SpeechError,
   }),
-);
+)
+  .middleware(Licensed)
+  .add(...accountCalls);
 
 export const RPC_PATH = "/rpc";
 export const rpcUrl = ({ port }: Connection) => `ws://127.0.0.1:${port}${RPC_PATH}`;

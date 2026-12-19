@@ -48,6 +48,7 @@ import { ModelStore } from "./speech/ModelStore.ts";
 import { Speech } from "./speech/Speech.ts";
 import { Telemetry } from "./telemetry/Telemetry.ts";
 import * as Account from "./account/Account.ts";
+import { License, type LicenseOptions } from "./account/License.ts";
 
 const pluginAction = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -65,6 +66,7 @@ export const layer = (
   speechWorker: string,
   injected: {
     cloudOrigin?: string | null;
+    license?: Omit<LicenseOptions, "origin">;
     threads?: Threads.Services;
     studio?: Effect.Success<ReturnType<typeof StudioHost.make>>;
   } = {},
@@ -87,6 +89,7 @@ export const layer = (
       const catalog = Providers.agentCatalog();
       const lifetime = yield* Effect.scope;
       const account = Account.make({ origin: injected.cloudOrigin ?? null });
+      const license = yield* License;
       const orchestrator = Orchestrator.make(catalog);
       const library = Library.make(dataDirectory, { catalog, generate, upload: uploadRobloxAsset });
       const services =
@@ -175,8 +178,15 @@ export const layer = (
         providerLogin: ({ provider }) => Providers.login(provider),
         providerLogout: ({ provider }) => Providers.logout(provider),
         accountStatus: () => account.status,
-        accountSignIn: () => account.signIn(),
-        accountSignOut: () => account.signOut,
+        // The license follows the session, so it is settled before the window hears of either.
+        accountSignIn: () =>
+          account
+            .signIn()
+            .pipe(Stream.tap((step) => (step.step === "signedIn" ? license.refresh : Effect.void))),
+        accountSignOut: () => Effect.ensuring(account.signOut, license.refresh),
+        watchLicense: () => license.watch,
+        checkLicense: () => license.refresh,
+        openLicensePage: () => license.openPage,
         providerUsage: makeUsage(),
         exchangeRates: makeExchangeRates(),
         declineReview: approvals.decline,
@@ -290,6 +300,17 @@ export const layer = (
     }),
   );
   return handlers.pipe(
+    Layer.provideMerge(
+      License.gate.pipe(
+        Layer.provideMerge(
+          License.layer({
+            publicKey: null,
+            ...injected.license,
+            origin: injected.cloudOrigin ?? null,
+          }),
+        ),
+      ),
+    ),
     Layer.provideMerge(
       Stories.Stories.layer(
         dataDirectory,

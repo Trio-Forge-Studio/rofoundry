@@ -136,6 +136,21 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 - **The Worker uses the same key.** Stripe has no API to create a restricted key. A restricted key made in the Dashboard can replace it later.
 - **A personal `dev_` stage sells nothing.** `billing.test.ts` and the site's `smoke:auth` cover purchases against a fake Stripe.
 
+### Licenses
+
+`LICENSE_SIGNING_KEY` decides whether a stage issues licenses. Without it the Worker answers 503 on `POST /v1/license`. `vp run @rofoundry/cloud#license-key` prints a new pair: `LICENSE_SIGNING_KEY` is the secret, and `ROFOUNDRY_LICENSE_KEY` is the public key that a hub build pins. Each stage has its own pair.
+
+Releases require a license once the repository variable `ROFOUNDRY_LICENSE_KEY` holds production's public key. Canaries build by themselves and installed hubs update by themselves, so turn it on in this order:
+
+1. Add `LICENSE_SIGNING_KEY` to `production-plan` and `production`, then deploy.
+2. Give a license to every account that must keep working: `node scripts/grant.ts <email>` in `apps/cloud`, with `ALCHEMY_STAGE`, `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` that can write to D1. Production sells nothing until Stripe is live, so a grant is the only way to own a license there.
+3. Set the repository variable `ROFOUNDRY_LICENSE_KEY`. From the next release on, a hub runs only when signed in to an account that owns a license.
+
+- **Production's pair is set.** Since 19 December 2026 the two production environments hold the signing key and the repository variable holds its public key. The first release built with this step requires a license. Set `PAUSE_CANARY=true` until production is deployed and the licenses are granted.
+- **The grant has not run on a deployed stage.** Its statement is tested on a local D1. The call to Cloudflare's D1 API is not.
+- **Changing the key locks installed builds.** A build pins one public key. After a change it refuses the new tokens, runs on its saved one for up to 7 days, then stays locked until it updates.
+- **A preview or a `dev_` stage issues no license**, unless its environment sets the key. `license.test.ts` covers the route on a local Worker, which makes its own pair.
+
 ### Downloads
 
 Production declares the R2 bucket `rofoundry-downloads-prod` with the custom domain `download.rofoundry.com`. It serves the Windows installers, the update feeds `win/latest.yml` and `win/canary.yml`, and the story renderer archive under `tools/`. Every release build carries that address, so updates keep working when the repository goes private. Staging declares no bucket. [Windows releases](spec.md#windows-releases) describes what the release workflow writes.
@@ -185,23 +200,24 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 All three accept the `main` branch only. None has a required reviewer. The owner removed the last one, on `production`, on 17 December 2026. The release workflow uses a fourth, `downloads`, with the `main` branch only. It holds `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all secrets. Create the key in the production account under R2, Manage API tokens, with Object Read & Write on `rofoundry-downloads-prod` only.
 
-| Name                    | Kind     | Where                                                                      |
-| ----------------------- | -------- | -------------------------------------------------------------------------- |
-| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`                                             |
-| `AXIOM_TOKEN`           | Secret   | All three. Axiom management token                                          |
-| `AXIOM_ORG_ID`          | Secret   | All three when using a personal access token. Leave unset for an API token |
-| `AXIOM_NOTIFIER_ID`     | Variable | Optional. Same Axiom notifier ID in `production-plan` and `production`     |
-| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                                                                  |
-| `BASE_URL`              | Variable | All three. The origin, with no path                                        |
-| `SITE_URL`              | Variable | All three. The site origin, with no path or trailing slash                 |
-| `EMAIL_FROM`            | Variable | All three                                                                  |
-| `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare`                                        |
-| `RESEND_API_KEY`        | Secret   | `staging`                                                                  |
-| `STRIPE_API_KEY`        | Secret   | `staging` for now. A sandbox key. Production gets a live key at launch     |
-| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                                                                  |
-| `BETTER_AUTH_SECRET`    | Secret   | All three                                                                  |
-| `SMOKE_EMAIL`           | Secret   | `staging` and `production`                                                 |
-| `SMOKE_PASSWORD`        | Secret   | `staging` and `production`                                                 |
+| Name                    | Kind     | Where                                                                            |
+| ----------------------- | -------- | -------------------------------------------------------------------------------- |
+| `ALCHEMY_STAGE`         | Variable | All three. `staging` or `prod`                                                   |
+| `AXIOM_TOKEN`           | Secret   | All three. Axiom management token                                                |
+| `AXIOM_ORG_ID`          | Secret   | All three when using a personal access token. Leave unset for an API token       |
+| `AXIOM_NOTIFIER_ID`     | Variable | Optional. Same Axiom notifier ID in `production-plan` and `production`           |
+| `CLOUDFLARE_ACCOUNT_ID` | Secret   | All three                                                                        |
+| `BASE_URL`              | Variable | All three. The origin, with no path                                              |
+| `SITE_URL`              | Variable | All three. The site origin, with no path or trailing slash                       |
+| `EMAIL_FROM`            | Variable | All three                                                                        |
+| `EMAIL_PROVIDER`        | Variable | All three. `resend` or `cloudflare`                                              |
+| `RESEND_API_KEY`        | Secret   | `staging`                                                                        |
+| `STRIPE_API_KEY`        | Secret   | `staging` for now. A sandbox key. Production gets a live key at launch           |
+| `LICENSE_SIGNING_KEY`   | Secret   | `production-plan` and `production`. A stage's own key, see [Licenses](#licenses) |
+| `CLOUDFLARE_API_TOKEN`  | Secret   | All three                                                                        |
+| `BETTER_AUTH_SECRET`    | Secret   | All three                                                                        |
+| `SMOKE_EMAIL`           | Secret   | `staging` and `production`                                                       |
+| `SMOKE_PASSWORD`        | Secret   | `staging` and `production`                                                       |
 
 GitHub prints every variable in the run log, and this repository's logs are public. The account ID and the smoke account's address are secrets for that reason, so GitHub masks them.
 
