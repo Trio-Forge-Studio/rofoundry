@@ -72,6 +72,10 @@ export const entitlement = sqliteTable(
     status: text({ enum: ["pending", "active", "revoked"] }).notNull(),
     checkoutSessionId: text().unique(),
     paymentIntentId: text().unique(),
+    // Copied from the payment when Stripe reports it, so the account page calls no Stripe API.
+    amount: integer(),
+    currency: text(),
+    receiptUrl: text(),
   },
   (t) => [index("entitlement_user").on(t.userId, t.status)],
 );

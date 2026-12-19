@@ -46,7 +46,7 @@ export async function issueLicense(
       .onConflictDoUpdate({ target: environment.sessionId, set: { lastSeenAt: seen } }),
     db
       .update(session)
-      .set({ expiresAt: new Date(now + sessionLifetime) })
+      .set({ expiresAt: new Date(now + sessionLifetime), updatedAt: seen })
       .where(eq(session.id, current.id)),
   ]);
   // One more machine than the limit signs out the machine used least recently.

@@ -86,13 +86,16 @@ test(
     expect(await verifyLicense(license, (await licenseKeyPair()).publicKey)).toBeNull();
     expect(await verifyLicense(license.slice(0, -2) + "AA", cloud.publicKey)).toBeNull();
 
-    // The token extends the desktop session far past Better Auth's seven days.
+    // The token extends the desktop session far past Better Auth's seven days, and marks it active.
     const session = await fetch(cloud.origin + "/api/auth/get-session", {
       headers: { authorization: `Bearer ${token}` },
     });
-    const { expiresAt } = Schema.decodeUnknownSync(
-      Schema.Struct({ session: Schema.Struct({ expiresAt: Schema.String }) }),
+    const { expiresAt, updatedAt } = Schema.decodeUnknownSync(
+      Schema.Struct({
+        session: Schema.Struct({ expiresAt: Schema.String, updatedAt: Schema.String }),
+      }),
     )(await session.json()).session;
+    expect(Date.parse(updatedAt)).toBeGreaterThanOrEqual(before);
     const days = (Date.parse(expiresAt) - before) / (24 * 60 * 60 * 1000);
     expect(days).toBeGreaterThan(89.9);
     expect(days).toBeLessThan(90.1);
