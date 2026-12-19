@@ -9,6 +9,8 @@ type SelectProps<T extends string> = {
   onValueChange: (value: T) => void;
   disabled?: boolean;
   variant?: "default" | "ghost";
+  /** Lets the trigger grow to 20rem, for long values such as device names. */
+  wide?: boolean;
 };
 
 export function Select<T extends string>({
@@ -18,6 +20,7 @@ export function Select<T extends string>({
   onValueChange,
   disabled,
   variant = "default",
+  wide = false,
 }: SelectProps<T>) {
   return (
     <SelectPrimitive.Root<T>
@@ -32,7 +35,7 @@ export function Select<T extends string>({
         data-slot="select-trigger"
         data-variant={variant}
         aria-label={label}
-        className="flex h-8 min-w-0 max-w-60 items-center justify-between gap-2 rounded-md border border-edge bg-panel px-2.5 text-[13px] font-medium whitespace-nowrap text-panel-ink hover:bg-raised hover:text-raised-ink data-popup-open:bg-raised data-[variant=ghost]:border-transparent data-[variant=ghost]:bg-transparent data-[variant=ghost]:px-1.5 data-[variant=ghost]:hover:bg-raised"
+        className={`flex h-8 min-w-0 ${wide ? "max-w-80" : "max-w-60"} items-center justify-between gap-2 rounded-md border border-edge bg-panel px-2.5 text-[13px] font-medium whitespace-nowrap text-panel-ink hover:bg-raised hover:text-raised-ink data-popup-open:bg-raised data-[variant=ghost]:border-transparent data-[variant=ghost]:bg-transparent data-[variant=ghost]:px-1.5 data-[variant=ghost]:hover:bg-raised`}
       >
         <SelectPrimitive.Value className="truncate" />
         <SelectPrimitive.Icon render={<ChevronDown size={14} className="text-muted" />} />

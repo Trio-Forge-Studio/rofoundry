@@ -4,18 +4,26 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 import * as Stream from "effect/Stream";
 
-import { type Connection, type Conversation, Hub, rpcUrl } from "./index.ts";
+import type { Connection, Endpoint } from "./ipc.ts";
+import { type Conversation, Hub, rpcUrl, SpeechRpcs } from "./index.ts";
 
-const protocol = (connection: Connection) =>
+const protocol = (connection: Endpoint) =>
   RpcClient.layerProtocolSocket().pipe(
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(Socket.layerWebSocket(rpcUrl(connection), { protocols: connection.token })),
     Layer.provide(Socket.layerWebSocketConstructorGlobal),
   );
 
+const speechClient = (endpoint: Endpoint) =>
+  Layer.build(protocol(endpoint)).pipe(
+    Effect.flatMap((services) => RpcClient.make(SpeechRpcs).pipe(Effect.provide(services))),
+  );
+
 export const connect = Effect.fn("Hub.connect")(function* (connection: Connection) {
   const services = yield* Layer.build(protocol(connection));
   const client = yield* RpcClient.make(Hub).pipe(Effect.provide(services));
+  // Under WSL2 the hub server runs in Linux, and a server on Windows transcribes.
+  const speech = connection.speech ? yield* speechClient(connection.speech) : client;
   const watchThread = (...[input, options]: Parameters<typeof client.watchThread<false>>) =>
     client.watchThread({ ...input, initialHistoryOnly: true }, options).pipe(
       Stream.mapAccum(
@@ -40,5 +48,17 @@ export const connect = Effect.fn("Hub.connect")(function* (connection: Connectio
         },
       ),
     );
-  return { ...client, watchThread };
+  return {
+    ...client,
+    watchThread,
+    watchSpeech: speech.watchSpeech,
+    downloadSpeechModel: speech.downloadSpeechModel,
+    cancelSpeechModelDownload: speech.cancelSpeechModelDownload,
+    deleteSpeechModel: speech.deleteSpeechModel,
+    speechDevices: speech.speechDevices,
+    warmDictation: speech.warmDictation,
+    dictate: speech.dictate,
+    dictationAudio: speech.dictationAudio,
+    finishDictation: speech.finishDictation,
+  };
 });

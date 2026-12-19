@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { Rpc, RpcGroup } from "effect/rpc";
 
 import {
-  type Connection,
+  type Endpoint,
   ProjectId,
   ServerInfo,
   publicationRequest,
@@ -14,15 +14,7 @@ import { accountCalls, Licensed } from "./account.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
 import { StoryBundle } from "./stories.ts";
-import {
-  DictationId,
-  DictationUpdate,
-  DictionaryWords,
-  Int16PcmBase64,
-  CleanupDictationInput,
-  SpeechError,
-  SpeechStatus,
-} from "./speech.ts";
+import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
   Asset,
   AssetId,
@@ -35,6 +27,7 @@ import {
 
 export {
   Connection,
+  Endpoint,
   ProjectId,
   PublishCommand,
   PublishReply,
@@ -595,30 +588,15 @@ export const Hub = RpcGroup.make(
     error: ProjectError,
   }),
   Rpc.make("listProjects", { success: Schema.Array(Project) }),
-  Rpc.make("watchSpeech", { stream: true, success: SpeechStatus }),
-  Rpc.make("downloadSpeechModel", { error: SpeechError }),
-  Rpc.make("cancelSpeechModelDownload"),
-  Rpc.make("deleteSpeechModel", { error: SpeechError }),
-  Rpc.make("warmDictation", { error: SpeechError }),
-  Rpc.make("dictate", {
-    payload: { id: DictationId, words: DictionaryWords },
-    stream: true,
-    success: DictationUpdate,
-    error: SpeechError,
-  }),
-  Rpc.make("dictationAudio", {
-    payload: { id: DictationId, pcm: Int16PcmBase64 },
-    error: SpeechError,
-  }),
-  Rpc.make("finishDictation", { payload: { id: DictationId }, error: SpeechError }),
   Rpc.make("cleanupDictation", {
     payload: CleanupDictationInput,
     success: Schema.String,
     error: SpeechError,
   }),
 )
+  .merge(SpeechRpcs)
   .middleware(Licensed)
   .add(...accountCalls);
 
 export const RPC_PATH = "/rpc";
-export const rpcUrl = ({ port }: Connection) => `ws://127.0.0.1:${port}${RPC_PATH}`;
+export const rpcUrl = ({ port }: Endpoint) => `ws://127.0.0.1:${port}${RPC_PATH}`;

@@ -1,5 +1,5 @@
 import { RegistryProvider } from "@effect/atom-react";
-import type { SpeechModelState } from "@rofoundry/contracts";
+import type { SpeechDevice, SpeechModelState } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import {
   voicePreferencesAtom,
   type VoicePreferences,
 } from "./speech/preferences.ts";
-import { speechStatusAtom } from "./speech/status.ts";
+import { speechDevicesAtom, speechStatusAtom } from "./speech/status.ts";
 import { separateCleanupModel, VoiceSettings } from "./VoiceSettings.tsx";
 
 const providers = vi.hoisted(() => ({ settings: undefined as ProviderSettings | undefined }));
@@ -21,11 +21,25 @@ vi.mock("./providerSettings.ts", async (original) => {
 
 const model = { id: "parakeet-unified-en-0.6b", name: "Parakeet", bytes: 731_000_000 } as const;
 
-function render(download: SpeechModelState, voice: Partial<VoicePreferences> = {}) {
+const devices = {
+  devices: [
+    { id: "rtx", name: "NVIDIA GeForce RTX 3060", kind: "gpu" },
+    { id: "radeon", name: "AMD Radeon Graphics", kind: "igpu" },
+    { id: "cpu", name: "AMD Ryzen 9 5900HS", kind: "cpu" },
+  ],
+  automatic: "rtx",
+} as const;
+
+function render(
+  download: SpeechModelState,
+  voice: Partial<VoicePreferences> = {},
+  device: SpeechDevice | null = null,
+) {
   return renderToStaticMarkup(
     <RegistryProvider
       initialValues={[
-        [speechStatusAtom, AsyncResult.success({ model, download, device: null })],
+        [speechStatusAtom, AsyncResult.success({ model, download, device })],
+        [speechDevicesAtom, AsyncResult.success(devices)],
         [voicePreferencesAtom, { ...defaultVoicePreferences, ...voice }],
       ]}
     >
@@ -234,5 +248,34 @@ describe("Indicator", () => {
     const html = render({ state: "ready" }, { look: "dots", position: "composer" });
     expect(pressed(html, "Indicator style")).toEqual(["Dot scope"]);
     expect(pressed(html, "Indicator position")).toEqual(["Composer"]);
+  });
+});
+
+describe("Device", () => {
+  const selected = (html: string) => text(html.slice(html.indexOf('aria-label="Device"')));
+
+  it("names the chosen device in the select and its kind beside it", () => {
+    const html = render({ state: "ready" });
+    expect(control(html, "Device")).toBeDefined();
+    expect(selected(html)).toMatch(/^[^<]*?NVIDIA GeForce RTX 3060/);
+    expect(text(html)).toContain("Dedicated graphics card");
+    expect(checked(html, "Keep the microphone open")).toBe(false);
+
+    const chosen = render({ state: "ready" }, { compute: "radeon", keepMicrophoneOpen: true });
+    expect(selected(chosen)).toMatch(/^[^<]*?AMD Radeon Graphics/);
+    expect(text(chosen)).toContain("Integrated graphics");
+    expect(checked(chosen, "Keep the microphone open")).toBe(true);
+  });
+
+  it("picks the automatic device for a choice that is gone", () => {
+    expect(selected(render({ state: "ready" }, { compute: "unplugged" }))).toMatch(
+      /^[^<]*?NVIDIA GeForce RTX 3060/,
+    );
+  });
+
+  it("says so when the model fell back to the CPU", () => {
+    const html = render({ state: "ready" }, {}, { name: "AMD Ryzen 9 5900HS", kind: "cpu" });
+    expect(text(html)).toContain("Runs on the CPU.");
+    expect(text(html)).not.toContain("Dedicated graphics card");
   });
 });
