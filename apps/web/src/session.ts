@@ -5,9 +5,9 @@ import { apiOrigin } from "@/cloud.server";
 
 // The part of Better Auth's get-session answer that the site reads.
 export interface Session {
-  // The session's id, unlike its token, cannot act as the session.
-  id: string;
   user: { id: string; name: string; email: string };
+  // The session's id, not its token: the account page marks the current device with it.
+  session: { id: string };
 }
 
 // Reads the visitor's session from the cloud Worker with the cookie of the current request.
@@ -28,7 +28,10 @@ export const getSession = createServerFn({ method: "GET" }).handler(
     if (!body?.user || !body.session) return null;
     // The answer also holds the session token, IP address and user agent. TanStack serialises
     // this result into the page and into server-function responses, so only these fields leave.
-    const { session, user } = body;
-    return { id: session.id, user: { id: user.id, name: user.name, email: user.email } };
+    const { user, session } = body;
+    return {
+      user: { id: user.id, name: user.name, email: user.email },
+      session: { id: session.id },
+    };
   },
 );

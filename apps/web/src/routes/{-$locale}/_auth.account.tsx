@@ -26,7 +26,7 @@ export const Route = createFileRoute("/{-$locale}/_auth/account")({
   beforeLoad: ({ context, location, params }) => {
     if (!context.session)
       throw redirect({ to: "/{-$locale}/sign-in", params, search: { next: location.href } });
-    return { user: context.session.user, sessionId: context.session.id };
+    return { session: context.session };
   },
   loader: () => getPurchaseStatus(),
   component: Account,
@@ -40,9 +40,9 @@ const textAction = cn(
 );
 
 function Account() {
-  const { user, sessionId } = Route.useRouteContext();
-  const { name, email } = user;
+  const { session } = Route.useRouteContext();
   const devices = useDevices();
+  const { name, email } = session.user;
   const t = useMessages().account;
   return (
     <>
@@ -60,7 +60,7 @@ function Account() {
           <Profile name={name} email={email} />
           <Security devices={devices.list?.length} />
         </div>
-        <Devices current={sessionId} {...devices} />
+        <Devices current={session.session.id} {...devices} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 text-sm text-muted-foreground">
           <span>{t.deleteHint}</span>
           <Button variant="link" size="inline" className="text-sm text-destructive" disabled>
@@ -127,8 +127,8 @@ function Profile({ name, email }: { name: string; email: string }) {
             action={async (value) => {
               const { error } = await auth.updateUser({ name: value.name.trim() });
               if (!error) {
-                await router.invalidate();
                 setEditing(false);
+                await router.invalidate();
               }
               return error;
             }}
@@ -256,6 +256,13 @@ function Security({ devices }: { devices: number | undefined }) {
   );
 }
 
+// The server and the browser must print the same date, so both use UTC.
+function day(tag: string, date: string) {
+  return new Intl.DateTimeFormat(tag, { dateStyle: "medium", timeZone: "UTC" }).format(
+    new Date(date),
+  );
+}
+
 // `amount` is in cents.
 function money(tag: string, amount: number, currency: string) {
   return new Intl.NumberFormat(tag, { style: "currency", currency }).format(amount / 100);
@@ -266,32 +273,36 @@ function License() {
   const { connectionError } = messages.common;
   const t = messages.account.license;
   const localePath = useLocalePath();
-  const [status, setStatus] = useState<PurchaseStatus | null>(Route.useLoaderData());
-  const owned = status?.owned ?? false;
   // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
   const confirming = Route.useSearch().purchase === "complete";
-  const [waiting, setWaiting] = useState(confirming && !owned);
+  const initial = Route.useLoaderData();
+  const [status, setStatus] = useState<PurchaseStatus | "failed">(initial ?? "failed");
+  const [waiting, setWaiting] = useState(confirming && !initial?.owned);
   useEffect(() => {
+    if (!confirming || initial?.owned) return undefined;
     let stopped = false;
-    let attempts = 1;
-    const poll = async () => {
-      const next = await getPurchaseStatus().catch(() => null);
+    let attempts = 0;
+    const load = async () => {
+      const next = (await getPurchaseStatus().catch(() => null)) ?? "failed";
       if (stopped) return;
       setStatus(next);
-      const pending = !next?.owned && ++attempts < 20;
+      const pending = (next === "failed" || !next.owned) && ++attempts < 20;
       setWaiting(pending);
-      if (pending) setTimeout(poll, 2000);
+      if (pending) setTimeout(load, 2000);
     };
-    if (confirming && !owned) setTimeout(poll, 2000);
+    setTimeout(load, 2000);
     return () => {
       stopped = true;
     };
-  }, [confirming, owned]);
+  }, [confirming, initial]);
 
   let title: ReactNode;
   let body: ReactNode = null;
   let actions: ReactNode = null;
-  if (waiting) {
+  if (status === "failed") {
+    title = t.yours;
+    body = <Alert focus={false}>{connectionError}</Alert>;
+  } else if (waiting) {
     title = t.thanks;
     body = (
       <p className="flex items-center gap-2 text-base text-muted-foreground" role="status">
@@ -299,9 +310,6 @@ function License() {
         {t.confirming}
       </p>
     );
-  } else if (!status) {
-    title = t.yours;
-    body = <Alert focus={false}>{connectionError}</Alert>;
   } else if (status.owned) {
     const license = status.license;
     title = t.owned;
@@ -311,13 +319,7 @@ function License() {
           <span className="mr-2 inline-block size-[7px] rounded-full bg-[#79d6ac] shadow-[0_0_0_3px_#79d6ac2a]" />
           {t.active}
         </Fact>
-        {license && (
-          <Fact label={t.purchased}>
-            {new Intl.DateTimeFormat(messages.tag, { dateStyle: "medium" }).format(
-              new Date(license.purchasedAt),
-            )}
-          </Fact>
-        )}
+        {license && <Fact label={t.purchased}>{day(messages.tag, license.purchasedAt)}</Fact>}
         {license?.amount != null && license.currency && (
           <Fact label={t.paid}>{money(messages.tag, license.amount, license.currency)}</Fact>
         )}

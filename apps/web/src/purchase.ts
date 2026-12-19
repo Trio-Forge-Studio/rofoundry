@@ -29,9 +29,20 @@ export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
     }).catch(() => null);
     if (!response?.ok) return null;
     const body = await response.json().catch(() => null);
-    return body
-      ? { open: body.open === true, owned: body.owned === true, license: body.license ?? null }
-      : null;
+    if (!body) return null;
+    const { license } = body;
+    return {
+      open: body.open === true,
+      owned: body.owned === true,
+      license: license
+        ? {
+            purchasedAt: String(license.purchasedAt),
+            amount: typeof license.amount === "number" ? license.amount : null,
+            currency: typeof license.currency === "string" ? license.currency : null,
+            receiptUrl: typeof license.receiptUrl === "string" ? license.receiptUrl : null,
+          }
+        : null,
+    };
   },
 );
 
