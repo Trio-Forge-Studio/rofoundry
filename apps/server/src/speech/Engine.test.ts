@@ -50,7 +50,7 @@ const spawnedAtLeast = (spawned: Effect.Effect<readonly string[]>, count: number
 const dictate = (modelPath: string, ...chunks: Int16Array[]) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const stream = yield* (yield* SpeechEngine).open(modelPath, []);
+      const stream = yield* (yield* SpeechEngine).open(modelPath, "gpu", []);
       for (const chunk of chunks) yield* stream.feed(chunk);
       return yield* stream.finish;
     }),
@@ -61,11 +61,11 @@ it.effect("starts no worker before the first warm and loads each model once", ()
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
     expect(yield* spawned).toEqual([]);
-    const first = yield* engine.warm("a.gguf");
-    expect(yield* engine.warm("a.gguf")).toEqual(first);
+    const first = yield* engine.warm("a.gguf", "gpu");
+    expect(yield* engine.warm("a.gguf", "gpu")).toEqual(first);
     const [pid] = yield* spawned;
     expect(first).toEqual({ name: `fake ${pid}`, kind: "gpu" });
-    expect(yield* engine.warm("b.gguf")).not.toEqual(first);
+    expect(yield* engine.warm("b.gguf", "gpu")).not.toEqual(first);
     expect(yield* spawned).toHaveLength(2);
     expect(yield* alive(pid)).toBe(false);
   }).pipe(Effect.provide(layer));
@@ -75,12 +75,12 @@ it.effect("unloads the model so the next warm starts a new worker", () => {
   const { layer, spawned } = fakeEngine();
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
-    yield* engine.warm("a.gguf");
+    yield* engine.warm("a.gguf", "gpu");
     const [pid] = yield* spawned;
     yield* engine.unload;
     expect(yield* alive(pid)).toBe(false);
     yield* engine.unload;
-    yield* engine.warm("a.gguf");
+    yield* engine.warm("a.gguf", "gpu");
     expect(yield* spawned).toHaveLength(2);
   }).pipe(Effect.provide(layer));
 });
@@ -90,7 +90,7 @@ it.effect("refuses to unload the model during a dictation", () => {
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
     const refused = yield* Effect.scoped(
-      engine.open("a.gguf", []).pipe(Effect.andThen(Effect.flip(engine.unload))),
+      engine.open("a.gguf", "gpu", []).pipe(Effect.andThen(Effect.flip(engine.unload))),
     );
     expect(refused.reason).toBe("busy");
     const [pid] = yield* spawned;
@@ -102,11 +102,11 @@ it.effect("stops the worker after five idle minutes and never during a dictation
   const { layer, spawned } = fakeEngine();
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
-    const first = yield* engine.warm("a.gguf");
+    const first = yield* engine.warm("a.gguf", "gpu");
     const [pid] = yield* spawned;
     yield* Effect.scoped(
       Effect.gen(function* () {
-        const stream = yield* engine.open("a.gguf", []);
+        const stream = yield* engine.open("a.gguf", "gpu", []);
         yield* TestClock.adjust("10 minutes");
         expect(yield* stream.feed(speech)).toEqual({ committed: "3", tentative: "" });
       }),
@@ -114,7 +114,7 @@ it.effect("stops the worker after five idle minutes and never during a dictation
     yield* TestClock.adjust("4 minutes");
     expect(yield* alive(pid)).toBe(true);
     yield* TestClock.adjust("1 minute");
-    expect(yield* engine.warm("a.gguf")).not.toEqual(first);
+    expect(yield* engine.warm("a.gguf", "gpu")).not.toEqual(first);
     expect(yield* alive(pid)).toBe(false);
     expect(yield* spawned).toHaveLength(2);
   }).pipe(Effect.provide(layer));
@@ -135,7 +135,7 @@ it.effect("cancels a dictation closed before it finishes and keeps the worker", 
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
     yield* Effect.scoped(
-      engine.open("a.gguf", []).pipe(Effect.flatMap((stream) => stream.feed(speech))),
+      engine.open("a.gguf", "gpu", []).pipe(Effect.flatMap((stream) => stream.feed(speech))),
     );
     expect(yield* dictate("a.gguf", speech, speech)).toBe("6 samples");
     expect(yield* spawned).toHaveLength(1);
@@ -146,9 +146,9 @@ it.live("kills a worker stuck in inference when its dictation is cancelled", () 
   const { layer, spawned } = fakeEngine({ minCancelTimeout: "100 millis" });
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
-    yield* engine.warm("a.gguf");
+    yield* engine.warm("a.gguf", "gpu");
     const stuck = yield* Effect.scoped(
-      engine.open("a.gguf", []).pipe(Effect.flatMap((stream) => stream.feed(hang))),
+      engine.open("a.gguf", "gpu", []).pipe(Effect.flatMap((stream) => stream.feed(hang))),
     ).pipe(Effect.timeoutOption("100 millis"));
     expect(stuck).toEqual(Option.none());
     expect(yield* dictate("a.gguf", speech)).toBe("3 samples");
@@ -161,7 +161,7 @@ it.live("kills a worker stuck in inference when its dictation is cancelled", () 
 it.effect("falls back to the CPU when the model fails to load on the GPU", () => {
   const { layer, spawned } = fakeEngine();
   return Effect.gen(function* () {
-    const device = yield* (yield* SpeechEngine).warm("gpu-fails");
+    const device = yield* (yield* SpeechEngine).warm("gpu-fails", "gpu");
     const [gpu, cpu] = yield* spawned;
     expect(device).toEqual({ name: `fake ${cpu}`, kind: "cpu" });
     expect(yield* alive(gpu)).toBe(false);
@@ -172,7 +172,9 @@ it.live("returns at once when a dictation is cancelled while the model loads", (
   const { layer, spawned } = fakeEngine();
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
-    const pressed = yield* Effect.scoped(engine.open("hangs.gguf", [])).pipe(Effect.forkChild);
+    const pressed = yield* Effect.scoped(engine.open("hangs.gguf", "gpu", [])).pipe(
+      Effect.forkChild,
+    );
     yield* spawnedAtLeast(spawned, 1);
     const cancelled = yield* Fiber.interrupt(pressed).pipe(Effect.timeoutOption("1 second"));
     expect(Option.isSome(cancelled)).toBe(true);
@@ -183,7 +185,9 @@ it.live("keeps loading for the next press after a press is cancelled during the 
   const { layer, spawned } = fakeEngine();
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
-    const pressed = yield* Effect.scoped(engine.open("slow.gguf", [])).pipe(Effect.forkChild);
+    const pressed = yield* Effect.scoped(engine.open("slow.gguf", "gpu", [])).pipe(
+      Effect.forkChild,
+    );
     yield* spawnedAtLeast(spawned, 1);
     yield* Fiber.interrupt(pressed);
     expect(yield* dictate("slow.gguf", speech)).toBe("3 samples");
@@ -192,14 +196,14 @@ it.live("keeps loading for the next press after a press is cancelled during the 
 });
 
 it.live("kills a worker whose model load hangs and fails with an engine error", () => {
-  const { layer, spawned } = fakeEngine({ acceleration: "cpu", loadTimeout: "2 seconds" });
+  const { layer, spawned } = fakeEngine({ loadTimeout: "2 seconds" });
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
-    const failure = yield* Effect.flip(engine.warm("hangs.gguf"));
+    const failure = yield* Effect.flip(engine.warm("hangs.gguf", "cpu"));
     expect(failure.reason).toBe("engine");
     const [hung] = yield* spawned;
     expect(yield* alive(hung)).toBe(false);
-    expect(yield* engine.warm("a.gguf")).toMatchObject({ kind: "cpu" });
+    expect(yield* engine.warm("a.gguf", "cpu")).toMatchObject({ kind: "cpu" });
   }).pipe(Effect.provide(layer));
 });
 
@@ -207,9 +211,9 @@ it.live("starts a new worker right after it kills a stuck one, for the next pres
   const { layer, spawned } = fakeEngine({ minCancelTimeout: "100 millis" });
   return Effect.gen(function* () {
     const engine = yield* SpeechEngine;
-    yield* engine.warm("a.gguf");
+    yield* engine.warm("a.gguf", "gpu");
     yield* Effect.scoped(
-      engine.open("a.gguf", []).pipe(Effect.flatMap((stream) => stream.feed(hang))),
+      engine.open("a.gguf", "gpu", []).pipe(Effect.flatMap((stream) => stream.feed(hang))),
     ).pipe(Effect.timeoutOption("100 millis"));
     const reloaded = yield* spawnedAtLeast(spawned, 2).pipe(Effect.timeoutOption("2 seconds"));
     expect(Option.map(reloaded, (pids) => pids.length)).toEqual(Option.some(2));
@@ -227,7 +231,7 @@ it.live("waits for a slow feed on cancel when the feeds on this device are that 
     const engine = yield* SpeechEngine;
     yield* Effect.scoped(
       Effect.gen(function* () {
-        const stream = yield* engine.open("a.gguf", []);
+        const stream = yield* engine.open("a.gguf", "gpu", []);
         yield* stream.feed(slow);
         yield* stream.feed(slow).pipe(Effect.timeoutOption("50 millis"));
       }),
@@ -246,7 +250,7 @@ it.effect("reports the device while a worker holds the model, and null once it s
     const next = Effect.map(Queue.take(devices), (device) => device?.kind ?? null);
 
     expect(yield* next).toBe(null);
-    yield* engine.warm("a.gguf");
+    yield* engine.warm("a.gguf", "gpu");
     expect(yield* next).toBe("gpu");
     yield* TestClock.adjust("5 minutes");
     expect(yield* next).toBe(null);
@@ -255,5 +259,61 @@ it.effect("reports the device while a worker holds the model, and null once it s
     expect([yield* next, yield* next, yield* next]).toEqual(["gpu", null, "gpu"]);
     yield* engine.unload;
     expect(yield* next).toBe(null);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("runs the model on the chosen compute and reloads it when the choice changes", () => {
+  const { layer, spawned } = fakeEngine();
+  return Effect.gen(function* () {
+    const engine = yield* SpeechEngine;
+    expect(yield* engine.warm("a.gguf", "cpu")).toMatchObject({ kind: "cpu" });
+    expect(yield* engine.warm("a.gguf", "cpu")).toMatchObject({ kind: "cpu" });
+    expect(yield* spawned).toHaveLength(1);
+    expect(yield* engine.warm("a.gguf", "gpu")).toMatchObject({ kind: "gpu" });
+    const [cpu] = yield* spawned;
+    expect(yield* alive(cpu)).toBe(false);
+    expect(yield* spawned).toHaveLength(2);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("refuses to change the compute during a dictation", () => {
+  const { layer } = fakeEngine();
+  return Effect.gen(function* () {
+    const engine = yield* SpeechEngine;
+    const refused = yield* Effect.scoped(
+      engine
+        .open("a.gguf", "gpu", [])
+        .pipe(Effect.andThen(Effect.flip(engine.warm("a.gguf", "cpu")))),
+    );
+    expect(refused.reason).toBe("busy");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("keeps appended audio for the final pass without a preview", () => {
+  const { layer } = fakeEngine();
+  return Effect.gen(function* () {
+    const text = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const stream = yield* (yield* SpeechEngine).open("a.gguf", "gpu", []);
+        yield* stream.feed(speech);
+        yield* stream.append(speech);
+        return yield* stream.finish;
+      }),
+    );
+    expect(text).toBe("6 samples");
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("lists the devices in a worker of its own and asks only once", () => {
+  const { layer, spawned } = fakeEngine();
+  return Effect.gen(function* () {
+    const engine = yield* SpeechEngine;
+    const listed = yield* engine.devices;
+    expect(listed.automatic).toBe("fake-gpu");
+    expect(listed.devices.map(({ kind }) => kind)).toEqual(["gpu", "cpu"]);
+    const [lister] = yield* spawned;
+    expect(yield* alive(lister)).toBe(false);
+    expect(yield* engine.devices).toBe(listed);
+    expect(yield* spawned).toHaveLength(1);
   }).pipe(Effect.provide(layer));
 });

@@ -15,20 +15,34 @@ let samples = 0;
 const answer = (request: EngineRequest) => {
   switch (request.kind) {
     case "load":
-      return request.path === "gpu-fails" && request.acceleration === "auto"
+      return request.path === "gpu-fails" && request.device !== "cpu"
         ? { ok: false, error: "The GPU ran out of memory." }
         : {
             ok: true,
             value: {
               name: `fake ${process.pid}`,
-              kind: request.acceleration === "cpu" ? "cpu" : "gpu",
+              kind: request.device === "cpu" ? "cpu" : "gpu",
             },
           };
+    case "devices":
+      return {
+        ok: true,
+        value: {
+          devices: [
+            { id: "fake-gpu", name: `fake GPU ${process.pid}`, kind: "gpu" },
+            { id: "cpu", name: "fake CPU", kind: "cpu" },
+          ],
+          automatic: "fake-gpu",
+        },
+      };
     case "open":
       return { ok: true, value: null };
     case "feed":
       samples += request.pcm.length;
       return { ok: true, value: { committed: `${samples}`, tentative: "" } };
+    case "append":
+      samples += request.pcm.length;
+      return { ok: true, value: null };
     case "finish": {
       const text = `${samples} samples`;
       samples = 0;

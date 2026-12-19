@@ -1,3 +1,4 @@
+import { SpeechCompute } from "@rofoundry/contracts";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import { readWorkspaceValue } from "../workspaceStorage.ts";
@@ -11,18 +12,32 @@ export const VoicePreferences = Schema.Struct({
   look: IndicatorLook,
   position: IndicatorPosition,
   cleanup: Schema.Boolean,
+  compute: SpeechCompute,
+  /** Holds the microphone open between dictations, so a recording starts at once. */
+  keepMicrophoneOpen: Schema.Boolean,
 });
 export type VoicePreferences = typeof VoicePreferences.Type;
+
+/** Preferences saved before a setting existed lack its key. */
+const SavedVoicePreferences = Schema.Struct({
+  ...VoicePreferences.fields,
+  compute: Schema.optionalKey(SpeechCompute),
+  keepMicrophoneOpen: Schema.optionalKey(Schema.Boolean),
+});
 
 const key = "voice-preferences-v1";
 export const defaultVoicePreferences: VoicePreferences = {
   look: "dashes",
   position: "island",
   cleanup: false,
+  compute: "gpu",
+  keepMicrophoneOpen: false,
 };
 
-let preferences: VoicePreferences =
-  readWorkspaceValue(key, VoicePreferences) ?? defaultVoicePreferences;
+let preferences: VoicePreferences = {
+  ...defaultVoicePreferences,
+  ...readWorkspaceValue(key, SavedVoicePreferences),
+};
 const listeners = new Set<() => void>();
 
 export function voicePreferences() {

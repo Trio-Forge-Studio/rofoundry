@@ -21,6 +21,7 @@ import { MicrophoneError, type Capture } from "./capture.ts";
 import {
   composerPhase,
   Dictation,
+  KEEP_WARM_MS,
   keepDictation,
   quiet,
   spaceDictation,
@@ -81,6 +82,8 @@ function rig({
 } = {}) {
   let now = 0;
   let prepared = 0;
+  let warmed = 0;
+  const warmers: Array<{ ms: number; run: () => void; stopped: boolean }> = [];
   const tails: Array<() => void> = [];
   const timeouts: Array<() => void> = [];
   const waits: number[] = [];
@@ -105,6 +108,13 @@ function rig({
         : holdTail
           ? new Promise<void>((resolve) => tails.push(resolve))
           : Promise.resolve(),
+    every: (ms, run) => {
+      const warmer = { ms, run, stopped: false };
+      warmers.push(warmer);
+      return () => {
+        warmer.stopped = true;
+      };
+    },
     dictate: () => {
       const updates = Effect.runSync(Queue.unbounded<DictationUpdate, SpeechError | Cause.Done>());
       streams.push(updates);
@@ -127,7 +137,9 @@ function rig({
       Effect.sync(() => {
         server.push("finish");
       }),
-    warm: Effect.void,
+    warm: Effect.sync(() => {
+      warmed += 1;
+    }),
     prepare: () => {
       prepared += 1;
       return Promise.resolve();
@@ -197,6 +209,8 @@ function rig({
     server,
     microphones,
     prepared: () => prepared,
+    warmed: () => warmed,
+    warmers,
     endTail: () => tails.shift()?.(),
     cleanups,
     clean: (text: string, index = answers.length - 1) =>
@@ -457,6 +471,23 @@ describe("Dictation", () => {
     const t = rig();
     t.dictation.warm();
     expect(t.prepared()).toBe(1);
+  });
+
+  it("keeps the model warm while a composer has focus, and stops on blur", () => {
+    const t = rig();
+    t.dictation.warm();
+    t.dictation.warm();
+    expect(t.warmed()).toBe(2);
+    expect(t.warmers).toHaveLength(1);
+    const [warmer] = t.warmers;
+    expect(warmer?.ms).toBe(KEEP_WARM_MS);
+    warmer?.run();
+    expect(t.warmed()).toBe(3);
+
+    t.dictation.blur();
+    expect(warmer?.stopped).toBe(true);
+    t.dictation.warm();
+    expect(t.warmers).toHaveLength(2);
   });
 
   it("cancels on Esc: interrupts the stream, stops the microphone and drops late text", async () => {
