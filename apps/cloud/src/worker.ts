@@ -16,7 +16,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { Effect, Layer, Redacted } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
-import { stripeWebhookPath } from "../runtime.ts";
+import { authRateLimit, stripeWebhookPath } from "../runtime.ts";
 import { purchaseStatus, startPurchase, stripeWebhook, type BillingEnv } from "./billing.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
 import { withTracing } from "./observability.ts";
@@ -30,13 +30,41 @@ interface Env extends EmailEnv, TelemetryEnv, BillingEnv {
   TURNSTILE_SITE_KEY: string;
   TURNSTILE_SECRET_KEY: string;
   BETTER_AUTH_SECRET: string;
+  AUTH_RATE_LIMIT: RateLimit;
+}
+
+// The endpoints that check a password or send an email. Cloudflare counts their requests per
+// visitor address in every isolate. Better Auth's own limiter counts in one isolate's memory.
+const limitedPaths = new Set(
+  [
+    "sign-in/email",
+    "sign-up/email",
+    "change-password",
+    "request-password-reset",
+    "reset-password",
+    "send-verification-email",
+  ].map((path) => "/api/auth/" + path),
+);
+
+async function rateLimited(request: Request, env: Env, pathname: string) {
+  if (request.method !== "POST" || !limitedPaths.has(pathname)) return false;
+  const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const { success } = await env.AUTH_RATE_LIMIT.limit({ key: pathname + " " + address });
+  return !success;
 }
 
 function makeAuth(env: Env) {
   return betterAuth({
-    baseURL: new URL(env.BASE_URL).origin,
-    trustedOrigins: [env.SITE_URL],
+    // Browsers reach the API only through the site, which forwards /api/auth/*, so emailed links
+    // and the cookies they set belong to the site. The desktop app calls BASE_URL directly.
+    baseURL: new URL(env.SITE_URL).origin,
+    trustedOrigins: [env.SITE_URL, new URL(env.BASE_URL).origin],
     secret: env.BETTER_AUTH_SECRET,
+    // Cloudflare sets CF-Connecting-IP and replaces any value a direct caller sends. When the
+    // site's Worker forwards a request on the same zone, the header takes the X-Real-IP that the
+    // site set to its visitor's address.
+    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
+    rateLimit: { enabled: false },
     database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema }),
     emailAndPassword: {
       enabled: true,
@@ -134,31 +162,18 @@ export default {
       return stripeWebhook(request, env);
     auth ??= makeAuth(env);
     router ??= api(auth, env.TURNSTILE_SITE_KEY);
-    const isAuth = pathname.startsWith("/api/auth/");
-    const isPurchase = pathname === purchasePath;
-    if (!isAuth && !isPurchase && pathname !== "/v1/config") return router.handler(request);
-
-    let reply: Response;
-    if (request.method === "OPTIONS") {
-      reply = new Response(null, { status: 204 });
-    } else if (isAuth) {
-      const result = { failed: false };
-      const response = await delivery.run(result, () => auth.handler(request));
-      reply = result.failed
-        ? Response.json({ message: "Email delivery failed. Please try again." }, { status: 502 })
-        : new Response(response.body, response);
-    } else if (isPurchase) {
-      reply = await purchase(request, env, auth);
-    } else {
-      reply = await router.handler(request);
+    if (pathname === purchasePath) return purchase(request, env, auth);
+    if (!pathname.startsWith("/api/auth/")) return router.handler(request);
+    if (await rateLimited(request, env, pathname)) {
+      return Response.json(
+        { message: "Too many attempts. Try again in a minute." },
+        { status: 429, headers: { "Retry-After": String(authRateLimit.simple.period) } },
+      );
     }
-    reply.headers.append("Vary", "Origin");
-    if (request.headers.get("Origin") === env.SITE_URL) {
-      reply.headers.set("Access-Control-Allow-Origin", env.SITE_URL);
-      reply.headers.set("Access-Control-Allow-Credentials", "true");
-      reply.headers.set("Access-Control-Allow-Methods", "GET, POST");
-      reply.headers.set("Access-Control-Allow-Headers", "Content-Type, x-captcha-response");
-    }
-    return reply;
+    const result = { failed: false };
+    const response = await delivery.run(result, () => auth.handler(request));
+    return result.failed
+      ? Response.json({ message: "Email delivery failed. Please try again." }, { status: 502 })
+      : response;
   }),
 };

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { auth } from "@/auth";
 import { AuthForm, Email } from "@/AuthForm";
 
@@ -27,9 +27,9 @@ function ForgotPassword() {
       >
         {(Field) => <Field name="email">{(field) => <Email field={field} />}</Field>}
       </AuthForm>
-      <a className="text-primary hover:text-foreground" href="/sign-in">
+      <Link className="text-primary hover:text-foreground" to="/sign-in">
         Back to sign in
-      </a>
+      </Link>
     </>
   );
 }

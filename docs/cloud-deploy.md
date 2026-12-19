@@ -99,7 +99,7 @@ The three alerts cover separate failures, so one failure raises one alert. The A
 
 The two hostnames must not share a registrable domain. A page on `staging.<domain>` can set a cookie for all of `<domain>`, and production would receive it. `workers.dev` is on the public suffix list, so the staging account's `workers.dev` subdomain is its own registrable domain. Staging therefore needs no second domain for its hostname. It does need one to send email.
 
-Each stage's `SITE_URL` must point at a site on the same registrable domain as its `BASE_URL`. Production uses `https://rofoundry.com` and `https://api.rofoundry.com`, respectively.
+Each stage's `SITE_URL` names the site that forwards the auth routes to its `BASE_URL`, so the browser keeps the session cookie on the site's host. Production uses `https://rofoundry.com` and `https://api.rofoundry.com`, respectively. See [The website](#the-website).
 
 The Worker names are explicit, not generated, so `BASE_URL` is known before the first deploy.
 
@@ -257,21 +257,29 @@ These names come from the permission catalog in Alchemy's source and from Cloudf
 
 ## The website
 
-The site in `apps/web` is static. Wrangler publishes `apps/web/dist/client` to one of two Workers that `apps/web/wrangler.jsonc` declares. It uses no Alchemy state, no plan and no guard, so every run builds and publishes.
+The site in `apps/web` is a Worker that renders each page on the server and serves `apps/web/dist/client` as static assets. It forwards `/api/auth/*`, `/v1/purchase` and `/v1/config` to the cloud Worker at its `API_ORIGIN` variable, so the session cookie belongs to the site's host. `apps/web/wrangler.jsonc` declares two Workers and the `API_ORIGIN` of each. The Cloudflare Vite plugin bakes the environment into the build and records it in `apps/web/.wrangler/deploy/config.json`: set `CLOUDFLARE_ENV=staging` when building for staging, and `API_ORIGIN` to point a build at another cloud Worker. `wrangler deploy` and `wrangler preview` then publish that build, so neither takes `--env`. A Worker Preview ignores the build's `vars` and reads only `previews.vars` and `--var`, so `preview.yml` passes `API_ORIGIN` with `--var`. The site uses no Alchemy state, no plan and no guard, so every run builds and publishes.
+
+The server reads the visitor's session from the cloud Worker before it renders, so the navbar and each page match it, and the account pages redirect before they render. No route is prerendered. The desktop does not use the site's forwarding: it calls `api.rofoundry.com` with a bearer token.
+
+Production forwards to `api.rofoundry.com`, a custom domain in the same zone, which Cloudflare allows. Staging and previews forward to a cloud Worker on workers.dev, which needs the compatibility flag `global_fetch_strictly_public`. `wrangler.jsonc` sets that flag on `env.staging` only, so production's same-zone fetch passes the visitor's address to the API. [Client IP](cloud.md#before-launch) says how.
 
 | Stage      | Worker                  | Address                                                                 |
 | ---------- | ----------------------- | ----------------------------------------------------------------------- |
 | Staging    | `rofoundry-web-staging` | `https://rofoundry-web-staging.hephaistos-staging.workers.dev`          |
 | Production | `rofoundry-web`         | `https://rofoundry.com` and `https://www.rofoundry.com`, custom domains |
 
+The server answers a request on `www.rofoundry.com` with a 301 to `rofoundry.com`.
+
 **Deploy website** (`web-deploy.yml`) runs on every push to `main` that changes a file the site build reads: `apps/web`, the desktop renderer files it imports, the lockfile and the root configuration. Run it by hand from `main` for a change those paths miss.
 
-1. The `staging` job builds and smoke-tests the site with the staging `BASE_URL` as `VITE_CLOUD_ORIGIN`. It publishes to staging and compares `/` and `/sign-in` at `SITE_URL` with the build.
-2. The `production` job starts when staging passed. It rebuilds the same commit with the production `BASE_URL`, because the build embeds the cloud origin, and smoke-tests it again. It then publishes to `rofoundry.com` and compares the homepage on both `rofoundry.com` and `www.rofoundry.com` with the build.
+1. The `staging` job builds the site with `CLOUDFLARE_ENV=staging` and smoke-tests the build, served by `vite preview` on workerd. It publishes to staging and checks that `/` and `/sign-in` at `SITE_URL` load only scripts from this build.
+2. The `production` job starts when staging passed. It rebuilds the same commit without `CLOUDFLARE_ENV`, because the build embeds the environment and its `API_ORIGIN`, and smoke-tests it again. It then publishes to `rofoundry.com`, checks `/` and `/sign-in` there the same way, and checks that `www.rofoundry.com` answers a 301 to the same path on `rofoundry.com`.
 
 Each job holds its own concurrency group, so a newer merge replaces an older run still waiting for its turn. A run never cancels a deploy in progress. To keep a change off production, cancel the run before staging passes.
 
-The jobs use the `staging` and `production` [GitHub environments](#github-environments) and read `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `BASE_URL` and `SITE_URL` from them. Both jobs use `deployment: false`, so the site never adds a record to the deployment history that the cloud guards read.
+The server-rendered site must reach production before the cloud Worker that goes with it: that Worker has no CORS and emails links under the site's `/api/auth/*`, which the old static site cannot serve, while the new site works with the old Worker. The site deploys on merge and the cloud Worker by hand, so run Deploy cloud after Deploy website has finished. Sessions on `api.rofoundry.com` do not carry over to `rofoundry.com`, so signed-in users sign in once more.
+
+The jobs use the `staging` and `production` [GitHub environments](#github-environments) and read `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `SITE_URL` from them. Both jobs use `deployment: false`, so the site never adds a record to the deployment history that the cloud guards read.
 
 ## Pull request previews
 
@@ -282,7 +290,7 @@ Label a pull request `preview` to try it before it merges. [Preview](../.github/
 | Worker | Alchemy stage `pr-<number>`: its own Worker, its own D1 database with every migration, test Turnstile keys, no traces and no payments                | `https://rofoundry-cloud-pr-<number>.hephaistos-staging.workers.dev`       |
 | Site   | Cloudflare [Worker Preview](https://developers.cloudflare.com/workers/previews/) `pr-<number>` of `rofoundry-web-staging`, built against that Worker | `https://pr-<number>-rofoundry-web-staging.hephaistos-staging.workers.dev` |
 
-The Worker trusts only the site preview as `SITE_URL`, so sign-in and the device flow work across the pair. Its database starts empty. Its email goes through the staging Resend account, which delivers only to the account owner. A comment on the pull request gives both addresses.
+The Worker's `SITE_URL` is the site preview. The preview is built with `CLOUDFLARE_ENV=staging` and published with `--var API_ORIGIN:<the stage's Worker>`, so it forwards the API routes there, and sign-in and the device flow work across the pair. Its database starts empty. Its email goes through the staging Resend account, which delivers only to the account owner. A comment on the pull request gives both addresses.
 
 Closing the pull request or removing the label deletes the site preview and destroys the stage, database included. A preview does not touch the staging Worker, its database or its deployment history.
 
@@ -318,7 +326,7 @@ The smoke check has four parts.
 
 The smoke account is one account per stage that a maintainer creates once, by hand, on the site at `/sign-up`. On staging its address must be the address of the staging Resend account's owner. The first deploy of a stage fails its smoke check, because the smoke account does not exist yet. Create it, set `SMOKE_EMAIL` and `SMOKE_PASSWORD`, and re-run the job.
 
-The smoke check does not read mail. No deployed stage proves that a sign-up sends a verification link that points at `BASE_URL`. The local test proves it for the same bundle, and creating the smoke account proves it once per stage.
+The smoke check does not read mail. No deployed stage proves that a sign-up sends a verification link that points at `SITE_URL`. The local test proves it for the same bundle, and creating the smoke account proves it once per stage.
 
 The Worker gets no test-only route in either stage.
 
@@ -376,6 +384,7 @@ Still unproven, because each needs a live account:
 - That a Worker with a `send_email` binding deploys with the token permissions above.
 - That Cloudflare accepts a send from the production Worker.
 - The two production jobs. `production-plan` has only failed, for lack of configuration.
+- That the site's server rendering fits the Workers Free limit of 10 ms of CPU per request, which applies to the staging site and previews. Production is on Workers Paid.
 
 ## Order of work
 
@@ -386,7 +395,7 @@ Each step ends in a check that can run.
 3. **Add the workflows.** Done. `ci.yml` runs on every pull request. `cloud-deploy.yml` runs only by hand for now. With a push trigger, every merge to `main` would fail at `production-plan` until production is configured. Add `push` on `main` to the workflow after step 7.
 4. **Create staging.** Done. The first run deployed, and the second reported no changes.
 5. **Run the smoke check on staging.** Done. It passes with the staging smoke account, and Resend delivers its email.
-6. **Harden for production.** Store [rate limits](cloud.md#before-launch) in D1.
+6. **Harden for production.** Done. [Rate limits](cloud.md#built) use a Cloudflare rate limit binding.
 7. **Create production.** The paid account, its state store, the custom domain, the sending domain, the smoke account, and the two production environments. The first plan reported changes, so the first deploy went through the approval that production had then. Deployed on 17 December 2026 (UTC), without the smoke account. Until `SMOKE_EMAIL` and `SMOKE_PASSWORD` are set in `production`, its job fails at the smoke step after a successful apply.
 
 8. **Pull request previews.** A labeled pull request gets its own stage and site preview. See [Pull request previews](#pull-request-previews).

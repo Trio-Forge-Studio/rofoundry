@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
-import { main, compatibility, migrations, telemetryRateLimit, testTurnstile } from "./runtime.ts";
+import {
+  main,
+  compatibility,
+  migrations,
+  authRateLimit,
+  telemetryRateLimit,
+  testTurnstile,
+} from "./runtime.ts";
 import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
 import {
   getCompatibility,
@@ -160,6 +167,11 @@ export async function startLocal(
               type: "rate-limit",
               namespace: telemetryRateLimit.namespaceId,
               simple: telemetryRateLimit.simple,
+            },
+            AUTH_RATE_LIMIT: {
+              type: "rate-limit",
+              namespace: authRateLimit.namespaceId,
+              simple: authRateLimit.simple,
             },
           },
         },

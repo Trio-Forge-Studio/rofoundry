@@ -1,33 +1,39 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { auth, connectionError } from "@/auth";
 import { Alert, AuthForm, Name, Password } from "@/AuthForm";
 import { Label } from "@/components/ui/label";
-import { purchaseStatus, startPurchase, type PurchaseStatus } from "@/purchase";
+import { getPurchaseStatus, startPurchase, type PurchaseStatus } from "@/purchase";
 
-export const Route = createFileRoute("/_auth/account")({ component: Account });
-
-// Signing out empties the session before the page leaves for "/". The redirect for a signed-out visitor must not win that race.
-let signingOut = false;
+export const Route = createFileRoute("/_auth/account")({
+  validateSearch: (search: Record<string, unknown>): { purchase?: string | undefined } => ({
+    purchase: typeof search.purchase === "string" ? search.purchase : undefined,
+  }),
+  beforeLoad: ({ context, location }) => {
+    if (!context.session) throw redirect({ to: "/sign-in", search: { next: location.href } });
+    return { user: context.session.user };
+  },
+  loader: () => getPurchaseStatus(),
+  component: Account,
+});
 
 function Account() {
-  const { data: session, isPending, error } = auth.useSession();
-  useEffect(() => {
-    if (!isPending && !error && !session && !signingOut) location.replace("/sign-in?next=/account");
-  }, [isPending, error, session]);
-  if (error) return <Alert>{connectionError}</Alert>;
-  if (!session) return <p role="status">Checking your session…</p>;
-  const { name, email } = session.user;
+  const { user } = Route.useRouteContext();
+  const router = useRouter();
   return (
     <>
       <h1>Your account</h1>
-      <p>{email}</p>
+      <p>{user.email}</p>
       <AuthForm
-        defaultValues={{ name }}
+        defaultValues={{ name: user.name }}
         submit="Save name"
         done="Name saved."
-        action={async (value) => (await auth.updateUser({ name: value.name.trim() })).error}
+        action={async (value) => {
+          const { error } = await auth.updateUser({ name: value.name.trim() });
+          if (!error) await router.invalidate();
+          return error;
+        }}
       >
         {(Field) => <Field name="name">{(field) => <Name field={field} />}</Field>}
       </AuthForm>
@@ -81,49 +87,43 @@ function Account() {
         submit="Sign out"
         secondary
         action={async () => {
-          signingOut = true;
-          const result = await auth.signOut();
-          if (!result.error) location.replace("/");
-          else signingOut = false;
-          return result.error;
+          const { error } = await auth.signOut();
+          // A full load renders the home page on the server, signed out.
+          if (!error) location.replace("/");
+          return error;
         }}
       />
     </>
   );
 }
 
-// Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
-const confirming = () => new URLSearchParams(location.search).get("purchase") === "complete";
-
 function Purchases() {
-  const [status, setStatus] = useState<PurchaseStatus | "failed">();
-  const [waiting, setWaiting] = useState(confirming);
+  const [status, setStatus] = useState<PurchaseStatus | null>(Route.useLoaderData());
+  const owned = status?.owned ?? false;
+  // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
+  const confirming = Route.useSearch().purchase === "complete";
+  const [waiting, setWaiting] = useState(confirming && !owned);
   useEffect(() => {
     let stopped = false;
-    let attempts = 0;
-    const load = async () => {
-      const next = await purchaseStatus().catch(() => "failed" as const);
+    let attempts = 1;
+    const poll = async () => {
+      const next = await getPurchaseStatus().catch(() => null);
       if (stopped) return;
       setStatus(next);
-      const pending = confirming() && (next === "failed" || !next.owned) && ++attempts < 20;
+      const pending = !next?.owned && ++attempts < 20;
       setWaiting(pending);
-      if (pending) setTimeout(load, 2000);
+      if (pending) setTimeout(poll, 2000);
     };
-    void load();
+    if (confirming && !owned) setTimeout(poll, 2000);
     return () => {
       stopped = true;
     };
-  }, []);
+  }, [confirming, owned]);
 
   let body;
-  if (status === "failed") body = <Alert>{connectionError}</Alert>;
-  else if (!status || waiting) {
-    body = (
-      <p role="status">
-        {waiting ? "Thanks! Confirming your payment…" : "Checking your purchases…"}
-      </p>
-    );
-  } else if (status.owned) body = <p>You own the Rofoundry lifetime license.</p>;
+  if (waiting) body = <p role="status">Thanks! Confirming your payment…</p>;
+  else if (!status) body = <Alert>{connectionError}</Alert>;
+  else if (status.owned) body = <p>You own the Rofoundry lifetime license.</p>;
   else if (status.open) {
     body = (
       <div className="grid gap-4">

@@ -65,6 +65,11 @@ export function emailLink(origin: string, text: string) {
   return url;
 }
 
+// The site forwards /api/auth/* to the Worker, so a test opens a link to the site at the Worker.
+export function throughSite(origin: string, link: URL) {
+  return new URL(link.pathname + link.search, origin);
+}
+
 const client_id = "rofoundry-desktop";
 
 export function issueCode(origin: string, site: string) {
@@ -166,7 +171,7 @@ export async function signInFlow(
     return Schema.decodeUnknownSync(Schema.Struct({ user: CloudUser }))(await signup.json()).user;
   });
   const verification = await step("read verification email", async () =>
-    emailLink(origin, await newest(email)),
+    emailLink(site, await newest(email)),
   );
   await step("reject unverified sign-in", async () => {
     const unverified = await auth("sign-in/email", { email, password });
@@ -179,7 +184,7 @@ export async function signInFlow(
     assert.equal((await auth("device/approve", { userCode: user_code })).status, 401);
   });
   await step("verify email", async () => {
-    const verified = await fetch(verification, { redirect: "manual" });
+    const verified = await fetch(throughSite(origin, verification), { redirect: "manual" });
     assert.equal(verified.headers.get("location"), page.href + "&verified=1");
   });
   const cookie = await step("verified sign-in", async () => {
@@ -223,7 +228,8 @@ export async function signInFlow(
     assert.equal((await auth("request-password-reset", reset, testCaptcha)).status, 200);
   });
   const resetToken = await step("open password reset email", async () => {
-    const form = await fetch(emailLink(origin, await newest(email)), { redirect: "manual" });
+    const link = throughSite(origin, emailLink(site, await newest(email)));
+    const form = await fetch(link, { redirect: "manual" });
     const destination = new URL(form.headers.get("location") ?? "");
     assert.equal(destination.origin, site);
     assert.equal(destination.pathname, "/reset-password");

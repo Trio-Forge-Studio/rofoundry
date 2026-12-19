@@ -8,6 +8,8 @@ catalog:
   "@alchemy.run/cloudflare": 2.0.0-beta.88
   "@alchemy.run/sql": 2.0.0-beta.88
   "@alchemy.run/stripe": 2.0.0-beta.88
+  # The 1.x line: 2.x reads only cloudflare.config.ts and no longer deploys with Wrangler.
+  "@cloudflare/vite-plugin": 1.72.2
   "@cloudflare/workers-types": 5.20261208.1
   alchemy: 2.0.0-beta.88
   better-auth: 1.7.30
@@ -88,6 +90,9 @@ minimumReleaseAgeExclude:
   - "@openai/codex@0.177.1-darwin-arm64 || 0.177.1-darwin-x64 || 0.177.1-linux-arm64 || 0.177.1-linux-x64 || 0.177.1-win32-arm64 || 0.177.1-win32-x64 || 0.177.1"
 
 overrides:
+  # The Vite plugin pins Wrangler 4.171.0. Its peer range takes ours, so dev, preview and deploy share one workerd.
+  "@cloudflare/vite-plugin>wrangler": "catalog:"
+  "@cloudflare/vite-plugin>miniflare": "catalog:"
   koffi: "catalog:"
   effect: "catalog:"
   vite: "catalog:"

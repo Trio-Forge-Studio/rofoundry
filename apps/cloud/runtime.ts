@@ -9,6 +9,11 @@ export const telemetryRateLimit = {
   namespaceId: "1001",
   simple: { limit: 30, period: 60 },
 } as const;
+// Per visitor address and per path, so password guesses and email sends each have their own budget.
+export const authRateLimit = {
+  namespaceId: "1002",
+  simple: { limit: 10, period: 60 },
+} as const;
 
 export const stripeWebhookPath = "/v1/stripe/webhook";
 // Each of them changes whether a payment grants the license.
