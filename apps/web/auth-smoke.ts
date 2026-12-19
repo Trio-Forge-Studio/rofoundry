@@ -110,9 +110,9 @@ page.on("console", (message) => {
 const input = (name: string) => page.getByLabel(name, { exact: true });
 const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
 const link = (name: string) => page.getByRole("link", { name, exact: true }).click();
-const visible = (text: string) => page.getByText(text, { exact: true }).waitFor();
-// Links inside the site swap the page in place, so the old page stays until the new one renders.
-const heading = (name: string) => page.getByRole("heading", { name, exact: true }).waitFor();
+const visible = (text: string) => page.getByText(text, { exact: true }).first().waitFor();
+const heading = (name: string) =>
+  page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
 const hasChallenge = () =>
   page.frames().some((frame) => frame.url().startsWith("https://challenges.cloudflare.com/"));
 async function shot(name: string, layout: "mobile" | "desktop" = "mobile") {
@@ -123,7 +123,7 @@ async function shot(name: string, layout: "mobile" | "desktop" = "mobile") {
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
-  if (desktop)
+  if (desktop && (await page.locator("picture img").count()))
     await page.locator("picture img").evaluate((image: HTMLImageElement) => image.decode());
   const path = resolve("../../.headless/auth", name + (desktop ? "-desktop.png" : ".png"));
   await page.screenshot({ path, fullPage: true, animations: "disabled" });
@@ -234,6 +234,7 @@ assert.equal(new URL(page.url()).searchParams.get("next"), "/account");
 await shot("sign-in");
 const signedInResponse = page.waitForResponse(signInEndpoint);
 await signIn(password);
+await heading("Player");
 await visible(email);
 // The site's own response sets the session cookie, for the site's host only.
 assert.match((await (await signedInResponse).headerValue("set-cookie")) ?? "", /session_token=/);
@@ -249,19 +250,32 @@ async function readSession() {
   return { cookie: cookie.name + "=" + cookie.value, token };
 }
 const session = await readSession();
-assert.equal(await input("Name").inputValue(), "Player");
-assert(await input("Sign out other devices").isChecked());
+await visible("This browser");
+assert(await page.getByRole("button", { name: "Sign out other devices" }).isDisabled());
 await page.getByRole("button", { name: "Buy the lifetime license" }).waitFor();
 await shot("account");
 await click("Buy the lifetime license");
 await page.waitForURL(site + "/account?purchase=complete");
-await visible("Thanks! Confirming your payment…");
+await visible("Confirming your payment…");
 stripe.pay();
 const checkout = { id: stripe.state.session.id, object: "checkout.session" };
 const paid = await stripe.deliver(origin, "evt_paid", "checkout.session.completed", checkout);
 assert.equal(paid.status, 200);
-await visible("You own the Rofoundry lifetime license.");
+await visible("Rofoundry is yours.");
+await visible("€119.99");
+assert.equal(
+  await page.getByRole("link", { name: "Download for Windows" }).getAttribute("href"),
+  "https://download.rofoundry.com/win/Rofoundry-Setup-x64.exe",
+);
+assert.equal(
+  await page.getByRole("link", { name: "Receipt" }).getAttribute("href"),
+  "https://pay.stripe.com/receipts/local",
+);
+assert(await page.getByRole("button", { name: "Delete account" }).isDisabled());
 await shot("purchased");
+await page.setViewportSize({ width: 1280, height: 900 });
+await shot("purchased", "desktop");
+await page.setViewportSize({ width: 360, height: 800 });
 {
   // The server renders the navbar for the session, so it is right before any script runs.
   const home = await rendered("/", session.cookie);
@@ -288,9 +302,11 @@ await visible(email);
 assert(await page.evaluate(() => "stayed" in window), "Account must open without a page load");
 await page.goto(site + "/sign-in?next=//example.invalid");
 await page.waitForURL(site + "/account");
+await click("Edit");
 await input("Name").fill("Builder");
 await click("Save name");
-await visible("Name saved.");
+await heading("Builder");
+assert.equal(await input("Name").count(), 0);
 {
   // Start names a built server function by the SHA-256 of its file and handler, and refuses a
   // call that does not come from the site's own origin.
@@ -306,6 +322,7 @@ await visible("Name saved.");
   assert(!body.includes(session.token), "Session token in the session server function");
 }
 const changed = crypto.randomUUID();
+await click("Change");
 await input("Current password").fill(password);
 await input("New password").fill(changed);
 await input("Sign out other devices").uncheck();
@@ -313,14 +330,10 @@ const changeRequest = page.waitForRequest(site + "/api/auth/change-password");
 await click("Change password");
 assert.equal((await changeRequest).postDataJSON().revokeOtherSessions, false);
 await visible("Password changed.");
-assert.equal(await input("Current password").inputValue(), "");
-assert.equal(await input("New password").inputValue(), "");
-assert(await input("Sign out other devices").isChecked());
-assert.equal(await input("Name").inputValue(), "Builder");
+assert.equal(await input("Current password").count(), 0);
 await signOut();
 await signIn(changed);
-await visible(email);
-assert.equal(await input("Name").inputValue(), "Builder");
+await heading("Builder");
 const ended = (await readSession()).cookie;
 await signOut();
 // A cookie from a session that ended renders the signed-out navbar and redirects like none.
@@ -379,6 +392,16 @@ const token = await approvedToken(origin, code.device_code);
 const user = await me(origin, token);
 assert.equal(user.email, email);
 assert.equal(user.name, "Builder");
+// The approved desktop is listed on the account page, and signing it out ends its session.
+await page.goto(site + "/account");
+await visible("Rofoundry desktop");
+await page.setViewportSize({ width: 1280, height: 900 });
+await shot("devices", "desktop");
+await page.setViewportSize({ width: 360, height: 800 });
+await click("Sign out Rofoundry desktop");
+await page.getByText("Rofoundry desktop", { exact: true }).waitFor({ state: "detached" });
+const revoked = await fetch(origin + "/v1/me", { headers: { authorization: `Bearer ${token}` } });
+assert.equal(revoked.status, 401);
 const denied = await issueCode(origin, site);
 await page.goto(site + "/device");
 await input("Device code").fill(denied.user_code);
@@ -389,5 +412,5 @@ await visible("Device denied. You can close this page.");
 assert.deepEqual(errors, []);
 assert.deepEqual(apiRequests, [], "The browser must reach the API only through the site");
 console.log(
-  "Auth smoke passed. Server-rendered session, redirects, no token in pages, account, purchase, password change and reset, device approval, bearer /v1/me and denial.",
+  "Auth smoke passed. Server-rendered session, redirects, no token in pages, account, purchase, password change and reset, device approval and sign-out, bearer /v1/me and denial.",
 );

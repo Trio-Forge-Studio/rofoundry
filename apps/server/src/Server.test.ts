@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
 import {
+  LicenseRequired,
   ProjectId,
   ProjectArtwork,
   ProjectIcon,
@@ -13,10 +14,12 @@ import {
   rpcUrl,
 } from "@rofoundry/contracts";
 import { storyUrl } from "@rofoundry/contracts/ipc";
+import { hubProduct, sessionDigest, signLicense } from "@rofoundry/contracts/cloud";
 import { connect } from "@rofoundry/contracts/client";
 import { Diagnostics } from "@rofoundry/contracts/diagnostics";
 import * as Schema from "effect/Schema";
 import * as Deferred from "effect/Deferred";
+import * as Option from "effect/Option";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -28,7 +31,12 @@ import * as Worktrees from "./worktrees/Worktrees.ts";
 import { archive } from "./playtest/Evidence.ts";
 import { encodePng } from "./studio/Screenshot.ts";
 
-const startAt = (directory?: string, git = false, verify: Effect.Effect<void> = Effect.void) =>
+const startAt = (
+  directory?: string,
+  git = false,
+  verify: Effect.Effect<void> = Effect.void,
+  cloud: Pick<NonNullable<Parameters<typeof Server.layer>[4]>, "cloudOrigin" | "license"> = {},
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = directory ?? (yield* fs.makeTempDirectoryScoped());
@@ -46,6 +54,7 @@ const startAt = (directory?: string, git = false, verify: Effect.Effect<void> = 
             },
             Path.resolve(import.meta.dirname, "speech/engineWorker.ts"),
             {
+              ...cloud,
               threads: {
                 create: (project, id, title) =>
                   git
@@ -340,6 +349,54 @@ it.live("only the launcher credential can read the migrated database over WebSoc
     }
     const client = yield* connect(connection);
     assert.deepStrictEqual(yield* client.listProjects(), []);
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("refuses product calls until the account holds a license", () =>
+  Effect.gen(function* () {
+    const pair = yield* Effect.promise(() =>
+      crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]),
+    );
+    const base64 = (format: "pkcs8" | "raw", key: CryptoKey) =>
+      Effect.promise(async () =>
+        Buffer.from(await crypto.subtle.exportKey(format, key)).toString("base64"),
+      );
+    const signingKey = yield* base64("pkcs8", pair.privateKey);
+    const purchaseUrl = "https://example.test/account";
+    let owned = false;
+    const request: typeof fetch = async () => {
+      if (!owned) return Response.json({ purchaseUrl }, { status: 403 });
+      const iat = Math.floor(Date.now() / 1000);
+      const sid = await sessionDigest("session");
+      const claims = { sub: "u1", sid, products: [hubProduct], iat, exp: iat + 3600 };
+      return Response.json({ token: await signLicense(claims, signingKey) });
+    };
+    const store = (token: string | null) => ({
+      read: Effect.sync(() => token),
+      write: (next: string) => Effect.sync(() => void (token = next)),
+      remove: Effect.sync(() => void (token = null)),
+    });
+    const connection = yield* startAt(undefined, false, Effect.void, {
+      cloudOrigin: "https://api.example.test",
+      license: {
+        publicKey: yield* base64("raw", pair.publicKey),
+        session: store("session"),
+        saved: store(null),
+        request,
+      },
+    });
+    const client = yield* connect(connection);
+    assert.instanceOf(yield* Effect.flip(client.listProjects()), LicenseRequired);
+    assert.instanceOf(
+      yield* Effect.flip(Stream.runHead(client.watchThreadActivity())),
+      LicenseRequired,
+    );
+    const unlicensed = { state: "unlicensed", purchaseUrl } as const;
+    assert.deepStrictEqual(yield* Stream.runHead(client.watchLicense()), Option.some(unlicensed));
+    owned = true;
+    assert.deepStrictEqual(yield* client.checkLicense(), { state: "licensed" });
+    assert.deepStrictEqual(yield* client.listProjects(), []);
+    assert.isTrue(Option.isSome(yield* Stream.runHead(client.watchThreadActivity())));
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 

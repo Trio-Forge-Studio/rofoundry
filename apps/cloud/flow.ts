@@ -124,6 +124,13 @@ export function approvedToken(origin: string, device_code: string) {
   });
 }
 
+/** A desktop's bearer session for the account that `cookie` signs in. */
+export async function deviceSession(origin: string, site: string, cookie: string) {
+  const code = await issueCode(origin, site);
+  await approve(origin, code, cookie);
+  return approvedToken(origin, code.device_code);
+}
+
 export function sessionCookie(response: Response) {
   const value = response.headers
     .getSetCookie()

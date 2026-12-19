@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import {
   main,
   compatibility,
+  licenseKeyPair,
   migrations,
   authRateLimit,
   telemetryRateLimit,
@@ -76,6 +77,8 @@ export async function startLocal(
   stripe?: LocalStripe,
 ) {
   const key = crypto.randomUUID();
+  // Each local Worker signs licenses with its own key. `licenseKey` is what a hub build pins.
+  const license = await licenseKeyPair();
   const outboundService = {
     type: "fetcher" as const,
     handler: async (request: Request) => {
@@ -150,6 +153,7 @@ export async function startLocal(
             BASE_URL: { type: "text", value: `http://${host}:${port}` },
             EMAIL_FROM: { type: "text", value: from },
             EMAIL_PROVIDER: { type: "text", value: provider },
+            LICENSE_SIGNING_KEY: { type: "text", value: license.signingKey },
             ...(provider === "resend"
               ? { RESEND_API_KEY: { type: "text" as const, value: key } }
               : {
@@ -208,7 +212,7 @@ export async function startLocal(
         withExecutor: (apply) => apply(executor),
       }).pipe(Effect.provide(PlatformServices)),
     );
-    return worker;
+    return Object.assign(worker, { licenseKey: license.publicKey });
   } catch (error) {
     await worker.dispose();
     throw error;
@@ -231,4 +235,5 @@ if (import.meta.main) {
     process.env.SITE_URL,
   );
   console.log("Local Worker", (await worker.ready).origin);
+  console.log("License key", worker.licenseKey);
 }

@@ -315,13 +315,16 @@ const run = (
     if (Option.isSome(smoke)) {
       yield* Smoke.checkSplash(window, smoke.value);
       yield* splash.open;
-      const { pid } = yield* ready;
+      const server = yield* ready;
       const target = process.env.ROFOUNDRY_SMOKE_WSL;
       if (target && !distro && !engineError) {
         yield* Smoke.selectEngine(window, target);
         return yield* Deferred.await(next);
       }
-      return yield* Smoke.run(window, smoke.value, pid);
+      return yield* Smoke.run(window, smoke.value, server, {
+        electronVersion: app.versions.electron,
+        chromeVersion: app.versions.chrome,
+      });
     }
     return yield* Deferred.await(next);
   });

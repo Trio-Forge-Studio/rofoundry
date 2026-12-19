@@ -4,6 +4,7 @@ import {
   cleanupWaitMs,
   DictationId,
   SpeechError,
+  type LicenseRequired,
   type CleanupDictationInput,
   type DictationUpdate,
   type SpeechModelState,
@@ -87,7 +88,7 @@ export function composerPhase(view: DictationView, target: DraftKey): ComposerPh
   return phase;
 }
 
-export type SpeechFailure = SpeechError | RpcClientError.RpcClientError;
+export type SpeechFailure = SpeechError | LicenseRequired | RpcClientError.RpcClientError;
 
 /** The text around the insertion point that cleanup reads. */
 export interface ComposerContext {

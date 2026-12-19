@@ -1,9 +1,36 @@
 import assert from "node:assert/strict";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import { preview } from "vite-plus";
 
-import { checkAccessibility } from "./checks/a11y.ts";
+import { axeScan, checkAccessibility } from "./checks/a11y.ts";
 import { checkSeo } from "./checks/seo.ts";
+
+const LEGAL_PAGES = { "privacy-policy": "Privacy Policy", "terms-of-service": "Terms of Service" };
+
+async function checkLegalPages(
+  browser: Browser,
+  viewport: { width: number; height: number },
+  url: string,
+  path: string,
+) {
+  await Promise.all(
+    Object.entries(LEGAL_PAGES).map(async ([route, title]) => {
+      await using tab = await browser.newPage({ viewport, reducedMotion: "reduce" });
+      await tab.goto(new URL(route, url).href);
+      await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+      assert.equal(await tab.getByRole("heading", { level: 1 }).innerText(), title);
+      assert.equal(
+        await tab.locator('link[rel="canonical"]').getAttribute("href"),
+        `https://rofoundry.com/${route}`,
+      );
+      await (
+        await axeScan(tab)
+      )(route);
+      assert(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tab.screenshot({ path: `${path}-${route}.png`, fullPage: true });
+    }),
+  );
+}
 
 async function checkCrossing(page: Page, path: string) {
   const drift = await page.evaluate(async () => {
@@ -250,6 +277,7 @@ try {
         await page.getByRole("link", { name: "Back to top" }).click();
         await page.waitForFunction(() => scrollY === 0);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        if (reducedMotion === "reduce") await checkLegalPages(browser, viewport, url, path);
         assert.deepEqual(failures, []);
         process.stdout.write(
           `Web smoke passed at ${viewport.width}x${viewport.height}, motion ${reducedMotion}\n`,

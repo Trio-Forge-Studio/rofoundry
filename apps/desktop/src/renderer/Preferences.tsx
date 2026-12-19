@@ -1,6 +1,5 @@
 import { useMessages, type Messages, useLanguage, setLanguage } from "./i18n/runtime.ts";
 import { locales, type Language } from "./i18n/locales.ts";
-import { releaseChannel } from "@rofoundry/contracts/release";
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProviderModels } from "./ProviderModels.tsx";
@@ -19,8 +18,6 @@ import {
   KeyRound,
   FolderClosed,
   Info,
-  Check,
-  Copy,
   LoaderCircle,
   Mic,
   RefreshCw,
@@ -185,18 +182,7 @@ function settingsGroups(
           t.accountPage.signIn,
           t.accountPage.signOut,
         ),
-        entry(
-          "About",
-          Info,
-          t.track,
-          t.check,
-          t.copy,
-          t.storage,
-          t.folder,
-          t.database,
-          t.stable,
-          t.canary,
-        ),
+        entry("About", Info, t.version, t.track, t.check, t.stable, t.canary),
       ],
     },
   ];
@@ -824,46 +810,40 @@ function About() {
   const update = useAtomValue(updateAtom);
   const result = useAtomValue(appInfoAtom);
   const [saveFailed, setSaveFailed] = useState(false);
-  const [copied, copy] = useState(false);
   if (!AsyncResult.isSuccess(result))
     return (
       <p role="status" className="p-6 text-muted">
         {AsyncResult.isFailure(result) ? t.infoError : t.loading}
       </p>
     );
-  const app = result.value;
-  const runtime = [
-    ["Rofoundry", `${app.appVersion} (${releaseChannel})`],
-    ["Electron", app.electronVersion],
-    ["Chromium", app.chromeVersion],
-    ["Node.js", app.nodeVersion],
-    ["SQLite", app.sqliteVersion],
-  ];
   return (
     <div className="pref-content">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <h2>{t.app}</h2>
+      <div className="setting-group">
+        <div className="pref-line">
+          <div className="min-w-0">
+            <strong>{t.version}</strong>
+            <p className="font-mono break-all select-text">{result.value.appVersion}</p>
+            <p role="status">{updateMessage(t, update)}</p>
+          </div>
+          {update.status !== "unavailable" && update.status !== "ready" && (
+            <button
+              className="secondary shrink-0"
+              disabled={update.status === "checking" || update.status === "downloading"}
+              onClick={() => window.rofoundry.checkUpdate()}
+            >
+              <RefreshCw size={14} /> {update.status === "failed" ? t.retry : t.check}
+            </button>
+          )}
         </div>
-        <button
-          className="secondary"
-          onClick={async () => {
-            await navigator.clipboard.writeText(runtime.map((pair) => pair.join(" ")).join("\n"));
-            copy(true);
-          }}
-        >
-          {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? t.copied : t.copy}
-        </button>
-      </div>
-      <Details rows={runtime} />
-      <div className="mt-6 flex items-start justify-between gap-6">
-        <div>
-          <span className="font-medium">{t.track}</span>
-          <p className="mt-1 text-muted">{t.trackHint}</p>
-          {saveFailed && <p role="alert">{t.trackError}</p>}
-        </div>
-        <div className="shrink-0">
+        <div className="pref-line">
+          <div>
+            <strong>{t.track}</strong>
+            {saveFailed && (
+              <p role="alert" className="text-danger">
+                {t.trackError}
+              </p>
+            )}
+          </div>
           <Select<UpdateTrack>
             label={t.track}
             value={update.track}
@@ -878,39 +858,6 @@ function About() {
           />
         </div>
       </div>
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <p role="status" className="text-muted">
-          {updateMessage(t, update)}
-        </p>
-        {update.status !== "unavailable" && update.status !== "ready" && (
-          <button
-            className="secondary shrink-0"
-            disabled={update.status === "checking" || update.status === "downloading"}
-            onClick={() => window.rofoundry.checkUpdate()}
-          >
-            <RefreshCw size={14} /> {update.status === "failed" ? t.retry : t.check}
-          </button>
-        )}
-      </div>
-      <h2 className="mt-8 mb-4">{t.storage}</h2>
-      <Details
-        rows={[
-          [t.folder, app.dataDirectory],
-          [t.database, app.databasePath],
-        ]}
-      />
     </div>
-  );
-}
-function Details({ rows }: { rows: string[][] }) {
-  return (
-    <dl className="divide-y divide-line rounded-xl border border-line bg-panel/60">
-      {rows.map(([name, value]) => (
-        <div key={name} className="pref-line">
-          <dt className="shrink-0 font-medium">{name}</dt>
-          <dd className="text-right font-mono text-[13px] break-all text-muted">{value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }

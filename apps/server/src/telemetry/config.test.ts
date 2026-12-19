@@ -2,12 +2,16 @@ import { expect, it } from "vitest";
 import { cloudDefine, exportEnabled } from "./config.ts";
 
 const cloud = "https://cloud.example";
+const unlicensed = { ROFOUNDRY_BUILD_LICENSE_KEY: "null" };
 it("stamps only cloud origins and explicit loopback test ports", () => {
   for (const unset of [undefined, ""]) {
-    expect(cloudDefine(unset)).toEqual({ ROFOUNDRY_BUILD_CLOUD: "null" });
+    expect(cloudDefine(unset)).toEqual({ ROFOUNDRY_BUILD_CLOUD: "null", ...unlicensed });
   }
   for (const origin of [cloud, "http://127.0.0.1:8123", cloud + ":9443"]) {
-    expect(cloudDefine(origin + "/")).toEqual({ ROFOUNDRY_BUILD_CLOUD: JSON.stringify(origin) });
+    expect(cloudDefine(origin + "/")).toEqual({
+      ROFOUNDRY_BUILD_CLOUD: JSON.stringify(origin),
+      ...unlicensed,
+    });
   }
   for (const invalid of [
     " ",
@@ -23,6 +27,20 @@ it("stamps only cloud origins and explicit loopback test ports", () => {
     cloud + "#",
   ]) {
     expect(() => cloudDefine(invalid)).toThrow(/ROFOUNDRY_CLOUD_URL/);
+  }
+});
+
+it("stamps a license key only next to the Worker that signs for it", () => {
+  const key = "A".repeat(43) + "=";
+  const origin = { ROFOUNDRY_BUILD_CLOUD: JSON.stringify(cloud) };
+  expect(cloudDefine(cloud, key)).toEqual({
+    ...origin,
+    ROFOUNDRY_BUILD_LICENSE_KEY: JSON.stringify(key),
+  });
+  expect(cloudDefine(cloud, "")).toEqual({ ...origin, ...unlicensed });
+  expect(() => cloudDefine("", key)).toThrow(/ROFOUNDRY_CLOUD_URL/);
+  for (const invalid of ["short", "A".repeat(43), key + "A", "!" + key.slice(1)]) {
+    expect(() => cloudDefine(cloud, invalid)).toThrow(/ROFOUNDRY_LICENSE_KEY/);
   }
 });
 

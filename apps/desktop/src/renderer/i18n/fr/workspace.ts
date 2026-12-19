@@ -145,4 +145,11 @@ export const workspace = {
     working: (n: number) => agents(n) + (n > 1 ? " actifs" : " actif"),
     waiting: (n: number) => agents(n) + " en attente d’autorisation",
   },
+  license: {
+    signInTitle: "Connectez-vous à Rofoundry",
+    missingTitle: "Aucune licence sur ce compte",
+    openAccount: "Ouvrir mon compte",
+    offlineTitle: "Impossible de joindre Rofoundry",
+    offlineBody: "La licence de cet appareil a expiré.",
+  },
 } satisfies Messages["workspace"];

@@ -48,7 +48,7 @@ test(
     const owned = async () => (await status()).owned;
 
     expect((await fetch(origin + purchasePath)).status).toBe(401);
-    expect(await status()).toEqual({ open: true, owned: false });
+    expect(await status()).toEqual({ open: true, owned: false, license: null });
     expect((await purchase("POST")).status).toBe(403);
 
     const started = await purchase("POST", { origin: localSite });
@@ -103,7 +103,16 @@ test(
     expect((await stripe.deliver(origin, "evt_won", "charge.dispute.closed", dispute)).status).toBe(
       200,
     );
-    expect(await owned()).toBe(true);
+    expect(await status()).toEqual({
+      open: true,
+      owned: true,
+      license: {
+        purchasedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        amount: 11999,
+        currency: "eur",
+        receiptUrl: "https://pay.stripe.com/receipts/local",
+      },
+    });
     expect((await purchase("POST", { origin: localSite })).status).toBe(409);
 
     // A repeated event changes nothing and calls Stripe no more.

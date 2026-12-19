@@ -7,7 +7,16 @@ import { apiOrigin } from "@/cloud.server";
 export interface PurchaseStatus {
   open: boolean;
   owned: boolean;
+  license: {
+    purchasedAt: string;
+    amount: number | null;
+    currency: string | null;
+    receiptUrl: string | null;
+  } | null;
 }
+
+// The fixed link that each stable release rewrites. See publish-downloads.ts in apps/desktop.
+export const installerUrl = "https://download.rofoundry.com/win/Rofoundry-Setup-x64.exe";
 
 // Reads the visitor's purchases from the cloud Worker with the cookie of the current request.
 // Resolves to null when the cloud Worker cannot answer within 5 seconds.
@@ -20,7 +29,20 @@ export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
     }).catch(() => null);
     if (!response?.ok) return null;
     const body = await response.json().catch(() => null);
-    return body ? { open: body.open === true, owned: body.owned === true } : null;
+    if (!body) return null;
+    const { license } = body;
+    return {
+      open: body.open === true,
+      owned: body.owned === true,
+      license: license
+        ? {
+            purchasedAt: String(license.purchasedAt),
+            amount: typeof license.amount === "number" ? license.amount : null,
+            currency: typeof license.currency === "string" ? license.currency : null,
+            receiptUrl: typeof license.receiptUrl === "string" ? license.receiptUrl : null,
+          }
+        : null,
+    };
   },
 );
 

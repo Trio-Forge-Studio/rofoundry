@@ -3,6 +3,7 @@ import {
   CloudApi,
   CloudUserId,
   CurrentUser,
+  licensePath,
   purchasePath,
   Unauthorized,
 } from "@rofoundry/contracts/cloud";
@@ -19,12 +20,13 @@ import { HttpApiBuilder } from "effect/http-api";
 import { authRateLimit, stripeWebhookPath } from "../runtime.ts";
 import { purchaseStatus, startPurchase, stripeWebhook, type BillingEnv } from "./billing.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
+import { issueLicense, type LicenseEnv } from "./license.ts";
 import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
 import { resetPassword, verifyEmail } from "./templates.ts";
 import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 
-interface Env extends EmailEnv, TelemetryEnv, BillingEnv {
+interface Env extends EmailEnv, TelemetryEnv, BillingEnv, LicenseEnv {
   BASE_URL: string;
   SITE_URL: string;
   TURNSTILE_SITE_KEY: string;
@@ -151,6 +153,14 @@ async function purchase(request: Request, env: Env, auth: ReturnType<typeof make
   return startPurchase(env, session.user);
 }
 
+// Only a bearer session gets a license, so each token belongs to one signed-in desktop.
+async function license(request: Request, env: Env, auth: ReturnType<typeof makeAuth>) {
+  const authorization = request.headers.get("authorization") ?? "";
+  const current = await auth.api.getSession({ headers: new Headers({ authorization }) });
+  if (!current) return Response.json({ message: "Sign in to continue." }, { status: 401 });
+  return issueLicense(env, current.session);
+}
+
 let auth: ReturnType<typeof makeAuth>;
 let router: ReturnType<typeof api>;
 
@@ -161,6 +171,7 @@ export default {
     if (pathname === stripeWebhookPath && request.method === "POST")
       return stripeWebhook(request, env);
     auth ??= makeAuth(env);
+    if (pathname === licensePath && request.method === "POST") return license(request, env, auth);
     router ??= api(auth, env.TURNSTILE_SITE_KEY);
     if (pathname === purchasePath) return purchase(request, env, auth);
     if (!pathname.startsWith("/api/auth/")) return router.handler(request);

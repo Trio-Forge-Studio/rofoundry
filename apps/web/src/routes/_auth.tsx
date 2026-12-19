@@ -15,6 +15,10 @@ export const Route = createFileRoute("/_auth")({
 
 function AccountLayout() {
   const matchRoute = useMatchRoute();
+  // The account page draws its own bar and columns.
+  if (matchRoute({ to: "/account" })) {
+    return <Outlet />;
+  }
   const logo = (
     <Link className="flex min-h-11 w-fit items-center" to="/" aria-label="Rofoundry home">
       <img
@@ -37,7 +41,7 @@ function AccountLayout() {
       <Outlet />
     </div>
   );
-  if (matchRoute({ to: "/account" }) || matchRoute({ to: "/device" })) {
+  if (matchRoute({ to: "/device" })) {
     return (
       <main className="mx-auto mt-[clamp(2rem,10svh,7rem)] mb-16 grid max-w-[27.5rem] gap-10 px-5">
         {logo}

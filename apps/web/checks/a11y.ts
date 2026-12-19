@@ -27,10 +27,10 @@ async function waitForVisibleFocus(control: Locator) {
     .catch(() => assert.fail(`Expected visible keyboard focus on ${String(control)}`));
 }
 
-export async function checkAccessibility(page: Page) {
-  const url = page.url();
+/** Returns a scan that fails on any WCAG 2.2 AA violation axe finds in the page as it is then. */
+export async function axeScan(page: Page) {
   await page.addScriptTag({ content: axe.source });
-  const scan = async (state: string) => {
+  return async (state: string) => {
     const issues = await page.evaluate(async () => {
       const result = await window.axe.run({
         runOnly: {
@@ -45,6 +45,11 @@ export async function checkAccessibility(page: Page) {
     });
     assert.deepEqual(issues, [], state);
   };
+}
+
+export async function checkAccessibility(page: Page) {
+  const url = page.url();
+  const scan = await axeScan(page);
   await scan("load");
   assert.equal(await page.getByRole("banner").count(), 1);
   assert.equal(await page.getByRole("main").count(), 1);

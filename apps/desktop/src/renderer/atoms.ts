@@ -73,7 +73,6 @@ const makeClient = Effect.gen(function* () {
     catch: (cause) => new BootstrapError({ cause }),
   }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(DesktopBootstrap)));
   const client = yield* connect(connection);
-  yield* syncAgentModels(client.setAgentModels);
   yield* log("session.ready");
   return { client, desktop };
 }).pipe(Effect.withSpan("Session.bootstrap"));
@@ -99,6 +98,20 @@ export const appInfoAtom = runtime
     }),
   )
   .pipe(Atom.keepAlive);
+
+export const licenseAtom = runtime
+  .atom(Stream.unwrap(Session.useSync(({ client }) => client.watchLicense())))
+  .pipe(Atom.keepAlive);
+export const checkLicenseAtom = runtime.fn(() =>
+  Session.use(({ client }) => client.checkLicense()),
+);
+export const openLicensePageAtom = runtime.fn(() =>
+  Session.use(({ client }) => client.openLicensePage()),
+);
+// The server refuses the model settings without a license, so the licensed workspace sends them.
+export const agentModelsAtom = runtime.atom(
+  Session.use(({ client }) => syncAgentModels(client.setAgentModels)),
+);
 
 export const engineAtom = runtime.atom(Session.useSync(({ desktop }) => desktop));
 export const telemetrySettingAtom = runtime.atom(

@@ -67,11 +67,15 @@ export const GenerationKeyReply = Schema.Struct({
   ]),
 });
 
-/** The server asks the desktop to read, save or remove the encrypted cloud session token. */
+/**
+ * The server asks the desktop to read, save or remove an encrypted cloud token: the session
+ * token, or in the `license` slot the license token.
+ */
 export const CloudSessionRequest = Schema.Struct({
   type: Schema.Literal("cloud-session"),
   nonce: Schema.String.check(Schema.isUUID()),
   origin: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+  slot: Schema.optionalKey(Schema.Literal("license")),
   action: Schema.Literals(["read", "write", "remove"]),
   token: Schema.optionalKey(secret),
 });

@@ -8,11 +8,15 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { Check, Copy, LoaderCircle, RefreshCw, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Session, runtime } from "./atoms.ts";
+import { Session, licenseAtom, runtime } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
 
-export const accountAtom = runtime.atom(Session.use(({ client }) => client.accountStatus()));
-const signOutAtom = runtime.fn(() => Session.use(({ client }) => client.accountSignOut()));
+// Signing in or out changes the license, so the account is read again with it.
+export const accountAtom = runtime.atom((get) => {
+  get(licenseAtom);
+  return Session.use(({ client }) => client.accountStatus());
+});
+export const signOutAtom = runtime.fn(() => Session.use(({ client }) => client.accountSignOut()));
 // One atom per attempt: unmounting the attempt interrupts the poll on the server.
 const signInAttempt = () =>
   runtime
@@ -20,7 +24,7 @@ const signInAttempt = () =>
     .pipe(Atom.setIdleTTL(0));
 
 const isAccountError = Schema.is(AccountError);
-const reason = (cause: Cause.Cause<unknown>): AccountFailure => {
+export const reason = (cause: Cause.Cause<unknown>): AccountFailure => {
   const error = Cause.squash(cause);
   return isAccountError(error) ? error.reason : "failed";
 };
@@ -131,11 +135,10 @@ export function AccountSettings() {
   );
 }
 
-function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }) {
-  const t = useMessages().settings.accountPage;
+/** One sign-in attempt. It gives the code to show, then calls `finish` with the failure, or null. */
+export function useSignIn(finish: (failure: AccountFailure | null) => void) {
   const [source] = useState(signInAttempt);
   const result = useAtomValue(source);
-  const [copied, setCopied] = useState(false);
   const step = AsyncResult.isSuccess(result) ? result.value : undefined;
   const failure = AsyncResult.isFailure(result) ? reason(result.cause) : null;
   const done = step?.step === "signedIn";
@@ -143,10 +146,17 @@ function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }
     if (done) finish(null);
     else if (failure) finish(failure);
   }, [done, failure, finish]);
+  return step?.step === "code" ? step : undefined;
+}
+
+function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }) {
+  const t = useMessages().settings.accountPage;
+  const step = useSignIn(finish);
+  const [copied, setCopied] = useState(false);
 
   return (
     <div className="setting-group">
-      {step?.step === "code" ? (
+      {step ? (
         <>
           <div className="pref-line flex-wrap">
             <div className="min-w-0">

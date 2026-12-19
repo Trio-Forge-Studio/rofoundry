@@ -14,10 +14,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { host, inLinuxEngine } from "../wsl/Channel.ts";
+import { appVersion } from "../telemetry/config.ts";
 import { openUrl } from "./Browser.ts";
 
 export const clientId = "rofoundry-desktop";
 const fail = (reason: AccountFailure) => new AccountError({ reason });
+// The Worker stores it with the session, so the account page can name this app in its device list.
+export const userAgent = `Rofoundry/${appVersion}`;
 
 export interface SessionStore {
   readonly read: Effect.Effect<string | null, AccountError>;
@@ -26,8 +29,11 @@ export interface SessionStore {
 }
 
 const isReply = Schema.is(CloudSessionReply);
-/** The desktop keeps the token encrypted. The server holds it only for the call that needs it. */
-export function desktopStore(origin: string): SessionStore {
+/**
+ * The desktop keeps the token encrypted. The server holds it only for the call that needs it.
+ * The `license` slot keeps the license token that the session earned.
+ */
+export function desktopStore(origin: string, slot?: "license"): SessionStore {
   const call = (action: CloudSessionRequest["action"], token?: string) =>
     Effect.callback<string | null, AccountError>((resume) => {
       const unavailable = () => resume(Effect.fail(fail("storage")));
@@ -37,6 +43,7 @@ export function desktopStore(origin: string): SessionStore {
         nonce: randomUUID(),
         origin,
         action,
+        ...(slot ? { slot } : {}),
         ...(token === undefined ? {} : { token }),
       };
       const receive = (message: unknown) => {
@@ -64,7 +71,7 @@ export function desktopStore(origin: string): SessionStore {
   };
 }
 
-const browse = (url: string) =>
+export const browse = (url: string) =>
   Effect.promise(() =>
     (inLinuxEngine ? host(Schema.Boolean, "browse", [url]) : openUrl(url)).catch(() => false),
   );
@@ -90,11 +97,15 @@ export function make({
   request?: typeof fetch;
   open?: (url: string) => Effect.Effect<boolean>;
 }) {
-  const send = (path: string, init: RequestInit = {}) =>
+  const send = (
+    path: string,
+    init: Omit<RequestInit, "headers"> & { headers?: Record<string, string> } = {},
+  ) =>
     Effect.tryPromise({
       try: (signal) =>
         request(origin + path, {
           ...init,
+          headers: { "user-agent": userAgent, ...init.headers },
           redirect: "error",
           signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
         }),

@@ -2,6 +2,7 @@ import {
   main,
   compatibility,
   customDomain,
+  databaseName,
   migrations,
   stripeEvents,
   stripeWebhookPath,
@@ -95,6 +96,12 @@ const billingBindings = Effect.fnUntraced(function* (stage: string, baseUrl: str
   return { STRIPE_SECRET_KEY: key, ...(yield* stripeCatalog(baseUrl)) };
 });
 
+// Without LICENSE_SIGNING_KEY a stage issues no license, and a hub built to need one stays locked.
+const licenseBindings = Effect.gen(function* () {
+  const key = yield* Config.Redacted("LICENSE_SIGNING_KEY").pipe(Config.withDefault(undefined));
+  return key && Redacted.value(key) ? { LICENSE_SIGNING_KEY: key } : {};
+});
+
 export default Alchemy.Stack(
   "Rofoundry",
   {
@@ -127,7 +134,7 @@ export default Alchemy.Stack(
         ? { RESEND_API_KEY: yield* secret("RESEND_API_KEY") }
         : { EMAIL: yield* Cloudflare.Email.SendEmail("EMAIL") };
     const DB = yield* Cloudflare.D1.Database("Auth", {
-      name: `rofoundry-auth-${stage}`,
+      name: databaseName(stage),
       migrations,
     });
     // The release workflow writes installers and update feeds here, and every build reads them
@@ -162,6 +169,7 @@ export default Alchemy.Stack(
         TURNSTILE_SECRET_KEY: widget.secret,
         ...(yield* traceBindings(stage)),
         ...(yield* billingBindings(stage, env.BASE_URL)),
+        ...(yield* licenseBindings),
         EMAIL_PROVIDER: provider,
         DB,
         TELEMETRY_RATE_LIMIT: Cloudflare.RateLimit("TELEMETRY_RATE_LIMIT", telemetryRateLimit),
