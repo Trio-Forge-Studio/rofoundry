@@ -7,6 +7,7 @@ import {
   type Thread,
   type ThreadStatus,
   type ThreadId,
+  type TurnImage,
   type TurnOptions,
   ThreadError,
 } from "@rofoundry/contracts";
@@ -29,11 +30,21 @@ export type Prompt = {
   readonly prompt: string;
   readonly restart?: boolean;
   readonly senderThreadId?: ThreadId;
+  readonly images?: ReadonlyArray<TurnImage>;
 };
 
-export function promptMessage(id: string, { prompt, senderThreadId, restart }: Prompt): Message {
+export function promptMessage(
+  id: string,
+  { prompt, senderThreadId, restart, images }: Prompt,
+): Message {
   if (restart) return { id, kind: "notice", text: "Continuing after the server restarted." };
-  return { id, kind: "user", text: prompt, ...(senderThreadId && { senderThreadId }) };
+  return {
+    id,
+    kind: "user",
+    text: prompt,
+    ...(senderThreadId && { senderThreadId }),
+    ...(images?.length && { images }),
+  };
 }
 
 export type Run = (

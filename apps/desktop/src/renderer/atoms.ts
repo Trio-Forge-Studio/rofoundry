@@ -9,11 +9,10 @@ import type {
   ProjectId,
   ProjectSettings,
   PublishTarget,
-  ThreadId,
   StartThreadInput,
   TurnInput,
 } from "@rofoundry/contracts";
-import { ThreadError } from "@rofoundry/contracts";
+import { ThreadError, ThreadId } from "@rofoundry/contracts";
 import { connect } from "@rofoundry/contracts/client";
 import { Diagnostics, log } from "@rofoundry/contracts/diagnostics";
 import * as Context from "effect/Context";
@@ -171,6 +170,14 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
     Session.use(({ client }) => client.readHistory({ threadId, ...input })),
   ),
 );
+/** The base64 bytes of an image sent with a turn, keyed by `<thread>/<image>`. */
+export const turnImageAtom = Atom.family((key: string) => {
+  const [thread = "", imageId = ""] = key.split("/");
+  const threadId = ThreadId.make(thread);
+  return runtime
+    .atom(Session.use(({ client }) => client.turnImage({ threadId, imageId })))
+    .pipe(Atom.setIdleTTL("5 minutes"));
+});
 export const startThreadAtom = Atom.family((id: DraftId) =>
   runtime
     .fn((input: StartThreadInput & { projectId: ProjectId }, { registry }) =>

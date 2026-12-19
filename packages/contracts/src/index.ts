@@ -181,9 +181,32 @@ export const Thread = Schema.Struct({
   createdAt: Schema.String,
 });
 export type Thread = typeof Thread.Type;
+export const turnImageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+export const maxTurnImages = 8;
+/** Keeps the base64 of one image under the 5 MB that the Claude API accepts. */
+export const maxTurnImageBytes = 3.5 * 1024 * 1024;
+const imageName = Schema.String.check(Schema.isMaxLength(255));
+/** An image as the composer sends it. The server reads its type from the bytes. */
+export const TurnImageUpload = Schema.Struct({
+  name: imageName,
+  data: Schema.NonEmptyString.check(Schema.isMaxLength(Math.ceil(maxTurnImageBytes / 3) * 4)),
+});
+export type TurnImageUpload = typeof TurnImageUpload.Type;
+/** An image the server stored with a turn. `turnImage` reads its bytes. */
+export const TurnImage = Schema.Struct({
+  id: Schema.String.check(
+    Schema.isPattern(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:png|jpg|gif|webp)$/),
+  ),
+  name: imageName,
+  mimeType: Schema.Literals(turnImageTypes),
+});
+export type TurnImage = typeof TurnImage.Type;
 export const TurnInput = Schema.Struct({
   suggestNextPrompt: Schema.optionalKey(Schema.Literal(true)),
   prompt: Schema.NonEmptyString,
+  images: Schema.optionalKey(
+    Schema.Array(TurnImageUpload).check(Schema.isMaxLength(maxTurnImages)),
+  ),
   ...TurnOptions.fields,
 });
 export type TurnInput = typeof TurnInput.Type;
@@ -210,6 +233,7 @@ export const Message = Schema.Struct({
   text: Schema.String,
   detail: Schema.optionalKey(Schema.String),
   usage: Schema.optionalKey(TurnUsage),
+  images: Schema.optionalKey(Schema.Array(TurnImage)),
 });
 export type Message = typeof Message.Type;
 
@@ -566,6 +590,11 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("sendMessage", {
     payload: { ...thread, ...TurnInput.fields },
+    error: ThreadError,
+  }),
+  Rpc.make("turnImage", {
+    payload: { ...thread, imageId: TurnImage.fields.id },
+    success: Schema.String,
     error: ThreadError,
   }),
   Rpc.make("mapReview", {

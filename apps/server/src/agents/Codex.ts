@@ -188,7 +188,13 @@ export async function exchange(
           method: "turn/start",
           params: {
             threadId,
-            input: [{ type: "text", text: clean(input.prompt), text_elements: [] }],
+            input: [
+              { type: "text", text: clean(input.prompt), text_elements: [] },
+              ...(input.images ?? []).map(({ mimeType, data }) => ({
+                type: "image",
+                url: `data:${mimeType};base64,${data}`,
+              })),
+            ],
             model: input.model,
             effort: input.effort,
             serviceTier: input.fast ? "priority" : null,

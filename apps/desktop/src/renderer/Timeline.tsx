@@ -28,6 +28,7 @@ import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
 import { MessageText } from "./FileChip.tsx";
+import { TurnImages } from "./TurnImages.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
   describeActivity,
@@ -246,9 +247,11 @@ function UserText({ projectId, text }: { projectId: ProjectId; text: string }) {
 const MessageRow = memo(function MessageRow({
   message,
   projectId,
+  threadId,
 }: {
   readonly message: StandaloneMessage;
   readonly projectId: ProjectId;
+  readonly threadId: ThreadId;
 }) {
   const messages = useMessages();
   const t = messages.threads;
@@ -256,17 +259,22 @@ const MessageRow = memo(function MessageRow({
   switch (kind) {
     case "user":
       return (
-        <p
-          data-message
-          className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"
-        >
-          {message.senderThreadId ? (
-            <Sender projectId={projectId} id={message.senderThreadId} />
-          ) : (
-            <span className="sr-only">{t.you} </span>
-          )}
-          <UserText projectId={projectId} text={text} />
-        </p>
+        <>
+          {message.images?.length ? (
+            <TurnImages threadId={threadId} images={message.images} />
+          ) : null}
+          <p
+            data-message
+            className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"
+          >
+            {message.senderThreadId ? (
+              <Sender projectId={projectId} id={message.senderThreadId} />
+            ) : (
+              <span className="sr-only">{t.you} </span>
+            )}
+            <UserText projectId={projectId} text={text} />
+          </p>
+        </>
       );
     case "assistant":
       return <Reply text={text} />;
@@ -317,6 +325,7 @@ const History = memo(
     messages,
     activeToolIds,
     projectId,
+    threadId,
     older,
     start,
     end,
@@ -324,6 +333,7 @@ const History = memo(
     readonly messages: readonly Message[];
     readonly activeToolIds: readonly string[];
     readonly projectId: ProjectId;
+    readonly threadId: ThreadId;
     readonly older: readonly Message[] | undefined;
     readonly start: number;
     readonly end: number;
@@ -333,7 +343,7 @@ const History = memo(
       message.kind === "activity" ? (
         <ActivityGroup key={message.id} events={message.events} activeToolIds={activeToolIds} />
       ) : (
-        <MessageRow projectId={projectId} key={message.id} message={message} />
+        <MessageRow projectId={projectId} threadId={threadId} key={message.id} message={message} />
       ),
     );
   },
@@ -462,6 +472,7 @@ export function Timeline({
             )}
             <History
               projectId={projectId}
+              threadId={threadId}
               messages={messages}
               activeToolIds={working ? conversation.activeToolIds : []}
               older={older?.messages}

@@ -11,6 +11,7 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 import type { ProjectView } from "./projectViews.tsx";
 import { readWorkspaceValue, workspaceValue } from "./workspaceStorage.ts";
+import { draftImages, unsentImages } from "./draftImages.ts";
 
 import {
   addPanel,
@@ -141,15 +142,16 @@ export function draftProject(id: DraftId) {
 
 /**
  * Decides whether hiding a draft's panel keeps the draft in the drafts list.
- * A draft with text, or with dictated text still on the way, stays. Hiding
- * forgets the setup of any other draft.
+ * A draft with text or images, or with dictated text still on the way, stays.
+ * Hiding forgets the setup of any other draft.
  */
 export function keepHiddenDraft(
   registry: AtomRegistry.AtomRegistry,
   id: DraftId,
   dictating: boolean,
 ) {
-  const keep = dictating || !!registry.get(draftMessage(id));
+  const keep =
+    dictating || !!registry.get(draftMessage(id)) || registry.get(draftImages(id)).length > 0;
   if (!keep) registry.set(draftSetup(id), undefined);
   return keep;
 }
@@ -170,6 +172,8 @@ export function acceptStartedThread(
 ) {
   const draft = draftMessage(id);
   if (registry.get(draft) === input.prompt) registry.set(draft, undefined);
+  const images = draftImages(id);
+  registry.set(images, unsentImages(registry.get(images), input.images));
   registry.set(turnSettings(thread.id), registry.get(draftSetup(id))?.settings);
   registry.set(draftSetup(id), undefined);
   const atom = projectPanels(thread.projectId);

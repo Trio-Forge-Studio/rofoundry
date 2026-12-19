@@ -55,6 +55,11 @@ const setup = Effect.fnUntraced(function* (
     discard: () => Effect.void,
     generateTitle,
     run,
+    images: {
+      save: () => Effect.die("Unexpected images"),
+      read: () => Effect.die("Unexpected image read"),
+      discard: () => Effect.void,
+    },
   };
   const catalog = agentCatalog(info);
   const enabled = { enabled: true, hidden: [], custom: [] };

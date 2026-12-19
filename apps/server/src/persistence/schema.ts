@@ -1,4 +1,4 @@
-import type { ReasoningEffort, TurnOptions } from "@rofoundry/contracts";
+import type { ReasoningEffort, TurnImage, TurnOptions } from "@rofoundry/contracts";
 import { isNotNull } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
@@ -73,6 +73,7 @@ export const turns = sqliteTable(
       .notNull()
       .references(() => threads.id),
     prompt: text().notNull(),
+    images: text({ mode: "json" }).$type<ReadonlyArray<TurnImage>>(),
     senderThreadId: text().references(() => threads.id),
     taskState: text({ enum: ["waiting", "finished"] }),
     options: text({ mode: "json" }).$type<TurnOptions>(),
