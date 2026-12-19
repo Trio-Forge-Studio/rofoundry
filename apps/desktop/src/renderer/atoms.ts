@@ -224,8 +224,10 @@ export const takeQueuedAtom = Atom.family((threadId: ThreadId) =>
       Effect.gen(function* () {
         const images = draftImages(threadId);
         const stored = message.images ?? [];
-        const held = registry.get(images).length + registry.get(preparingImages(threadId));
-        if (held + stored.length > maxTurnImages) {
+        const full = () =>
+          registry.get(images).length + registry.get(preparingImages(threadId)) + stored.length >
+          maxTurnImages;
+        if (full()) {
           registry.set(imageProblem(threadId), "count");
           return;
         }
@@ -238,11 +240,18 @@ export const takeQueuedAtom = Atom.family((threadId: ThreadId) =>
             ]).pipe(Effect.map(([url, thumbnail]) => storedImage(image, url, thumbnail))),
           { concurrency: 4 },
         );
+        // Images added to the composer while these were read leave the message in the queue.
+        if (full()) {
+          registry.set(imageProblem(threadId), "count");
+          return;
+        }
         yield* client.removeQueuedMessage({ threadId, id: message.id });
         const text = draftMessage(threadId);
         const current = registry.get(text);
         registry.set(text, current ? current + "\n\n" + message.prompt : message.prompt);
-        registry.set(images, [...registry.get(images), ...taken].slice(0, maxTurnImages));
+        const all = [...registry.get(images), ...taken];
+        if (all.length > maxTurnImages) registry.set(imageProblem(threadId), "count");
+        registry.set(images, all.slice(0, maxTurnImages));
       }),
     ),
   ),

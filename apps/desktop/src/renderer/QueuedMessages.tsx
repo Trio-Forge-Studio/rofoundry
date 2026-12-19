@@ -1,9 +1,9 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ThreadId } from "@rofoundry/contracts";
 import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowUp, Check, Image, Pencil, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 
 import {
   conversationAtom,
@@ -29,6 +29,7 @@ export function QueuedMessages({
   readonly restore: (prompt: string) => void;
 }) {
   const t = useMessages().workspace;
+  const registry = useContext(RegistryContext);
   const queue = useAtomValue(conversationAtom(threadId), (result) =>
     AsyncResult.isSuccess(result) ? result.value : undefined,
   );
@@ -61,6 +62,15 @@ export function QueuedMessages({
     close();
     if (!editing.prompt.trim() || (await handle(edit(editing)))) return;
     edited.current = undefined;
+    const now = registry.get(conversationAtom(threadId));
+    const waiting =
+      AsyncResult.isSuccess(now) && now.value.queued.some((message) => message.id === editing.id);
+    // An edit that was not saved stays open. When its message went out meanwhile, the text goes
+    // to the composer.
+    if (waiting) {
+      setEditing(editing);
+      return;
+    }
     restore(editing.prompt);
     field?.focus();
   };
@@ -84,6 +94,9 @@ export function QueuedMessages({
         className="thread-queue-edit"
         rows={Math.min(6, editing.prompt.split("\n").length)}
         value={editing.prompt}
+        onFocus={({ currentTarget }) =>
+          currentTarget.setSelectionRange(currentTarget.value.length, currentTarget.value.length)
+        }
         onChange={(event) => setEditing({ id: editing.id, prompt: event.target.value })}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;

@@ -100,7 +100,7 @@ const assistantBatchMs = 50;
 export const steerWait = "2 seconds";
 export type Steered = {
   readonly taken: boolean;
-  readonly later?: Effect.Effect<boolean>;
+  readonly later?: Deferred.Deferred<boolean>;
 };
 
 export function conversation(
@@ -238,12 +238,11 @@ export function conversation(
         () => settle(steering === target),
         () => settle(false),
       );
-      const later = Deferred.await(answer);
-      return later.pipe(
+      return Deferred.await(answer).pipe(
         Effect.timeoutOption(steerWait),
         Effect.map(
           Option.match({
-            onNone: (): Steered => ({ taken: false, later }),
+            onNone: (): Steered => ({ taken: false, later: answer }),
             onSome: (taken): Steered => ({ taken }),
           }),
         ),

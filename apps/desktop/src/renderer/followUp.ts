@@ -22,6 +22,15 @@ export function enterKey(
 }
 
 /**
+ * The draft once a message is sent. The composer stays open while the message is on its way, so
+ * what was typed after it stays.
+ */
+export function unsentText(draft: string | undefined, sent: string) {
+  if (!draft?.startsWith(sent)) return draft;
+  return draft.slice(sent.length).trimStart() || undefined;
+}
+
+/**
  * Reads which way a submit sends, from the flag the alternate key sets for one submit. A submit
  * that is put off, for a dictation or for images still being prepared, runs `later` instead, which
  * submits again the same way.

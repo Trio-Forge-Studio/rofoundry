@@ -98,7 +98,7 @@ import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { DictationButton, VoiceIsland } from "./VoiceIndicator.tsx";
 import { Timeline } from "./Timeline.tsx";
 import { QueuedMessages } from "./QueuedMessages.tsx";
-import { followUpFor, submitWay } from "./followUp.ts";
+import { followUpFor, submitWay, unsentText } from "./followUp.ts";
 import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 
@@ -605,6 +605,7 @@ function Composer({
   settings,
   configure,
   pending,
+  posting = false,
   paused = false,
   suggestion,
   delegated = false,
@@ -620,6 +621,8 @@ function Composer({
   settings: TurnOptions;
   configure: (options: TurnOptions) => void;
   pending: boolean;
+  /** A message is on its way. Another one waits for it, and the editor stays open and focused. */
+  posting?: boolean;
   paused?: boolean;
   suggestion?: Conversation["suggestion"];
   delegated?: boolean;
@@ -650,7 +653,7 @@ function Composer({
   const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
   const composer = useRef<HTMLDivElement>(null);
   const intake = useImageIntake(draftKey);
-  const ready = pref.enabled && !unavailable && !pending && !paused;
+  const ready = pref.enabled && !unavailable && !pending && !posting && !paused;
   const idle = ready && !running;
   const suggest = prefs.suggestNextPrompt && !delegated;
   const canSend = ready && hasDraft;
@@ -669,7 +672,7 @@ function Composer({
   return (
     <form
       className="flex flex-col gap-3"
-      aria-busy={pending}
+      aria-busy={pending || posting}
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -988,7 +991,8 @@ function Chat({
           defaults={thread.defaultModel ? { model: thread.defaultModel } : undefined}
           settings={settings}
           configure={configure}
-          pending={pending || posting || !!state}
+          pending={pending || !!state}
+          posting={posting}
           paused={!!thread.paused}
           delegated={!!thread.parentThreadId}
           suggestion={suggestion}
@@ -996,7 +1000,7 @@ function Chat({
           onSend={async (message, followUp) => {
             pinned.current = true;
             if (await post(send({ ...message, followUp }))) {
-              setDraft((current) => (current === message.prompt ? undefined : current));
+              setDraft((current) => unsentText(current, message.prompt));
               setImages((current) => unsentImages(current, message.images));
             }
           }}

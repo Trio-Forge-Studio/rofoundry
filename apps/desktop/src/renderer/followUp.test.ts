@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
-import { enterKey, followUpFor, submitWay } from "./followUp.ts";
+import { enterKey, followUpFor, submitWay, unsentText } from "./followUp.ts";
 import { matchCommand, resolveRules } from "./keybindings/rules.ts";
 
 const key = (modifiers: Partial<Record<"shiftKey" | "ctrlKey" | "metaKey" | "altKey", true>>) => ({
@@ -72,4 +72,11 @@ it("a send put off for a dictation or for images goes out the way its key asked"
   ways.length = 0;
   submit();
   assert.deepStrictEqual(ways, [false, false]);
+});
+
+it("a sent message leaves the draft, and what was typed while it went out stays", () => {
+  assert.isUndefined(unsentText("fix the door", "fix the door"));
+  assert.strictEqual(unsentText("fix the door\n\nand the roof", "fix the door"), "and the roof");
+  assert.strictEqual(unsentText("first fix the door", "fix the door"), "first fix the door");
+  assert.isUndefined(unsentText(undefined, "fix the door"));
 });

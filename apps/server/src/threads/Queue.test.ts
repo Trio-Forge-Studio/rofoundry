@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assert, it } from "@effect/vitest";
+import { vi } from "vitest";
 import { type Conversation, ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -26,6 +27,7 @@ const projectId = ProjectId.make("game");
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const picture = { name: "bug.png", data: png };
+const notes = { name: "notes.png", data: Buffer.from("not an image").toString("base64") };
 const services: Omit<Services, "images"> = {
   create: (_, id, title) => Effect.succeed({ folder: id, branch: title, baseCommit: "base" }),
   rename: (_, _thread, title, save) => save(title),
@@ -473,14 +475,181 @@ it.effect("the image limits hold for a message that waits or joins a turn", () =
     const { threadId, service, until, steered, agent } = yield* setup;
     yield* service.sendMessage({ threadId, prompt: "work" });
     yield* Deferred.await(agent.started);
-    const text = { name: "notes.png", data: Buffer.from("not an image").toString("base64") };
     for (const followUp of ["steer", "queue"] as const) {
       const refused = yield* Effect.flip(
-        service.sendMessage({ threadId, prompt: "wrong", images: [text], followUp }),
+        service.sendMessage({ threadId, prompt: "wrong", images: [notes], followUp }),
       );
       assert.match(refused.reason, /PNG, JPEG, GIF or WebP/);
     }
     assert.deepStrictEqual(steered, []);
     assert.deepStrictEqual((yield* until(() => true)).queued, []);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a stop holds a message the agent has not answered yet", () =>
+  Effect.gen(function* () {
+    const { threadId, service, until, idle, prompts, agent, queued } = yield* setup;
+    const answer = Promise.withResolvers<void>();
+    agent.answer = answer.promise;
+    yield* service.sendMessage({ threadId, prompt: "work" });
+    yield* Deferred.await(agent.started);
+    yield* service.sendMessage({ threadId, prompt: "earlier", followUp: "queue" });
+    const slow = yield* Effect.forkChild(
+      service.sendMessage({ threadId, prompt: "slow", followUp: "steer" }),
+    );
+    yield* Deferred.await(agent.offered);
+    yield* service.interrupt({ threadId });
+    answer.reject(new Error("refused"));
+    yield* Fiber.join(slow);
+    const stopped = yield* until((state) => !state.running);
+    assert.deepStrictEqual(queued(stopped), ["earlier", "slow"]);
+    assert.isTrue(stopped.queueHeld);
+    assert.deepStrictEqual(prompts, ["work"]);
+
+    yield* service.sendMessage({ threadId, prompt: "go" });
+    yield* idle;
+    assert.deepStrictEqual(prompts, ["work", "go", "earlier", "slow"]);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a stop holds a queued message sent early that the agent has not answered yet", () =>
+  Effect.gen(function* () {
+    const { threadId, service, until, prompts, agent, queued } = yield* setup;
+    const answer = Promise.withResolvers<void>();
+    agent.answer = answer.promise;
+    yield* service.sendMessage({ threadId, prompt: "work" });
+    yield* Deferred.await(agent.started);
+    yield* service.sendMessage({ threadId, prompt: "wait", followUp: "queue" });
+    const [wait] = (yield* until((state) => state.queued.length === 1)).queued;
+    const early = yield* Effect.forkChild(service.sendQueuedMessage({ threadId, id: wait!.id }));
+    yield* Deferred.await(agent.offered);
+    yield* service.interrupt({ threadId });
+    answer.reject(new Error("refused"));
+    yield* Fiber.join(early);
+    const stopped = yield* until((state) => !state.running);
+    assert.deepStrictEqual(queued(stopped), ["wait"]);
+    assert.isTrue(stopped.queueHeld);
+    assert.deepStrictEqual(prompts, ["work"]);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a queued message sent early twice is offered to the agent once", () =>
+  Effect.gen(function* () {
+    const { threadId, service, until, idle, prompts, steered, agent, texts } = yield* setup;
+    const answer = Promise.withResolvers<void>();
+    agent.answer = answer.promise;
+    yield* service.sendMessage({ threadId, prompt: "work" });
+    yield* Deferred.await(agent.started);
+    yield* service.sendMessage({ threadId, prompt: "wait", followUp: "queue" });
+    const [wait] = (yield* until((state) => state.queued.length === 1)).queued;
+    const first = yield* Effect.forkChild(service.sendQueuedMessage({ threadId, id: wait!.id }));
+    yield* Deferred.await(agent.offered);
+    // The second send comes while the agent still decides on the first.
+    let returned = false;
+    const second = yield* Effect.forkChild(
+      service
+        .sendQueuedMessage({ threadId, id: wait!.id })
+        .pipe(Effect.ensuring(Effect.sync(() => (returned = true)))),
+    );
+    yield* Effect.promise(() =>
+      vi.waitFor(() => assert.isTrue(returned || steered.length > 1, "The second send is pending")),
+    );
+    assert.deepStrictEqual(steered, ["wait"]);
+    yield* TestClock.adjust(steerWait);
+    yield* Fiber.join(first);
+    yield* Fiber.join(second);
+
+    answer.resolve();
+    yield* until((state) => !state.queued.length);
+    yield* Deferred.succeed(agent.finish, undefined);
+    assert.deepStrictEqual(texts(yield* idle, "user"), ["work", "wait"]);
+    assert.deepStrictEqual(steered, ["wait"]);
+    assert.deepStrictEqual(prompts, ["work"]);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a refused message leaves a held queue held, and the next one releases it", () =>
+  Effect.gen(function* () {
+    const { db, threadId, service, until, idle, prompts, queued } = yield* setup;
+    yield* db.insert(queuedMessages).values({
+      id: "held",
+      threadId,
+      prompt: "held",
+      options: { mode: "acceptEdits" },
+      createdAt: "1",
+    });
+    const refused = yield* Effect.flip(
+      service.sendMessage({ threadId, prompt: "wrong", images: [notes], followUp: "steer" }),
+    );
+    assert.match(refused.reason, /PNG, JPEG, GIF or WebP/);
+    const held = yield* until(() => true);
+    assert.deepStrictEqual(queued(held), ["held"]);
+    assert.isTrue(held.queueHeld);
+    assert.deepStrictEqual(prompts, []);
+
+    yield* service.sendMessage({ threadId, prompt: "go", followUp: "steer" });
+    yield* idle;
+    assert.deepStrictEqual(prompts, ["go", "held"]);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a message refused during a turn leaves the queue flowing", () =>
+  Effect.gen(function* () {
+    const { threadId, service, until, idle, prompts, agent, queued } = yield* setup;
+    agent.takesMessages = false;
+    yield* service.sendMessage({ threadId, prompt: "work" });
+    yield* Deferred.await(agent.started);
+    yield* service.sendMessage({ threadId, prompt: "next", followUp: "queue" });
+    const refused = yield* Effect.flip(service.sendMessage({ threadId, prompt: "barge" }));
+    assert.match(refused.reason, /Wait for this turn/);
+    const waiting = yield* until(() => true);
+    assert.deepStrictEqual(queued(waiting), ["next"]);
+    assert.isFalse(waiting.queueHeld);
+    yield* Deferred.succeed(agent.finish, undefined);
+    yield* idle;
+    assert.deepStrictEqual(prompts, ["work", "next"]);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a message the agent accepts as its turn ends is not sent again", () =>
+  Effect.gen(function* () {
+    const { threadId, service, images, until, idle, prompts, agent, texts } = yield* setup;
+    const answer = Promise.withResolvers<void>();
+    agent.answer = answer.promise;
+    yield* service.sendMessage({ threadId, prompt: "work" });
+    yield* Deferred.await(agent.started);
+    const slow = yield* Effect.forkChild(
+      service.sendMessage({ threadId, prompt: "slow", followUp: "steer" }),
+    );
+    yield* Deferred.await(agent.offered);
+    // Another send keeps the thread's gate while the agent accepts the message and the turn ends,
+    // so the message is placed only after both.
+    const saving = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const save = images.save;
+    Object.assign(images, {
+      save: (...input: Parameters<typeof save>) =>
+        Deferred.succeed(saving, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(save(...input)),
+        ),
+    });
+    const blocking = yield* Effect.forkChild(
+      Effect.exit(
+        service.sendMessage({ threadId, prompt: "wrong", images: [notes], followUp: "queue" }),
+      ),
+    );
+    yield* Deferred.await(saving);
+    yield* TestClock.adjust(steerWait);
+    answer.resolve();
+    yield* until((state) => texts(state, "user").includes("slow"));
+    yield* Deferred.succeed(agent.finish, undefined);
+    yield* until((state) => !state.running);
+    yield* Deferred.succeed(release, undefined);
+    yield* Fiber.join(blocking);
+    yield* Fiber.join(slow);
+    const done = yield* idle;
+    assert.deepStrictEqual(texts(done, "user"), ["work", "slow"]);
+    assert.deepStrictEqual(prompts, ["work"]);
   }).pipe(Effect.provide(database)),
 );
