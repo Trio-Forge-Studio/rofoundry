@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
-import { auth, connectionError, errorMessage, verificationURL } from "@/auth";
+import { auth, errorMessage, verificationURL } from "@/auth";
+import { useLocale, useLocaleParams, useMessages } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,6 +57,7 @@ function useAuthForm<Values>({ defaultValues, action }: Submission<Values>) {
   const element = useRef<HTMLFormElement>(null);
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [token, setToken] = useState<string>();
+  const messages = useMessages();
   const form = useForm({
     defaultValues,
     onSubmitMeta: token,
@@ -73,13 +75,13 @@ function useAuthForm<Values>({ defaultValues, action }: Submission<Values>) {
           headers: captchaToken ? { "x-captcha-response": captchaToken } : {},
         });
         if (error) {
-          setStatus({ kind: "error", message: errorMessage(error) });
+          setStatus({ kind: "error", message: errorMessage(error, messages) });
         } else {
           formApi.reset();
           setStatus({ kind: "done" });
         }
       } catch {
-        setStatus({ kind: "error", message: connectionError });
+        setStatus({ kind: "error", message: messages.common.connectionError });
       }
     },
   });
@@ -190,6 +192,7 @@ function Field({
   icon: LucideIcon;
   recovery?: boolean;
 }) {
+  const localeParams = useLocaleParams();
   const id = useId();
   const error = field.state.meta.errors[0];
   return (
@@ -227,7 +230,8 @@ function Field({
       {recovery && (
         <Link
           className="col-start-2 row-start-1 text-sm font-medium text-primary hover:underline"
-          to="/forgot-password"
+          to="/{-$locale}/forgot-password"
+          params={localeParams}
         >
           Forgot password?
         </Link>
@@ -316,6 +320,7 @@ export function Password({
 }
 
 export function Resend({ email, next }: { email: string; next?: string | undefined }) {
+  const locale = useLocale();
   return (
     <AuthForm
       key={email}
@@ -324,8 +329,12 @@ export function Resend({ email, next }: { email: string; next?: string | undefin
       captcha="on-submit"
       done="Check your email for a new link."
       action={async (_, options) =>
-        (await auth.sendVerificationEmail({ email, callbackURL: verificationURL(next) }, options))
-          .error
+        (
+          await auth.sendVerificationEmail(
+            { email, callbackURL: verificationURL(locale, next) },
+            options,
+          )
+        ).error
       }
     />
   );

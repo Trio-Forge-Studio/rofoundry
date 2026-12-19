@@ -10,7 +10,7 @@ import { Story } from "@/components/Story";
 import { monoFont } from "@/fonts";
 import { DESCRIPTION, HOME, IMAGE, IMAGE_ALT, JSON_LD, SOCIAL_DESCRIPTION, TITLE } from "@/seo";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/{-$locale}/")({
   head: () => ({
     meta: [
       { title: TITLE },
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:image", content: IMAGE },
       { name: "twitter:image:alt", content: IMAGE_ALT },
     ],
-    links: [{ rel: "canonical", href: HOME }, monoFont],
+    links: [monoFont],
     scripts: [{ type: "application/ld+json", children: JSON_LD }],
   }),
   component: Home,

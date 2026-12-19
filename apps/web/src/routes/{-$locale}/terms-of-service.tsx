@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { A, LegalPage, legalHead } from "@/components/LegalPage";
 
-export const Route = createFileRoute("/terms-of-service")({
+export const Route = createFileRoute("/{-$locale}/terms-of-service")({
   head: () =>
     legalHead(
       "Terms of Service | Rofoundry",

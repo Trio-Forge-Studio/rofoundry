@@ -3,26 +3,37 @@ import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { auth, verificationURL } from "@/auth";
+import { localeOfParam, localizePath, useLocale, useLocaleParams } from "@/i18n";
 import { AuthForm, Email, Name, Password, Resend } from "@/AuthForm";
 import { safeNext } from "@/next-path";
 
-export const Route = createFileRoute("/_auth/sign-up")({
+export const Route = createFileRoute("/{-$locale}/_auth/sign-up")({
   validateSearch: (search: Record<string, unknown>): { next?: string | undefined } => ({
     next: safeNext(search.next),
   }),
-  beforeLoad: ({ context, search }) => {
-    if (context.session) throw redirect({ href: search.next ?? "/account", replace: true });
+  beforeLoad: ({ context, search, params }) => {
+    if (context.session) {
+      const account = localizePath(localeOfParam(params.locale), "/account");
+      throw redirect({ href: search.next ?? account, replace: true });
+    }
   },
   component: SignUp,
 });
 
 function SignUp() {
+  const localeParams = useLocaleParams();
+  const locale = useLocale();
   const [address, setAddress] = useState("");
   const { next } = Route.useSearch();
   const signIn = (
     <p>
       Already have an account?{" "}
-      <Link className="font-medium text-primary hover:underline" to="/sign-in" search={{ next }}>
+      <Link
+        className="font-medium text-primary hover:underline"
+        to="/{-$locale}/sign-in"
+        params={localeParams}
+        search={{ next }}
+      >
         Sign in
       </Link>
     </p>
@@ -52,7 +63,7 @@ function SignUp() {
         captcha="on-mount"
         action={async ({ name, email, password }, options) => {
           const { error } = await auth.signUp.email(
-            { name: name.trim(), email, password, callbackURL: verificationURL(next) },
+            { name: name.trim(), email, password, callbackURL: verificationURL(locale, next) },
             options,
           );
           if (!error) setAddress(email);

@@ -1,6 +1,7 @@
 import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
 import { SiteFooter } from "@/components/SiteFooter";
+import { useMessages } from "@/i18n";
 import { HOME } from "@/seo";
 
 /** The `head` of a legal page: its own title, description and canonical address. */
@@ -15,7 +16,6 @@ export function legalHead(title: string, description: string, path: string) {
       { property: "og:type", content: "website" },
       { property: "og:url", content: `${HOME}${path}` },
     ],
-    links: [{ rel: "canonical", href: `${HOME}${path}` }],
   };
 }
 
@@ -42,7 +42,7 @@ export function LegalPage({
   });
   return (
     <>
-      <AccountHeader label="Site" />
+      <AccountHeader label={useMessages().site.siteNav} />
       <main
         id="main"
         className={[

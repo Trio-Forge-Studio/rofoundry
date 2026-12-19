@@ -1,7 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { auth, connectionError } from "@/auth";
+import { auth } from "@/auth";
+import { useMessages } from "@/i18n";
 import { Alert, AuthForm } from "@/AuthForm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,12 +12,13 @@ import { getSession } from "@/session";
 
 const normalize = (value: string) => value.replace(/[\s-]/g, "").toUpperCase();
 
-export const Route = createFileRoute("/_auth/device")({
+export const Route = createFileRoute("/{-$locale}/_auth/device")({
   validateSearch: (search: Record<string, unknown>): { user_code?: string | undefined } => ({
     user_code: typeof search.user_code === "string" ? normalize(search.user_code) : undefined,
   }),
-  beforeLoad: ({ context, location }) => {
-    if (!context.session) throw redirect({ to: "/sign-in", search: { next: location.href } });
+  beforeLoad: ({ context, location, params }) => {
+    if (!context.session)
+      throw redirect({ to: "/{-$locale}/sign-in", params, search: { next: location.href } });
     return { user: context.session.user };
   },
   component: Device,
@@ -44,6 +46,7 @@ async function checkCode(code: string): Promise<State> {
 }
 
 function Device() {
+  const { connectionError } = useMessages().common;
   const { user } = Route.useRouteContext();
   const { user_code: userCode } = Route.useSearch();
   const [state, setState] = useState<State>(
@@ -54,7 +57,7 @@ function Device() {
     void checkCode(userCode).then(setState, () =>
       setState({ kind: "invalid", message: connectionError }),
     );
-  }, [userCode]);
+  }, [userCode, connectionError]);
 
   async function decide(action: "approve" | "deny") {
     if (state.kind !== "review") return;

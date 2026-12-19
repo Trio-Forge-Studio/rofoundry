@@ -2,10 +2,11 @@ import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { ArrowRightIcon, CircleCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { auth } from "@/auth";
+import { localeOfParam, localizePath, useLocaleParams } from "@/i18n";
 import { Alert, AuthForm, Email, Password, Resend } from "@/AuthForm";
 import { safeNext } from "@/next-path";
 
-export const Route = createFileRoute("/_auth/sign-in")({
+export const Route = createFileRoute("/{-$locale}/_auth/sign-in")({
   validateSearch: (
     search: Record<string, unknown>,
   ): { next?: string | undefined; verified?: string | undefined; error?: string | undefined } => ({
@@ -13,13 +14,17 @@ export const Route = createFileRoute("/_auth/sign-in")({
     verified: typeof search.verified === "string" ? search.verified : undefined,
     error: typeof search.error === "string" ? search.error : undefined,
   }),
-  beforeLoad: ({ context, search }) => {
-    if (context.session) throw redirect({ href: search.next ?? "/account", replace: true });
+  beforeLoad: ({ context, search, params }) => {
+    if (context.session) {
+      const account = localizePath(localeOfParam(params.locale), "/account");
+      throw redirect({ href: search.next ?? account, replace: true });
+    }
   },
   component: SignIn,
 });
 
 function SignIn() {
+  const localeParams = useLocaleParams();
   const [unverified, setUnverified] = useState("");
   const search = Route.useSearch();
   return (
@@ -30,7 +35,8 @@ function SignIn() {
           New to Rofoundry?{" "}
           <Link
             className="font-medium text-primary hover:underline"
-            to="/sign-up"
+            to="/{-$locale}/sign-up"
+            params={localeParams}
             search={{ next: search.next }}
           >
             Create an account

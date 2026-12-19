@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { A, LegalPage, legalHead } from "@/components/LegalPage";
 
-export const Route = createFileRoute("/privacy-policy")({
+export const Route = createFileRoute("/{-$locale}/privacy-policy")({
   head: () =>
     legalHead(
       "Privacy Policy | Rofoundry",

@@ -1,7 +1,9 @@
-import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
+import { HeadContent, Scripts, createRootRoute, useLocation } from "@tanstack/react-router";
 
 import { textFonts } from "@/fonts";
+import { locales, localizePath, splitLocale, useLocale, useMessages, type Locale } from "@/i18n";
 import { getSession } from "@/session";
+import { HOME } from "@/seo";
 import styles from "@/styles.css?url";
 
 export const Route = createRootRoute({
@@ -25,18 +27,44 @@ export const Route = createRootRoute({
     ],
   }),
   shellComponent: Shell,
+  notFoundComponent: NotFound,
 });
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang={locales[useLocale()].tag}>
       <head>
         <HeadContent />
+        <LocaleLinks />
       </head>
       <body id="top">
         {children}
         <Scripts />
       </body>
     </html>
+  );
+}
+
+// The canonical address of the page in its own language, and the same page in each language.
+function LocaleLinks() {
+  const locale = useLocale();
+  const { path } = splitLocale(useLocation().pathname);
+  const url = (to: Locale) => new URL(localizePath(to, path), HOME).href;
+  return (
+    <>
+      <link rel="canonical" href={url(locale)} />
+      {(["en", "fr"] as const).map((key) => (
+        <link key={key} rel="alternate" hrefLang={locales[key].tag} href={url(key)} />
+      ))}
+      <link rel="alternate" hrefLang="x-default" href={url("en")} />
+    </>
+  );
+}
+
+function NotFound() {
+  return (
+    <main id="main" className="mx-auto max-w-[46rem] px-5 pt-16 text-base">
+      <p>{useMessages().site.notFound}</p>
+    </main>
   );
 }

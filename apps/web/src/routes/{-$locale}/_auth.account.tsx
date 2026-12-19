@@ -9,7 +9,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-import { auth, connectionError, errorMessage } from "@/auth";
+import { auth, errorMessage } from "@/auth";
+import { useMessages } from "@/i18n";
 import { Alert, AuthForm, Name, Password } from "@/AuthForm";
 import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
@@ -18,12 +19,13 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { getPurchaseStatus, installerUrl, startPurchase, type PurchaseStatus } from "@/purchase";
 
-export const Route = createFileRoute("/_auth/account")({
+export const Route = createFileRoute("/{-$locale}/_auth/account")({
   validateSearch: (search: Record<string, unknown>): { purchase?: string | undefined } => ({
     purchase: typeof search.purchase === "string" ? search.purchase : undefined,
   }),
-  beforeLoad: ({ context, location }) => {
-    if (!context.session) throw redirect({ to: "/sign-in", search: { next: location.href } });
+  beforeLoad: ({ context, location, params }) => {
+    if (!context.session)
+      throw redirect({ to: "/{-$locale}/sign-in", params, search: { next: location.href } });
     return { user: context.session.user, sessionId: context.session.id };
   },
   loader: () => getPurchaseStatus(),
@@ -256,6 +258,7 @@ function money(amount: number, currency: string) {
 }
 
 function License() {
+  const { connectionError } = useMessages().common;
   const [status, setStatus] = useState<PurchaseStatus | null>(Route.useLoaderData());
   const owned = status?.owned ?? false;
   // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
@@ -376,6 +379,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Buy() {
+  const { connectionError } = useMessages().common;
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string>();
   return (
@@ -489,6 +493,8 @@ function Devices({
   failed,
   reload,
 }: { current: string } & ReturnType<typeof useDevices>) {
+  const messages = useMessages();
+  const { connectionError } = messages.common;
   const [busy, setBusy] = useState<string>();
   const [message, setMessage] = useState<string>();
   const revoke = async (
@@ -500,7 +506,7 @@ function Devices({
     setBusy(key);
     setMessage(undefined);
     const { error } = await call().catch(() => ({ error: { message: connectionError } }));
-    if (error) setMessage(errorMessage(error));
+    if (error) setMessage(errorMessage(error, messages));
     await reload();
     setBusy(undefined);
   };

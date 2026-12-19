@@ -1,10 +1,14 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { auth } from "@/auth";
 import { AuthForm, Email } from "@/AuthForm";
+import { useLocaleParams } from "@/i18n";
 
-export const Route = createFileRoute("/_auth/forgot-password")({ component: ForgotPassword });
+export const Route = createFileRoute("/{-$locale}/_auth/forgot-password")({
+  component: ForgotPassword,
+});
 
 function ForgotPassword() {
+  const localeParams = useLocaleParams();
   return (
     <>
       <h1>Forgot password?</h1>
@@ -27,7 +31,11 @@ function ForgotPassword() {
       >
         {(Field) => <Field name="email">{(field) => <Email field={field} />}</Field>}
       </AuthForm>
-      <Link className="text-primary hover:text-foreground" to="/sign-in">
+      <Link
+        className="text-primary hover:text-foreground"
+        to="/{-$locale}/sign-in"
+        params={localeParams}
+      >
         Back to sign in
       </Link>
     </>

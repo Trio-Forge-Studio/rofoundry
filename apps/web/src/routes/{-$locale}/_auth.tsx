@@ -1,8 +1,9 @@
 import { Link, Outlet, createFileRoute, useMatchRoute } from "@tanstack/react-router";
 
+import { useLocaleParams } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/_auth")({
+export const Route = createFileRoute("/{-$locale}/_auth")({
   head: () => ({
     meta: [
       { title: "Rofoundry account" },
@@ -14,11 +15,17 @@ export const Route = createFileRoute("/_auth")({
 });
 
 function AccountLayout() {
+  const localeParams = useLocaleParams();
   const matchRoute = useMatchRoute();
   // The account page draws its own bar and columns.
-  if (matchRoute({ to: "/account" })) return <Outlet />;
+  if (matchRoute({ to: "/{-$locale}/account" })) return <Outlet />;
   const logo = (
-    <Link className="flex min-h-11 w-fit items-center" to="/" aria-label="Rofoundry home">
+    <Link
+      className="flex min-h-11 w-fit items-center"
+      to="/{-$locale}"
+      params={localeParams}
+      aria-label="Rofoundry home"
+    >
       <img
         className="w-36 md:w-42"
         src="/horizontal-dark.svg"
@@ -39,7 +46,7 @@ function AccountLayout() {
       <Outlet />
     </div>
   );
-  if (matchRoute({ to: "/device" })) {
+  if (matchRoute({ to: "/{-$locale}/device" })) {
     return (
       <main className="mx-auto mt-[clamp(2rem,10svh,7rem)] mb-16 grid max-w-[27.5rem] gap-10 px-5">
         {logo}
@@ -48,7 +55,7 @@ function AccountLayout() {
     );
   }
 
-  const signUp = matchRoute({ to: "/sign-up" });
+  const signUp = matchRoute({ to: "/{-$locale}/sign-up" });
   return (
     <main className="relative grid min-h-svh [--banner:clamp(8rem,22svh,15rem)] md:grid-cols-2">
       <div
