@@ -12,7 +12,14 @@ export function fakeStripe(checkoutUrl = "https://checkout.stripe.com/c/pay/cs_l
     calls: [] as string[],
     created: [] as { params: URLSearchParams; idempotencyKey: string | null }[],
     session: { id: "cs_local", url: checkoutUrl },
-    intent: { id: "pi_local", status: "processing", metadata: {} as Record<string, string> },
+    intent: {
+      id: "pi_local",
+      status: "processing",
+      amount: 11999,
+      amount_received: 0,
+      currency: "eur",
+      metadata: {} as Record<string, string>,
+    },
     paymentIntent: null as string | null,
     refunded: false,
     disputes: [] as { id: string; status: string }[],
@@ -36,7 +43,12 @@ export function fakeStripe(checkoutUrl = "https://checkout.stripe.com/c/pay/cs_l
       });
     }
     if (url.pathname === `/v1/payment_intents/${state.intent.id}`) {
-      const charge = { id: "ch_local", object: "charge", refunded: state.refunded };
+      const charge = {
+        id: "ch_local",
+        object: "charge",
+        refunded: state.refunded,
+        receipt_url: "https://pay.stripe.com/receipts/local",
+      };
       return json({ object: "payment_intent", ...state.intent, latest_charge: charge });
     }
     if (
@@ -55,6 +67,7 @@ export function fakeStripe(checkoutUrl = "https://checkout.stripe.com/c/pay/cs_l
     state.paymentIntent = state.intent.id;
     Object.assign(state.intent, {
       status: "succeeded",
+      amount_received: state.intent.amount,
       metadata: { entitlement_id: entitlementId },
     });
     return entitlementId;

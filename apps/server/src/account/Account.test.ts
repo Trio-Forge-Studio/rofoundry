@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { clientId, make, type SessionStore } from "./Account.ts";
+import { clientId, make, type SessionStore, userAgent } from "./Account.ts";
 
 const origin = "https://api.example.test";
 const user = { id: "u1", email: "ada@example.test", name: "Ada" };
@@ -93,7 +93,9 @@ it.effect("shows the code, polls at the server's pace and saves the approved tok
     yield* TestClock.adjust("5 seconds");
     // slow_down adds five seconds to the interval.
     yield* TestClock.adjust("5 seconds");
-    expect(calls.filter((call) => call.path === "/api/auth/device/token")).toHaveLength(2);
+    const polls = calls.filter((call) => call.path === "/api/auth/device/token");
+    expect(polls).toHaveLength(2);
+    expect(polls.map((call) => call.headers.get("user-agent"))).toEqual([userAgent, userAgent]);
     yield* TestClock.adjust("5 seconds");
     const steps = yield* Fiber.join(fiber);
     expect(steps).toEqual([

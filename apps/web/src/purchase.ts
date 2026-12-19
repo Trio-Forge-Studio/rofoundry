@@ -4,7 +4,16 @@ import { cloudOrigin } from "@/auth";
 export interface PurchaseStatus {
   open: boolean;
   owned: boolean;
+  license: {
+    purchasedAt: string;
+    amount: number | null;
+    currency: string | null;
+    receiptUrl: string | null;
+  } | null;
 }
+
+// The fixed link that each stable release rewrites. See publish-downloads.ts in apps/desktop.
+export const installerUrl = "https://download.rofoundry.com/win/Rofoundry-Setup-x64.exe";
 
 const purchaseURL = cloudOrigin + "/v1/purchase";
 

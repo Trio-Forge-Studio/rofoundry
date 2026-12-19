@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { ClientOnly, Outlet, createFileRoute, useMatchRoute } from "@tanstack/react-router";
 
+import { AccountHeader } from "@/components/AccountHeader";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_auth")({
@@ -28,6 +29,23 @@ function AccountPage() {
 
 function AccountLayout() {
   const matchRoute = useMatchRoute();
+  // The account page draws its own bar and columns.
+  if (matchRoute({ to: "/account" })) {
+    return (
+      <ClientOnly
+        fallback={
+          <>
+            <AccountHeader />
+            <p className="mx-auto max-w-[50rem] px-5 pt-12 text-base" role="status">
+              Loading…
+            </p>
+          </>
+        }
+      >
+        <AccountPage />
+      </ClientOnly>
+    );
+  }
   const logo = (
     <a className="flex min-h-11 w-fit items-center" href="/" aria-label="Rofoundry home">
       <img
@@ -52,7 +70,7 @@ function AccountLayout() {
       </ClientOnly>
     </div>
   );
-  if (matchRoute({ to: "/account" }) || matchRoute({ to: "/device" })) {
+  if (matchRoute({ to: "/device" })) {
     return (
       <main className="mx-auto mt-[clamp(2rem,10svh,7rem)] mb-16 grid max-w-[27.5rem] gap-10 px-5">
         {logo}

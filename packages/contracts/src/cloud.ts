@@ -38,6 +38,15 @@ export const purchasePath = "/v1/purchase";
 export const PurchaseStatus = Schema.Struct({
   open: Schema.Boolean,
   owned: Schema.Boolean,
+  // The license the account owns. `amount` is in minor units, and Stripe fills the payment fields.
+  license: Schema.NullOr(
+    Schema.Struct({
+      purchasedAt: Schema.String,
+      amount: Schema.NullOr(Schema.Int),
+      currency: Schema.NullOr(Schema.String),
+      receiptUrl: Schema.NullOr(Schema.String),
+    }),
+  ),
 });
 export type PurchaseStatus = typeof PurchaseStatus.Type;
 export const PurchaseStarted = Schema.Struct({ url: Schema.String });

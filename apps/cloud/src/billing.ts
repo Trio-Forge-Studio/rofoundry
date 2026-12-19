@@ -1,5 +1,5 @@
 import type { PurchaseStatus } from "@rofoundry/contracts/cloud";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import Stripe from "stripe";
 import { entitlement, stripeEvent } from "./schema.ts";
@@ -31,12 +31,35 @@ const client = (env: OpenEnv) =>
 const message = (text: string, status: number) => Response.json({ message: text }, { status });
 
 export async function purchaseStatus(env: BillingEnv, userId: string): Promise<PurchaseStatus> {
-  const owned = await drizzle(env.DB)
-    .select({ id: entitlement.id })
+  const [license] = await drizzle(env.DB)
+    .select({
+      createdAt: entitlement.createdAt,
+      amount: entitlement.amount,
+      currency: entitlement.currency,
+      receiptUrl: entitlement.receiptUrl,
+    })
     .from(entitlement)
-    .where(and(eq(entitlement.userId, userId), eq(entitlement.status, "active")))
+    .where(
+      and(
+        eq(entitlement.userId, userId),
+        eq(entitlement.product, product),
+        eq(entitlement.status, "active"),
+      ),
+    )
+    .orderBy(asc(entitlement.createdAt))
     .limit(1);
-  return { open: isOpen(env), owned: owned.length > 0 };
+  return {
+    open: isOpen(env),
+    owned: !!license,
+    license: license
+      ? {
+          purchasedAt: license.createdAt.toISOString(),
+          amount: license.amount,
+          currency: license.currency,
+          receiptUrl: license.receiptUrl,
+        }
+      : null,
+  };
 }
 
 export async function startPurchase(env: BillingEnv, user: { id: string; email: string }) {
@@ -106,7 +129,14 @@ async function sync(stripe: Stripe, paymentIntentId: string) {
   const disputes = await stripe.disputes.list({ payment_intent: paymentIntentId, limit: 100 });
   const revoked = !!charge?.refunded || disputes.data.some((d) => revokingDisputes.has(d.status));
   const status = intent.status !== "succeeded" ? "pending" : revoked ? "revoked" : "active";
-  return { id, status, paymentIntentId } as const;
+  return {
+    id,
+    status,
+    paymentIntentId,
+    amount: intent.amount_received || intent.amount,
+    currency: intent.currency,
+    receiptUrl: charge?.receipt_url ?? null,
+  } as const;
 }
 
 export async function stripeWebhook(request: Request, env: BillingEnv) {
