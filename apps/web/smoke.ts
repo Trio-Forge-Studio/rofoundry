@@ -351,6 +351,11 @@ try {
           return heading && heading.top >= 0 && heading.bottom <= innerHeight;
         });
         assert.match(await page.locator("#license").innerText(), /lifetime/i);
+        assert.equal(
+          await page.getByRole("link", { name: "Buy Rofoundry" }).getAttribute("href"),
+          "/account",
+        );
+        await page.locator("#license").screenshot({ path: `${path}-license.png` });
         await page.getByRole("link", { name: "Check what you’ll need" }).click();
         await page.waitForURL(new URL("#setup", url).href);
         await page.locator("#setup").waitFor({ state: "visible" });

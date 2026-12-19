@@ -56,7 +56,8 @@ export const home = {
     label: "Rofoundry pour Windows",
     title: "Une licence à vie.",
     body: "Payez une seule fois pour l’application Windows. Votre forfait Claude Code ou Codex est distinct.",
-    launch: "Nous annoncerons le prix et ouvrirons les ventes au lancement.",
+    price: "119,99 € ou 129,99 $ US, TVA incluse.",
+    buy: "Acheter Rofoundry",
     requirements: "Voir ce qu’il vous faut",
   },
   faq: {

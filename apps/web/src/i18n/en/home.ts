@@ -53,7 +53,8 @@ export const home = {
     label: "Rofoundry for Windows",
     title: "One lifetime license.",
     body: "Pay once for the Windows app. Your Claude Code or Codex plan is separate.",
-    launch: "We’ll announce the price and open sales at launch.",
+    price: "€119.99 or US$129.99, taxes included.",
+    buy: "Buy Rofoundry",
     requirements: "Check what you’ll need",
   },
   faq: {

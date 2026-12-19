@@ -22,14 +22,14 @@ The API Worker in `apps/cloud` runs locally, on staging and in production. The w
 
 The website speaks English and French, like the desktop app. English pages have no prefix and French pages start with `/fr-FR`, as in `/fr-FR/terms-of-service`. On a first visit the Worker picks the language from `Accept-Language` and saves it in a `locale` cookie for a year. After that the cookie decides, and the language switcher changes it. A `/fr-FR` address always renders French. The text lives in `apps/web/src/i18n`, one file per area and language. The emails the API Worker sends are still English only.
 
-| Site route         | What it does                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `/sign-up`         | Creates an account and sends a verification email                                                                   |
-| `/sign-in`         | Signs in and returns to the requested site page or the account page                                                 |
-| `/forgot-password` | Requests a reset link by email                                                                                      |
-| `/reset-password`  | Sets a new password with the emailed token                                                                          |
-| `/account`         | Shows the name and email. You can edit the name, change the password and sign out. Purchases are not available yet. |
-| `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                             |
+| Site route         | What it does                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `/sign-up`         | Creates an account and sends a verification email                                                                    |
+| `/sign-in`         | Signs in and returns to the requested site page or the account page                                                  |
+| `/forgot-password` | Requests a reset link by email                                                                                       |
+| `/reset-password`  | Sets a new password with the emailed token                                                                           |
+| `/account`         | Shows the name, the email and the license. You can buy the license, edit the name, change the password and sign out. |
+| `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                              |
 
 | API route            | What it does                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
