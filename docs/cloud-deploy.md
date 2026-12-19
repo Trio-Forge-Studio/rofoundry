@@ -130,10 +130,10 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 | `Stripe.Price("LifetimePrice")`     | `lifetimePrice` from `packages/contracts`: €119.99 and US$129.99, both VAT-inclusive                                          |
 | `Stripe.WebhookEndpoint("Billing")` | `BASE_URL` + `/v1/stripe/webhook`, the events in `stripeEvents`, the SDK's API version. Its signing secret goes to the Worker |
 
-- **Staging uses the Rofoundry sandbox.** Production stays closed until the live account is activated. Its key then goes in `production-plan` and `production`.
+- **Staging uses the Rofoundry sandbox, and production uses the live account.** Production has sold since 19 December 2026. Its key is the restricted key `rofoundry-cloud-prod`, in `production-plan` and `production`.
 - **Changing an amount replaces the price.** Stripe cannot edit a price, so the deploy creates a new one and the Worker gets the new id.
 - **Removing the key from a stage that sold does not clean up.** The deploy would need the key to delete the objects. Archive them in the Dashboard instead.
-- **The Worker uses the same key.** Stripe has no API to create a restricted key. A restricted key made in the Dashboard can replace it later.
+- **The Worker uses the same key.** Stripe has no API to create a restricted key, so make one in the Dashboard. It needs write access to Products, Prices, Webhook Endpoints and Checkout Sessions, and read access to Payment Intents, Charges and Refunds, and Payment Disputes.
 - **A personal `dev_` stage sells nothing.** `billing.test.ts` and the site's `smoke:auth` cover purchases against a fake Stripe.
 
 ### Licenses
@@ -143,7 +143,7 @@ A deployed stage whose `BASE_URL` is an HTTPS host outside `workers.dev` gets th
 Releases require a license once the repository variable `ROFOUNDRY_LICENSE_KEY` holds production's public key. Canaries build by themselves and installed hubs update by themselves, so turn it on in this order:
 
 1. Add `LICENSE_SIGNING_KEY` to `production-plan` and `production`, then deploy.
-2. Give a license to every account that must keep working: `node scripts/grant.ts <email>` in `apps/cloud`, with `ALCHEMY_STAGE`, `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` that can write to D1. Production sells nothing until Stripe is live, so a grant is the only way to own a license there.
+2. Give a license to every account that must keep working: `node scripts/grant.ts <email>` in `apps/cloud`, with `ALCHEMY_STAGE`, `CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` that can write to D1. A grant gives a license without a payment, for example to the team.
 3. Set the repository variable `ROFOUNDRY_LICENSE_KEY`. From the next release on, a hub runs only when signed in to an account that owns a license.
 
 - **Production's pair is set.** Since 19 December 2026 the two production environments hold the signing key and the repository variable holds its public key. The first release built with this step requires a license. Set `PAUSE_CANARY=true` until production is deployed and the licenses are granted.

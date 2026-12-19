@@ -12,17 +12,22 @@ export function License() {
         One lifetime license.
       </h2>
       <p>Pay once for the Windows app. Your Claude Code or Codex plan is separate.</p>
-      <p className="text-muted-foreground">We’ll announce the price and open sales at launch.</p>
-      <a
-        className={cn(
-          buttonVariants({ variant: "link", size: "inline" }),
-          "mt-5 text-primary hover:text-foreground",
-        )}
-        href="#setup"
-      >
-        Check what you’ll need
-        <ArrowDownIcon />
-      </a>
+      <p className="text-muted-foreground">€119.99 or US$129.99, taxes included.</p>
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
+        <a className={buttonVariants({ variant: "inverse" })} href="/account">
+          Buy Rofoundry
+        </a>
+        <a
+          className={cn(
+            buttonVariants({ variant: "link", size: "inline" }),
+            "text-primary hover:text-foreground",
+          )}
+          href="#setup"
+        >
+          Check what you’ll need
+          <ArrowDownIcon />
+        </a>
+      </div>
     </section>
   );
 }

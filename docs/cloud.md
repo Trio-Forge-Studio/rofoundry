@@ -20,14 +20,14 @@ The local hub stays the product. The cloud holds the account, what the account b
 
 The API Worker in `apps/cloud` runs locally, on staging and in production. The website in `apps/web` serves the account pages. It builds a static HTML shell for each page and checks the session in the browser.
 
-| Site route         | What it does                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `/sign-up`         | Creates an account and sends a verification email                                                                   |
-| `/sign-in`         | Signs in and returns to the requested site page or the account page                                                 |
-| `/forgot-password` | Requests a reset link by email                                                                                      |
-| `/reset-password`  | Sets a new password with the emailed token                                                                          |
-| `/account`         | Shows the name and email. You can edit the name, change the password and sign out. Purchases are not available yet. |
-| `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                             |
+| Site route         | What it does                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `/sign-up`         | Creates an account and sends a verification email                                                                    |
+| `/sign-in`         | Signs in and returns to the requested site page or the account page                                                  |
+| `/forgot-password` | Requests a reset link by email                                                                                       |
+| `/reset-password`  | Sets a new password with the emailed token                                                                           |
+| `/account`         | Shows the name, the email and the license. You can buy the license, edit the name, change the password and sign out. |
+| `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                              |
 
 | API route            | What it does                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
