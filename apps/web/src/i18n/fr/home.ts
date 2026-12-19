@@ -19,7 +19,7 @@ export const home = {
     requestTitle: "Commencez par",
     requestTitleAccent: "une phrase.",
     requestBeforeKey: "Écrivez ce que vous voulez voir se produire ou maintenez",
-    dictationKey: "Alt droite",
+    dictationKey: "Ctrl droite",
     requestAfterKey:
       "pour le dicter. Testez la modification dans Roblox Studio, puis demandez la suivante.",
   },

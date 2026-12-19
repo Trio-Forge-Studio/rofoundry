@@ -1,10 +1,14 @@
 // Adapted from t3code, Copyright (c) 2026 T3 Tools Inc. (MIT). See THIRD_PARTY_NOTICES.md.
 import { useMessages } from "../i18n/runtime.ts";
+import { useAtomValue } from "@effect/atom-react";
 import { Menu } from "@base-ui/react/menu";
 import { Ellipsis, Plus, RotateCcw } from "lucide-react";
 import { useRef, useState, type Ref } from "react";
+import { pushToTalkKey, voicePreferencesAtom } from "../speech/preferences.ts";
+import { isKeyAlone } from "../speech/pushToTalkKey.ts";
 import { Select } from "../ui/select.tsx";
 import { commandIds, type CommandId } from "./commands.ts";
+import { KeyRecorder } from "./KeyRecorder.tsx";
 import { buildRows, groupRows, conflictLabels, editBindings, type BindingRow } from "./rows.ts";
 import { shortcutFromEvent, shortcutParts, type Shortcut, type WhenNode } from "./rules.ts";
 import {
@@ -28,55 +32,24 @@ function Recorder({
   ref?: Ref<HTMLButtonElement>;
 }) {
   const t = useMessages().commands;
-  const [recording, setRecording] = useState(false);
-  const parts = shortcut && shortcutParts(shortcut, isMac, t.keys);
   return (
-    <button
+    <KeyRecorder
       ref={ref}
-      className="flex min-w-0 flex-wrap items-center justify-end gap-y-1 rounded-md p-1 text-[13px] hover:bg-raised aria-pressed:bg-selection aria-pressed:text-selection-ink"
-      data-keybinding-capture={recording ? "" : undefined}
-      aria-pressed={recording}
-      aria-label={recording ? t.record : label + ", " + (parts?.join(" ") ?? t.unassigned)}
-      onClick={(event) => {
-        event.currentTarget.focus();
-        setRecording(true);
-      }}
-      onBlur={() => setRecording(false)}
-      onKeyDown={(event) => {
-        if (!recording) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (
-          event.key === "Escape" &&
-          !event.ctrlKey &&
-          !event.altKey &&
-          !event.shiftKey &&
-          !event.metaKey
-        ) {
-          setRecording(false);
-          return;
-        }
-        const next = shortcutFromEvent(event.nativeEvent, isMac);
-        if (!next) return;
-        setRecording(false);
-        onRecord(next);
-      }}
-    >
-      <span role="status" className={recording ? "" : "sr-only"}>
-        {recording ? t.record : ""}
-      </span>
-      {!recording &&
-        (parts ? (
-          parts.map((part) => (
-            <kbd key={part} className="max-w-full truncate bg-panel py-0.5">
-              {part}
-            </kbd>
-          ))
-        ) : (
-          <span className="text-muted">{t.unassigned}</span>
-        ))}
-    </button>
+      parts={shortcut ? shortcutParts(shortcut, isMac, t.keys) : []}
+      label={label}
+      prompt={t.record}
+      unassigned={t.unassigned}
+      read={(event) => shortcutFromEvent(event, isMac) ?? undefined}
+      onRecord={onRecord}
+    />
   );
+}
+/** The dictation key is no command, so the rows do not know it: a shortcut on that key alone says so here. */
+function useConflicts() {
+  const t = useMessages().commands;
+  const held = useAtomValue(voicePreferencesAtom, pushToTalkKey);
+  return (labels: readonly string[], shortcut: Shortcut | undefined) =>
+    shortcut && isKeyAlone(shortcut, held) ? [...labels, t.pushToTalk] : labels;
 }
 function Conflict({ labels }: { labels: readonly string[] }) {
   const t = useMessages().commands;
@@ -93,6 +66,7 @@ function ShortcutRow({
 }) {
   const t = useMessages().commands;
   const overrides = useOverrides();
+  const conflicts = useConflicts();
   const { command, index, shortcut, when } = row;
   const label = t.labels[command];
   const recorder = useRef<HTMLButtonElement>(null);
@@ -127,7 +101,7 @@ function ShortcutRow({
           />
         )}
       </div>
-      <Conflict labels={row.conflicts} />
+      <Conflict labels={conflicts(row.conflicts, shortcut)} />
       <div className="flex max-w-[43%]">
         <Recorder
           ref={recorder}
@@ -181,6 +155,7 @@ function ShortcutRow({
 function Draft({ rows, close }: { rows: readonly BindingRow[]; close: () => void }) {
   const { commands: t, tag } = useMessages();
   const overrides = useOverrides();
+  const conflicts = useConflicts();
   const options = commandIds
     .map((value) => ({ value, label: t.labels[value] }))
     .toSorted((a, b) => a.label.localeCompare(b.label, tag));
@@ -194,7 +169,7 @@ function Draft({ rows, close }: { rows: readonly BindingRow[]; close: () => void
         <Select label={t.command} items={options} value={command} onValueChange={setCommand} />
         <WhenBuilder value={when} onChange={setWhen} />
       </div>
-      {value && <Conflict labels={conflictLabels(rows, command, value, t)} />}
+      {value && <Conflict labels={conflicts(conflictLabels(rows, command, value, t), shortcut)} />}
       <Recorder shortcut={shortcut} label={t.newShortcut} onRecord={setShortcut} />
       <button
         className="primary px-3 py-1 text-[13px]"

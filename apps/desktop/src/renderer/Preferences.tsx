@@ -124,6 +124,7 @@ function settingsGroups(
           a.cleanupModel,
           a.downloadLabel,
           a.device,
+          a.holdToTalk,
           a.shortcut,
         ),
       ],

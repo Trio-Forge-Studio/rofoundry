@@ -18,7 +18,7 @@ export const home = {
     requestTitleAccent: "a sentence.",
     // The request copy wraps the dictation key: before, the key, then after.
     requestBeforeKey: "Type what you want to happen or hold",
-    dictationKey: "Right Alt",
+    dictationKey: "Right Ctrl",
     requestAfterKey: "to say it. Try the change in Roblox Studio, then ask for the next one.",
   },
   features: {

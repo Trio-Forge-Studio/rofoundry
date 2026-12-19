@@ -11,8 +11,11 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlert, CircleCheck, Download, Plus, X } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { CircleAlert, CircleCheck, Download, Plus, RotateCcw, X } from "lucide-react";
+import { type ReactElement, useRef, useState } from "react";
+import { KeyRecorder } from "./keybindings/KeyRecorder.tsx";
+import { getKeybindingRules } from "./keybindings/store.ts";
+import { Warning } from "./keybindings/WhenBuilder.tsx";
 import {
   availableCleanupModel,
   availableOwnCleanupModel,
@@ -33,11 +36,13 @@ import {
   removeDictionaryWord,
 } from "./speech/dictionary.ts";
 import {
+  pushToTalkKey,
   setVoicePreferences,
   voicePreferencesAtom,
   type IndicatorLook,
   type IndicatorPosition,
 } from "./speech/preferences.ts";
+import { defaultPushToTalkKey, pushToTalkKeyName, recordedKey } from "./speech/pushToTalkKey.ts";
 import {
   cancelSpeechModelDownloadAtom,
   deleteSpeechModelAtom,
@@ -499,6 +504,68 @@ function Indicator() {
   );
 }
 
+/** The key to hold. A press records on release, so that AltGr records Right Alt and not its Left Ctrl. */
+function HoldKey() {
+  const { appearance: t, commands } = useMessages();
+  const key = useAtomValue(voicePreferencesAtom, pushToTalkKey);
+  const down = useRef<string[]>([]);
+  const [refusal, setRefusal] = useState("");
+  const forget = () => {
+    down.current = [];
+    setRefusal("");
+  };
+  const read = ({ code, repeat }: KeyboardEvent) => {
+    if (!repeat) down.current.push(code);
+    return undefined;
+  };
+  const readUp = () => {
+    const recorded = recordedKey(down.current, getKeybindingRules());
+    down.current = [];
+    if (!recorded) return undefined;
+    if ("key" in recorded) return recorded.key;
+    setRefusal(
+      "taken" in recorded
+        ? commands.conflict(recorded.taken.map((command) => commands.labels[command]).toSorted())
+        : t.cannotHold,
+    );
+    return undefined;
+  };
+  return (
+    <div className="pref-line">
+      <strong>{t.holdToTalk}</strong>
+      <div className="flex items-center gap-1">
+        <span role="status" className="sr-only">
+          {refusal}
+        </span>
+        {refusal && <Warning message={refusal} />}
+        <KeyRecorder
+          parts={[pushToTalkKeyName(key, t)]}
+          label={t.holdToTalk}
+          prompt={t.pressKey}
+          read={read}
+          readUp={readUp}
+          onRecord={(code) => {
+            forget();
+            setVoicePreferences({
+              pushToTalkKey: code === defaultPushToTalkKey ? undefined : code,
+            });
+          }}
+          onCancel={forget}
+        />
+        <button
+          className="icon"
+          aria-label={commands.reset}
+          title={commands.reset}
+          disabled={key === defaultPushToTalkKey}
+          onClick={() => setVoicePreferences({ pushToTalkKey: undefined })}
+        >
+          <RotateCcw size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function VoiceSettings({ openProviders }: { openProviders: () => void }) {
   const t = useMessages().appearance;
   const result = useAtomValue(speechStatusAtom);
@@ -512,13 +579,7 @@ export function VoiceSettings({ openProviders }: { openProviders: () => void }) 
           <ModelRow model={result.value.model} download={result.value.download} />
           <Device device={result.value.device} ready={result.value.download.state === "ready"} />
           <KeepMicrophone />
-          <div className="pref-line">
-            <div>
-              <strong>{t.shortcut}</strong>
-              <p>{t.shortcutHint}</p>
-            </div>
-            <kbd className="bg-panel py-0.5">{t.rightAlt}</kbd>
-          </div>
+          <HoldKey />
         </div>
       ) : (
         <p role="status" className="text-muted">

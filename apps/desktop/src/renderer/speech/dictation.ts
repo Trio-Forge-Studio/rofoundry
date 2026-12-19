@@ -263,6 +263,8 @@ const records = (job: Job): job is Listening =>
 export class Dictation {
   #jobs: readonly Job[] = [];
   #failure: Failure | null = null;
+  /** What the model lacks for the press that runs. The press says it when the key comes up. */
+  #unmet: Failure | null = null;
   #order = 0;
   #serving: Fiber.Fiber<void, SpeechFailure> | undefined;
   /** Stops warming the model once no composer has focus. */
@@ -297,23 +299,40 @@ export class Dictation {
     return [...this.#composers.keys()].find((target) => target === key);
   }
 
-  /** Right Alt went down: it ends the recording that runs, or records here. */
+  /** The push-to-talk key went down: it ends the recording that runs, or records here. */
   start(target: DraftKey) {
-    if (this.#recording()) this.release();
+    if (this.#recording()) {
+      this.release();
+      return;
+    }
+    const problem = this.#composers.has(target)
+      ? modelProblems[this.#driver.model() ?? "unknown"]()
+      : null;
+    // A shortcut that cancels the press must raise no alert, so the alert waits for the release.
+    if (problem) this.#unmet = { target, ...problem };
     else this.#begin(target);
   }
 
+  /** Ends the recording. True when its text is on its way, false when nothing was kept. */
   release() {
+    const unmet = this.#unmet;
+    this.#unmet = null;
     const job = this.#recording();
-    if (!job) return;
+    if (!job) {
+      if (unmet) {
+        this.#failure = unmet;
+        this.#show();
+      }
+      return false;
+    }
     if (job.phase === "starting") {
       this.#drop(job);
-      return;
+      return false;
     }
     const { committed, tentative } = job.preview;
     if (this.#driver.now() - job.since < TAP_MS && !(committed + tentative).trim()) {
       this.#drop(job);
-      return;
+      return false;
     }
     this.#replace({ ...job, phase: "finishing" });
     const end = () => Queue.endUnsafe(job.chunks);
@@ -322,6 +341,7 @@ export class Dictation {
       void job.capture.stop().then(end, end);
     });
     void this.#driver.delay(TAIL_MS).then(() => this.#tails.get(job.id)?.());
+    return true;
   }
 
   /** Enter: sends once the texts this composer waits for are in. False when it waits for none. */
@@ -354,8 +374,12 @@ export class Dictation {
     return true;
   }
 
-  /** A key typed during a Right Alt hold: drops the recording the press started, never a text on its way. */
+  /**
+   * A key typed, a click or the window losing focus during a hold: drops the recording the press
+   * started, never a text on its way, and says nothing about the model.
+   */
   drop() {
+    this.#unmet = null;
     const recording = this.#recording();
     if (recording) this.#drop(recording);
   }

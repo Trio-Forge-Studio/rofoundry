@@ -3,11 +3,12 @@ import { loadMessages } from "../i18n/catalog.ts";
 import { messagesAtom } from "../i18n/runtime.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { defaultVoicePreferences, voicePreferencesAtom } from "../speech/preferences.ts";
 import { KeyboardSettings } from "./KeyboardSettings.tsx";
 
 vi.mock("./store.ts", () => ({
   isMac: false,
-  useOverrides: () => ({ "view.map": [{ key: "ctrl+k" }] }),
+  useOverrides: () => ({ "view.map": [{ key: "ctrl+k" }], "view.game": [{ key: "f8" }] }),
   useKeybindingsSaveError: () => true,
 }));
 it("shows conflicting custom shortcuts, unassigned commands and storage failures", () => {
@@ -29,4 +30,18 @@ it("shows French command names in shortcut conflicts and recorder labels", async
   expect(html).toContain("Également attribué à : Vue : carte");
   expect(html).toContain("Vue : discussions, Non attribué");
   expect(html).toContain("Utilisation : ouvrir, Ctrl Maj U");
+});
+
+it("warns when a shortcut is the dictation key alone", () => {
+  const render = (pushToTalkKey?: string) =>
+    renderToStaticMarkup(
+      <RegistryProvider
+        initialValues={[[voicePreferencesAtom, { ...defaultVoicePreferences, pushToTalkKey }]]}
+      >
+        <KeyboardSettings />
+      </RegistryProvider>,
+    );
+  expect(render("F8")).toContain("Also bound to: Dictation: Hold to talk");
+  expect(render("F9")).not.toContain("Dictation: Hold to talk");
+  expect(render()).not.toContain("Dictation: Hold to talk");
 });
