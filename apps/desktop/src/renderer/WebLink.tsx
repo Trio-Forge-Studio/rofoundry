@@ -5,26 +5,41 @@ import type { ReactNode } from "react";
 import { webAddress } from "../shared/links.ts";
 import { useMessages } from "./i18n/runtime.ts";
 
+const trimmed = (address: string) => {
+  let href = address;
+  while (
+    /[.,;:!?]$/.test(href) ||
+    (href.endsWith(")") && href.split("(").length < href.split(")").length)
+  )
+    href = href.slice(0, -1);
+  return href;
+};
+
 /** The web addresses in plain text, without the punctuation of the sentence around them. */
 export function webLinkMatches(text: string) {
   return Array.from(text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)).flatMap((match) => {
-    let href = match[0];
-    while (
-      /[.,;:!?]$/.test(href) ||
-      (href.endsWith(")") && href.split("(").length < href.split(")").length)
-    )
-      href = href.slice(0, -1);
+    const href = trimmed(match[0]);
     return webAddress(href) ? [{ index: match.index, href }] : [];
   });
 }
 
-/** True when a link reads as a web address but does not show the host that the browser will open. */
+/**
+ * True when a link's text holds a web address that does not show the host the browser will open.
+ * Characters that take no room are dropped first: a reader cannot see them, and they would hide
+ * the address from this test.
+ */
 function misnames(text: string, address: string) {
-  const name = text.trim();
-  if (!/^(?:https?:\/\/|www\.)/i.test(name)) return false;
-  const named = webAddress(/^www\./i.test(name) ? "http://" + name : name);
+  const name = text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}\s]/gu, "").toLowerCase();
+  // With the spaces gone, an address ends where the next one starts.
+  const addresses = /(?:https?:\/\/(?:www\.)?|www\.)(?:(?!https?:\/\/|www\.)[^<>"'`])+/g;
+  const named = Array.from(name.matchAll(addresses), ([match]) =>
+    webAddress(match.startsWith("www.") ? "http://" + trimmed(match) : trimmed(match)),
+  );
   const { host, hostname } = new URL(address);
-  return !named || new URL(named).host !== host || !name.toLowerCase().includes(hostname);
+  return (
+    named.length > 0 &&
+    (named.some((url) => !url || new URL(url).host !== host) || !name.includes(hostname))
+  );
 }
 
 /**

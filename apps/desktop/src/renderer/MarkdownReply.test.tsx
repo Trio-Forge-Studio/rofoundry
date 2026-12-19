@@ -59,8 +59,26 @@ it("opens web addresses from replies and sent messages in the browser", () => {
 it("shows the address the browser will open when a link reads as another one", () => {
   const html = (text: string) => renderToStaticMarkup(createReplyRenderer()(text, false));
   const evil = "https://evil.example/login";
-  for (const name of ["https://roblox.com/login", "**https://roblox.com**/login", "www.roblox.com"])
-    expect(html("[" + name + "](" + evil + ")")).toMatch(link(evil));
+  for (const name of [
+    "https://roblox.com/login",
+    "**https://roblox.com**/login",
+    "www.roblox.com",
+    // Characters that take no room, before the address and inside it.
+    "\u200Bhttps://roblox.com/login",
+    "\u200Ehttps://roblox.com/login",
+    "&#8203;https://roblox.com/login",
+    "https:/\u200B/roblox.com/login",
+    "https://rob\u00ADlox.com/login",
+    "\u3164https://roblox.com/login",
+    // An address after other words, and one in an image's text.
+    "Roblox (https://roblox.com/login)",
+    "![https://roblox.com/login](x.png)",
+    "https://evil.example/login or https://roblox.com/login",
+  ])
+    expect(html("[" + name + "](" + evil + ")"), name).toMatch(link(evil));
+  expect(html("[Read (https://evil.example/login).](" + evil + ")")).toMatch(
+    link(evil, "Read \\(https://evil.example/login\\)\\."),
+  );
   // A Cyrillic "а" in the host.
   expect(html("Sign in at https://аpple.com/ now")).toMatch(link("https://xn--pple-43d.com/"));
   expect(html("[Apple](https://аpple.com/)")).toMatch(

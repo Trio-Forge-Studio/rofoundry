@@ -27,6 +27,8 @@ import {
   windowsOutput,
 } from "./electron.ts";
 
+// The reply of the seeded turn gets this link, which the app clicks (src/main/app/Smoke.ts).
+const smokeLink = "https://example.com/smoke-link";
 const headed = process.argv.includes("--headed");
 const target = process.argv.find((arg) => arg.startsWith("--wsl="))?.slice(6);
 if (target === "") throw new Error("Specify a WSL distribution, for example --wsl=Debian.");
@@ -167,6 +169,9 @@ function seed() {
   const db = new DatabaseSync(seeded);
   db.prepare("UPDATE projects SET folder = ?").run(folder);
   db.prepare("UPDATE threads SET folder = ?").run(worktree);
+  db.prepare(
+    "UPDATE turns SET result = replace(result, 'thread.', 'thread. See ' || ? || '.')",
+  ).run(smokeLink);
   db.close();
   if (linux) {
     linux.exec(
@@ -208,11 +213,18 @@ function launch() {
     process.stdout.write(chunk);
   });
   const timeout = setTimeout(() => {
-    process.stderr.write(`smoke: FAIL, the app did not finish within ${TIMEOUT_MS / 1000} s\n`);
-    killTree(child);
+    if (child.exitCode === null) {
+      process.stderr.write(`smoke: FAIL, the app did not finish within ${TIMEOUT_MS / 1000} s\n`);
+      killTree(child);
+    } else {
+      process.stderr.write("smoke: FAIL, a process the app started still holds its output\n");
+      process.exit(1);
+    }
   }, TIMEOUT_MS);
 
-  child.on("exit", (code) => {
+  // `exit` can come before the last output. `close` waits for it, and for every process that
+  // holds the pipe.
+  child.on("close", (code) => {
     active = undefined;
     clearTimeout(timeout);
     const failures: Array<string> = [];
@@ -274,7 +286,7 @@ function launch() {
       );
       // The app names a link instead of opening the browser. A headed run skips the link check.
       const links = output.split(/\r?\n/).filter((line) => line.startsWith("link "));
-      if (links.join() !== (headed ? "" : "link https://example.com/smoke-link"))
+      if (links.join() !== (headed ? "" : "link " + smokeLink))
         failures.push(`expected the app to open one web link, got ${JSON.stringify(links)}`);
       if (report.projectCount !== 1 || !report.text.includes("Release launch check"))
         failures.push("the seeded project and thread did not open");
@@ -309,6 +321,7 @@ function launch() {
     process.stdout.write(
       `smoke: PASS, screenshot at ${NodePath.join(workDirectory, "window.png")}\n`,
     );
+    process.exit();
   });
 }
 seed();

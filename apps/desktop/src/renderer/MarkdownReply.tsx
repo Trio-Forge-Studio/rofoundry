@@ -159,8 +159,15 @@ function MermaidDiagram({ code }: { code: string }) {
 }
 
 type Element = NonNullable<ExtraProps["node"]>;
+/** What an element reads as. An image reads as its `alt`, which is all the reply shows of it. */
 const textOf = (node: Element | Element["children"][number]): string =>
-  "value" in node ? node.value : "children" in node ? node.children.map(textOf).join("") : "";
+  "value" in node
+    ? node.value
+    : node.type !== "element"
+      ? ""
+      : node.tagName === "img"
+        ? (node.properties.alt ?? "")
+        : node.children.map(textOf).join("");
 
 const components: Partial<Components> = {
   code: ({ children }) => <InlineCode>{children}</InlineCode>,
