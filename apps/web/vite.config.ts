@@ -12,14 +12,17 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   build: { outDir: process.env.ROFOUNDRY_AUTH_SMOKE ? ".headless/auth" : "dist" },
   plugins: [
-    cloudflare({
-      viteEnvironment: { name: "ssr" },
-      config: apiOrigin ? { vars: { API_ORIGIN: apiOrigin } } : {},
-      // The smoke scripts start several Workers at once.
-      inspectorPort: false,
-      persistState: false,
-    }),
-    tanstackStart(),
+    // Unit tests import plain modules; the Workers runtime and Start's server build only get in the way.
+    process.env.VITEST
+      ? []
+      : cloudflare({
+          viteEnvironment: { name: "ssr" },
+          config: apiOrigin ? { vars: { API_ORIGIN: apiOrigin } } : {},
+          // The smoke scripts start several Workers at once.
+          inspectorPort: false,
+          persistState: false,
+        }),
+    process.env.VITEST ? [] : tanstackStart(),
     react(),
     tailwindcss(),
   ],

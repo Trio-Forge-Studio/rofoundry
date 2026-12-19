@@ -10,53 +10,58 @@ import {
   PlayIcon,
   RotateCcwIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import claude from "../../../desktop/src/renderer/assets/claude.svg";
 import { Ink, Scope } from "../../../desktop/src/renderer/speech/scope.ts";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
 import { useHydrated, usePageHidden, useReducedMotion } from "@/hooks/media";
+import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-const PREFIX = "Make each stone fall";
-const REQUEST = `${PREFIX} one second after I step on it.`;
-const WORDS = REQUEST.slice(PREFIX.length).trim().replace(/\.$/, "").split(" ");
 const LETTER_MS = 72;
 const WORD_MS = 410;
-const LISTEN_AT = PREFIX.length * LETTER_MS + 350;
-const PROCESS_AT = LISTEN_AT + (WORDS.length + 1) * WORD_MS;
-const FINISH_AT = PROCESS_AT + 800;
 const UNCONFIRMED_WORDS = 2;
+
+/** When each phase starts: typing `prefix` letter by letter, then dictating the rest word by word. */
+function timeline(prefix: string, request: string) {
+  const words = request.slice(prefix.length).trim().replace(/\.$/, "").split(" ");
+  const listenAt = prefix.length * LETTER_MS + 350;
+  const processAt = listenAt + (words.length + 1) * WORD_MS;
+  return { prefix, request, words, listenAt, processAt, finishAt: processAt + 800 };
+}
+type Timeline = ReturnType<typeof timeline>;
 
 type Phase = "typing" | "listening" | "processing" | "ready";
 
-const phaseAt = (elapsed: number): Phase =>
-  elapsed >= FINISH_AT
+const phaseAt = (elapsed: number, at: Timeline): Phase =>
+  elapsed >= at.finishAt
     ? "ready"
-    : elapsed < LISTEN_AT
+    : elapsed < at.listenAt
       ? "typing"
-      : elapsed >= PROCESS_AT
+      : elapsed >= at.processAt
         ? "processing"
         : "listening";
 
-function draftAt(elapsed: number, phase: Phase, still: boolean) {
-  if (still || phase === "ready") return { text: REQUEST, preview: "" };
+function draftAt(elapsed: number, phase: Phase, still: boolean, at: Timeline, listening: string) {
+  if (still || phase === "ready") return { text: at.request, preview: "" };
   if (phase === "typing") {
-    return { text: PREFIX.slice(0, Math.floor(elapsed / LETTER_MS) + 1), preview: "" };
+    return { text: at.prefix.slice(0, Math.floor(elapsed / LETTER_MS) + 1), preview: "" };
   }
-  const count = Math.min(WORDS.length, Math.floor((elapsed - LISTEN_AT) / WORD_MS));
+  const count = Math.min(at.words.length, Math.floor((elapsed - at.listenAt) / WORD_MS));
   const confirmed = Math.max(0, count - UNCONFIRMED_WORDS);
   return {
-    text: [PREFIX, ...WORDS.slice(0, confirmed)].join(" "),
-    preview: " " + (count ? WORDS.slice(confirmed, count).join(" ") : "Listening…"),
+    text: [at.prefix, ...at.words.slice(0, confirmed)].join(" "),
+    preview: " " + (count ? at.words.slice(confirmed, count).join(" ") : listening),
   };
 }
 
-type Clock = { elapsed: number; dt: number; take: number; still: boolean };
+// `request` is the text the take plays, so a new language starts a new take.
+type Clock = { elapsed: number; dt: number; take: number; still: boolean; request: string };
 
-function syntheticVoiceLevel(elapsed: number) {
-  const beat = ((elapsed - LISTEN_AT) / WORD_MS) * Math.PI;
+function syntheticVoiceLevel(elapsed: number, at: Timeline) {
+  const beat = ((elapsed - at.listenAt) / WORD_MS) * Math.PI;
   return 0.13 + 0.52 * Math.abs(Math.sin(beat) * Math.cos(beat * 1.65));
 }
 
@@ -68,7 +73,7 @@ function scopePainter(plate: HTMLElement, canvas: HTMLCanvasElement) {
   const pitchY = (canvas.height * 0.72) / (scope.rows - 1);
   let take = -1;
   let shown: Phase | undefined;
-  return (clock: Clock, phase: Phase) => {
+  return (clock: Clock, phase: Phase, at: Timeline) => {
     if (clock.take !== take) {
       take = clock.take;
       scope.reset();
@@ -83,7 +88,7 @@ function scopePainter(plate: HTMLElement, canvas: HTMLCanvasElement) {
       ink.stale(performance.now());
     }
     if (phase === "typing" || phase === "ready") return;
-    scope.step(syntheticVoiceLevel(clock.elapsed), clock.dt);
+    scope.step(syntheticVoiceLevel(clock.elapsed, at), clock.dt);
     plate.style.setProperty("--glow", scope.glow.toFixed(2));
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = ink.read(performance.now());
@@ -107,9 +112,9 @@ function scopePainter(plate: HTMLElement, canvas: HTMLCanvasElement) {
 }
 
 const PLAYBACK = {
-  replay: { Icon: RotateCcwIcon, label: "Replay demo" },
-  resume: { Icon: PlayIcon, label: "Resume" },
-  pause: { Icon: PauseIcon, label: "Pause" },
+  replay: RotateCcwIcon,
+  resume: PlayIcon,
+  pause: PauseIcon,
 };
 
 // Over the bridge picture, so the controls carry a shadow.
@@ -118,30 +123,44 @@ const control =
 
 /** A replay of the desktop composer: the request is typed, then dictated. */
 export function ComposerDemo() {
+  const t = useMessages().demos.composer;
+  const at = useMemo(() => timeline(t.prefix, t.request), [t]);
   const still = useReducedMotion();
   const pageHidden = usePageHidden();
   const hydrated = useHydrated();
   const [visible, setVisible] = useState(false);
-  const [clock, setClock] = useState<Clock>({ elapsed: 0, dt: 0, take: 0, still: false });
+  const [clock, setClock] = useState<Clock>({
+    elapsed: 0,
+    dt: 0,
+    take: 0,
+    still: false,
+    request: at.request,
+  });
   const [paused, setPaused] = useState(false);
   const composer = useRef<HTMLDivElement>(null);
   const plate = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const paint = useRef<ReturnType<typeof scopePainter>>(null);
 
-  const start = (at: number) => {
-    setClock((current) => ({ elapsed: at, dt: 0, take: current.take + 1, still }));
+  const start = (from: number) => {
+    setClock((current) => ({
+      elapsed: from,
+      dt: 0,
+      take: current.take + 1,
+      still,
+      request: at.request,
+    }));
     setPaused(false);
   };
-  if (clock.still !== still) start(still ? LISTEN_AT : 0);
+  if (clock.still !== still || clock.request !== at.request) start(still ? at.listenAt : 0);
 
-  const phase = phaseAt(clock.elapsed);
+  const phase = phaseAt(clock.elapsed, at);
   const done = phase === "ready";
   const typing = phase === "typing";
   const processing = phase === "processing";
   const hearing = hydrated && (phase === "listening" || processing);
   const running = hydrated && visible && !pageHidden && !paused && !done && !still;
-  const { text, preview } = draftAt(clock.elapsed, phase, still);
+  const { text, preview } = draftAt(clock.elapsed, phase, still, at, t.listening);
 
   useEffect(() => {
     paint.current = scopePainter(plate.current!, canvas.current!);
@@ -153,7 +172,7 @@ export function ComposerDemo() {
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => paint.current!(clock, phase), [clock, phase]);
+  useEffect(() => paint.current!(clock, phase, at), [clock, phase, at]);
 
   useEffect(() => {
     let last = performance.now();
@@ -168,11 +187,12 @@ export function ComposerDemo() {
     return () => cancelAnimationFrame(frame);
   }, [running]);
 
-  const playback = PLAYBACK[done ? "replay" : paused ? "resume" : "pause"];
+  const playback = done ? "replay" : paused ? "resume" : "pause";
+  const PlaybackIcon = PLAYBACK[playback];
 
   return (
     <figure
-      aria-label="Rofoundry composer demo"
+      aria-label={t.label}
       data-phase={hydrated ? phase : undefined}
       className={cn(
         "@container mt-[clamp(1.5rem,4svh,2.25rem)] w-[min(100%,31rem)] rounded-[1.1rem] bg-[#100e0ded] shadow-[0_8px_26px_#0005]",
@@ -184,7 +204,7 @@ export function ComposerDemo() {
         ref={composer}
         data-slot="composer"
         className="relative rounded-[1.1rem] border border-[#bd7045] bg-(--color-canvas) px-2.5 pt-4 pb-2.5 shadow-[0_0_0_2px_#ff8a4c12] @max-[23rem]:px-2 @max-[23rem]:pt-3.5 @max-[23rem]:pb-2"
-        {...(hydrated && { role: "img", "aria-label": `Example request in Rofoundry. ${REQUEST}` })}
+        {...(hydrated && { role: "img", "aria-label": t.example(at.request) })}
       >
         <div
           ref={plate}
@@ -211,8 +231,8 @@ export function ComposerDemo() {
             </>
           ) : (
             <>
-              <span>{PREFIX}</span>
-              {REQUEST.slice(PREFIX.length)}
+              <span>{at.prefix}</span>
+              {at.request.slice(at.prefix.length)}
             </>
           )}
         </div>
@@ -236,12 +256,12 @@ export function ComposerDemo() {
               <path d="M1 12v-2" />
               <path opacity=".36" d="M5.5 12V8M10 12V6M14.5 12V4M19 12V2" />
             </svg>
-            Low
+            {t.effort}
           </span>
           <ChevronUpIcon className="size-[0.8125rem] @max-[18rem]:hidden" />
           <span className="ml-3.5 @max-[27rem]:ml-1">
             <LockIcon className="size-[1.2em] text-[#10b797]" />
-            <span className="@max-[23rem]:hidden">Supervised</span>
+            <span className="@max-[23rem]:hidden">{t.mode}</span>
             <ChevronUpIcon className="size-[0.8125rem] @max-[27rem]:hidden" />
           </span>
           <span
@@ -256,7 +276,7 @@ export function ComposerDemo() {
                 style={
                   still
                     ? undefined
-                    : { transform: `rotate(${(clock.elapsed - PROCESS_AT) * 0.45}deg)` }
+                    : { transform: `rotate(${(clock.elapsed - at.processAt) * 0.45}deg)` }
                 }
               />
             ) : (
@@ -274,21 +294,21 @@ export function ComposerDemo() {
       >
         <Toggle
           className={control}
-          aria-label="Show typing"
+          aria-label={t.showTyping}
           pressed={typing}
           onPressedChange={() => start(0)}
         >
           <KeyboardIcon />
-          Typing
+          {t.typing}
         </Toggle>
         <Toggle
           className={control}
-          aria-label="Show voice input"
+          aria-label={t.showVoice}
           pressed={!typing && !done}
-          onPressedChange={() => start(LISTEN_AT)}
+          onPressedChange={() => start(at.listenAt)}
         >
           <AudioLinesIcon />
-          Voice
+          {t.voice}
         </Toggle>
         <Button
           variant="link"
@@ -297,8 +317,8 @@ export function ComposerDemo() {
           hidden={still}
           onClick={() => (done ? start(0) : setPaused(!paused))}
         >
-          <playback.Icon />
-          {playback.label}
+          <PlaybackIcon />
+          {t[playback]}
         </Button>
       </figcaption>
     </figure>

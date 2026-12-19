@@ -20,6 +20,8 @@ The local hub stays the product. The cloud holds the account, what the account b
 
 The API Worker in `apps/cloud` runs locally, on staging and in production. The website in `apps/web` serves the account pages. It is a Worker that reads the session and renders each page on the server, and it forwards the API routes that the pages call. [The website](cloud-deploy.md#the-website) says how it deploys.
 
+The website speaks English and French, like the desktop app. English pages have no prefix and French pages start with `/fr-FR`, as in `/fr-FR/terms-of-service`. On a first visit the Worker picks the language from `Accept-Language` and saves it in a `locale` cookie for a year. After that the cookie decides, and the language switcher changes it. A `/fr-FR` address always renders French. The text lives in `apps/web/src/i18n`, one file per area and language. The emails the API Worker sends are still English only.
+
 | Site route         | What it does                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `/sign-up`         | Creates an account and sends a verification email                                                                   |

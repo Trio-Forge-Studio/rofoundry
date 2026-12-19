@@ -1,20 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { A } from "@/components/LegalPage";
+import { useLocalePath } from "@/i18n";
 
-import { A, LegalPage, legalHead } from "@/components/LegalPage";
-
-export const Route = createFileRoute("/privacy-policy")({
-  head: () =>
-    legalHead(
-      "Privacy Policy | Rofoundry",
-      "What Rofoundry collects, what stays on your computer, who processes your data and how to use your privacy rights.",
-      "privacy-policy",
-    ),
-  component: PrivacyPolicy,
-});
-
-function PrivacyPolicy() {
+export function PrivacyEn() {
+  const path = useLocalePath();
   return (
-    <LegalPage title="Privacy Policy" updated="2026-12-19">
+    <>
       <h2>Introduction</h2>
       <p>
         Rofoundry is made by Trio Forge Studio (“we”, “us”), an individual business based in France.
@@ -128,8 +118,10 @@ function PrivacyPolicy() {
       <h3>Cookies</h3>
       <p>
         When you sign in on the website, the account service sets a session cookie that keeps you
-        signed in. Turnstile may store what it needs to run its check. We use no other cookies, so
-        we ask for no cookie consent.
+        signed in. The website also sets a <code>locale</code> cookie that remembers your language,
+        English or French, for one year. It is set on your first visit from your browser’s language,
+        or when you use the language switcher. Turnstile may store what it needs to run its check.
+        We use no other cookies, so we ask for no cookie consent.
       </p>
       <h3>Emails and support</h3>
       <p>
@@ -221,7 +213,7 @@ function PrivacyPolicy() {
       <h3>Your account</h3>
       <p>
         You can change your name and password and sign machines out on your{" "}
-        <a href="/account">account page</a>. To delete your account, email{" "}
+        <a href={path("/account")}>account page</a>. To delete your account, email{" "}
         <A href="mailto:privacy@rofoundry.com" /> from the address of the account. Deleting your
         account removes its license.
       </p>
@@ -251,8 +243,8 @@ function PrivacyPolicy() {
       <h2>Children</h2>
       <p>
         You must be at least 13 to use Rofoundry. If you are under 18, a parent or guardian must
-        agree to the <a href="/terms-of-service">Terms of Service</a> and make the purchase. In
-        France, a parent or guardian must also consent to this policy for a user under 15. If we
+        agree to the <a href={path("/terms-of-service")}>Terms of Service</a> and make the purchase.
+        In France, a parent or guardian must also consent to this policy for a user under 15. If we
         learn that a child under 13 has an account, we delete it. A parent who believes that has
         happened can write to <A href="mailto:privacy@rofoundry.com" />.
       </p>
@@ -269,6 +261,6 @@ function PrivacyPolicy() {
         <br />
         <A href="mailto:privacy@rofoundry.com" />
       </p>
-    </LegalPage>
+    </>
   );
 }

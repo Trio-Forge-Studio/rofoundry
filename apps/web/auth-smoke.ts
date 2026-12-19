@@ -111,6 +111,7 @@ const input = (name: string) => page.getByLabel(name, { exact: true });
 const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
 const link = (name: string) => page.getByRole("link", { name, exact: true }).click();
 const visible = (text: string) => page.getByText(text, { exact: true }).first().waitFor();
+// Links inside the site swap the page in place, so the old page stays until the new one renders.
 const heading = (name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
 const hasChallenge = () =>
@@ -273,6 +274,16 @@ assert.equal(
 );
 assert(await page.getByRole("button", { name: "Delete account" }).isDisabled());
 await shot("purchased");
+// The account page in French, with French dates and money. The saved language stays English.
+await page.goto(site + "/fr-FR/account");
+await heading("Player");
+await visible("Rofoundry est à vous.");
+await visible("Télécharger pour Windows");
+await visible("Ce navigateur");
+assert.equal(await page.locator("html").getAttribute("lang"), "fr-FR");
+await shot("purchased-fr");
+await page.goto(site + "/account");
+await visible("Rofoundry is yours.");
 await page.setViewportSize({ width: 1280, height: 900 });
 await shot("purchased", "desktop");
 await page.setViewportSize({ width: 360, height: 800 });

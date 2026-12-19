@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { Hud, hudScreenClass } from "@/components/Hud";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const DEVICES = ["Desktop", "Tablet", "Phone"] as const;
@@ -31,20 +32,17 @@ const arcade =
 
 /** A kart racer's interface on three screens, with a note pinned to its Boost button. */
 export function InterfacePreview({ className }: { className?: string }) {
+  const t = useMessages().demos.interface;
   const [device, setDevice] = useState<Device>("Desktop");
   const [note, setNote] = useState(false);
   const phone = device === "Phone";
   const edge = phone ? "right-[7%]" : "right-[4%]";
 
   return (
-    <div
-      role="group"
-      aria-label="Racing interface preview"
-      className={cn("@container min-w-0", className)}
-    >
+    <div role="group" aria-label={t.label} className={cn("@container min-w-0", className)}>
       <ToggleGroup
         variant="segment"
-        aria-label="Screen"
+        aria-label={t.screen}
         className="mx-auto pb-4"
         value={[device]}
         onValueChange={([next]) => {
@@ -54,7 +52,7 @@ export function InterfacePreview({ className }: { className?: string }) {
       >
         {DEVICES.map((name) => (
           <ToggleGroupItem key={name} value={name}>
-            {name}
+            {t.devices[name]}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -72,7 +70,7 @@ export function InterfacePreview({ className }: { className?: string }) {
           srcSet="/demo/kart-800.webp 800w, /demo/kart-1280.webp 1280w, /demo/kart.webp 1672w"
           sizes="auto, 100vw"
           loading="lazy"
-          alt="A blocky kart racer on a tropical track."
+          alt={t.picture}
         />
         <Hud />
         <span
@@ -81,7 +79,7 @@ export function InterfacePreview({ className }: { className?: string }) {
             "top-[calc(var(--hud-height)_+_2*var(--hud-inset))] left-(--hud-left) -skew-x-8 border-l-[0.3em] border-[#ffc943] bg-[#101933dc] px-[0.65em] py-[0.4em]",
           )}
         >
-          LAP &nbsp;2 / 3
+          {t.lap} &nbsp;2 / 3
         </span>
         <span
           className={cn(
@@ -90,7 +88,7 @@ export function InterfacePreview({ className }: { className?: string }) {
             "top-[5%] rounded-md bg-[#101933dc] px-[0.3em] py-[0.15em] text-[length:max(1.35rem,6cqw)] text-[#ffde4f]",
           )}
         >
-          3<small className="text-[0.55em]">rd</small>
+          3<small className="text-[0.55em]">{t.ordinal}</small>
         </span>
         <button
           type="button"
@@ -103,7 +101,7 @@ export function InterfacePreview({ className }: { className?: string }) {
           aria-controls="note"
           onClick={() => setNote(!note)}
         >
-          Boost
+          {t.boost}
         </button>
         <p
           id="note"
@@ -117,7 +115,7 @@ export function InterfacePreview({ className }: { className?: string }) {
               : "w-[min(13rem,92%)] p-[0.65rem]",
           )}
         >
-          Make this bigger so it’s easier to tap.
+          {t.note}
         </p>
       </div>
     </div>

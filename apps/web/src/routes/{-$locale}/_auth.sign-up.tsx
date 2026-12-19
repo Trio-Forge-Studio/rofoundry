@@ -3,35 +3,55 @@ import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { auth, verificationURL } from "@/auth";
+import {
+  localeOfParam,
+  localizePath,
+  useLocale,
+  useLocaleParams,
+  useLocalePath,
+  useMessages,
+} from "@/i18n";
 import { AuthForm, Email, Name, Password, Resend } from "@/AuthForm";
 import { safeNext } from "@/next-path";
 
-export const Route = createFileRoute("/_auth/sign-up")({
+export const Route = createFileRoute("/{-$locale}/_auth/sign-up")({
   validateSearch: (search: Record<string, unknown>): { next?: string | undefined } => ({
     next: safeNext(search.next),
   }),
-  beforeLoad: ({ context, search }) => {
-    if (context.session) throw redirect({ href: search.next ?? "/account", replace: true });
+  beforeLoad: ({ context, search, params }) => {
+    if (context.session) {
+      const account = localizePath(localeOfParam(params.locale), "/account");
+      throw redirect({ href: search.next ?? account, replace: true });
+    }
   },
   component: SignUp,
 });
 
 function SignUp() {
+  const localeParams = useLocaleParams();
+  const locale = useLocale();
+  const localePath = useLocalePath();
+  const m = useMessages().auth.signUp;
   const [address, setAddress] = useState("");
   const { next } = Route.useSearch();
   const signIn = (
     <p>
-      Already have an account?{" "}
-      <Link className="font-medium text-primary hover:underline" to="/sign-in" search={{ next }}>
-        Sign in
+      {m.haveAccount}{" "}
+      <Link
+        className="font-medium text-primary hover:underline"
+        to="/{-$locale}/sign-in"
+        params={localeParams}
+        search={{ next }}
+      >
+        {m.signIn}
       </Link>
     </p>
   );
   if (address)
     return (
       <>
-        <h1>Check your email</h1>
-        <p role="status">Open the link we sent to {address} to verify your email.</p>
+        <h1>{m.checkEmail}</h1>
+        <p role="status">{m.sent(address)}</p>
         <Resend email={address} next={next} />
         {signIn}
       </>
@@ -39,20 +59,20 @@ function SignUp() {
   return (
     <>
       <header className="mb-2 grid gap-3">
-        <h1>Create an account</h1>
+        <h1>{m.heading}</h1>
         {signIn}
       </header>
       <AuthForm
         defaultValues={{ name: "", email: "", password: "" }}
         submit={
           <>
-            Create account <ArrowRightIcon aria-hidden="true" />
+            {m.submit} <ArrowRightIcon aria-hidden="true" />
           </>
         }
         captcha="on-mount"
         action={async ({ name, email, password }, options) => {
           const { error } = await auth.signUp.email(
-            { name: name.trim(), email, password, callbackURL: verificationURL(next) },
+            { name: name.trim(), email, password, callbackURL: verificationURL(locale, next) },
             options,
           );
           if (!error) setAddress(email);
@@ -68,8 +88,14 @@ function SignUp() {
         )}
       </AuthForm>
       <p className="text-sm! [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-3 [&_a:hover]:text-primary">
-        By creating an account, you accept the <a href="/terms-of-service">Terms of Service</a> and
-        the <a href="/privacy-policy">Privacy Policy</a>.
+        {m.acceptTerms(
+          <a key="terms" href={localePath("/terms-of-service")}>
+            {m.termsOfService}
+          </a>,
+          <a key="privacy" href={localePath("/privacy-policy")}>
+            {m.privacyPolicy}
+          </a>,
+        )}
       </p>
     </>
   );
