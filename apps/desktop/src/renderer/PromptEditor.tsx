@@ -394,6 +394,9 @@ export function PromptEditor({
         focus() {
           if (ready) dictation.warm();
         },
+        blur() {
+          dictation.blur();
+        },
         keydown(event, view) {
           if (event.isComposing || view.compositionStarted) return false;
           if (completionStatus(view.state) === "active") return false;

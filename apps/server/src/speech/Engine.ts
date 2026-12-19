@@ -1,6 +1,6 @@
 import * as ChildProcess from "node:child_process";
 
-import { SpeechDevice, SpeechError } from "@rofoundry/contracts";
+import { type SpeechCompute, SpeechDevice, SpeechDevices, SpeechError } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -27,12 +27,13 @@ export interface EnginePreview {
 export interface EngineStream {
   readonly device: SpeechDevice;
   readonly feed: (pcm: Int16Array) => Effect.Effect<EnginePreview | null, SpeechError>;
+  /** Keeps audio for the final pass without decoding a preview. */
+  readonly append: (pcm: Int16Array) => Effect.Effect<void, SpeechError>;
   readonly finish: Effect.Effect<string, SpeechError>;
 }
 
 export interface EngineOptions {
   readonly workerPath: string;
-  readonly acceleration?: "auto" | "cpu";
   readonly idleTimeout?: Duration.Input;
   readonly minCancelTimeout?: Duration.Input;
   readonly loadTimeout?: Duration.Input;
@@ -133,6 +134,7 @@ interface Loaded {
 
 interface Slot {
   readonly path: string;
+  readonly compute: SpeechCompute;
   readonly load: Fiber.Fiber<Loaded, SpeechError>;
 }
 
@@ -140,10 +142,16 @@ export class SpeechEngine extends Context.Service<
   SpeechEngine,
   {
     readonly device: Stream.Stream<SpeechDevice | null>;
-    readonly warm: (modelPath: string) => Effect.Effect<SpeechDevice, SpeechError>;
+    /** The devices that can run the model, asked once of a worker of its own. */
+    readonly devices: Effect.Effect<SpeechDevices, SpeechError>;
+    readonly warm: (
+      modelPath: string,
+      compute: SpeechCompute,
+    ) => Effect.Effect<SpeechDevice, SpeechError>;
     readonly unload: Effect.Effect<void, SpeechError>;
     readonly open: (
       modelPath: string,
+      compute: SpeechCompute,
       vocabulary: readonly string[],
     ) => Effect.Effect<EngineStream, SpeechError, Scope.Scope>;
   }
@@ -154,7 +162,6 @@ export class SpeechEngine extends Context.Service<
       Effect.gen(function* () {
         const lifetime = yield* Effect.scope;
         const lock = Semaphore.makeUnsafe(1);
-        const acceleration = options.acceleration ?? "auto";
         const loadTimeout = Duration.fromInputUnsafe(options.loadTimeout ?? "30 seconds");
         const minCancelTimeout = Duration.fromInputUnsafe(options.minCancelTimeout ?? "1 second");
         const loadedDevice = yield* SubscriptionRef.make<SpeechDevice | null>(null);
@@ -162,12 +169,13 @@ export class SpeechEngine extends Context.Service<
         let slot: Slot | undefined;
         let streaming = false;
         let idle: Fiber.Fiber<void> | undefined;
+        let devices: SpeechDevices | undefined;
 
-        const attempt = (path: string, mode: "auto" | "cpu", library: string | undefined) =>
+        const attempt = (path: string, compute: SpeechCompute, library: string | undefined) =>
           Effect.uninterruptibleMask((restore) =>
             Effect.flatMap(spawn(options.workerPath, library), (worker) =>
               restore(
-                worker.request({ kind: "load", path, acceleration: mode }, SpeechDevice).pipe(
+                worker.request({ kind: "load", path, device: compute }, SpeechDevice).pipe(
                   Effect.timeoutOrElse({
                     duration: loadTimeout,
                     orElse: () =>
@@ -195,19 +203,19 @@ export class SpeechEngine extends Context.Service<
             ),
           );
 
-        const start = Effect.fnUntraced(function* (path: string) {
+        const start = Effect.fnUntraced(function* (path: string, compute: SpeechCompute) {
           const launch = Effect.gen(function* () {
             const library = yield* speechLibrary;
-            return yield* attempt(path, acceleration, library).pipe(
-              Effect.catch((error) =>
-                acceleration === "auto" ? attempt(path, "cpu", library) : Effect.fail(error),
-              ),
-            );
+            return compute === "cpu"
+              ? yield* attempt(path, "cpu", library)
+              : yield* attempt(path, compute, library).pipe(
+                  Effect.catch(() => attempt(path, "cpu", library)),
+                );
           });
           const load = yield* Effect.uninterruptibleMask((restore) =>
             restore(launch).pipe(Effect.tap(publish)),
           ).pipe(Effect.forkIn(lifetime));
-          slot = { path, load };
+          slot = { path, compute, load };
           return slot;
         });
 
@@ -231,14 +239,14 @@ export class SpeechEngine extends Context.Service<
             : Effect.void;
         });
 
-        const ensure = (path: string) =>
+        const ensure = (path: string, compute: SpeechCompute) =>
           Effect.suspend((): Effect.Effect<Slot, SpeechError> => {
             if (slot && usable(slot)) {
-              if (slot.path === path) return Effect.succeed(slot);
+              if (slot.path === path && slot.compute === compute) return Effect.succeed(slot);
               if (streaming)
                 return Effect.fail(busy("Finish the dictation before changing the model."));
             }
-            return Effect.andThen(stop, start(path));
+            return Effect.andThen(stop, start(path, compute));
           });
 
         const ready = ({ load }: Slot) =>
@@ -258,14 +266,38 @@ export class SpeechEngine extends Context.Service<
 
         yield* Effect.addFinalizer(() => stop);
 
-        const warm = (modelPath: string) =>
-          lock.withPermit(ensure(modelPath)).pipe(
+        const warm = (modelPath: string, compute: SpeechCompute) =>
+          lock.withPermit(ensure(modelPath, compute)).pipe(
             Effect.flatMap(ready),
             Effect.tap(() =>
               lock.withPermit(Effect.suspend(() => (streaming ? Effect.void : rearm))),
             ),
             Effect.map(({ device }) => device),
           );
+
+        const listDevices = Effect.suspend(() =>
+          devices
+            ? Effect.succeed(devices)
+            : Effect.flatMap(speechLibrary, (library) =>
+                Effect.acquireUseRelease(
+                  spawn(options.workerPath, library),
+                  (worker) =>
+                    worker.request({ kind: "devices" }, SpeechDevices).pipe(
+                      Effect.timeoutOrElse({
+                        duration: loadTimeout,
+                        orElse: () => engineError("The speech engine did not list its devices."),
+                      }),
+                    ),
+                  (worker) => worker.kill,
+                ),
+              ).pipe(
+                Effect.tap((listed) =>
+                  Effect.sync(() => {
+                    devices = listed;
+                  }),
+                ),
+              ),
+        );
 
         const unload = lock.withPermit(
           Effect.suspend(() =>
@@ -275,12 +307,12 @@ export class SpeechEngine extends Context.Service<
           ),
         );
 
-        const begin = (modelPath: string) =>
+        const begin = (modelPath: string, compute: SpeechCompute) =>
           lock.withPermit(
             Effect.suspend(() =>
               streaming
                 ? Effect.fail(busy("A dictation is running."))
-                : ensure(modelPath).pipe(
+                : ensure(modelPath, compute).pipe(
                     Effect.tap(() =>
                       Effect.sync(() => {
                         streaming = true;
@@ -303,7 +335,8 @@ export class SpeechEngine extends Context.Service<
           yield* lock.withPermit(
             Effect.gen(function* () {
               if (opened && Exit.isFailure(reset)) {
-                if (slot === claimed) yield* Effect.andThen(stop, start(claimed.path));
+                if (slot === claimed)
+                  yield* Effect.andThen(stop, start(claimed.path, claimed.compute));
                 else yield* opened.worker.kill;
               }
               streaming = false;
@@ -312,10 +345,10 @@ export class SpeechEngine extends Context.Service<
           );
         });
 
-        const open = (modelPath: string, vocabulary: readonly string[]) =>
+        const open = (modelPath: string, compute: SpeechCompute, vocabulary: readonly string[]) =>
           Effect.gen(function* () {
             let opened: Loaded | undefined;
-            const claimed = yield* Effect.acquireRelease(begin(modelPath), (held) =>
+            const claimed = yield* Effect.acquireRelease(begin(modelPath, compute), (held) =>
               end(held, opened),
             );
             const loaded = yield* ready(claimed);
@@ -331,12 +364,14 @@ export class SpeechEngine extends Context.Service<
                     return preview;
                   }),
                 ),
+              append: (pcm) => loaded.worker.request({ kind: "append", pcm }, Schema.Null),
               finish: loaded.worker.request({ kind: "finish" }, Schema.String),
             } satisfies EngineStream;
           });
 
         return SpeechEngine.of({
           device: SubscriptionRef.changes(loadedDevice),
+          devices: listDevices,
           warm,
           unload,
           open,
