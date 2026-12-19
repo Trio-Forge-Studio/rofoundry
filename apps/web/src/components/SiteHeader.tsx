@@ -1,9 +1,12 @@
+import { Link, useRouteContext } from "@tanstack/react-router";
+
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const gap = "gap-[clamp(1.25rem,2.5vw,3rem)]";
 
 export function SiteHeader() {
+  const { session } = useRouteContext({ from: "__root__" });
   return (
     <>
       <a
@@ -48,9 +51,15 @@ export function SiteHeader() {
             ))}
           </div>
           <div className="flex items-center gap-[clamp(0.65rem,2vw,2rem)] whitespace-nowrap max-[25rem]:text-[0.825rem]">
-            <a className={buttonVariants({ variant: "link", size: "inline" })} href="/sign-in">
-              Sign in
-            </a>
+            {session ? (
+              <Link className={buttonVariants({ variant: "link", size: "inline" })} to="/account">
+                Account
+              </Link>
+            ) : (
+              <Link className={buttonVariants({ variant: "link", size: "inline" })} to="/sign-in">
+                Sign in
+              </Link>
+            )}
             <a
               className={cn(
                 buttonVariants({ variant: "inverse" }),

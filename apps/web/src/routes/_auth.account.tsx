@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import {
   DownloadIcon,
   GlobeIcon,
@@ -16,12 +16,19 @@ import { Eyebrow } from "@/components/Eyebrow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { installerUrl, purchaseStatus, startPurchase, type PurchaseStatus } from "@/purchase";
+import { getPurchaseStatus, installerUrl, startPurchase, type PurchaseStatus } from "@/purchase";
 
-export const Route = createFileRoute("/_auth/account")({ component: Account });
-
-// Signing out empties the session before the page leaves for "/". The redirect for a signed-out visitor must not win that race.
-let signingOut = false;
+export const Route = createFileRoute("/_auth/account")({
+  validateSearch: (search: Record<string, unknown>): { purchase?: string | undefined } => ({
+    purchase: typeof search.purchase === "string" ? search.purchase : undefined,
+  }),
+  beforeLoad: ({ context, location }) => {
+    if (!context.session) throw redirect({ to: "/sign-in", search: { next: location.href } });
+    return { user: context.session.user, sessionId: context.session.id };
+  },
+  loader: () => getPurchaseStatus(),
+  component: Account,
+});
 
 const card = "rounded-xl border border-white/8 bg-secondary p-5 md:p-6";
 const cardTitle = "mb-3 font-display text-[1.3rem] font-semibold tracking-tight";
@@ -31,22 +38,9 @@ const textAction = cn(
 );
 
 function Account() {
-  const { data: session, isPending, error } = auth.useSession();
-  useEffect(() => {
-    if (!isPending && !error && !session && !signingOut) location.replace("/sign-in?next=/account");
-  }, [isPending, error, session]);
-  const devices = useDevices(!!session);
-  if (error || !session) {
-    return (
-      <>
-        <AccountHeader />
-        <main className="mx-auto max-w-[50rem] px-5 pt-12 [&_p]:text-base">
-          {error ? <Alert>{connectionError}</Alert> : <p role="status">Checking your session…</p>}
-        </main>
-      </>
-    );
-  }
-  const { name, email } = session.user;
+  const { user, sessionId } = Route.useRouteContext();
+  const { name, email } = user;
+  const devices = useDevices();
   return (
     <>
       <AccountHeader>
@@ -63,7 +57,7 @@ function Account() {
           <Profile name={name} email={email} />
           <Security devices={devices.list?.length} />
         </div>
-        <Devices current={session.session.token} {...devices} />
+        <Devices current={sessionId} {...devices} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 text-sm text-muted-foreground">
           <span>Delete your account and its license</span>
           <Button variant="link" size="inline" className="text-sm text-destructive" disabled>
@@ -88,11 +82,10 @@ function SignOut() {
       disabled={pending}
       aria-busy={pending}
       onClick={async () => {
-        signingOut = true;
         setPending(true);
         const result = await auth.signOut().catch(() => ({ error: true }));
+        // A full load renders the home page on the server, signed out.
         if (!result.error) return location.replace("/");
-        signingOut = false;
         setPending(false);
         setFailed(true);
       }}
@@ -115,6 +108,7 @@ function Row({ label, value, action }: { label: string; value: ReactNode; action
 }
 
 function Profile({ name, email }: { name: string; email: string }) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   return (
     <section className={card}>
@@ -126,7 +120,10 @@ function Profile({ name, email }: { name: string; email: string }) {
             submit="Save name"
             action={async (value) => {
               const { error } = await auth.updateUser({ name: value.name.trim() });
-              if (!error) setEditing(false);
+              if (!error) {
+                await router.invalidate();
+                setEditing(false);
+              }
               return error;
             }}
           >
@@ -252,9 +249,6 @@ function Security({ devices }: { devices: number | undefined }) {
   );
 }
 
-// Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
-const confirming = () => new URLSearchParams(location.search).get("purchase") === "complete";
-
 const day = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
 function money(amount: number, currency: string) {
@@ -262,39 +256,42 @@ function money(amount: number, currency: string) {
 }
 
 function License() {
-  const [status, setStatus] = useState<PurchaseStatus | "failed">();
-  const [waiting, setWaiting] = useState(confirming);
+  const [status, setStatus] = useState<PurchaseStatus | null>(Route.useLoaderData());
+  const owned = status?.owned ?? false;
+  // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
+  const confirming = Route.useSearch().purchase === "complete";
+  const [waiting, setWaiting] = useState(confirming && !owned);
   useEffect(() => {
     let stopped = false;
-    let attempts = 0;
-    const load = async () => {
-      const next = await purchaseStatus().catch(() => "failed" as const);
+    let attempts = 1;
+    const poll = async () => {
+      const next = await getPurchaseStatus().catch(() => null);
       if (stopped) return;
       setStatus(next);
-      const pending = confirming() && (next === "failed" || !next.owned) && ++attempts < 20;
+      const pending = !next?.owned && ++attempts < 20;
       setWaiting(pending);
-      if (pending) setTimeout(load, 2000);
+      if (pending) setTimeout(poll, 2000);
     };
-    void load();
+    if (confirming && !owned) setTimeout(poll, 2000);
     return () => {
       stopped = true;
     };
-  }, []);
+  }, [confirming, owned]);
 
   let title: ReactNode;
   let body: ReactNode = null;
   let actions: ReactNode = null;
-  if (status === "failed") {
-    title = "Your license";
-    body = <Alert focus={false}>{connectionError}</Alert>;
-  } else if (!status || waiting) {
-    title = waiting ? "Thanks!" : "Your license";
+  if (waiting) {
+    title = "Thanks!";
     body = (
       <p className="flex items-center gap-2 text-base text-muted-foreground" role="status">
         <LoaderCircleIcon className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-        {waiting ? "Confirming your payment…" : "Checking your purchases…"}
+        Confirming your payment…
       </p>
     );
+  } else if (!status) {
+    title = "Your license";
+    body = <Alert focus={false}>{connectionError}</Alert>;
   } else if (status.owned) {
     const license = status.license;
     title = "Rofoundry is yours.";
@@ -416,7 +413,7 @@ const loadDevices = async () => {
   return data ?? null;
 };
 
-function useDevices(signedIn: boolean) {
+function useDevices() {
   const [list, setList] = useState<Device[]>();
   const [failed, setFailed] = useState(false);
   const apply = useCallback((data: Device[] | null) => {
@@ -425,15 +422,13 @@ function useDevices(signedIn: boolean) {
   }, []);
   useEffect(() => {
     let stopped = false;
-    if (signedIn) {
-      void loadDevices().then((data) => {
-        if (!stopped) apply(data);
-      });
-    }
+    void loadDevices().then((data) => {
+      if (!stopped) apply(data);
+    });
     return () => {
       stopped = true;
     };
-  }, [signedIn, apply]);
+  }, [apply]);
   const reload = useCallback(async () => apply(await loadDevices()), [apply]);
   return { list, failed, reload };
 }
@@ -511,7 +506,7 @@ function Devices({
   };
   const sorted = list?.toSorted(
     (a, b) =>
-      Number(b.token === current) - Number(a.token === current) ||
+      Number(b.id === current) - Number(a.id === current) ||
       new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   );
   return (
@@ -546,7 +541,7 @@ function Devices({
       <ul className="mt-3">
         {sorted?.map((device) => {
           const { name, version, icon: Icon, app } = describe(device.userAgent);
-          const here = device.token === current;
+          const here = device.id === current;
           return (
             <li
               key={device.id}

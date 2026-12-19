@@ -1,4 +1,5 @@
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
+import { Link } from "@tanstack/react-router";
 import {
   CircleAlertIcon,
   EyeIcon,
@@ -224,12 +225,12 @@ function Field({
         </span>
       )}
       {recovery && (
-        <a
+        <Link
           className="col-start-2 row-start-1 text-sm font-medium text-primary hover:underline"
-          href="/forgot-password"
+          to="/forgot-password"
         >
           Forgot password?
-        </a>
+        </Link>
       )}
       {typeof error === "string" && (
         <div className="col-span-full" id={id + "-error"}>
@@ -314,7 +315,7 @@ export function Password({
   );
 }
 
-export function Resend({ email }: { email: string }) {
+export function Resend({ email, next }: { email: string; next?: string | undefined }) {
   return (
     <AuthForm
       key={email}
@@ -323,7 +324,8 @@ export function Resend({ email }: { email: string }) {
       captcha="on-submit"
       done="Check your email for a new link."
       action={async (_, options) =>
-        (await auth.sendVerificationEmail({ email, callbackURL: verificationURL() }, options)).error
+        (await auth.sendVerificationEmail({ email, callbackURL: verificationURL(next) }, options))
+          .error
       }
     />
   );

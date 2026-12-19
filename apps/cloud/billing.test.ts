@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { CloudUser, PurchaseStatus, purchasePath } from "@rofoundry/contracts/cloud";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { emailLink, post, sessionCookie, testCaptcha } from "./flow.ts";
+import { emailLink, post, sessionCookie, testCaptcha, throughSite } from "./flow.ts";
 import { fakeStripe } from "./fake-stripe.ts";
 import { localSite, startLocal } from "./local.ts";
 
@@ -36,7 +36,9 @@ test(
     const { user } = Schema.decodeUnknownSync(Schema.Struct({ user: CloudUser }))(
       await signup.json(),
     );
-    await fetch(emailLink(origin, mail.at(-1) ?? ""), { redirect: "manual" });
+    await fetch(throughSite(origin, emailLink(localSite, mail.at(-1) ?? "")), {
+      redirect: "manual",
+    });
     const cookie = sessionCookie(await post(origin, "sign-in/email", { email, password }));
 
     const purchase = (method = "GET", headers: Record<string, string> = {}) =>

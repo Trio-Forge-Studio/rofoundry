@@ -1,11 +1,9 @@
 import { deviceAuthorizationClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
-export const cloudOrigin = import.meta.env.VITE_CLOUD_ORIGIN || "https://api.rofoundry.com";
-
+// The site forwards /api/auth to the cloud Worker, so the client uses its default, the page's own
+// origin.
 export const auth = createAuthClient({
-  baseURL: cloudOrigin,
-  fetchOptions: { credentials: "include" },
   plugins: [deviceAuthorizationClient()],
 });
 
@@ -30,20 +28,10 @@ export function errorMessage(error: { code?: string | undefined; message?: strin
 
 export const connectionError = "Could not reach Rofoundry. Check your connection and try again.";
 
-export function nextPath() {
-  const next = new URLSearchParams(location.search).get("next");
-  if (!next?.startsWith("/") || next.startsWith("//")) return null;
-  const url = URL.parse(next, location.origin);
-  return url?.origin === location.origin ? next : null;
-}
-
-export function authLink(path: string) {
-  const next = nextPath();
-  return next ? path + "?next=" + encodeURIComponent(next) : path;
-}
-
-export function verificationURL() {
-  const url = new URL(authLink("/sign-in"), location.origin);
+// Where the link in a verification email lands: the sign-in page, which then goes on to `next`.
+export function verificationURL(next?: string) {
+  const url = new URL("/sign-in", location.origin);
+  if (next) url.searchParams.set("next", next);
   url.searchParams.set("verified", "1");
   return url.href;
 }
