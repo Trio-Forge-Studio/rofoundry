@@ -1,8 +1,8 @@
 import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
-  SpeechCompute,
   SpeechDevice,
+  SpeechDeviceChoice,
   SpeechModel,
   SpeechModelState,
   TextModel,
@@ -42,6 +42,7 @@ import {
   cancelSpeechModelDownloadAtom,
   deleteSpeechModelAtom,
   downloadSpeechModelAtom,
+  speechDevicesAtom,
   speechStatusAtom,
   warmDictationAtom,
 } from "./speech/status.ts";
@@ -206,34 +207,44 @@ function ModelRow({ model, download }: { model: SpeechModel; download: SpeechMod
   );
 }
 
-function deviceText(t: Messages["appearance"], device: SpeechDevice | null) {
-  if (!device) return t.chooseDevice;
-  return device.kind === "gpu" ? t.gpu(device.name) : t.cpu;
-}
+const kindText = (t: Messages["appearance"], kind: SpeechDeviceChoice["kind"]) =>
+  ({ gpu: t.gpuKind, igpu: t.igpuKind, cpu: t.cpuKind })[kind];
 
 function Device({ device, ready }: { device: SpeechDevice | null; ready: boolean }) {
   const t = useMessages().appearance;
   const { compute } = useAtomValue(voicePreferencesAtom);
+  const listed = useAtomValue(speechDevicesAtom);
   const warm = useAtomSet(warmDictationAtom);
-  const items: { value: SpeechCompute; label: string }[] = [
-    { value: "gpu", label: t.gpuChoice },
-    { value: "cpu", label: t.cpuChoice },
-  ];
+  const choices = AsyncResult.isSuccess(listed) ? listed.value : undefined;
+  const chosen =
+    choices &&
+    (choices.devices.find(({ id }) => id === compute) ??
+      choices.devices.find(({ id }) => id === choices.automatic));
+  // The engine falls back to the CPU when the chosen graphics card cannot load the model.
+  const detail =
+    device && device.name !== chosen?.name
+      ? device.kind === "gpu"
+        ? t.gpu(device.name)
+        : t.cpu
+      : chosen && kindText(t, chosen.kind);
   return (
     <div className="pref-line">
-      <div>
+      <div className="min-w-0">
         <strong>{t.device}</strong>
-        <p>{deviceText(t, device)}</p>
+        {detail && <p>{detail}</p>}
       </div>
-      <Select
-        label={t.device}
-        items={items}
-        value={compute}
-        onValueChange={(next) => {
-          setVoicePreferences({ compute: next });
-          if (ready) warm(next);
-        }}
-      />
+      {choices && chosen && (
+        <Select
+          wide
+          label={t.device}
+          items={choices.devices.map(({ id, name }) => ({ value: id, label: name }))}
+          value={chosen.id}
+          onValueChange={(next) => {
+            setVoicePreferences({ compute: next });
+            if (ready) warm(next);
+          }}
+        />
+      )}
     </div>
   );
 }

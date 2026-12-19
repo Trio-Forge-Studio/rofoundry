@@ -62,9 +62,26 @@ export const DictationUpdate = Schema.Union([
 ]);
 export type DictationUpdate = typeof DictationUpdate.Type;
 
-/** Where the speech model runs. The GPU choice falls back to the CPU when no GPU can load the model. */
-export const SpeechCompute = Schema.Literals(["gpu", "cpu"]);
+/**
+ * Where the speech model runs: `"cpu"`, the id of a device from `speechDevices`, or `"gpu"` for the
+ * best graphics card. A graphics card falls back to the CPU when it cannot load the model.
+ */
+export const SpeechCompute = Schema.String.check(Schema.isMaxLength(200));
 export type SpeechCompute = typeof SpeechCompute.Type;
+
+export const SpeechDeviceChoice = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  kind: Schema.Literals(["gpu", "igpu", "cpu"]),
+});
+export type SpeechDeviceChoice = typeof SpeechDeviceChoice.Type;
+
+/** The devices that can run the model, and the one `"gpu"` picks. */
+export const SpeechDevices = Schema.Struct({
+  devices: Schema.Array(SpeechDeviceChoice),
+  automatic: Schema.String,
+});
+export type SpeechDevices = typeof SpeechDevices.Type;
 
 export class SpeechError extends Schema.TaggedError<SpeechError>()("SpeechError", {
   reason: Schema.Literals([
@@ -118,6 +135,7 @@ export const SpeechRpcs = RpcGroup.make(
   Rpc.make("downloadSpeechModel", { error: SpeechError }),
   Rpc.make("cancelSpeechModelDownload"),
   Rpc.make("deleteSpeechModel", { error: SpeechError }),
+  Rpc.make("speechDevices", { success: SpeechDevices, error: SpeechError }),
   Rpc.make("warmDictation", { payload: { compute: SpeechCompute }, error: SpeechError }),
   Rpc.make("dictate", {
     payload: { id: DictationId, words: DictionaryWords, compute: SpeechCompute },

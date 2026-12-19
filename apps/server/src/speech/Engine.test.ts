@@ -303,3 +303,17 @@ it.effect("keeps appended audio for the final pass without a preview", () => {
     expect(text).toBe("6 samples");
   }).pipe(Effect.provide(layer));
 });
+
+it.effect("lists the devices in a worker of its own and asks only once", () => {
+  const { layer, spawned } = fakeEngine();
+  return Effect.gen(function* () {
+    const engine = yield* SpeechEngine;
+    const listed = yield* engine.devices;
+    expect(listed.automatic).toBe("fake-gpu");
+    expect(listed.devices.map(({ kind }) => kind)).toEqual(["gpu", "cpu"]);
+    const [lister] = yield* spawned;
+    expect(yield* alive(lister)).toBe(false);
+    expect(yield* engine.devices).toBe(listed);
+    expect(yield* spawned).toHaveLength(1);
+  }).pipe(Effect.provide(layer));
+});

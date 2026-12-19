@@ -55,6 +55,7 @@ export const connect = Effect.fn("Hub.connect")(function* (connection: Connectio
     downloadSpeechModel: speech.downloadSpeechModel,
     cancelSpeechModelDownload: speech.cancelSpeechModelDownload,
     deleteSpeechModel: speech.deleteSpeechModel,
+    speechDevices: speech.speechDevices,
     warmDictation: speech.warmDictation,
     dictate: speech.dictate,
     dictationAudio: speech.dictationAudio,

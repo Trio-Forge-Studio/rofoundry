@@ -1,5 +1,5 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import type { SpeechDevice } from "@rofoundry/contracts";
+import type { SpeechDevice, SpeechDevices } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -12,8 +12,9 @@ export const EngineRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("load"),
     path: Schema.String,
-    acceleration: Schema.Literals(["auto", "cpu"]),
+    device: Schema.String,
   }),
+  Schema.Struct({ kind: Schema.Literal("devices") }),
   Schema.Struct({ kind: Schema.Literal("open"), vocabulary: Schema.Array(Schema.String) }),
   Schema.Struct({
     kind: Schema.Literals(["feed", "append"]),
@@ -87,17 +88,32 @@ const transcribe = (
     );
   });
 
+const deviceId = (device: Transcribe.BackendInfo) =>
+  device.kind === "cpu" ? "cpu" : (device.deviceUuid ?? device.deviceId ?? device.name);
+
+/** The Vulkan devices, a dedicated graphics card first. */
+const graphicsCards = Effect.gen(function* () {
+  const speech = yield* call(() => import("transcribe-cpp"));
+  const backends = yield* call(() => speech.getAvailableBackendsAsync());
+  const cards = backends.filter((device) => device.kind === "vulkan");
+  return {
+    cards: [
+      ...cards.filter((device) => device.deviceType === "gpu"),
+      ...cards.filter((device) => device.deviceType !== "gpu"),
+    ],
+    cpu: backends.find((device) => device.kind === "cpu"),
+  };
+});
+
 const handle = Effect.fnUntraced(function* (request: EngineRequest) {
   switch (request.kind) {
     case "load": {
       const speech = yield* call(() => import("transcribe-cpp"));
-      const vulkan = (yield* call(() => speech.getAvailableBackendsAsync())).filter(
-        (device) => device.kind === "vulkan",
-      );
+      const { cards } = yield* graphicsCards;
       const gpu =
-        request.acceleration === "auto"
-          ? (vulkan.find((device) => device.deviceType === "gpu") ?? vulkan[0])
-          : undefined;
+        request.device === "cpu"
+          ? undefined
+          : (cards.find((device) => deviceId(device) === request.device) ?? cards[0]);
       const model = yield* call(() =>
         speech.TranscribeModel.load(request.path, gpu ? { device: gpu } : { backend: "cpu" }),
       );
@@ -107,6 +123,21 @@ const handle = Effect.fnUntraced(function* (request: EngineRequest) {
         kind: model.device.deviceType === "cpu" ? "cpu" : "gpu",
       };
       return device;
+    }
+    case "devices": {
+      const { cards, cpu } = yield* graphicsCards;
+      const devices: SpeechDevices = {
+        devices: [
+          ...cards.map((device) => ({
+            id: deviceId(device),
+            name: device.description.trim(),
+            kind: device.deviceType === "igpu" ? ("igpu" as const) : ("gpu" as const),
+          })),
+          { id: "cpu", name: cpu?.description.trim() || "CPU", kind: "cpu" },
+        ],
+        automatic: cards[0] ? deviceId(cards[0]) : "cpu",
+      };
+      return devices;
     }
     case "open": {
       const current = yield* loaded;

@@ -2,6 +2,7 @@ import {
   type DictationId,
   type DictationUpdate,
   type SpeechCompute,
+  type SpeechDevices,
   SpeechError,
   type SpeechStatus,
 } from "@rofoundry/contracts";
@@ -57,6 +58,7 @@ export class Speech extends Context.Service<
     readonly download: Effect.Effect<void, SpeechError>;
     readonly cancel: Effect.Effect<void>;
     readonly remove: Effect.Effect<void, SpeechError>;
+    readonly devices: Effect.Effect<SpeechDevices, SpeechError>;
     readonly warm: (compute: SpeechCompute) => Effect.Effect<void, SpeechError>;
     readonly dictate: (
       id: DictationId,
@@ -114,6 +116,7 @@ export class Speech extends Context.Service<
                 }),
               ),
         ),
+        devices: engine.devices,
         warm: (compute) =>
           modelInUse.withPermit(
             Effect.asVoid(Effect.flatMap(store.modelPath, (path) => engine.warm(path, compute))),

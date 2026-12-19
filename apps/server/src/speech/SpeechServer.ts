@@ -22,6 +22,7 @@ export const speechHandlers = (speech: Speech["Service"]) =>
     downloadSpeechModel: () => speech.download,
     cancelSpeechModelDownload: () => speech.cancel,
     deleteSpeechModel: () => speech.remove,
+    speechDevices: () => speech.devices,
     warmDictation: ({ compute }) => speech.warm(compute),
     dictate: ({ id, words, compute }) => speech.dictate(id, words, compute),
     dictationAudio: ({ id, pcm }) => speech.audio(id, pcm),

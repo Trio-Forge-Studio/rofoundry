@@ -1,6 +1,6 @@
 import * as ChildProcess from "node:child_process";
 
-import { type SpeechCompute, SpeechDevice, SpeechError } from "@rofoundry/contracts";
+import { type SpeechCompute, SpeechDevice, SpeechDevices, SpeechError } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -142,6 +142,8 @@ export class SpeechEngine extends Context.Service<
   SpeechEngine,
   {
     readonly device: Stream.Stream<SpeechDevice | null>;
+    /** The devices that can run the model, asked once of a worker of its own. */
+    readonly devices: Effect.Effect<SpeechDevices, SpeechError>;
     readonly warm: (
       modelPath: string,
       compute: SpeechCompute,
@@ -167,12 +169,13 @@ export class SpeechEngine extends Context.Service<
         let slot: Slot | undefined;
         let streaming = false;
         let idle: Fiber.Fiber<void> | undefined;
+        let devices: SpeechDevices | undefined;
 
-        const attempt = (path: string, mode: "auto" | "cpu", library: string | undefined) =>
+        const attempt = (path: string, compute: SpeechCompute, library: string | undefined) =>
           Effect.uninterruptibleMask((restore) =>
             Effect.flatMap(spawn(options.workerPath, library), (worker) =>
               restore(
-                worker.request({ kind: "load", path, acceleration: mode }, SpeechDevice).pipe(
+                worker.request({ kind: "load", path, device: compute }, SpeechDevice).pipe(
                   Effect.timeoutOrElse({
                     duration: loadTimeout,
                     orElse: () =>
@@ -205,7 +208,7 @@ export class SpeechEngine extends Context.Service<
             const library = yield* speechLibrary;
             return compute === "cpu"
               ? yield* attempt(path, "cpu", library)
-              : yield* attempt(path, "auto", library).pipe(
+              : yield* attempt(path, compute, library).pipe(
                   Effect.catch(() => attempt(path, "cpu", library)),
                 );
           });
@@ -271,6 +274,30 @@ export class SpeechEngine extends Context.Service<
             ),
             Effect.map(({ device }) => device),
           );
+
+        const listDevices = Effect.suspend(() =>
+          devices
+            ? Effect.succeed(devices)
+            : Effect.flatMap(speechLibrary, (library) =>
+                Effect.acquireUseRelease(
+                  spawn(options.workerPath, library),
+                  (worker) =>
+                    worker.request({ kind: "devices" }, SpeechDevices).pipe(
+                      Effect.timeoutOrElse({
+                        duration: loadTimeout,
+                        orElse: () => engineError("The speech engine did not list its devices."),
+                      }),
+                    ),
+                  (worker) => worker.kill,
+                ),
+              ).pipe(
+                Effect.tap((listed) =>
+                  Effect.sync(() => {
+                    devices = listed;
+                  }),
+                ),
+              ),
+        );
 
         const unload = lock.withPermit(
           Effect.suspend(() =>
@@ -344,6 +371,7 @@ export class SpeechEngine extends Context.Service<
 
         return SpeechEngine.of({
           device: SubscriptionRef.changes(loadedDevice),
+          devices: listDevices,
           warm,
           unload,
           open,

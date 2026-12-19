@@ -11,6 +11,7 @@ export const downloadSpeechModelAtom = runtime.fn(() =>
 export const cancelSpeechModelDownloadAtom = runtime.fn(() =>
   Session.use(({ client }) => client.cancelSpeechModelDownload()),
 );
+export const speechDevicesAtom = runtime.atom(Session.use(({ client }) => client.speechDevices()));
 export const warmDictationAtom = runtime.fn((compute: SpeechCompute) =>
   Session.use(({ client }) => client.warmDictation({ compute })),
 );

@@ -74,6 +74,7 @@ const setup = (
     });
     const engine = Layer.succeed(SpeechEngine, {
       device: SubscriptionRef.changes(device),
+      devices: Effect.succeed({ devices: [], automatic: "cpu" }),
       warm: (_path, compute) =>
         Effect.sync(() => computes.push(compute)).pipe(
           Effect.andThen(SubscriptionRef.set(device, cpu)),
