@@ -102,6 +102,8 @@ jobs:
           ROFOUNDRY_RELEASE_CHANNEL: ${{ github.repository == 'Trio-Forge-Studio/rofoundry' && env.CHANNEL || 'dev' }}
           # The production Worker's origin. A build without it sends no traces and cannot sign in.
           ROFOUNDRY_CLOUD_URL: ${{ vars.ROFOUNDRY_CLOUD_URL }}
+          # The production Worker's license public key. A build with it runs only for an account that owns the license.
+          ROFOUNDRY_LICENSE_KEY: ${{ vars.ROFOUNDRY_LICENSE_KEY }}
         run: vp run installer
 
       - name: Install and launch Rofoundry

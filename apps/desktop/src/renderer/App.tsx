@@ -46,10 +46,13 @@ import { useCommands } from "./keybindings/dispatcher.ts";
 import { useShortcutLabels } from "./keybindings/store.ts";
 import { chime, clearBadge, notificationSettings, defaultNotifications, notify } from "./alerts.ts";
 import { openPanel, projectPanels, projectView } from "./drafts.ts";
+import { LicenseGate } from "./LicenseGate.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import {
+  agentModelsAtom,
   engineAtom,
   createProjectAtom,
+  licenseAtom,
   projectsAtom,
   threadActivityAtom,
   threadAlertsAtom,
@@ -87,13 +90,42 @@ type Creation =
   | { status: "failed"; input: NewProject; message: string }
   | { status: "ready"; project: Project };
 
-export function App() {
+function LoadError({ retry }: { readonly retry: () => void }) {
   const t = useMessages().workspace;
+  return (
+    <main className="grid h-full place-content-center gap-3 text-center text-sm text-muted">
+      <p role="alert">{t.projectsError}</p>
+      <button className="secondary" onClick={retry}>
+        {t.tryAgain}
+      </button>
+    </main>
+  );
+}
 
+export function App() {
+  const license = useAtomValue(licenseAtom);
+  const retry = useAtomRefresh(licenseAtom);
+  if (AsyncResult.isInitial(license)) return null;
+  if (!AsyncResult.isSuccess(license)) return <LoadError retry={retry} />;
+  const { state } = license.value;
+  return state === "licensed" || state === "notRequired" ? (
+    <Hub />
+  ) : (
+    <LicenseGate status={license.value} />
+  );
+}
+
+function Hub() {
   const engine = useAtomValue(engineAtom);
   const projects = useAtomValue(projectsAtom);
+  const models = useAtomValue(agentModelsAtom);
   const refresh = useAtomRefresh(projectsAtom);
-  if (AsyncResult.isSuccess(projects) && AsyncResult.isSuccess(engine)) {
+  const resend = useAtomRefresh(agentModelsAtom);
+  if (
+    AsyncResult.isSuccess(projects) &&
+    AsyncResult.isSuccess(engine) &&
+    AsyncResult.isSuccess(models)
+  ) {
     return (
       <ProjectShell
         distro={engine.value.distro}
@@ -103,14 +135,19 @@ export function App() {
       />
     );
   }
-  if (AsyncResult.isInitial(projects) || AsyncResult.isInitial(engine)) return null;
+  if (
+    AsyncResult.isInitial(projects) ||
+    AsyncResult.isInitial(engine) ||
+    AsyncResult.isInitial(models)
+  )
+    return null;
   return (
-    <main className="grid h-full place-content-center gap-3 text-center text-sm text-muted">
-      <p role="alert">{t.projectsError}</p>
-      <button className="secondary" onClick={refresh}>
-        {t.tryAgain}
-      </button>
-    </main>
+    <LoadError
+      retry={() => {
+        refresh();
+        resend();
+      }}
+    />
   );
 }
 

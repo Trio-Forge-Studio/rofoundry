@@ -137,4 +137,11 @@ export const workspace = {
     working: (n: number) => agents(n) + " running",
     waiting: (n: number) => agents(n) + " waiting for permission",
   },
+  license: {
+    signInTitle: "Sign in to Rofoundry",
+    missingTitle: "No license on this account",
+    openAccount: "Open my account",
+    offlineTitle: "Could not reach Rofoundry",
+    offlineBody: "The license on this device has expired.",
+  },
 };

@@ -26,8 +26,11 @@ export interface SessionStore {
 }
 
 const isReply = Schema.is(CloudSessionReply);
-/** The desktop keeps the token encrypted. The server holds it only for the call that needs it. */
-export function desktopStore(origin: string): SessionStore {
+/**
+ * The desktop keeps the token encrypted. The server holds it only for the call that needs it.
+ * The `license` slot keeps the license token that the session earned.
+ */
+export function desktopStore(origin: string, slot?: "license"): SessionStore {
   const call = (action: CloudSessionRequest["action"], token?: string) =>
     Effect.callback<string | null, AccountError>((resume) => {
       const unavailable = () => resume(Effect.fail(fail("storage")));
@@ -37,6 +40,7 @@ export function desktopStore(origin: string): SessionStore {
         nonce: randomUUID(),
         origin,
         action,
+        ...(slot ? { slot } : {}),
         ...(token === undefined ? {} : { token }),
       };
       const receive = (message: unknown) => {
@@ -64,7 +68,7 @@ export function desktopStore(origin: string): SessionStore {
   };
 }
 
-const browse = (url: string) =>
+export const browse = (url: string) =>
   Effect.promise(() =>
     (inLinuxEngine ? host(Schema.Boolean, "browse", [url]) : openUrl(url)).catch(() => false),
   );

@@ -14,7 +14,7 @@ const bundle = {
   outExtensions: () => ({ js: ".cjs" }),
   define: {
     ...releaseDefine(process.env.ROFOUNDRY_RELEASE_CHANNEL),
-    ...cloudDefine(process.env.ROFOUNDRY_CLOUD_URL),
+    ...cloudDefine(process.env.ROFOUNDRY_CLOUD_URL, process.env.ROFOUNDRY_LICENSE_KEY),
     ROFOUNDRY_BUILD_VERSION: JSON.stringify(desktop.version),
     "import.meta.env": "undefined",
   },

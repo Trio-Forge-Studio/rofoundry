@@ -1,3 +1,4 @@
+import { licensePath } from "@rofoundry/contracts/cloud";
 import { telemetryPath } from "@rofoundry/contracts/telemetry";
 import { Context, Duration, Effect, Exit, Option } from "effect";
 import { FetchHttpClient, Headers, HttpTraceContext } from "effect/http";
@@ -20,6 +21,7 @@ const routes = new Set([
   "/v1/config",
   "/v1/health",
   "/v1/me",
+  licensePath,
   telemetryPath,
   "/api/auth/change-password",
   "/api/auth/update-user",

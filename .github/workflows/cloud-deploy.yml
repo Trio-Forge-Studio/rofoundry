@@ -70,6 +70,7 @@ jobs:
           EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
+          LICENSE_SIGNING_KEY: ${{ secrets.LICENSE_SIGNING_KEY }}
 
       - if: steps.deploy.outputs.changed == 'true' || steps.guard.outputs.previous_failed == 'true'
         run: vp exec node scripts/smoke.ts
