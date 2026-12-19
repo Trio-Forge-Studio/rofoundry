@@ -185,22 +185,35 @@ export const turnImageTypes = ["image/png", "image/jpeg", "image/gif", "image/we
 export const maxTurnImages = 8;
 /** Keeps the base64 of one image under the 5 MB that the Claude API accepts. */
 export const maxTurnImageBytes = 3.5 * 1024 * 1024;
+/** The most bytes of the small copy that the timeline shows in place of an image. */
+export const maxTurnThumbnailBytes = 128 * 1024;
 const imageName = Schema.String.check(Schema.isMaxLength(255));
+const base64 = (bytes: number) =>
+  Schema.NonEmptyString.check(Schema.isMaxLength(Math.ceil(bytes / 3) * 4));
 /** An image as the composer sends it. The server reads its type from the bytes. */
 export const TurnImageUpload = Schema.Struct({
   name: imageName,
-  data: Schema.NonEmptyString.check(Schema.isMaxLength(Math.ceil(maxTurnImageBytes / 3) * 4)),
+  data: base64(maxTurnImageBytes),
+  thumbnail: Schema.optionalKey(base64(maxTurnThumbnailBytes)),
 });
 export type TurnImageUpload = typeof TurnImageUpload.Type;
-/** An image the server stored with a turn. `turnImage` reads its bytes. */
+/** An image the server stored with a turn, named by the hash of its bytes. */
 export const TurnImage = Schema.Struct({
-  id: Schema.String.check(
-    Schema.isPattern(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:png|jpg|gif|webp)$/),
-  ),
+  id: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}\.(?:png|jpg|gif|webp)$/)),
   name: imageName,
   mimeType: Schema.Literals(turnImageTypes),
 });
 export type TurnImage = typeof TurnImage.Type;
+/** Reads the image type from the first bytes, so a wrong label cannot reach a provider. */
+export function turnImageType(bytes: Uint8Array): TurnImage["mimeType"] | undefined {
+  const starts = (...signature: number[]) => signature.every((byte, at) => bytes[at] === byte);
+  const text = String.fromCharCode(...bytes.subarray(0, 12));
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (starts(0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (text.startsWith("GIF87a") || text.startsWith("GIF89a")) return "image/gif";
+  if (text.startsWith("RIFF") && text.slice(8, 12) === "WEBP") return "image/webp";
+  return undefined;
+}
 export const TurnInput = Schema.Struct({
   suggestNextPrompt: Schema.optionalKey(Schema.Literal(true)),
   prompt: Schema.NonEmptyString,
@@ -593,7 +606,12 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("turnImage", {
-    payload: { ...thread, imageId: TurnImage.fields.id },
+    payload: {
+      ...thread,
+      imageId: TurnImage.fields.id,
+      thumbnail: Schema.optionalKey(Schema.Literal(true)),
+    },
+    // A data URL. The thumbnail of an image stored without one is the image itself.
     success: Schema.String,
     error: ThreadError,
   }),

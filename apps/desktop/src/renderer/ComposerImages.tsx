@@ -142,7 +142,7 @@ export function ComposerImages({ draftKey }: { readonly draftKey: DraftKey }) {
             title={image.name}
             onClick={() => setOpen(image.id)}
           >
-            <img src={image.url} alt="" draggable={false} />
+            <img src={image.thumbnail ?? image.url} alt="" draggable={false} />
           </button>
           <button
             type="button"

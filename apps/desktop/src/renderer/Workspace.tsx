@@ -272,10 +272,11 @@ function HiddenDraft({ id, onOpen }: { id: DraftId; onOpen: () => void }) {
   const t = useMessages().workspace;
 
   const text = useAtomValue(draftMessage(id));
+  const images = useAtomValue(draftImages(id)).length;
   return (
     <button onClick={onOpen}>
       <SquarePen size={14} />
-      <span className="truncate">{t.draft(text ?? "")}</span>
+      <span className="truncate">{t.draft(text || (images ? t.imageCount(images) : ""))}</span>
     </button>
   );
 }

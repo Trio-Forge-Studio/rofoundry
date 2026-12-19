@@ -50,6 +50,7 @@
     "@vitejs/plugin-react": "catalog:",
     "electron": "catalog:",
     "electron-builder": "catalog:",
+    "fake-indexeddb": "catalog:",
     "oxc-transform-react": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",

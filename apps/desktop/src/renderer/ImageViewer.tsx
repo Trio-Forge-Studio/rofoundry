@@ -42,7 +42,12 @@ export function ImageViewer({
           {children}
           <div className="image-viewer-bar surface-glass">
             {count > 1 && (
-              <button className="icon" aria-label={t.previousImage} onClick={() => move(-1)}>
+              <button
+                type="button"
+                className="icon"
+                aria-label={t.previousImage}
+                onClick={() => move(-1)}
+              >
                 <ChevronLeft size={16} />
               </button>
             )}
@@ -50,7 +55,12 @@ export function ImageViewer({
               {count > 1 ? t.imagePosition(name, index + 1, count) : name}
             </Dialog.Title>
             {count > 1 && (
-              <button className="icon" aria-label={t.nextImage} onClick={() => move(1)}>
+              <button
+                type="button"
+                className="icon"
+                aria-label={t.nextImage}
+                onClick={() => move(1)}
+              >
                 <ChevronRight size={16} />
               </button>
             )}

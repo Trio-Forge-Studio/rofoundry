@@ -8,26 +8,22 @@ import { turnImageAtom } from "./atoms.ts";
 import { ImageViewer } from "./ImageViewer.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 
+/** The timeline shows the thumbnail. Only the viewer loads the image itself. */
 function StoredImage({
   threadId,
   image,
   alt,
+  full,
 }: {
   readonly threadId: ThreadId;
   readonly image: TurnImage;
   readonly alt: string;
+  readonly full?: boolean;
 }) {
   const t = useMessages().workspace;
-  const data = useAtomValue(turnImageAtom(`${threadId}/${image.id}`));
+  const data = useAtomValue(turnImageAtom(`${threadId}/${image.id}${full ? "" : "/thumbnail"}`));
   if (AsyncResult.isSuccess(data))
-    return (
-      <img
-        src={`data:${image.mimeType};base64,${data.value}`}
-        alt={alt}
-        draggable={false}
-        decoding="async"
-      />
-    );
+    return <img src={data.value} alt={alt} draggable={false} decoding="async" />;
   return (
     <span className="thread-image-missing" role={AsyncResult.isFailure(data) ? "img" : "status"}>
       {AsyncResult.isFailure(data) && (
@@ -72,7 +68,7 @@ export function TurnImages({
           onIndex={setOpen}
           dismiss={() => setOpen(undefined)}
         >
-          <StoredImage threadId={threadId} image={shown} alt={shown.name} />
+          <StoredImage threadId={threadId} image={shown} alt={shown.name} full />
         </ImageViewer>
       )}
     </div>

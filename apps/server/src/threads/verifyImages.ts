@@ -99,7 +99,10 @@ try {
           const messages = states.at(-1)!.messages;
           const [image, ...others] = messages[0]?.images ?? [];
           assert(image && !others.length, "The sent message shows one image");
-          assert.equal(yield* client.turnImage({ threadId, imageId: image.id }), data);
+          assert.equal(
+            yield* client.turnImage({ threadId, imageId: image.id }),
+            "data:image/png;base64," + data,
+          );
           const problem = messages.find((message) => message.kind === "error");
           assert(!problem, problem?.text);
           const reply = messages

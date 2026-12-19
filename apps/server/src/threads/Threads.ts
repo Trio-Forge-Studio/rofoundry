@@ -73,7 +73,7 @@ export interface Services {
     tree: Workspace,
   ) => Effect.Effect<unknown, Error>;
   readonly run: Run;
-  readonly images: Pick<TurnImages, "save" | "read" | "discard">;
+  readonly images: Pick<TurnImages, "save" | "url">;
   readonly generateTitle: (
     provider: Provider,
     projectName: string,
@@ -426,7 +426,6 @@ export const make = Effect.fn("Threads.make")(function* (
     const threadId = thread.id;
     const id = randomUUID();
     const images = uploads?.length ? yield* services.images.save(threadId, uploads) : undefined;
-    let recorded = false;
     let task = wake?.continuation;
     let completion: string | undefined;
     const save = (
@@ -513,7 +512,6 @@ export const make = Effect.fn("Threads.make")(function* (
         yield* cancelRestart(threadId);
         yield* database.insert(turns).values(turn);
       }
-      recorded = true;
       return id;
     }).pipe(Effect.mapError((e) => (e instanceof ThreadError ? e : storageError())));
     yield* RcMap.get(chats, threadId).pipe(
@@ -583,12 +581,7 @@ export const make = Effect.fn("Threads.make")(function* (
       Effect.onError((cause) => Deferred.failCause(accepted, cause)),
       Effect.forkIn(runs),
     );
-    return yield* Deferred.await(accepted).pipe(
-      // A turn that was never saved leaves no message to show its images.
-      Effect.tapError(() =>
-        images && !recorded ? services.images.discard(threadId, images) : Effect.void,
-      ),
-    );
+    return yield* Deferred.await(accepted);
   });
 
   const submit = (thread: Thread, input: TurnInput, options?: Parameters<typeof runTurn>[2]) =>
@@ -949,8 +942,16 @@ export const make = Effect.fn("Threads.make")(function* (
     watchThreadActivity: () => watchThreadActivity,
     watchThread,
     readHistory,
-    turnImage: ({ threadId, imageId }: { threadId: ThreadId; imageId: string }) =>
-      getThread(threadId).pipe(Effect.andThen(services.images.read(threadId, imageId))),
+    turnImage: ({
+      threadId,
+      imageId,
+      thumbnail,
+    }: {
+      threadId: ThreadId;
+      imageId: string;
+      thumbnail?: true;
+    }) =>
+      getThread(threadId).pipe(Effect.andThen(services.images.url(threadId, imageId, thumbnail))),
     sendMessage,
     pauseThread: setPaused(true),
     resumeThread: setPaused(false),

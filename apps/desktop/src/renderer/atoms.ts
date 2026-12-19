@@ -170,12 +170,19 @@ export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
     Session.use(({ client }) => client.readHistory({ threadId, ...input })),
   ),
 );
-/** The base64 bytes of an image sent with a turn, keyed by `<thread>/<image>`. */
+/**
+ * An image sent with a turn as a data URL, keyed by `<thread>/<image>`. The key
+ * of its thumbnail ends in `/thumbnail`.
+ */
 export const turnImageAtom = Atom.family((key: string) => {
-  const [thread = "", imageId = ""] = key.split("/");
+  const [thread = "", imageId = "", size] = key.split("/");
   const threadId = ThreadId.make(thread);
   return runtime
-    .atom(Session.use(({ client }) => client.turnImage({ threadId, imageId })))
+    .atom(
+      Session.use(({ client }) =>
+        client.turnImage({ threadId, imageId, ...(size === "thumbnail" && { thumbnail: true }) }),
+      ),
+    )
     .pipe(Atom.setIdleTTL("5 minutes"));
 });
 export const startThreadAtom = Atom.family((id: DraftId) =>

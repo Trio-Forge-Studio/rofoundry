@@ -57,8 +57,7 @@ const setup = Effect.fnUntraced(function* (
     run,
     images: {
       save: () => Effect.die("Unexpected images"),
-      read: () => Effect.die("Unexpected image read"),
-      discard: () => Effect.void,
+      url: () => Effect.die("Unexpected image read"),
     },
   };
   const catalog = agentCatalog(info);

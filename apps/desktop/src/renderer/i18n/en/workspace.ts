@@ -106,6 +106,7 @@ export const workspace = {
   },
   openImage: (name: string) => `Open ${name}`,
   removeImage: (name: string) => `Remove ${name}`,
+  imageCount: (count: number) => (count === 1 ? "1 image" : `${count} images`),
   imagePosition: (name: string, index: number, count: number) => `${name} · ${index}/${count}`,
   listening: "Listening…",
   cleaning: "Cleaning up…",

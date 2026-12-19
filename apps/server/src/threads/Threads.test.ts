@@ -39,8 +39,7 @@ const services: Services = {
   run: () => Effect.die("Unexpected turn"),
   images: {
     save: () => Effect.die("Unexpected images"),
-    read: () => Effect.die("Unexpected image read"),
-    discard: () => Effect.void,
+    url: () => Effect.die("Unexpected image read"),
   },
 };
 const snapshot = <A, E>(stream: Stream.Stream<A, E>) =>
@@ -664,7 +663,8 @@ it.effect("images sent with a prompt reach the agent and stay with the saved mes
     );
     const png =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-    const upload = { name: "bug.png", data: png };
+    const thumbnail = Buffer.from("RIFF\0\0\0\0WEBPVP8 ").toString("base64");
+    const upload = { name: "bug.png", data: png, thumbnail };
     const seen: LiveTurn[] = [];
     const release = yield* Deferred.make<void>();
     const agent: Services = {
@@ -699,17 +699,28 @@ it.effect("images sent with a prompt reach the agent and stay with the saved mes
       { name: "bug.png", mimeType: "image/png" },
     );
     assert.deepStrictEqual(seen[0]?.images, [stored]);
-    assert.strictEqual(yield* hub.turnImage({ threadId, imageId: stored.id }), png);
+    const imageId = stored.id;
+    assert.strictEqual(yield* hub.turnImage({ threadId, imageId }), "data:image/png;base64," + png);
+    assert.strictEqual(
+      yield* hub.turnImage({ threadId, imageId, thumbnail: true }),
+      "data:image/webp;base64," + thumbnail,
+    );
     // The thread's saved settings never hold the image bytes.
     const [row] = yield* db.select({ preset: threads.initialOptions }).from(threads);
     assert.notInclude(JSON.stringify(row), png);
 
-    yield* hub.sendMessage({ threadId, prompt: "And this one?", images: [upload, upload] });
+    // The first image is already stored and comes twice in this message. Its file is reused.
+    const second = {
+      name: "second.png",
+      data: Buffer.concat([Buffer.from(png, "base64"), Buffer.alloc(1)]).toString("base64"),
+    };
+    yield* hub.sendMessage({ threadId, prompt: "And this one?", images: [upload, second, upload] });
     const refused = yield* Effect.flip(
       hub.sendMessage({ threadId, prompt: "Too early", images: [upload] }),
     );
     assert.strictEqual(refused.reason, "Wait for this turn to finish or stop it first.");
     const files = () => Effect.promise(() => readdir(join(home, "attachments", threadId)));
+    // A refused turn leaves the stored files alone: an earlier message shows them.
     assert.strictEqual((yield* files()).length, 3);
     yield* Deferred.succeed(release, undefined);
     yield* idle;
@@ -725,9 +736,11 @@ it.effect("images sent with a prompt reach the agent and stay with the saved mes
       ],
     );
     assert.deepStrictEqual(sent[0]?.images, [stored]);
+    assert.deepStrictEqual(sent[1]?.images?.[0], stored);
+    assert.strictEqual(sent[1]?.images?.[1]?.name, "second.png");
     assert.deepStrictEqual(
       (yield* files()).toSorted(),
-      sent.flatMap(({ images }) => images!.map(({ id }) => id)).toSorted(),
+      [imageId, imageId.replace(".png", ".thumb"), sent[1]!.images![1]!.id].toSorted(),
     );
     const other = yield* reopened.createThread({ projectId, title: "Other" });
     yield* Effect.flip(reopened.turnImage({ threadId: other.id, imageId: stored.id }));
