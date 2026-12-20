@@ -218,12 +218,23 @@ export function turnImageType(bytes: Uint8Array): TurnImage["mimeType"] | undefi
   if (text.startsWith("RIFF") && text.slice(8, 12) === "WEBP") return "image/webp";
   return undefined;
 }
+export const maxTurnFiles = 20;
+/**
+ * A file or folder on the user's computer that a message points the agent to. Nothing is copied:
+ * the agent reads it where it is. The server checks the path when the message is sent.
+ */
+export const TurnFile = Schema.Struct({
+  kind: Schema.Literals(["file", "folder"]),
+  path: Schema.NonEmptyString.check(Schema.isMaxLength(4096)),
+});
+export type TurnFile = typeof TurnFile.Type;
 export const TurnInput = Schema.Struct({
   suggestNextPrompt: Schema.optionalKey(Schema.Literal(true)),
   prompt: Schema.NonEmptyString,
   images: Schema.optionalKey(
     Schema.Array(TurnImageUpload).check(Schema.isMaxLength(maxTurnImages)),
   ),
+  files: Schema.optionalKey(Schema.Array(TurnFile).check(Schema.isMaxLength(maxTurnFiles))),
   ...TurnOptions.fields,
 });
 export type TurnInput = typeof TurnInput.Type;
@@ -234,6 +245,7 @@ export const QueuedMessage = Schema.Struct({
   id: Schema.String,
   prompt: Schema.NonEmptyString,
   images: Schema.optionalKey(Schema.Array(TurnImage)),
+  files: Schema.optionalKey(Schema.Array(TurnFile)),
 });
 export type QueuedMessage = typeof QueuedMessage.Type;
 
@@ -262,6 +274,7 @@ export const Message = Schema.Struct({
   detail: Schema.optionalKey(Schema.String),
   usage: Schema.optionalKey(TurnUsage),
   images: Schema.optionalKey(Schema.Array(TurnImage)),
+  files: Schema.optionalKey(Schema.Array(TurnFile)),
 });
 export type Message = typeof Message.Type;
 

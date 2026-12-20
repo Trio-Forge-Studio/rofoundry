@@ -1,4 +1,10 @@
-import type { ReasoningEffort, TurnImage, TurnInput, TurnOptions } from "@rofoundry/contracts";
+import type {
+  ReasoningEffort,
+  TurnFile,
+  TurnImage,
+  TurnInput,
+  TurnOptions,
+} from "@rofoundry/contracts";
 import { isNotNull } from "drizzle-orm";
 import {
   type AnySQLiteColumn,
@@ -74,6 +80,7 @@ export const turns = sqliteTable(
       .references(() => threads.id),
     prompt: text().notNull(),
     images: text({ mode: "json" }).$type<ReadonlyArray<TurnImage>>(),
+    files: text({ mode: "json" }).$type<ReadonlyArray<TurnFile>>(),
     senderThreadId: text().references(() => threads.id),
     taskState: text({ enum: ["waiting", "finished"] }),
     options: text({ mode: "json" }).$type<TurnOptions>(),
@@ -100,7 +107,11 @@ export const queuedMessages = sqliteTable(
     prompt: text().notNull(),
     /** The message's images, already stored with the thread. */
     images: text({ mode: "json" }).$type<ReadonlyArray<TurnImage>>(),
-    options: text({ mode: "json" }).notNull().$type<Omit<TurnInput, "prompt" | "images">>(),
+    /** The files and folders the message points to, already checked. */
+    files: text({ mode: "json" }).$type<ReadonlyArray<TurnFile>>(),
+    options: text({ mode: "json" })
+      .notNull()
+      .$type<Omit<TurnInput, "prompt" | "images" | "files">>(),
     createdAt: text().notNull(),
   },
   (table) => [index("queued_messages_thread_created").on(table.threadId, table.createdAt)],

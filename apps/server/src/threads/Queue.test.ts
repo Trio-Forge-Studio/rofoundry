@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assert, it } from "@effect/vitest";
@@ -62,6 +62,8 @@ const setup = Effect.gen(function* () {
   const steered: string[] = [];
   /** The names of the images each turn and each steered message carried. */
   const pictures: string[][] = [];
+  /** The paths of the files and folders each turn and each steered message pointed to. */
+  const pointed: string[][] = [];
   const agent = {
     started: yield* Deferred.make<void>(),
     finish: yield* Deferred.make<void>(),
@@ -74,19 +76,21 @@ const setup = Effect.gen(function* () {
     offered: yield* Deferred.make<void>(),
     steerable: undefined as ((steer: ThreadSteer | undefined) => void) | undefined,
   };
-  const run: Services["run"] = ({ prompt, emit, onSteerable, images: sent = [] }) =>
+  const run: Services["run"] = ({ prompt, emit, onSteerable, images: sent = [], files = [] }) =>
     Effect.gen(function* () {
       prompts.push(prompt);
       pictures.push(sent.map((image) => image.name));
+      pointed.push(files.map((file) => file.path));
       if (prompt === "fail") return yield* problem("No reply");
       if (prompt === "work") {
         agent.steerable = onSteerable;
         if (agent.takesMessages)
-          onSteerable?.((text, read, attached = []) => {
+          onSteerable?.((text, read, attached = [], paths = []) => {
             if (attached.length && !agent.takesImages)
               return Promise.reject(new Error("No images in a running turn"));
             steered.push(text);
             pictures.push(attached.map((image) => image.name));
+            pointed.push(paths.map((file) => file.path));
             if (agent.reads) read();
             Deferred.doneUnsafe(agent.offered, Effect.void);
             return agent.answer ?? Promise.resolve();
@@ -119,6 +123,8 @@ const setup = Effect.gen(function* () {
     prompts,
     steered,
     pictures,
+    pointed,
+    home,
     agent,
     run,
     texts,
@@ -428,6 +434,71 @@ it.effect("a message with images joins the turn or waits, and keeps its images e
       ],
     );
     assert.deepStrictEqual(pictures, [[], ["bug.png"], ["bug.png"], ["bug.png"]]);
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a message with files joins the turn or waits, and keeps them either way", () =>
+  Effect.gen(function* () {
+    const { threadId, service, until, idle, steered, pointed, home, agent } = yield* setup;
+    const folder = join(home, "sources");
+    const file = join(folder, "notes.txt");
+    yield* Effect.promise(() => mkdir(folder).then(() => writeFile(file, "Make the door open.")));
+    yield* service.sendMessage({ threadId, prompt: "work" });
+    yield* Deferred.await(agent.started);
+    yield* service.sendMessage({
+      threadId,
+      prompt: "look",
+      files: [
+        { kind: "file", path: file },
+        { kind: "folder", path: folder },
+        { kind: "file", path: file },
+      ],
+      followUp: "steer",
+    });
+    const joined = yield* until(() => true);
+    assert.deepStrictEqual(steered, ["look"]);
+    // The same file twice is pointed to once.
+    assert.deepStrictEqual(joined.messages.find((message) => message.text === "look")?.files, [
+      { kind: "file", path: file },
+      { kind: "folder", path: folder },
+    ]);
+
+    yield* service.sendMessage({
+      threadId,
+      prompt: "after",
+      files: [{ kind: "folder", path: folder }],
+      followUp: "queue",
+    });
+    const waiting = yield* until(() => true);
+    assert.deepStrictEqual(
+      waiting.queued.map(({ prompt, files }) => [prompt, files?.map((one) => one.path)]),
+      [["after", [folder]]],
+    );
+    // A path that is gone, or a folder sent as a file, never reaches the agent.
+    for (const missing of [
+      { kind: "file", path: join(folder, "gone.txt") },
+      { kind: "file", path: folder },
+      { kind: "folder", path: "sources" },
+    ] as const) {
+      const refused = yield* Effect.flip(
+        service.sendMessage({ threadId, prompt: "bad", files: [missing], followUp: "queue" }),
+      );
+      assert.match(refused.reason, /is no longer available\.$/);
+    }
+
+    yield* Deferred.succeed(agent.finish, undefined);
+    const done = yield* idle;
+    assert.deepStrictEqual(
+      done.messages
+        .filter((message) => message.kind === "user")
+        .map(({ text, files }) => [text, files?.length]),
+      [
+        ["work", undefined],
+        ["look", 2],
+        ["after", 1],
+      ],
+    );
+    assert.deepStrictEqual(pointed, [[], [file, folder], [folder]]);
   }).pipe(Effect.provide(database)),
 );
 

@@ -3,12 +3,13 @@ import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
-import type { ReasoningEffort, ThreadId, TurnImage } from "@rofoundry/contracts";
+import type { ReasoningEffort, ThreadId, TurnFile, TurnImage } from "@rofoundry/contracts";
 import { titleRequest } from "../agents/Agent.ts";
 import { providers } from "../agents/Adapters.ts";
 import * as Worktrees from "../worktrees/Worktrees.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 import type { Services } from "./Threads.ts";
+import * as TurnFiles from "./TurnFiles.ts";
 import * as TurnImages from "./TurnImages.ts";
 import { modelClock } from "./modelClock.ts";
 
@@ -39,8 +40,16 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   };
   const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
   const images = TurnImages.make(dataDirectory);
-  /** A message's stored images as an agent takes them, and its text with the path of each file. */
-  const attach = (threadId: ThreadId, text: string, sent: ReadonlyArray<TurnImage>) =>
+  /**
+   * A message's stored images as an agent takes them, and its text with the path of each image and
+   * of each file and folder it points to.
+   */
+  const attach = (
+    threadId: ThreadId,
+    text: string,
+    sent: ReadonlyArray<TurnImage>,
+    files: ReadonlyArray<TurnFile> = [],
+  ) =>
     Effect.forEach(sent, ({ id, mimeType }) =>
       images.read(threadId, id).pipe(Effect.map((data) => ({ mimeType, data }))),
     ).pipe(
@@ -53,6 +62,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
             ({ id, name }) =>
               `[Attached image ${JSON.stringify(name)} is saved at: ${images.path(threadId, id)}]`,
           ),
+          ...TurnFiles.describe(files),
         ].join("\n"),
       })),
     );
@@ -74,10 +84,11 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       restart,
       onSteerable,
       images: sent = [],
+      files,
       ...options
     }) =>
       Effect.gen(function* () {
-        const { attached, text } = yield* attach(thread.id, prompt, sent);
+        const { attached, text } = yield* attach(thread.id, prompt, sent, files);
         const services = yield* Effect.context();
         const index = yield* memory.instructions(thread.projectId);
         const context = [
@@ -167,10 +178,10 @@ export const makeServices = Effect.fn("Threads.services")(function* (
             onSteerable: (steer) =>
               onSteerable(
                 steer &&
-                  ((message, read, pictures = []) =>
-                    Effect.runPromiseWith(services)(attach(thread.id, message, pictures)).then(
-                      (joined) => steer(joined.text, read, joined.attached),
-                    )),
+                  ((message, read, pictures = [], paths) =>
+                    Effect.runPromiseWith(services)(
+                      attach(thread.id, message, pictures, paths),
+                    ).then((joined) => steer(joined.text, read, joined.attached))),
               ),
           }),
           signal,

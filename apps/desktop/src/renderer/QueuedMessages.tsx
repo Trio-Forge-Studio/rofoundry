@@ -2,7 +2,7 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ThreadId } from "@rofoundry/contracts";
 import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowUp, Check, Image, Pencil, X } from "lucide-react";
+import { ArrowUp, Check, Image, Paperclip, Pencil, X } from "lucide-react";
 import { useContext, useRef, useState } from "react";
 
 import {
@@ -36,7 +36,8 @@ export function QueuedMessages({
   const edit = useAtomSet(editQueuedAtom(threadId), { mode: "promiseExit" });
   const remove = useAtomSet(removeQueuedAtom(threadId), { mode: "promiseExit" });
   const send = useAtomSet(sendQueuedAtom(threadId), { mode: "promiseExit" });
-  // A message with images is edited in the composer, which is where images are added and removed.
+  // A message with images or files is edited in the composer, which is where they are added and
+  // removed.
   const take = useAtomSet(takeQueuedAtom(threadId), { mode: "promiseExit" });
   const [editing, setEditing] = useState<{ id: string; prompt: string }>();
   const section = useRef<HTMLElement>(null);
@@ -143,6 +144,16 @@ export function QueuedMessages({
                     <span aria-hidden>{message.images.length}</span>
                   </span>
                 )}
+                {!!message.files?.length && (
+                  <span
+                    className="thread-queue-images"
+                    title={message.files.map((file) => file.path).join("\n")}
+                  >
+                    <Paperclip size={13} aria-hidden />
+                    <span className="sr-only">{t.fileCount(message.files.length)}</span>
+                    <span aria-hidden>{message.files.length}</span>
+                  </span>
+                )}
                 <p title={message.prompt}>{message.prompt}</p>
                 <Hint label={t.sendNow}>
                   <button
@@ -168,7 +179,9 @@ export function QueuedMessages({
                     aria-label={label(t.editQueued, message.prompt)}
                     disabled={disabled}
                     onClick={() =>
-                      message.images?.length ? void leave(take(message)) : setEditing(message)
+                      message.images?.length || message.files?.length
+                        ? void leave(take(message))
+                        : setEditing(message)
                     }
                   >
                     <Pencil size={14} />

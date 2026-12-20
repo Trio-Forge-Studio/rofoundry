@@ -1,6 +1,8 @@
+import { Menu } from "@base-ui/react/menu";
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
-import { maxTurnImages, turnImageTypes } from "@rofoundry/contracts";
-import { ImageOff, ImagePlus, LoaderCircle, X } from "lucide-react";
+import { maxTurnFiles, maxTurnImages, type TurnFile } from "@rofoundry/contracts";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { File as FileIcon, Folder, ImageOff, LoaderCircle, Paperclip, X } from "lucide-react";
 import {
   useContext,
   useRef,
@@ -10,6 +12,7 @@ import {
   type HTMLAttributes,
 } from "react";
 
+import { attachFiles, draftFiles, fileName, unsentFiles } from "./draftFiles.ts";
 import {
   attachImages,
   draftImages,
@@ -26,28 +29,63 @@ const isImage = (file: { readonly name: string; readonly type: string }) =>
   file.type.startsWith("image/") || !!imageType(file);
 
 /**
- * Props for the composer box that take pasted and dropped images. They act in
+ * Sorts files into images, which the agent sees, and files and folders on disk, which it is
+ * pointed to. A file with no path on disk is left out.
+ */
+function sortFiles(entries: ReadonlyArray<{ readonly file: File; readonly folder: boolean }>) {
+  const images: File[] = [];
+  const paths: TurnFile[] = [];
+  for (const { file, folder } of entries) {
+    if (!folder && isImage(file)) {
+      images.push(file);
+      continue;
+    }
+    const path = window.rofoundry.pathForFile(file);
+    if (path) paths.push({ kind: folder ? "folder" : "file", path });
+  }
+  return { images, paths };
+}
+
+/** The files of a paste or a drop. They must be read before its event ends. */
+const transferred = (transfer: DataTransfer) =>
+  sortFiles(
+    [...transfer.items].flatMap((item) => {
+      const file = item.kind === "file" ? item.getAsFile() : null;
+      return file ? [{ file, folder: !!item.webkitGetAsEntry()?.isDirectory }] : [];
+    }),
+  );
+
+function attach(
+  registry: AtomRegistry.AtomRegistry,
+  draftKey: DraftKey,
+  { images, paths }: ReturnType<typeof sortFiles>,
+) {
+  attachFiles(registry, draftKey, paths);
+  if (images.length) void attachImages(registry, draftKey, images);
+}
+
+/**
+ * Props for the composer box that take pasted and dropped files, images and folders. They act in
  * the capture phase, before the editor inserts a dropped file as text.
  */
-export function useImageIntake(draftKey: DraftKey) {
+export function useFileIntake(draftKey: DraftKey) {
   const registry = useContext(RegistryContext);
   const [dropping, setDropping] = useState(false);
-  const carriesImage = (event: DragEvent) =>
-    [...event.dataTransfer.items].some(
-      (item) => item.kind === "file" && item.type.startsWith("image/"),
-    );
+  const carriesFile = (event: DragEvent) =>
+    [...event.dataTransfer.items].some((item) => item.kind === "file");
   return {
     "data-dropping": dropping || undefined,
     onPasteCapture(event: ClipboardEvent) {
-      const files = [...event.clipboardData.files].filter(isImage);
       // An office document copies its text with a picture of it. The text wins.
-      if (!files.length || event.clipboardData.getData("text/plain")) return;
+      if (event.clipboardData.getData("text/plain")) return;
+      const files = transferred(event.clipboardData);
+      if (!files.images.length && !files.paths.length) return;
       event.preventDefault();
       event.stopPropagation();
-      void attachImages(registry, draftKey, files);
+      attach(registry, draftKey, files);
     },
     onDragOverCapture(event: DragEvent) {
-      if (!carriesImage(event)) return;
+      if (!carriesFile(event)) return;
       event.preventDefault();
       event.stopPropagation();
       event.dataTransfer.dropEffect = "copy";
@@ -61,16 +99,15 @@ export function useImageIntake(draftKey: DraftKey) {
     },
     onDropCapture(event: DragEvent) {
       setDropping(false);
-      const files = [...event.dataTransfer.files].filter(isImage);
-      if (!files.length) return;
+      if (!carriesFile(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      void attachImages(registry, draftKey, files);
+      attach(registry, draftKey, transferred(event.dataTransfer));
     },
   } satisfies HTMLAttributes<HTMLDivElement> & { "data-dropping": true | undefined };
 }
 
-export function AttachImages({
+export function AttachFiles({
   draftKey,
   disabled,
 }: {
@@ -87,24 +124,91 @@ export function AttachImages({
         type="file"
         hidden
         multiple
-        accept={turnImageTypes.join(",")}
         onChange={(event) => {
-          void attachImages(registry, draftKey, [...(event.currentTarget.files ?? [])]);
+          const files = [...(event.currentTarget.files ?? [])];
+          attach(registry, draftKey, sortFiles(files.map((file) => ({ file, folder: false }))));
           event.currentTarget.value = "";
         }}
       />
-      <Hint side="top" label={t.attachImages}>
-        <button
-          type="button"
-          className="thread-attach"
-          aria-label={t.attachImages}
-          disabled={disabled}
-          onClick={() => input.current?.click()}
-        >
-          <ImagePlus size={17} />
-        </button>
-      </Hint>
+      <Menu.Root>
+        <Hint side="top" label={t.attachFiles}>
+          <Menu.Trigger className="thread-attach" aria-label={t.attachFiles} disabled={disabled}>
+            <Paperclip size={17} />
+          </Menu.Trigger>
+        </Hint>
+        <Menu.Portal>
+          <Menu.Positioner side="top" align="end" sideOffset={6} className="z-50">
+            <Menu.Popup className="dropdown-glass min-w-36 rounded-lg p-1">
+              <Menu.Item className={itemClass} onClick={() => input.current?.click()}>
+                <FileIcon size={15} />
+                {t.chooseFiles}
+              </Menu.Item>
+              <Menu.Item
+                className={itemClass}
+                onClick={() =>
+                  void window.rofoundry.chooseAttachedFolders().then((paths) =>
+                    attachFiles(
+                      registry,
+                      draftKey,
+                      paths.map((path) => ({ kind: "folder", path })),
+                    ),
+                  )
+                }
+              >
+                <Folder size={15} />
+                {t.chooseFolders}
+              </Menu.Item>
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
     </>
+  );
+}
+
+const itemClass =
+  "row cursor-pointer gap-2 text-sm outline-none data-highlighted:bg-raised data-highlighted:text-ink";
+
+/** The files and folders of a draft, which the user can take out before sending. */
+export function ComposerFiles({ draftKey }: { readonly draftKey: DraftKey }) {
+  const t = useMessages().workspace;
+  const [files, setFiles] = useAtom(draftFiles(draftKey));
+  if (!files?.length) return null;
+  return (
+    <ul className="composer-files" aria-label={t.attachedFiles}>
+      {files.map((file) => {
+        const name = fileName(file.path);
+        return (
+          <li key={file.path} className="composer-file" title={file.path}>
+            {file.kind === "folder" ? <Folder size={14} /> : <FileIcon size={14} />}
+            <span className="truncate">{name}</span>
+            <button
+              type="button"
+              className="composer-file-remove"
+              aria-label={t.removeFile(name)}
+              onClick={() => setFiles(unsentFiles(files, [file]))}
+            >
+              <X size={12} />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The files and folders a sent message pointed the agent to. */
+export function TurnFiles({ files }: { readonly files: readonly TurnFile[] }) {
+  const t = useMessages().workspace;
+  return (
+    <ul className="composer-files turn-files" aria-label={t.attachedFiles}>
+      {files.map((file) => (
+        <li key={file.path} className="composer-file" title={file.path}>
+          {file.kind === "folder" ? <Folder size={14} /> : <FileIcon size={14} />}
+          <span className="truncate">{fileName(file.path)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -116,7 +220,11 @@ export function ImageAlert({ draftKey }: { readonly draftKey: DraftKey }) {
     <div role="alert" className="surface-glass flex items-center gap-2 text-sm text-danger">
       <ImageOff size={15} className="shrink-0" />
       <span className="min-w-0 flex-1 wrap-anywhere">
-        {problem === "count" ? t.imageProblems.count(maxTurnImages) : t.imageProblems[problem]}
+        {problem === "count"
+          ? t.imageProblems.count(maxTurnImages)
+          : problem === "fileCount"
+            ? t.fileLimit(maxTurnFiles)
+            : t.imageProblems[problem]}
       </span>
       <button
         type="button"

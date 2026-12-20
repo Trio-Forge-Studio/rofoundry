@@ -390,6 +390,62 @@
   }
 }
 
+.composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 6px 2px;
+}
+
+.composer-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 16rem;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  padding: 0 4px 0 8px;
+  font-size: 13px;
+  & > svg {
+    flex: none;
+    color: var(--color-muted);
+  }
+}
+
+.composer-file-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 20px;
+  width: 20px;
+  border-radius: 5px;
+  color: var(--color-muted);
+  &:hover {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 9%, transparent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--color-ember);
+    outline-offset: 1px;
+  }
+}
+
+.turn-files {
+  justify-content: flex-end;
+  margin-left: auto;
+  max-width: 80%;
+  padding: 0;
+  & .composer-file {
+    padding-right: 8px;
+    background: var(--color-bubble);
+    color: var(--color-bubble-ink);
+  }
+  & + .thread-user {
+    margin-top: 6px;
+  }
+}
+
 .thread-images {
   display: flex;
   flex-wrap: wrap;
@@ -501,7 +557,8 @@
     color: inherit;
     background: var(--over);
   }
-  & + :is(.thread-mic, button.voice-plate) {
+  /* An open menu puts its hidden focus guards between the two buttons. */
+  & ~ :is(.thread-mic, button.voice-plate) {
     margin-left: 0;
   }
 }
