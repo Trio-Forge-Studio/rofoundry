@@ -151,6 +151,34 @@
   }
 }
 
+/* The perforated edge runs across the ticket when the price stacks below the license. */
+.license-stub {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -1rem 0 auto;
+    height: 2rem;
+    background:
+      radial-gradient(circle at left, var(--background) 0.94rem, transparent 1rem),
+      radial-gradient(circle at right, var(--background) 0.94rem, transparent 1rem),
+      radial-gradient(circle, var(--background) 2px, transparent 2.5px) center / 12px 100%;
+  }
+
+  @media (width >= 48rem) {
+    &::before {
+      inset: 0 auto 0 -1rem;
+      width: 2rem;
+      height: auto;
+      background:
+        radial-gradient(circle at top, var(--background) 0.94rem, transparent 1rem),
+        radial-gradient(circle at bottom, var(--background) 0.94rem, transparent 1rem),
+        radial-gradient(circle, var(--background) 2px, transparent 2.5px) center / 100% 12px;
+    }
+  }
+}
+
 /* The desktop app's dark Default theme, for the demos that draw its components. */
 .desktop-app {
   --color-canvas: #000;

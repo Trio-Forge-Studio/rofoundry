@@ -73,7 +73,13 @@ async function checkFrench(
     "https://rofoundry.com/",
   );
   assert.equal(await page.locator('meta[property="og:locale"]').getAttribute("content"), "fr_FR");
-  assert.match(await page.locator("#license").innerText(), /^119,99\s€ TTC\.$/m);
+  const license = await page.locator("#license").innerText();
+  assert.match(license, /^119,99\s€$/m);
+  assert.match(license, /Paiement unique · TVA incluse/);
+  assert.equal(
+    await page.getByRole("link", { name: "Acheter Rofoundry" }).getAttribute("href"),
+    "/fr-FR/account",
+  );
   await (
     await axeScan(page)
   )("fr-FR");
@@ -371,7 +377,8 @@ try {
         });
         const license = await page.locator("#license").innerText();
         assert.match(license, /lifetime/i);
-        assert.match(license, /^€119\.99, taxes included\.$/m);
+        assert.match(license, /^€119\.99$/m);
+        assert.match(license, /Pay once · Taxes included/);
         assert.equal(
           await page.getByRole("link", { name: "Buy Rofoundry" }).getAttribute("href"),
           "/account",
