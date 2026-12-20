@@ -305,6 +305,14 @@ describe("Device", () => {
     );
   });
 
+  it("waits for the model, so opening Settings downloads no speech runtime", () => {
+    for (const download of [
+      { state: "missing" },
+      { state: "downloading", received: 1, total: 2 },
+    ] as const)
+      expect(render(download)).not.toContain('aria-label="Device"');
+  });
+
   it("says so when the model fell back to the CPU", () => {
     const html = render({ state: "ready" }, {}, { name: "AMD Ryzen 9 5900HS", kind: "cpu" });
     expect(text(html)).toContain("Runs on the CPU.");
