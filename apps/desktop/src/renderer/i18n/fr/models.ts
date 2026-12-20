@@ -204,7 +204,7 @@ export const models = {
   metric: "Indicateur",
   metrics: {
     Cost: "Coût",
-    Tokens: "Jetons",
+    Tokens: "Tokens",
     Limits: "Limites",
   },
   groups: {
@@ -241,23 +241,23 @@ export const models = {
   estimateHint:
     "Estimation en USD d’après les sessions locales aux tarifs standard de l’API, hors suppléments liés à la vitesse et à la taille du contexte.",
   excluded: (count: string, single: boolean) =>
-    count + (single ? " jeton exclu, tarif inconnu." : " jetons exclus, tarif inconnu."),
-  shareOf: (percent: string, cost: boolean) => percent + (cost ? " du coût" : " des jetons"),
-  tokens: (formatted: string, count: number) => formatted + (count > 1 ? " jetons" : " jeton"),
+    count + (single ? " token exclu, tarif inconnu." : " tokens exclus, tarif inconnu."),
+  shareOf: (percent: string, cost: boolean) => percent + (cost ? " du coût" : " des tokens"),
+  tokens: (formatted: string, count: number) => formatted + (count > 1 ? " tokens" : " token"),
   unpriced: "Tarif inconnu",
   chartTitle: (hourly: boolean, cost: boolean) =>
-    (cost ? "Coût" : "Jetons traités") + (hourly ? " par heure" : " par jour"),
+    (cost ? "Coût" : "Tokens traités") + (hourly ? " par heure" : " par jour"),
   chartLabel: (hourly: boolean, cost: boolean) =>
-    (cost ? "Coût" : "Jetons") + " par fournisseur et " + (hourly ? "par heure" : "par jour"),
+    (cost ? "Coût" : "Tokens") + " par fournisseur et " + (hourly ? "par heure" : "par jour"),
   totals: "Totaux",
-  processed: "Jetons traités",
+  processed: "Tokens traités",
   parts: {
     Input: "Entrée",
     "Cache read": "Lecture du cache",
     "Cache write": "Écriture dans le cache",
     Output: "Sortie",
   },
-  byType: (cost: boolean) => (cost ? "Coût par type" : "Jetons par type"),
+  byType: (cost: boolean) => (cost ? "Coût par type" : "Tokens par type"),
   breakdown: "Répartition",
   groupBy: "Regrouper par",
   hour: "Heure",

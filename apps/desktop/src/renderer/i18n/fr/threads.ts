@@ -50,8 +50,8 @@ export const threads = {
       n.toLocaleString("fr-FR") +
       (other ? (n === 1 ? " autre action" : " autres actions") : n === 1 ? " action" : " actions"),
   },
-  tokens: (n: number) => n.toLocaleString("fr-FR") + (n > 1 ? " jetons" : " jeton"),
-  speed: (rate: string) => rate + " jetons/s",
+  tokens: (n: number) => n.toLocaleString("fr-FR") + (n > 1 ? " tokens" : " token"),
+  speed: (rate: string) => rate + " tk/s",
   gib: (size: string) => size + " Gio",
   memoryUsed: (size: string) => size + " utilisés",
   memoryFree: (size: string) => size + " disponibles",

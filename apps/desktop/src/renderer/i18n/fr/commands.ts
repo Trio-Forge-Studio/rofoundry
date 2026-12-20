@@ -3,7 +3,7 @@ export const commands = {
   settings: "Paramètres",
   settingsTerms: "préférences apparence fournisseurs",
   usage: "Utilisation",
-  usageTerms: "coût jetons limites",
+  usageTerms: "coût tokens limites",
   switchProject: "Changer de projet",
   projectsTerms: "projets ouvrir",
   newProject: "Nouveau projet",
