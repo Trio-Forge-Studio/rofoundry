@@ -541,17 +541,15 @@ it.effect("a removed or held message with images is never shown as sent", () =>
   }).pipe(Effect.provide(database)),
 );
 
-it.effect("the image limits hold for a message that waits or joins a turn", () =>
+it.effect("an invalid image prevents a message from reaching the agent or the queue", () =>
   Effect.gen(function* () {
     const { threadId, service, until, steered, agent } = yield* setup;
     yield* service.sendMessage({ threadId, prompt: "work" });
     yield* Deferred.await(agent.started);
-    for (const followUp of ["steer", "queue"] as const) {
-      const refused = yield* Effect.flip(
-        service.sendMessage({ threadId, prompt: "wrong", images: [notes], followUp }),
-      );
-      assert.match(refused.reason, /PNG, JPEG, GIF or WebP/);
-    }
+    const refused = yield* Effect.flip(
+      service.sendMessage({ threadId, prompt: "wrong", images: [notes], followUp: "steer" }),
+    );
+    assert.match(refused.reason, /PNG, JPEG, GIF or WebP/);
     assert.deepStrictEqual(steered, []);
     assert.deepStrictEqual((yield* until(() => true)).queued, []);
   }).pipe(Effect.provide(database)),

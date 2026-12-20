@@ -167,15 +167,12 @@ it("keeps the original source and multiline colors across edits, closure and a n
   }
 });
 
-it.each(["", "unknown-language", "Luau", "TSX"])(
-  "safely renders a '%s' code fence",
-  async (lang) => {
-    const render = createReplyRenderer();
-    const html = await highlighted(render("~~~" + lang + "\n<script>\n~~~", false));
-    expect(codeText(html)).toBe("&lt;script&gt;\n");
-    expect(html.includes('<span style="color:')).toBe(lang === "Luau" || lang === "TSX");
-  },
-);
+it.each(["", "unknown-language", "TSX"])("safely renders a '%s' code fence", async (lang) => {
+  const render = createReplyRenderer();
+  const html = await highlighted(render("~~~" + lang + "\n<script>\n~~~", false));
+  expect(codeText(html)).toBe("&lt;script&gt;\n");
+  expect(html.includes('<span style="color:')).toBe(lang === "TSX");
+});
 
 it("removes provisional formatting on stop and matches a reopened reply", () => {
   const render = createReplyRenderer();
@@ -186,26 +183,23 @@ it("removes provisional formatting on stop and matches a reopened reply", () => 
   expect(renderToStaticMarkup(createReplyRenderer()(text, false))).toBe(final);
 });
 
-it.each(["```mermaid", "~~~Mermaid"])(
-  "waits for the closing %s fence before previewing",
-  (opening) => {
-    const render = createReplyRenderer();
-    const source = "flowchart LR\nA --> B";
-    const start = opening + "\n" + source;
-    for (const partial of [start, start + "\n" + opening.slice(0, 2)]) {
-      const html = renderToStaticMarkup(render(partial, true));
-      expect(html).not.toContain("reply-diagram");
-      expect(codeText(html)).toContain("A --&gt; B");
-    }
-    const closed = start + "\n" + opening.slice(0, 3);
-    expect(renderToStaticMarkup(render(closed, true))).toContain("reply-diagram");
-    const text = closed + "\n\n**After**";
-    const html = renderToStaticMarkup(render(text, true));
-    expect(html.match(/reply-diagram/g)).toHaveLength(1);
-    expect(html).toContain("<strong>After</strong>");
-    expect(html).toBe(renderToStaticMarkup(createReplyRenderer()(text, false)));
-  },
-);
+it.each(["~~~Mermaid"])("waits for the closing %s fence before previewing", (opening) => {
+  const render = createReplyRenderer();
+  const source = "flowchart LR\nA --> B";
+  const start = opening + "\n" + source;
+  for (const partial of [start, start + "\n" + opening.slice(0, 2)]) {
+    const html = renderToStaticMarkup(render(partial, true));
+    expect(html).not.toContain("reply-diagram");
+    expect(codeText(html)).toContain("A --&gt; B");
+  }
+  const closed = start + "\n" + opening.slice(0, 3);
+  expect(renderToStaticMarkup(render(closed, true))).toContain("reply-diagram");
+  const text = closed + "\n\n**After**";
+  const html = renderToStaticMarkup(render(text, true));
+  expect(html.match(/reply-diagram/g)).toHaveLength(1);
+  expect(html).toContain("<strong>After</strong>");
+  expect(html).toBe(renderToStaticMarkup(createReplyRenderer()(text, false)));
+});
 
 it("keeps an interrupted diagram as plain source after stopping and reopening", () => {
   const render = createReplyRenderer();

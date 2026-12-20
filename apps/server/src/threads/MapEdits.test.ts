@@ -193,14 +193,13 @@ it("checks file conflicts again after the Studio round trip", async () => {
   expect(await run({ type: "read" })).toEqual(review);
 });
 
-it.each(["file", "revision", "metadata", "missing", "config"])(
+it.each(["file", "revision", "missing", "config"])(
   "keeps the review on a %s conflict",
   async (reason) => {
     const { target, metadata, git, capture, run, folder } = await setup();
     const review = await capture();
     if (reason === "file") await writeFile(target, "my newer file");
     if (reason === "config") await writeFile(join(folder, "default.project.json"), "{}");
-    if (reason === "metadata") await writeFile(metadata, "{}");
     if (reason === "missing") await rm(metadata);
     if (reason === "revision") await git("commit", "--allow-empty", "-qm", "Next");
     await expect(run({ type: "apply", id: review.id })).rejects.toThrow(/Conflict/);

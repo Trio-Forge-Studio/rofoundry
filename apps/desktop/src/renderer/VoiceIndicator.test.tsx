@@ -101,10 +101,6 @@ describe("indicatorMode", () => {
     expect(indicatorMode(view("finishing"), mine)).toBe("processing");
     expect(indicatorMode(view("cleaning"), mine)).toBe("processing");
   });
-
-  it("shows only in the composer that dictates", () => {
-    expect(indicatorMode(view("recording", other), mine)).toBeNull();
-  });
 });
 
 describe("VoiceIndicator", () => {

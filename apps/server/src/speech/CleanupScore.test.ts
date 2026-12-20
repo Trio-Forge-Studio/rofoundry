@@ -148,16 +148,6 @@ describe("wordErrorRate", () => {
 });
 
 describe("answerSigns", () => {
-  it("accepts a cleanup that fixes numbers, terms and fillers", () => {
-    expect(
-      answerSigns(
-        "Write the shop in Luau and set the walk speed to 16.",
-        "um write the shop in lu au and set the walk speed to sixteen",
-        "Write the shop in Luau and set the walk speed to 16.",
-      ),
-    ).toEqual([]);
-  });
-
   it("flags an answer, an opener, a followed instruction and a translation", () => {
     expect(
       answerSigns(

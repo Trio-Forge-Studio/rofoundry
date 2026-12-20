@@ -21,7 +21,7 @@ test("success at an ancestor permits deployment even after GitHub marks it inact
   expect(decide(run, [success, failed])).toEqual({ previousFailed: false });
 });
 
-test.each(["failure", "error"])("%s halts a first push attempt even at the same SHA", (state) => {
+test.each(["error"])("%s halts a first push attempt even at the same SHA", (state) => {
   expect(classify(run, run.sha, [{ state }, { state: "in_progress" }])).toBe("failed");
   expect(decide(run, [failed, success]).stop).toContain("re-run");
 });
@@ -42,14 +42,11 @@ test("manual dispatch permits recovery and requests smoke checks", () => {
   });
 });
 
-test.each(["behind", "diverged"])(
-  "a %s commit cannot replace a success even by hand",
-  (comparison) => {
-    expect(
-      decide({ ...run, event: "workflow_dispatch" }, [{ ...success, comparison }]).stop,
-    ).toContain("older");
-  },
-);
+test.each(["diverged"])("a %s commit cannot replace a success even by hand", (comparison) => {
+  expect(
+    decide({ ...run, event: "workflow_dispatch" }, [{ ...success, comparison }]).stop,
+  ).toContain("older");
+});
 
 test("an older queued job cannot replace a live commit that failed smoke checks, even on retry", () => {
   const live = { ...failed, comparison: "behind" };

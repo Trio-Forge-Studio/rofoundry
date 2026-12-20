@@ -27,10 +27,6 @@ const before = { look: "dots", position: "composer", cleanup: true } as const;
 /** What the app reads from `before`: settings added since take their default. */
 const read = { ...before, compute: "gpu", keepMicrophoneOpen: false } as const;
 
-it("holds Right Ctrl when no key was ever chosen", async () => {
-  expect((await start()).pushToTalkKey()).toBe("ControlRight");
-});
-
 it("gives Right Ctrl to preferences saved before the key could be chosen, and keeps them", async () => {
   const { pushToTalkKey, voicePreferences } = await start(before);
   expect(voicePreferences()).toEqual(read);

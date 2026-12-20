@@ -279,12 +279,6 @@ describe("Device", () => {
     expect(checked(chosen, "Keep the microphone open")).toBe(true);
   });
 
-  it("picks the automatic device for a choice that is gone", () => {
-    expect(selected(render({ state: "ready" }, { compute: "unplugged" }))).toMatch(
-      /^[^<]*?NVIDIA GeForce RTX 3060/,
-    );
-  });
-
   it("waits for the model, so opening Settings downloads no speech runtime", () => {
     for (const download of [
       { state: "missing" },

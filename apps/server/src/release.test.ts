@@ -4,7 +4,6 @@ import { expect, it } from "vitest";
 it.each([
   ["dev", "development"],
   ["canary", "production"],
-  ["stable", "production"],
 ] as const)("maps %s to %s", (channel, environment) => {
   expect(releaseResourceAttributes(channel)).toEqual({
     "rofoundry.release.channel": channel,

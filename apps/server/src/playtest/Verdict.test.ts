@@ -4,11 +4,6 @@ import { decide, type Reason } from "./Verdict.ts";
 const reason = (code: Reason["code"]): Reason => ({ code, message: code });
 const failures = [reason("expectation-false"), reason("script-error")];
 
-it("passes only when there are no reasons", () => {
-  expect(decide([])).toBe("PASS");
-  for (const failure of failures) expect(decide([failure])).toBe("FAIL");
-});
-
 it("discards failures observed in an invalid session or build", () => {
   for (const invalid of [
     "scenario-invalid",

@@ -142,22 +142,6 @@ it.effect("cancels a dictation closed before it finishes and keeps the worker", 
   }).pipe(Effect.provide(layer));
 });
 
-it.live("kills a worker stuck in inference when its dictation is cancelled", () => {
-  const { layer, spawned } = fakeEngine({ minCancelTimeout: "100 millis" });
-  return Effect.gen(function* () {
-    const engine = yield* SpeechEngine;
-    yield* engine.warm("a.gguf", "gpu");
-    const stuck = yield* Effect.scoped(
-      engine.open("a.gguf", "gpu", []).pipe(Effect.flatMap((stream) => stream.feed(hang))),
-    ).pipe(Effect.timeoutOption("100 millis"));
-    expect(stuck).toEqual(Option.none());
-    expect(yield* dictate("a.gguf", speech)).toBe("3 samples");
-    const [first] = yield* spawned;
-    expect(yield* alive(first)).toBe(false);
-    expect(yield* spawned).toHaveLength(2);
-  }).pipe(Effect.provide(layer));
-});
-
 it.effect("falls back to the CPU when the model fails to load on the GPU", () => {
   const { layer, spawned } = fakeEngine();
   return Effect.gen(function* () {

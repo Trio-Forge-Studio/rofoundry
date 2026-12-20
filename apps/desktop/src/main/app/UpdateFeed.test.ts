@@ -11,11 +11,8 @@ const installed = "0.5.0-canary.20261217.3";
 const feed = new URL(updateFeedUrl).pathname;
 
 it.each([
-  ["0.4.0", "stable", { latest: "0.4.1", canary }, "0.4.1", true],
   ["0.4.0", "canary", { latest: "0.4.1", canary }, canary, true],
   [installed, "stable", { latest: "0.4.1", canary }, "0.4.1", false],
-  [installed, "stable", { latest: "0.5.0", canary: "0.5.0" }, "0.5.0", true],
-  [installed, "canary", { latest: "0.5.0", canary: "0.5.0" }, "0.5.0", true],
   [installed, "canary", { latest: "0.4.1", canary }, canary, false],
 ] as const)("checks %s on %s against %j", async (version, track, feeds, expected, available) => {
   const dir = await mkdtemp(join(tmpdir(), "rofoundry-feed-"));

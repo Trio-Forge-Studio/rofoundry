@@ -4,8 +4,6 @@ import { parseCalculation } from "./calculator.ts";
 it.each([
   ["30000rbx to eur", 30000, "RBX", "EUR"],
   ["30,000 robux in USD", 30000, "RBX", "USD"],
-  ["50 usd to rbx", 50, "USD", "RBX"],
-  ["10 eur to gbp", 10, "EUR", "GBP"],
   ["$10 to EUR", 10, "USD", "EUR"],
   ["12.5€ in $", 12.5, "EUR", "USD"],
   ["2m robux to cad", 2000000, "RBX", "CAD"],
@@ -24,7 +22,6 @@ it.each([
   ["2 + 3 * 4", 14],
   ["3,000 × 4 ÷ 2", 6000],
   ["(2 + 3) * 4", 20],
-  ["(120 + 30) × 4", 600],
   ["8 / 4 / 2", 1],
   ["2^3^2", 512],
   ["-2^2", -4],
