@@ -324,7 +324,9 @@ The [Windows acceptance check](../apps/server/src/playtest/verify.ts) passed all
 
 ### Rojo sync and the companion plugin
 
-The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 and the managed sync plugin provided by Forge 2.4.1. On a [direct Studio launch](https://github.com/christopher-buss/rbx-forge/blob/v2.4.1/docs/studio.md#managed-rojo-plugin), Forge prepares the managed Rojo plugin. Its launch script creates a marker. The managed plugin consumes the marker and acknowledges initial sync through Forge's callback.
+The first Studio prototype uses upstream [Rojo](https://github.com/rojo-rbx/rojo) 7.7.1 with a sync plugin that Rofoundry ships. On a [direct Studio launch](https://github.com/christopher-buss/rbx-forge/blob/v2.4.1/docs/studio.md#managed-rojo-plugin), Forge's launch script creates a marker, and the plugin consumes it.
+
+The plugin is Forge 2.4.1's managed Rojo plugin with one more change, in `apps/studio-plugin/rojo`. Studio 0.750 refuses plugin requests to `127.0.0.1`, the address in Forge's marker, so the plugin dials `localhost`. It skips Rojo's check for a newer release, and it shows no notice for a routine connection of a marked session. Forge leaves a plugin it did not patch in place and no longer waits for its initial sync. Before each launch, the hub installs its plugin in place of Forge's, and refuses any other file. Once the initial sync is done, the plugin adds a `ROJO_READY_<user id>` configuration to the place, and the hub waits for it through the companion. `node apps/server/src/studio/buildRojoPlugin.ts` rebuilds the plugin from Rojo's release and the sources in that folder. Writing the file reloads the plugin in every open Studio.
 
 The first-party Rofoundry companion plugin runs the hub's Studio tools. It queries instances and properties, runs Luau, reads logs, captures the edit viewport with `CaptureService`, and drives playtests with `StudioTestService`. Give the companion its own plugin identity, version, pairing handshake, and readiness signal. The plugin source lives in `apps/studio-plugin`. The hub installs and checks its version separately from Forge's plugin.
 

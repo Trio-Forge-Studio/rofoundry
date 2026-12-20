@@ -62,6 +62,7 @@ async function copyRuntime(app: string) {
     "apps/server/dist/server.cjs",
     "apps/server/dist/speechWorker.cjs",
     "apps/studio-plugin/Companion.lua",
+    "apps/studio-plugin/rojo",
     ...tracked.split("\0").filter(Boolean),
   ]) {
     cpSync(join(repositoryRoot, file), join(app, file), { recursive: true });

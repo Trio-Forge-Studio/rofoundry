@@ -1,9 +1,19 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { prepareOwner, readOwner } from "./Ownership.ts";
+import { bundledRojoPlugin, rojoPlugin } from "./Plugin.ts";
 import { createStudio, recoverStudio } from "./Studio.ts";
 
 const execute = vi.hoisted(() => vi.fn());
@@ -133,6 +143,11 @@ test("the launch is recoverable before Forge opens Studio", async () => {
   const sessionId = randomUUID();
   const pluginSource = join(worktree, "source.lua");
   await writeFile(pluginSource, "return");
+  await mkdir(join(worktree, "rojo"));
+  await copyFile(
+    join(import.meta.dirname, "../../../studio-plugin/rojo", rojoPlugin.file),
+    bundledRojoPlugin(pluginSource),
+  );
   const success = (data: unknown) => ({ stdout: JSON.stringify({ ok: true, data }) });
   let recorded: string | undefined;
   execute

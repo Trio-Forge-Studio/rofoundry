@@ -23,6 +23,7 @@ git archive 1cb4bae template/game | tar -x # recover the game template
 
 - **The launch is not silent.** The splash screen shows for about 3 s and the main window for about 2 s, and the main window takes the keyboard focus. After that, no window shows.
 - **A Studio update breaks the launch.** Studio updates itself when it starts. The process that rbx-forge launched then exits with `studio_launch_failed`, and the installer reopens a visible Studio with no Rojo server. No run met an update, so the code that handled it never ran.
+- **Studio 0.750 refuses plugin requests to `127.0.0.1`.** From 20 December 2026, `HttpService` in a plugin fails with "Request to private/reserved IP addresses is not allowed" for that address, and `localhost` reaches the same server. Rojo never synced, and every managed launch ended in `studio_launch_failed`.
 - **rbx-forge is the only thing that starts and stops Studio.** Never call `manage_instance` of robloxstudio-mcp.
 - **rbx-forge refuses to run under pnpm.** Run it as `bun x forge`.
 - **`forge up` cannot leave a Windows job object.** Under `cargo run`, or any parent that puts its children in a job, the session never detaches. The new app has to start rbx-forge from a process that is not in a job, or the session dies with the app.
@@ -175,6 +176,7 @@ The new app drops the one-Studio limit and gives each thread its own Studio, bec
 
 - **ree, rur and ror are GPL.** The LICENSE files are GPL-2.0. The READMEs say the source is GPL-2.0-or-later and the binaries GPL-3.0-or-later. The old repository started their binaries and held none of their code. Keep it that way.
 - **ProfileStore is Apache-2.0.** The licence text stays next to the copy.
+- **Rojo's plugin is MPL-2.0.** The changed sources of the plugin that Rofoundry ships, and the licence text, stay in `apps/studio-plugin/rojo`.
 
 ## Privacy
 
