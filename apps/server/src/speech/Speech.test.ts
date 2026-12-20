@@ -29,9 +29,9 @@ import { Speech } from "./Speech.ts";
 const gpu: SpeechDevice = { name: "Test GPU", kind: "gpu" };
 const cpu: SpeechDevice = { name: "Test CPU", kind: "cpu" };
 const parakeet = {
-  id: "parakeet-unified-en-0.6b",
-  name: "Parakeet Unified English 0.6B",
-  bytes: 731357568,
+  id: "parakeet-tdt-0.6b-v3",
+  name: "Parakeet TDT 0.6B v3",
+  bytes: 739508576,
 } as const;
 
 const pcm = (...samples: number[]) => {

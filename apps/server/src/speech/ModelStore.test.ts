@@ -227,7 +227,7 @@ it.live("downloads again after a remove, and repeated calls converge", () =>
   }).pipe(Effect.provide(services)),
 );
 
-it.live("trusts a complete file at startup without downloading or hashing it", () =>
+it.live("trusts a complete file at startup and deletes models this build no longer uses", () =>
   Effect.gen(function* () {
     const { open, server, fs, file, leftovers } = yield* setup(whole, {
       ...model,
@@ -236,6 +236,10 @@ it.live("trusts a complete file at startup without downloading or hashing it", (
     yield* fs.makeDirectory(Path.dirname(file), { recursive: true });
     yield* fs.writeFile(file, payload);
     yield* fs.writeFile(`${file}.part`, payload.subarray(0, 100));
+    yield* fs.writeFile(
+      Path.join(Path.dirname(file), "parakeet-unified-en-0.6b-Q8_0.gguf"),
+      payload.subarray(0, 100),
+    );
     const store = yield* open;
 
     assert.deepStrictEqual(yield* current(store.changes), { state: "ready" });

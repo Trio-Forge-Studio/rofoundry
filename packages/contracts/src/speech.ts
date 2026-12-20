@@ -4,7 +4,7 @@ import { TextModel } from "./providers.ts";
 
 export const SPEECH_SAMPLE_RATE = 16_000;
 
-export const SpeechModelId = Schema.Literal("parakeet-unified-en-0.6b");
+export const SpeechModelId = Schema.Literal("parakeet-tdt-0.6b-v3");
 export type SpeechModelId = typeof SpeechModelId.Type;
 
 export const SpeechModel = Schema.Struct({
