@@ -1,17 +1,13 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "ecdcd7f0-6583-4619-bc41-a6a59492f132",
+  "id": "90b5ff69-0bb1-49e0-991b-9194ae8bd9bb",
   "prevIds": [
     "7fb0e7fb-9097-4308-8654-eee77891d887"
   ],
   "ddl": [
     {
       "name": "account",
-      "entityType": "tables"
-    },
-    {
-      "name": "admin",
       "entityType": "tables"
     },
     {
@@ -175,26 +171,6 @@
       "name": "password",
       "type": "text",
       "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "admin",
-      "name": "userId",
-      "type": "text",
-      "notNull": false,
-      "autoincrement": false,
-      "default": null,
-      "generated": null,
-      "entityType": "columns"
-    },
-    {
-      "table": "admin",
-      "name": "createdAt",
-      "type": "integer",
-      "notNull": true,
       "autoincrement": false,
       "default": null,
       "generated": null,
@@ -691,6 +667,16 @@
       "entityType": "columns"
     },
     {
+      "table": "session",
+      "name": "impersonatedBy",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
       "table": "stripeEvent",
       "name": "id",
       "type": "text",
@@ -784,6 +770,46 @@
       "table": "user",
       "name": "image",
       "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "role",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "banned",
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "banReason",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "user",
+      "name": "banExpires",
+      "type": "integer",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -980,21 +1006,6 @@
       "entityType": "fks"
     },
     {
-      "table": "admin",
-      "name": "fk_admin_userId_user_id_fk",
-      "columns": [
-        "userId"
-      ],
-      "tableTo": "user",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "nameExplicit": false,
-      "entityType": "fks"
-    },
-    {
       "table": "adminNote",
       "name": "fk_adminNote_userId_user_id_fk",
       "columns": [
@@ -1119,15 +1130,6 @@
       "name": "account_pk",
       "columns": [
         "id"
-      ],
-      "nameExplicit": false,
-      "entityType": "pks"
-    },
-    {
-      "table": "admin",
-      "name": "admin_pk",
-      "columns": [
-        "userId"
       ],
       "nameExplicit": false,
       "entityType": "pks"

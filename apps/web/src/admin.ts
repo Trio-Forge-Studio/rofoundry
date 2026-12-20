@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 
+import { auth } from "@/auth";
 import { postCloud } from "@/cloud";
 import { readCloud } from "@/cloud.server";
 import { inviteStates } from "@/invites";
@@ -56,10 +57,6 @@ const page = (body: Record<string, unknown>) => ({
 });
 export type Page = ReturnType<typeof page>;
 
-export const getAdminAccess = createServerFn({ method: "GET" }).handler(
-  async () => (await readCloud("/v1/admin/access")) === 204,
-);
-
 export const getAdminOverview = createServerFn({ method: "GET" }).handler(async () => {
   const body = await readCloud("/v1/admin/overview");
   if (typeof body === "number") return body;
@@ -111,6 +108,7 @@ export const getAdminUsers = createServerFn({ method: "GET" })
         machines: count(row.machines),
         lastSeenAt: textOrNull(row.lastSeenAt),
         admin: row.admin === true,
+        banned: row.banned === true,
       })),
     };
   });
@@ -126,6 +124,9 @@ export const getAdminUser = createServerFn({ method: "GET" })
         ...userSummary(user),
         verified: user.verified === true,
         admin: user.admin === true,
+        banned: user.banned === true,
+        banReason: textOrNull(user.banReason),
+        banExpires: textOrNull(user.banExpires),
       },
       licenses: list(body.licenses).map((row) => ({
         id: text(row.id),
@@ -142,6 +143,7 @@ export const getAdminUser = createServerFn({ method: "GET" })
         signedInAt: text(row.signedInAt),
         lastActiveAt: text(row.lastActiveAt),
         machine: row.machine === true,
+        impersonated: row.impersonated === true,
       })),
       invites: list(body.invites).map((row) => ({
         id: text(row.id),
@@ -191,3 +193,24 @@ export const addNote = (userId: string, note: string) =>
   status(`/v1/admin/users/${encodeURIComponent(userId)}/notes`, { text: note });
 export const deleteNote = (id: string) =>
   status(`/v1/admin/notes/${encodeURIComponent(id)}/delete`);
+
+// The account actions of Better Auth's admin plugin. Each resolves to an error message in the
+// page's language, or to undefined on success.
+type PluginResult = {
+  error: {
+    code?: string | undefined;
+    message?: string | undefined;
+    status?: number | undefined;
+  } | null;
+};
+const plugin = async (call: () => Promise<PluginResult>) =>
+  (await call().catch(() => ({ error: { status: 0 } }))).error;
+export const banUser = (userId: string, banReason: string) =>
+  plugin(() => auth.admin.banUser({ userId, ...(banReason ? { banReason } : {}) }));
+export const unbanUser = (userId: string) => plugin(() => auth.admin.unbanUser({ userId }));
+export const signOutEverywhere = (userId: string) =>
+  plugin(() => auth.admin.revokeUserSessions({ userId }));
+export const setAdmin = (userId: string, admin: boolean) =>
+  plugin(() => auth.admin.setRole({ userId, role: admin ? "admin" : "user" }));
+export const impersonate = (userId: string) => plugin(() => auth.admin.impersonateUser({ userId }));
+export const stopImpersonating = () => plugin(() => auth.admin.stopImpersonating());

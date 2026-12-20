@@ -22,7 +22,14 @@ const Invites = Schema.Struct({
 });
 const License = Schema.NullOr(Schema.Literals(["purchased", "granted"]));
 const Users = Schema.Struct({
-  users: Schema.Array(Schema.Struct({ id: Schema.String, email: Schema.String, license: License })),
+  users: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      email: Schema.String,
+      license: License,
+      banned: Schema.Boolean,
+    }),
+  ),
   total: Schema.Int,
 });
 
@@ -36,13 +43,17 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
   const db = await worker.getD1Database("DB");
   const newest = (to: string) => mail.findLast((message) => message.to === to);
 
+  const passwords = new Map<string, string>();
+  const signIn = (email: string) =>
+    post(origin, "sign-in/email", { email, password: passwords.get(email) });
   async function signUp(email: string) {
     const password = crypto.randomUUID();
+    passwords.set(email, password);
     await post(origin, "sign-up/email", { email, name: email, password }, testCaptcha);
     await fetch(throughSite(origin, emailLink(localSite, newest(email)?.text ?? "")), {
       redirect: "manual",
     });
-    return sessionCookie(await post(origin, "sign-in/email", { email, password }));
+    return sessionCookie(await signIn(email));
   }
 
   const request = (path: string, cookie: string, method = "GET", body?: object) =>
@@ -86,6 +97,7 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
     mail,
     newest,
     signUp,
+    signIn,
     owner,
     invite,
     tokenFor,
@@ -106,13 +118,13 @@ test(
   async ({ onTestFinished }) => {
     const cloud = await start(onTestFinished);
     expect((await fetch(cloud.origin + "/v1/admin")).status).toBe(401);
-    expect((await cloud.request("/v1/admin/access", cloud.owner)).status).toBe(403);
+    expect((await cloud.request("/v1/admin/overview", cloud.owner)).status).toBe(403);
     expect((await cloud.invite("someone@example.com")).status).toBe(403);
 
     const { sql, params } = adminStatement(" Owner@Example.com ");
     expect(await cloud.run(sql, ...params)).toBe(1);
     expect(await cloud.run(sql, ...params)).toBe(0);
-    expect((await cloud.request("/v1/admin/access", cloud.owner)).status).toBe(204);
+    expect((await cloud.request("/v1/admin/overview", cloud.owner)).status).toBe(200);
 
     const foreign = await fetch(cloud.origin + "/v1/admin/invites", {
       method: "POST",
@@ -240,6 +252,14 @@ const Detail = Schema.Struct({
     Schema.Struct({ id: Schema.String, text: Schema.String, author: Schema.NullOr(Schema.String) }),
   ),
 });
+const BanDetail = Schema.Struct({
+  user: Schema.Struct({
+    admin: Schema.Boolean,
+    banned: Schema.Boolean,
+    banReason: Schema.NullOr(Schema.String),
+  }),
+  sessions: Schema.Array(Schema.Struct({ impersonated: Schema.Boolean })),
+});
 const Sales = Schema.Struct({
   sales: Schema.Array(Schema.Struct({ email: Schema.String, status: Schema.String })),
   total: Schema.Int,
@@ -316,5 +336,95 @@ WHERE email = 'buyer@example.com'`,
     expect(await cloud.license(friend)).toBeNull();
     expect(await cloud.license(buyer)).toMatchObject({ granted: false });
     expect((await detail()).user.license).toBeNull();
+  },
+);
+
+const AuthUser = Schema.Struct({ id: Schema.String, email: Schema.String });
+
+test(
+  "the admin plugin lets an admin ban, promote and sign in as an account, and nothing more",
+  { timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const cloud = await start(onTestFinished);
+    const friend = await cloud.signUp("friend@example.com");
+    const plugin = (path: string, cookie: string, body?: object) =>
+      cloud.request("/api/auth/admin/" + path, cookie, body ? "POST" : "GET", body);
+    // Not an admin yet: the plugin refuses like the dashboard routes.
+    expect((await plugin("list-users", cloud.owner)).status).toBe(403);
+    const { sql, params } = adminStatement("owner@example.com");
+    await cloud.run(sql, ...params);
+    const listed = await plugin("list-users", cloud.owner);
+    expect(listed.status).toBe(200);
+    const { users } = Schema.decodeUnknownSync(Schema.Struct({ users: Schema.Array(AuthUser) }))(
+      await listed.json(),
+    );
+    const friendId = users.find((user) => user.email === "friend@example.com")?.id ?? "";
+    const detail = () => cloud.admin(BanDetail, "/users/" + friendId);
+
+    // The admin role has no permission to create or delete accounts or to set a password.
+    expect(
+      (
+        await plugin("set-user-password", cloud.owner, {
+          userId: friendId,
+          newPassword: "x".repeat(12),
+        })
+      ).status,
+    ).toBe(403);
+    expect((await plugin("remove-user", cloud.owner, { userId: friendId })).status).toBe(403);
+    expect(
+      (
+        await plugin("create-user", cloud.owner, {
+          email: "new@example.com",
+          password: crypto.randomUUID(),
+          name: "New",
+        })
+      ).status,
+    ).toBe(403);
+
+    // A ban signs the account out and refuses its next sign-in until the admin lifts it.
+    expect(
+      (await plugin("ban-user", cloud.owner, { userId: friendId, banReason: "Chargeback" })).status,
+    ).toBe(200);
+    expect((await cloud.request(purchasePath, friend)).status).toBe(401);
+    const refused = await cloud.signIn("friend@example.com");
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: "BANNED_USER" });
+    expect((await detail()).user).toMatchObject({ banned: true, banReason: "Chargeback" });
+    expect((await cloud.users()).users.find((user) => user.id === friendId)).toMatchObject({
+      banned: true,
+    });
+    expect((await plugin("unban-user", cloud.owner, { userId: friendId })).status).toBe(200);
+    expect((await detail()).user).toMatchObject({ banned: false, banReason: null });
+    const back = sessionCookie(await cloud.signIn("friend@example.com"));
+
+    // An admin signs in as the account. Its session names the admin.
+    const impersonated = await plugin("impersonate-user", cloud.owner, { userId: friendId });
+    expect(impersonated.status).toBe(200);
+    // The answer clears the admin's cookies before it sets the new session's, so the last value
+    // of each name is the one a browser keeps.
+    const kept = new Map(
+      impersonated.headers.getSetCookie().map((entry) => {
+        const [pair = ""] = entry.split(";");
+        return [pair.slice(0, pair.indexOf("=")), pair] as const;
+      }),
+    );
+    const asFriend = [...kept.values()].filter((pair) => !pair.endsWith("=")).join("; ");
+    const session = await cloud.request("/api/auth/get-session", asFriend);
+    expect(await session.json()).toMatchObject({
+      user: { email: "friend@example.com" },
+      session: { impersonatedBy: expect.any(String) },
+    });
+    expect((await detail()).sessions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ impersonated: true })]),
+    );
+    expect((await cloud.request("/v1/admin/overview", asFriend)).status).toBe(403);
+
+    // A promoted account opens the dashboard.
+    expect((await cloud.request("/v1/admin/overview", back)).status).toBe(403);
+    expect(
+      (await plugin("set-role", cloud.owner, { userId: friendId, role: "admin" })).status,
+    ).toBe(200);
+    expect((await cloud.request("/v1/admin/overview", back)).status).toBe(200);
+    expect((await detail()).user).toMatchObject({ admin: true });
   },
 );

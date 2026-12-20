@@ -20,4 +20,6 @@ export const site = {
   siteNav: "Site",
   accountNav: "Compte",
   notFound: "Cette page n’existe pas.",
+  impersonating: (email: string) => `Connecté en tant que ${email}`,
+  stopImpersonating: "Retour à l’administration",
 } satisfies Messages["site"];

@@ -13,6 +13,11 @@ export const user = sqliteTable("user", {
   email: text().notNull().unique(),
   emailVerified: integer({ mode: "boolean" }).notNull().default(false),
   image: text(),
+  // Better Auth's admin plugin. `role` holds comma-separated roles, see src/roles.ts.
+  role: text(),
+  banned: integer({ mode: "boolean" }).default(false),
+  banReason: text(),
+  banExpires: timestamp(),
 });
 
 const userId = () =>
@@ -29,6 +34,8 @@ export const session = sqliteTable(
     expiresAt: timestamp().notNull(),
     ipAddress: text(),
     userAgent: text(),
+    // The admin who signed in as this account, for a session the admin plugin made.
+    impersonatedBy: text(),
   },
   (t) => [index("session_user").on(t.userId)],
 );
@@ -112,14 +119,6 @@ export const deviceCode = sqliteTable("deviceCode", {
   pollingInterval: integer(),
   clientId: text(),
   scope: text(),
-});
-
-// The accounts that may open the site's admin page. A script adds the owner: see scripts/admin.ts.
-export const admin = sqliteTable("admin", {
-  userId: text()
-    .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
-  createdAt: timestamp().notNull(),
 });
 
 // A license an admin offers by email. `kind` says whether the address had an account when the

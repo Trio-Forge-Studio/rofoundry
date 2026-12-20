@@ -15,7 +15,7 @@ export const invitePath = "/v1/invite";
 
 export const inviteLifetime = 14 * 24 * 60 * 60 * 1000;
 
-type Session = { user: { id: string; email: string } } | null;
+type Session = { user: { id: string; email: string; role?: string | null | undefined } } | null;
 export type GetSession = (headers: Headers) => Promise<Session>;
 
 export const message = (text: string, status: number) =>

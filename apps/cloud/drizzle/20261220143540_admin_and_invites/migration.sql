@@ -1,9 +1,3 @@
-CREATE TABLE `admin` (
-	`userId` text PRIMARY KEY,
-	`createdAt` integer NOT NULL,
-	CONSTRAINT `fk_admin_userId_user_id_fk` FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON DELETE CASCADE
-);
---> statement-breakpoint
 CREATE TABLE `adminNote` (
 	`id` text PRIMARY KEY,
 	`userId` text NOT NULL,
@@ -30,5 +24,10 @@ CREATE TABLE `licenseInvite` (
 	CONSTRAINT `fk_licenseInvite_userId_user_id_fk` FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON DELETE SET NULL
 );
 --> statement-breakpoint
+ALTER TABLE `session` ADD `impersonatedBy` text;--> statement-breakpoint
+ALTER TABLE `user` ADD `role` text;--> statement-breakpoint
+ALTER TABLE `user` ADD `banned` integer DEFAULT false;--> statement-breakpoint
+ALTER TABLE `user` ADD `banReason` text;--> statement-breakpoint
+ALTER TABLE `user` ADD `banExpires` integer;--> statement-breakpoint
 CREATE INDEX `adminNote_user` ON `adminNote` (`userId`,`createdAt`);--> statement-breakpoint
 CREATE INDEX `licenseInvite_email` ON `licenseInvite` (`email`,`status`);

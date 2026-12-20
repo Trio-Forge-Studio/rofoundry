@@ -22,5 +22,9 @@ export const common = {
     USER_NOT_FOUND: "This account no longer exists.",
     FAILED_TO_CREATE_USER: "Could not create your account. Please try again.",
     FAILED_TO_CREATE_SESSION: "Could not sign you in. Please try again.",
+    // Better Auth's admin plugin.
+    BANNED_USER: "This account is banned.",
+    YOU_CANNOT_BAN_YOURSELF: "You cannot ban yourself.",
+    YOU_CANNOT_IMPERSONATE_ADMINS: "You cannot sign in as another admin.",
   } as Record<string, string>,
 };

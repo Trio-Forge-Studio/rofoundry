@@ -524,6 +524,25 @@ await click("Add note");
 await page.getByRole("listitem").filter({ hasText: "Invited after the game jam." }).waitFor();
 assert.equal(await input("Add a note about this account").inputValue(), "");
 await shot("admin-user", "desktop");
+// The admin signs in as the account through Better Auth's admin plugin and comes back.
+await click("Sign in as this account");
+await page.waitForURL(site + "/account");
+await heading("Friend");
+await visible(`Signed in as ${friend}`);
+await shot("impersonating", "desktop");
+await click("Back to admin");
+await page.waitForURL((url) => url.pathname.startsWith("/admin/users/"));
+await heading("Friend");
+assert.equal(await page.getByText(`Signed in as ${friend}`).count(), 0);
+await page.getByText("Admin session", { exact: true }).waitFor({ state: "detached" });
+// A ban needs a second click and keeps its reason.
+await click("Ban");
+await input("Reason").fill("Shared the account");
+await click("Ban account");
+await visible("Reason: Shared the account");
+await shot("admin-user-banned", "desktop");
+await click("Unban");
+await page.getByText("Reason: Shared the account").waitFor({ state: "detached" });
 await nav("Sales");
 await heading("Sales");
 await visible("€119.99");

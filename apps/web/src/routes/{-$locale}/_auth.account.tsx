@@ -9,8 +9,8 @@ import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { day } from "@/day";
-import { getAdminAccess } from "@/admin";
 import { describe, lastActive } from "@/devices";
+import { isAdmin } from "@/session";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { lifetimePrice, money } from "@/price";
@@ -25,10 +25,7 @@ export const Route = createFileRoute("/{-$locale}/_auth/account")({
       throw redirect({ to: "/{-$locale}/sign-in", params, search: { next: location.href } });
     return { session: context.session };
   },
-  loader: async () => {
-    const [status, admin] = await Promise.all([getPurchaseStatus(), getAdminAccess()]);
-    return { status, admin };
-  },
+  loader: () => getPurchaseStatus(),
   component: Account,
 });
 
@@ -45,7 +42,7 @@ function Account() {
   const { name, email } = session.user;
   const t = useMessages().account;
   const localePath = useLocalePath();
-  const { admin } = Route.useLoaderData();
+  const admin = isAdmin(session);
   return (
     <>
       <AccountHeader>
@@ -270,7 +267,7 @@ function License() {
   const localePath = useLocalePath();
   // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
   const confirming = Route.useSearch().purchase === "complete";
-  const initial = Route.useLoaderData().status;
+  const initial = Route.useLoaderData();
   const [status, setStatus] = useState<PurchaseStatus | "failed">(initial ?? "failed");
   const [waiting, setWaiting] = useState(confirming && !initial?.owned);
   useEffect(() => {

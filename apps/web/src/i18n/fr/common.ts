@@ -23,5 +23,8 @@ export const common = {
     USER_NOT_FOUND: "Ce compte n’existe plus.",
     FAILED_TO_CREATE_USER: "Impossible de créer votre compte. Veuillez réessayer.",
     FAILED_TO_CREATE_SESSION: "Impossible de vous connecter. Veuillez réessayer.",
+    BANNED_USER: "Ce compte est banni.",
+    YOU_CANNOT_BAN_YOURSELF: "Vous ne pouvez pas vous bannir vous-même.",
+    YOU_CANNOT_IMPERSONATE_ADMINS: "Vous ne pouvez pas vous connecter en tant qu’un autre admin.",
   },
 } satisfies Messages["common"];

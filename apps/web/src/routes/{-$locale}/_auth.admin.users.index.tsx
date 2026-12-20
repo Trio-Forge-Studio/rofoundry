@@ -125,6 +125,7 @@ function Users() {
                         </Link>
                         {user.admin && <Badge tone="primary">{t.adminBadge}</Badge>}
                         {!user.verified && <Badge>{t.unverified}</Badge>}
+                        {user.banned && <Badge tone="danger">{t.banned}</Badge>}
                       </div>
                       <p className="truncate text-xs text-muted-foreground">{user.email}</p>
                     </TableCell>

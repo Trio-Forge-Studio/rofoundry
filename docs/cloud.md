@@ -91,15 +91,16 @@ A license is an `active` `entitlement` row for the product `lifetime`. The hub p
 - **The Worker gives no answer.** The hub runs on the saved token until it expires. A refunded hub that stays offline runs up to 7 days.
 - **Which builds ask.** A build asks only when it names both `ROFOUNDRY_CLOUD_URL` and `ROFOUNDRY_LICENSE_KEY`. A smoke run never asks, because it drives the window and quits. [Licenses](cloud-deploy.md#licenses) says how to turn the check on for releases.
 - **License without payment.** An admin sends one from the site's `/admin` page. The Worker emails a link to `/invite?token=…` that lasts 14 days: an address with no account gets an invitation to create one, and an account gets a grant email. The page accepts only for a signed-in account with the invited email, then adds an `active` row whose id is the invitation's, with no Checkout, so a revoked license cannot come back from the same link. A new email to an address revokes its pending link, and the admin can revoke one too. The account page labels such a license Granted. `node scripts/grant.ts <email>` still writes the row directly, with no email. The Stripe webhook finds rows by the entitlement id in a payment, so it never changes these.
-- **Admins.** The `admin` table lists the accounts that may open `/admin` and call `/v1/admin`. Any other account gets 403 from the Worker and a 404 page from the site. `node scripts/admin.ts <email>` in `apps/cloud` adds one, with the same environment as the grant script.
+- **Admins.** Better Auth's admin plugin gives each account a `role`. An account whose role includes `admin` opens `/admin` and calls `/v1/admin`. Any other account gets 403 from the Worker and a 404 page from the site. `node scripts/admin.ts <email>` in `apps/cloud` makes the first admin, with the same environment as the grant script. An admin promotes others from the dashboard.
 
 ### Admin
 
-The site's `/admin` dashboard reads D1 through `apps/cloud/src/admin.ts`. Every route needs a session of an account in the `admin` table, and every POST the site's `Origin`.
+The site's `/admin` dashboard reads D1 through `apps/cloud/src/admin.ts`. Every route needs a session whose role includes `admin`, and every POST the site's `Origin`.
+
+Account actions go through Better Auth's admin plugin at `/api/auth/admin/*`, which the site forwards with the rest of `/api/auth`. `apps/cloud/src/roles.ts` narrows what the `admin` role may do to listing and reading accounts, banning, signing them out, signing in as them and setting roles. The plugin's endpoints that create or delete an account or set its password, email or phone refuse every role. A ban deletes the account's sessions and refuses its next sign-in, so its hubs lock at their next license check. Signing in as an account makes a session of one hour that names the admin, the site shows a bar to go back, and an admin cannot sign in as another admin.
 
 | Route                                | What it does                                                                                                          |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/admin/access`               | 204 for an admin. The account page shows its Admin link on it                                                         |
 | `GET /v1/admin/overview`             | Counts accounts, licenses, revenue per currency and machines, sign-ups for 30 UTC days, the newest accounts and sales |
 | `GET /v1/admin/users`                | 25 accounts a page, newest first. `q` searches the email and the name, `license` filters                              |
 | `GET /v1/admin/users/:id`            | The account, its licenses, live sessions, invitations and notes                                                       |

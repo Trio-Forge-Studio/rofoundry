@@ -1,4 +1,5 @@
 import { hubProduct } from "@rofoundry/contracts/cloud";
+import { isAdmin } from "./roles.ts";
 import {
   type GetSession,
   type InviteEnv,
@@ -9,7 +10,8 @@ import {
 } from "./invites.ts";
 
 // The site's admin dashboard reads and acts through these routes. Each answers only an account
-// in the `admin` table, and each POST only a request from the site.
+// whose role includes admin, and each POST only a request from the site. Bans, sign-outs,
+// impersonation and roles go through Better Auth's admin plugin at /api/auth/admin/* instead.
 export const adminPath = "/v1/admin";
 
 const day = 24 * 60 * 60 * 1000;
@@ -38,6 +40,10 @@ const licenseOf = (alias: string) => `(
   WHERE e.userId = ${alias}.id AND e.product = '${hubProduct}' AND e.status = 'active'
   ORDER BY e.createdAt LIMIT 1
 )`;
+
+// The plugin lifts an expired ban at the next sign-in, so a past `banExpires` no longer bans.
+const bannedOf = (alias: string) =>
+  `(coalesce(${alias}.banned, 0) = 1 AND (${alias}.banExpires IS NULL OR ${alias}.banExpires > ${Date.now()}))`;
 
 type License = "purchased" | "granted" | null;
 interface UserRow {
@@ -164,7 +170,8 @@ async function userList(env: InviteEnv, url: URL) {
       verified: number;
       machines: number;
       lastSeenAt: number | null;
-      isAdmin: number;
+      role: string | null;
+      banned: number;
       total: number;
     }
   >(
@@ -177,7 +184,7 @@ async function userList(env: InviteEnv, url: URL) {
       SELECT updatedAt AS t FROM session WHERE userId = u.id
       UNION ALL SELECT lastSeenAt FROM environment WHERE userId = u.id
     )) AS lastSeenAt,
-    EXISTS (SELECT 1 FROM admin a WHERE a.userId = u.id) AS isAdmin
+    u.role, ${bannedOf("u")} AS banned
   FROM user u
   WHERE ?1 = '' OR instr(u.email, ?1) > 0 OR instr(lower(u.name), ?1) > 0
 )
@@ -196,7 +203,8 @@ ORDER BY createdAt DESC LIMIT ?3 OFFSET ?4`,
       verified: row.verified === 1,
       machines: row.machines,
       lastSeenAt: isoOrNull(row.lastSeenAt),
-      admin: row.isAdmin === 1,
+      admin: isAdmin(row.role),
+      banned: row.banned === 1,
     })),
     total: rows[0]?.total ?? 0,
     page: current,
@@ -205,10 +213,18 @@ ORDER BY createdAt DESC LIMIT ?3 OFFSET ?4`,
 }
 
 async function userDetail(env: InviteEnv, id: string) {
-  const account = await first<UserRow & { verified: number; isAdmin: number }>(
+  const account = await first<
+    UserRow & {
+      verified: number;
+      role: string | null;
+      banned: number;
+      banReason: string | null;
+      banExpires: number | null;
+    }
+  >(
     env,
     `SELECT u.id, u.name, u.email, u.emailVerified AS verified, u.createdAt,
-  ${licenseOf("u")} AS license, EXISTS (SELECT 1 FROM admin a WHERE a.userId = u.id) AS isAdmin
+  ${licenseOf("u")} AS license, u.role, ${bannedOf("u")} AS banned, u.banReason, u.banExpires
 FROM user u WHERE u.id = ?`,
     id,
   );
@@ -236,9 +252,10 @@ FROM entitlement WHERE userId = ? AND status != 'pending' ORDER BY createdAt DES
       createdAt: number;
       updatedAt: number;
       lastSeenAt: number | null;
+      impersonatedBy: string | null;
     }>(
       env,
-      `SELECT s.id, s.userAgent, s.createdAt, s.updatedAt, v.lastSeenAt
+      `SELECT s.id, s.userAgent, s.createdAt, s.updatedAt, v.lastSeenAt, s.impersonatedBy
 FROM session s LEFT JOIN environment v ON v.sessionId = s.id
 WHERE s.userId = ? AND s.expiresAt > ? ORDER BY max(s.updatedAt, coalesce(v.lastSeenAt, 0)) DESC`,
       id,
@@ -269,7 +286,10 @@ LEFT JOIN user a ON a.id = n.authorId WHERE n.userId = ? ORDER BY n.createdAt DE
     user: {
       ...userSummary(account),
       verified: account.verified === 1,
-      admin: account.isAdmin === 1,
+      admin: isAdmin(account.role),
+      banned: account.banned === 1,
+      banReason: account.banned === 1 ? account.banReason : null,
+      banExpires: account.banned === 1 ? isoOrNull(account.banExpires) : null,
     },
     licenses: licenses.map((row) => ({
       id: row.id,
@@ -287,6 +307,8 @@ LEFT JOIN user a ON a.id = n.authorId WHERE n.userId = ? ORDER BY n.createdAt DE
       signedInAt: iso(row.createdAt),
       lastActiveAt: iso(Math.max(row.updatedAt, row.lastSeenAt ?? 0)),
       machine: row.lastSeenAt !== null,
+      // An admin signed in as the account through the plugin.
+      impersonated: row.impersonatedBy !== null,
     })),
     invites: invites.map((row) => ({
       id: row.id,
@@ -389,7 +411,6 @@ WHERE id = ? AND status = 'active' AND checkoutSessionId IS NULL`,
 const id = String.raw`([\w-]+)`;
 const routes: [RegExp, "GET" | "POST", (match: string[], context: Context) => Promise<Response>][] =
   [
-    [/^\/access$/, "GET", async () => new Response(null, { status: 204 })],
     [/^\/overview$/, "GET", async (_, { env }) => Response.json(await overview(env))],
     [/^\/users$/, "GET", async (_, { env, url }) => Response.json(await userList(env, url))],
     [new RegExp(`^/users/${id}$`), "GET", async ([, user = ""], { env }) => userDetail(env, user)],
@@ -437,12 +458,7 @@ interface Context {
 export async function adminApi(request: Request, env: InviteEnv, getSession: GetSession) {
   const session = await getSession(request.headers);
   if (!session) return message("Sign in to continue.", 401);
-  const allowed = await first<{ userId: string }>(
-    env,
-    "SELECT userId FROM admin WHERE userId = ?",
-    session.user.id,
-  );
-  if (!allowed) return message("Only an admin can do this.", 403);
+  if (!isAdmin(session.user.role)) return message("Only an admin can do this.", 403);
   const url = new URL(request.url);
   const route = url.pathname.slice(adminPath.length);
   for (const [pattern, method, handle] of routes) {

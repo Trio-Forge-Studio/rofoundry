@@ -5,10 +5,16 @@ import { apiOrigin } from "@/cloud.server";
 
 // The part of Better Auth's get-session answer that the site reads.
 export interface Session {
-  user: { id: string; name: string; email: string };
+  // `role` holds the admin plugin's comma-separated roles.
+  user: { id: string; name: string; email: string; role: string | null };
   // The session's id, not its token: the account page marks the current device with it.
-  session: { id: string };
+  // `impersonatedBy` names the admin who signed in as this account.
+  session: { id: string; impersonatedBy: string | null };
 }
+
+/** True when the session's account may open the admin dashboard. */
+export const isAdmin = (session: Session | null) =>
+  (session?.user.role ?? "").split(",").includes("admin");
 
 // Reads the visitor's session from the cloud Worker with the cookie of the current request.
 export const getSession = createServerFn({ method: "GET" }).handler(
@@ -30,8 +36,16 @@ export const getSession = createServerFn({ method: "GET" }).handler(
     // this result into the page and into server-function responses, so only these fields leave.
     const { user, session } = body;
     return {
-      user: { id: user.id, name: user.name, email: user.email },
-      session: { id: session.id },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: typeof user.role === "string" ? user.role : null,
+      },
+      session: {
+        id: session.id,
+        impersonatedBy: typeof session.impersonatedBy === "string" ? session.impersonatedBy : null,
+      },
     };
   },
 );

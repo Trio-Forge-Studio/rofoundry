@@ -4,12 +4,18 @@ import { useState } from "react";
 
 import {
   addNote,
+  banUser,
   deleteNote,
   getAdminUser,
+  impersonate,
   revokeLicense,
   sendInvite,
+  setAdmin,
+  signOutEverywhere,
+  unbanUser,
   type AdminUser,
 } from "@/admin";
+import { errorMessage } from "@/auth";
 import { Alert } from "@/AuthForm";
 import {
   BackLink,
@@ -22,9 +28,10 @@ import {
 } from "@/components/admin/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { day } from "@/day";
 import { describe, lastActive } from "@/devices";
-import { useMessages } from "@/i18n";
+import { useLocalePath, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { money } from "@/price";
 
@@ -74,6 +81,7 @@ function Profile({ detail, back }: { detail: AdminUser; back: React.ReactNode })
                 {user.verified ? t.verified : t.unverified}
               </Badge>
               {user.admin && <Badge tone="primary">{t.admin}</Badge>}
+              {user.banned && <Badge tone="danger">{t.banned}</Badge>}
               <span className="text-sm">{t.joined(day(messages.tag, user.joinedAt))}</span>
             </div>
           </div>
@@ -86,9 +94,145 @@ function Profile({ detail, back }: { detail: AdminUser; back: React.ReactNode })
           <Devices sessions={detail.sessions} />
           <Invitations invites={detail.invites} />
         </div>
-        <Notes userId={user.id} notes={detail.notes} />
+        <div className="grid gap-4 lg:sticky lg:top-6">
+          <Access user={user} />
+          <Notes userId={user.id} notes={detail.notes} />
+        </div>
       </div>
     </>
+  );
+}
+
+// The account actions of Better Auth's admin plugin. An admin cannot ban, demote or sign in as
+// their own account.
+function Access({ user }: { user: AdminUser["user"] }) {
+  const messages = useMessages();
+  const t = messages.admin.user;
+  const router = useRouter();
+  const localePath = useLocalePath();
+  const self = Route.useRouteContext().session.user.id === user.id;
+  const [busy, setBusy] = useState<string>();
+  const [banning, setBanning] = useState(false);
+  const [reason, setReason] = useState("");
+  const [line, setLine] = useState<{ ok: boolean; text: string }>();
+  const act = async (
+    key: string,
+    call: () => Promise<{
+      code?: string | undefined;
+      message?: string | undefined;
+      status?: number | undefined;
+    } | null>,
+    done?: string,
+  ) => {
+    setBusy(key);
+    setLine(undefined);
+    const error = await call();
+    setBusy(undefined);
+    if (error) return setLine({ ok: false, text: errorMessage(error, messages) });
+    if (done) setLine({ ok: true, text: done });
+    await router.invalidate();
+  };
+  const action = (key: string, label: string, run: () => void, danger = false) => (
+    <Button
+      key={key}
+      variant="secondary"
+      size="sm"
+      className={cn("justify-start", danger && "text-destructive")}
+      disabled={!!busy}
+      aria-busy={busy === key}
+      onClick={run}
+    >
+      {label}
+    </Button>
+  );
+  return (
+    <Panel title={t.access}>
+      {user.banned && (
+        <div className="mb-4 grid gap-1 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-sm">
+          <p className="font-medium text-destructive">{t.banned}</p>
+          {user.banReason && <p>{t.banReason(user.banReason)}</p>}
+          {user.banExpires && <p>{t.bannedUntil(day(messages.tag, user.banExpires))}</p>}
+        </div>
+      )}
+      {banning ? (
+        <form
+          className="grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void act("ban", () => banUser(user.id, reason.trim())).then(() => {
+              setBanning(false);
+              setReason("");
+            });
+          }}
+        >
+          <Input
+            aria-label={t.banReasonLabel}
+            placeholder={t.banReasonLabel}
+            value={reason}
+            maxLength={200}
+            className="py-2 text-sm"
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              size="sm"
+              className="text-destructive"
+              variant="secondary"
+              disabled={!!busy}
+              aria-busy={busy === "ban"}
+            >
+              {t.confirmBan}
+            </Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setBanning(false)}>
+              {t.cancel}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="grid gap-2">
+          {!self &&
+            !user.admin &&
+            !user.banned &&
+            action(
+              "impersonate",
+              t.impersonate,
+              () =>
+                void act("impersonate", async () => {
+                  const error = await impersonate(user.id);
+                  // A full load renders the account page on the server as the account.
+                  if (!error) location.assign(localePath("/account"));
+                  return error;
+                }),
+            )}
+          {action(
+            "sessions",
+            t.signOutEverywhere,
+            () => void act("sessions", () => signOutEverywhere(user.id), t.signedOut),
+          )}
+          {!self &&
+            action(
+              user.admin ? "demote" : "promote",
+              user.admin ? t.removeAdmin : t.makeAdmin,
+              () => void act("role", () => setAdmin(user.id, !user.admin)),
+            )}
+          {!self &&
+            (user.banned
+              ? action("unban", t.unban, () => void act("unban", () => unbanUser(user.id)))
+              : action("ban", t.ban, () => setBanning(true), true))}
+        </div>
+      )}
+      {line &&
+        (line.ok ? (
+          <p role="status" className="mt-3 text-sm text-[#79d6ac]">
+            {line.text}
+          </p>
+        ) : (
+          <div className="mt-3">
+            <Alert>{line.text}</Alert>
+          </div>
+        ))}
+    </Panel>
   );
 }
 
@@ -245,7 +389,10 @@ function Devices({ sessions }: { sessions: AdminUser["sessions"] }) {
                   </p>
                 </div>
               </div>
-              {session.machine && <Badge tone="primary">{t.seat}</Badge>}
+              <div className="flex flex-wrap justify-end gap-2">
+                {session.impersonated && <Badge>{t.adminSession}</Badge>}
+                {session.machine && <Badge tone="primary">{t.seat}</Badge>}
+              </div>
             </li>
           );
         })}
@@ -292,7 +439,7 @@ function Notes({ userId, notes }: { userId: string; notes: AdminUser["notes"] })
   const fail = (status: number) =>
     setFailure(status === 0 ? messages.common.connectionError : messages.common.unknownError);
   return (
-    <Panel title={t.notes} className="lg:sticky lg:top-6">
+    <Panel title={t.notes}>
       <form
         className="grid gap-2"
         onSubmit={async (event) => {
