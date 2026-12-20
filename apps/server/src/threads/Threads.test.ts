@@ -960,7 +960,14 @@ it.effect("earlier usage includes legacy costs and excludes the visible page", (
     const results = [
       [{ id: "legacy", kind: "cost", text: "$0.25" }],
       [{ id: "legacy-2", kind: "cost", text: "$1.00" }],
-      [{ id: "priced", kind: "usage", text: "Turn usage", usage: { ...usage, usd: 0.5 } }],
+      [
+        {
+          id: "priced",
+          kind: "usage",
+          text: "Turn usage",
+          usage: { ...usage, usd: 0.5, ms: 2000 },
+        },
+      ],
       [{ id: "unpriced", kind: "usage", text: "Turn usage", usage }],
       [{ id: "visible", kind: "usage", text: "Turn usage", usage: { ...usage, usd: 1 } }],
       ...Array.from({ length: 19 }, () => []),
@@ -982,6 +989,8 @@ it.effect("earlier usage includes legacy costs and excludes the visible page", (
       written: 6,
       output: 8,
       usd: 1.75,
+      ms: 2000,
+      timedOutput: 4,
       tokenTurns: 2,
       costTurns: 3,
     });

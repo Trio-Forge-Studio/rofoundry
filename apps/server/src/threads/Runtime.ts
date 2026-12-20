@@ -10,6 +10,7 @@ import * as Worktrees from "../worktrees/Worktrees.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 import type { Services } from "./Threads.ts";
 import * as TurnImages from "./TurnImages.ts";
+import { modelClock } from "./modelClock.ts";
 
 export const makeServices = Effect.fn("Threads.services")(function* (
   dataDirectory: string,
@@ -156,6 +157,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
           (grant) => Effect.sync(grant.revoke),
         );
         let session = sessionId;
+        const clock = modelClock();
         yield* providers[thread.provider].run({
           folder: thread.folder,
           prompt: [context, source, text].filter(Boolean).join("\n\n"),
@@ -186,7 +188,11 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                 emit({ kind: "assistant", text: event.text });
                 break;
               case "tool":
+                clock.toolStarted(event.id);
+                onTool(event);
+                break;
               case "toolCompleted":
+                clock.toolCompleted(event.id);
                 onTool(event);
                 break;
               case "file":
@@ -198,7 +204,11 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                 });
                 break;
               case "usage":
-                emit({ kind: "usage", text: "Turn usage", usage: event.usage });
+                emit({
+                  kind: "usage",
+                  text: "Turn usage",
+                  usage: { ...event.usage, ms: clock.ms() },
+                });
                 break;
             }
           },

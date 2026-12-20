@@ -91,6 +91,14 @@ export function InterfaceSettings() {
             set={(branch) => updateAppearance({ branch })}
           />
         </div>
+        <div className="pref-line">
+          <strong>{t.stats}</strong>
+          <Toggle
+            label={t.stats}
+            checked={prefs.stats}
+            set={(stats) => updateAppearance({ stats })}
+          />
+        </div>
       </div>
       <div className="interface-sample mt-3" aria-label={t.preview}>
         <div

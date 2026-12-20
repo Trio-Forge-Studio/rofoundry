@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 export const hex = Schema.String.check(Schema.isPattern(/^#[0-9a-f]{6}$/i));
@@ -153,6 +154,7 @@ const Appearance = Schema.Struct({
   width: Schema.Literals(chatWidths),
   rows: Schema.Literals(rowSizes),
   branch: Schema.Boolean,
+  stats: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   wrap: Schema.Boolean,
   font: Schema.Literals(fonts),
   fontSize: Schema.Int.check(Schema.isBetween({ minimum: 12, maximum: 18 })),
@@ -166,6 +168,7 @@ export const layoutDefaults = {
   width: "Comfortable",
   rows: "Standard",
   branch: true,
+  stats: false,
 } as const;
 export const typeDefaults = {
   font: fonts[0],

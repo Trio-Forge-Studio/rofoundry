@@ -25,6 +25,8 @@ export function threadUsage(messages: readonly Message[], earlier?: UsageSummary
     cached = 0,
     written = 0,
     output = 0,
+    ms = 0,
+    timedOutput = 0,
     tokenTurns = 0,
     costTurns = 0,
     usd = 0,
@@ -36,6 +38,10 @@ export function threadUsage(messages: readonly Message[], earlier?: UsageSummary
       cached += usage.cached;
       written += usage.written;
       output += usage.output;
+      if (usage.ms !== undefined) {
+        ms += usage.ms;
+        timedOutput += usage.output;
+      }
       tokenTurns++;
       if (usage.usd !== undefined) {
         costTurns++;
@@ -49,33 +55,35 @@ export function threadUsage(messages: readonly Message[], earlier?: UsageSummary
   if (!tokenTurns && !costTurns) return undefined;
   if (
     tokenTurns === earlier?.tokenTurns &&
+    ms === earlier.ms &&
     costTurns === earlier.costTurns &&
     earlier.usd === (costTurns ? usd : undefined)
   )
     return earlier;
-  return { input, cached, written, output, tokenTurns, costTurns, ...(costTurns ? { usd } : {}) };
+  return {
+    input,
+    cached,
+    written,
+    output,
+    ms,
+    timedOutput,
+    tokenTurns,
+    costTurns,
+    ...(costTurns ? { usd } : {}),
+  };
 }
 
-export function formatCost(usd: number, tag: string) {
-  return usd.toLocaleString(tag, {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-    useGrouping: false,
-  });
+/** Output tokens per second of model time, or undefined when the provider gave no time. */
+export function tokenSpeed(usage: TurnUsage | UsageSummary, messages = registry.get(messagesAtom)) {
+  const output = "timedOutput" in usage ? usage.timedOutput : usage.output;
+  if (!usage.ms) return undefined;
+  const speed = (output * 1000) / usage.ms;
+  return messages.threads.speed(
+    speed.toLocaleString(messages.tag, { maximumFractionDigits: speed < 10 ? 1 : 0 }),
+  );
 }
 
-export function usageLabel(
-  usage: TurnUsage,
-  hasTokens = true,
-  messages = registry.get(messagesAtom),
-) {
+export function usageLabel(usage: TurnUsage | UsageSummary, messages = registry.get(messagesAtom)) {
   const count = usage.input + usage.cached + usage.written + usage.output;
-  return [
-    hasTokens && messages.threads.tokens(count),
-    usage.usd !== undefined && formatCost(usage.usd, messages.tag),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return [messages.threads.tokens(count), tokenSpeed(usage, messages)].filter(Boolean).join(" · ");
 }

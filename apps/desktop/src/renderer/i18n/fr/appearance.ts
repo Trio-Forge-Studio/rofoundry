@@ -52,6 +52,7 @@ export const appearance = {
   width: "Largeur de la discussion",
   spacing: "Espacement des discussions",
   branch: "Afficher le nom de la branche",
+  stats: "Afficher les statistiques avancées",
   preview: "Aperçu de la discussion",
   review: "La modification est prête à être relue.",
   message: "Écrire à Claude…",

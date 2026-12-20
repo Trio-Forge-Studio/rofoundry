@@ -250,6 +250,8 @@ export const TurnUsage = Schema.Struct({
   written: tokens,
   output: tokens,
   usd: Schema.optionalKey(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** Milliseconds the model worked during the turn, without the time its tools ran. */
+  ms: Schema.optionalKey(tokens),
 });
 export type TurnUsage = typeof TurnUsage.Type;
 export const Message = Schema.Struct({
@@ -278,6 +280,9 @@ export type ThreadHistory = typeof ThreadHistory.Type;
 
 export const UsageSummary = Schema.Struct({
   ...TurnUsage.fields,
+  ms: tokens,
+  /** Output tokens of the turns that report `ms`. */
+  timedOutput: tokens,
   tokenTurns: tokens,
   costTurns: tokens,
 });
