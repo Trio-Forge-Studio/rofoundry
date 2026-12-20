@@ -21,7 +21,7 @@ vi.mock("./providerSettings.ts", async (original) => {
   return { ...actual, usePreferences: () => providers.settings ?? actual.providerSettings() };
 });
 
-const model = { id: "parakeet-unified-en-0.6b", name: "Parakeet", bytes: 731_000_000 } as const;
+const model = { id: "parakeet-tdt-0.6b-v3", name: "Parakeet", bytes: 731_000_000 } as const;
 
 const devices = {
   devices: [

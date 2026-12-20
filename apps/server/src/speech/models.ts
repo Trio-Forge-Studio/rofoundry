@@ -11,13 +11,13 @@ export interface SpeechModelEntry {
 }
 
 export const DEFAULT_SPEECH_MODEL: SpeechModelEntry = {
-  id: "parakeet-unified-en-0.6b",
-  name: "Parakeet Unified English 0.6B",
-  repository: "handy-computer/parakeet-unified-en-0.6b-gguf",
-  revision: "7e948f21b7bdbac698d3318db9d350f1096f3b6c",
-  file: "parakeet-unified-en-0.6b-Q8_0.gguf",
-  bytes: 731_357_568,
-  sha256: "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795",
+  id: "parakeet-tdt-0.6b-v3",
+  name: "Parakeet TDT 0.6B v3",
+  repository: "handy-computer/parakeet-tdt-0.6b-v3-gguf",
+  revision: "d8d8c32cb2017c57e5307767343e97870f8a7f53",
+  file: "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+  bytes: 739_508_576,
+  sha256: "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7",
 };
 
 export const SPEECH_MODELS: ReadonlyArray<SpeechModelEntry> = [DEFAULT_SPEECH_MODEL];

@@ -60,7 +60,13 @@ export const make = Effect.fn("ModelStore.make")(function* (
   const part = `${file}.part`;
   const url = `${origin}/${model.repository}/resolve/${model.revision}/${model.file}`;
 
-  yield* fs.remove(part, { force: true }).pipe(Effect.ignore);
+  // A model this build no longer uses, such as the English Parakeet before v3, only takes space.
+  const stale = yield* fs.readDirectory(directory).pipe(
+    Effect.map((names) => names.filter((name) => name !== model.file)),
+    Effect.orElseSucceed((): string[] => []),
+  );
+  for (const name of stale)
+    yield* fs.remove(Path.join(directory, name), { force: true }).pipe(Effect.ignore);
   const installed = yield* fs.stat(file).pipe(
     Effect.map((info) => info.type === "File" && Number(info.size) === model.bytes),
     Effect.orElseSucceed(() => false),

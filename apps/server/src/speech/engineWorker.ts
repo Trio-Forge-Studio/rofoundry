@@ -8,6 +8,8 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import type * as Transcribe from "transcribe-cpp";
 
+import { firstPreview, type PreviewPace, previewDue } from "./previewPace.ts";
+
 export const EngineRequest = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("load"),
@@ -42,9 +44,10 @@ const engineFailure = (cause: unknown) => new EngineFailure({ message: String(ca
 const call = <A>(work: () => Promise<A>) => Effect.tryPromise({ try: work, catch: engineFailure });
 
 interface Dictation {
-  readonly stream: Transcribe.Stream;
   readonly vocabulary: readonly string[];
   readonly audio: Float32Array[];
+  samples: number;
+  pace: PreviewPace;
 }
 
 let session: Transcribe.Session | undefined;
@@ -58,8 +61,17 @@ const open = Effect.suspend(() =>
 );
 
 const close = () => {
-  dictation?.stream.reset();
   dictation = undefined;
+};
+
+const joined = ({ audio, samples }: Dictation) => {
+  const recording = new Float32Array(samples);
+  let offset = 0;
+  for (const chunk of audio) {
+    recording.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return recording;
 };
 
 const transcribe = (
@@ -70,7 +82,8 @@ const transcribe = (
   Effect.gen(function* () {
     const speech = yield* call(() => import("transcribe-cpp"));
     return yield* Effect.tryPromise({
-      try: () => current.run(pcm, { language: "en", vocabulary }),
+      // The model detects the spoken language.
+      try: () => current.run(pcm, { vocabulary }),
       catch: (cause) =>
         cause instanceof speech.InputTooLong || cause instanceof speech.OutputTruncated
           ? new AudioTooLong({ message: String(cause) })
@@ -118,6 +131,10 @@ const handle = Effect.fnUntraced(function* (request: EngineRequest) {
         speech.TranscribeModel.load(request.path, gpu ? { device: gpu } : { backend: "cpu" }),
       );
       session = model.createSession();
+      const warming = session;
+      // The first decode on a graphics card compiles its shaders, which took 12 s on an RTX 3060.
+      // A second of silence pays that here, so the first dictation shows its preview at once.
+      yield* Effect.ignore(call(() => warming.run(new Float32Array(16_000))));
       const device: SpeechDevice = {
         name: model.device.description.trim(),
         kind: model.device.deviceType === "cpu" ? "cpu" : "gpu",
@@ -140,34 +157,30 @@ const handle = Effect.fnUntraced(function* (request: EngineRequest) {
       return devices;
     }
     case "open": {
-      const current = yield* loaded;
+      yield* loaded;
       close();
-      const stream = yield* call(() => current.stream({ language: "en" }));
-      dictation = { stream, vocabulary: request.vocabulary, audio: [] };
+      dictation = { vocabulary: request.vocabulary, audio: [], samples: 0, pace: firstPreview };
       return null;
     }
     case "append":
     case "feed": {
-      const { stream, audio } = yield* open;
-      const samples = Float32Array.from(request.pcm, (sample) => sample / 32768);
-      audio.push(samples);
-      if (request.kind === "append") return null;
-      const update = yield* call(() => stream.feed(samples));
-      if (!update.committedChanged && !update.tentativeChanged) return null;
-      const { committed, tentative } = stream.text;
-      return { committed, tentative };
+      const current = yield* loaded;
+      const heard = yield* open;
+      heard.audio.push(Float32Array.from(request.pcm, (sample) => sample / 32768));
+      heard.samples += request.pcm.length;
+      if (request.kind === "append" || !previewDue(heard.pace, heard.samples, Date.now()))
+        return null;
+      const started = Date.now();
+      const text = yield* transcribe(current, joined(heard), heard.vocabulary);
+      const endedAt = Date.now();
+      heard.pace = { samples: heard.samples, endedAt, tookMs: endedAt - started };
+      return { committed: text, tentative: "" };
     }
     case "finish": {
       const current = yield* loaded;
-      const { audio, vocabulary } = yield* open;
+      const heard = yield* open;
       close();
-      const recording = new Float32Array(audio.reduce((length, chunk) => length + chunk.length, 0));
-      let offset = 0;
-      for (const chunk of audio) {
-        recording.set(chunk, offset);
-        offset += chunk.length;
-      }
-      return recording.length === 0 ? "" : yield* transcribe(current, recording, vocabulary);
+      return heard.samples === 0 ? "" : yield* transcribe(current, joined(heard), heard.vocabulary);
     }
     case "reset":
   }

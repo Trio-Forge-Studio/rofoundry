@@ -12,7 +12,7 @@ it.effect("removes the models a Linux profile downloaded and keeps the rest of t
     const home = mkdtempSync(join(tmpdir(), "rofoundry-speech-"));
     const models = join(home, "speech", "models");
     mkdirSync(models, { recursive: true });
-    writeFileSync(join(models, "parakeet-unified-en-0.6b-Q8_0.gguf"), "model");
+    writeFileSync(join(models, "parakeet-tdt-0.6b-v3-Q8_0.gguf"), "model");
     writeFileSync(join(home, "rofoundry.sqlite"), "");
 
     yield* removeLinuxModels(home);
