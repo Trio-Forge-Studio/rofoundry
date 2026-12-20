@@ -58,7 +58,8 @@ import {
   turnSettings,
   type DraftKey,
 } from "./drafts.ts";
-import { formatCost, usageLabel } from "./threadUsage.ts";
+import { tokenSpeed, usageLabel } from "./threadUsage.ts";
+import { useAppearance } from "./appearance.ts";
 import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
@@ -496,10 +497,12 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
   const messages = useMessages();
   const t = messages.workspace;
 
+  const stats = useAppearance().stats;
   const usage = useAtomValue(conversationAtom(threadId), (result) =>
     AsyncResult.isSuccess(result) ? result.value.usage : undefined,
   );
-  if (!usage) return null;
+  if (!stats || !usage?.tokenTurns) return null;
+  const speed = tokenSpeed(usage, messages);
 
   return (
     <Tooltip>
@@ -508,30 +511,27 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
         className="shrink-0 tabular-nums hover:text-ink"
         aria-label={t.threadUsage}
       >
-        {usageLabel(usage, usage.tokenTurns > 0, messages)}
+        {usageLabel(usage, messages)}
       </TooltipTrigger>
       <TooltipContent>
         <div className="font-medium">{t.threadUsage}</div>
-        {usage.tokenTurns > 0 && (
-          <>
-            <div className="text-muted">{t.tokens(usage.tokenTurns)}</div>
-            <dl className="my-1 grid grid-cols-2 gap-x-5 tabular-nums">
-              <dt>{t.input}</dt>
-              <dd className="text-right">{usage.input.toLocaleString(messages.tag)}</dd>
-              <dt>{t.read}</dt>
-              <dd className="text-right">{usage.cached.toLocaleString(messages.tag)}</dd>
-              <dt>{t.written}</dt>
-              <dd className="text-right">{usage.written.toLocaleString(messages.tag)}</dd>
-              <dt>{t.output}</dt>
-              <dd className="text-right">{usage.output.toLocaleString(messages.tag)}</dd>
-            </dl>
-          </>
-        )}
-        <div className="text-muted">
-          {usage.usd === undefined
-            ? t.noCost
-            : t.cost(usage.costTurns, formatCost(usage.usd, messages.tag))}
-        </div>
+        <div className="text-muted">{t.tokens(usage.tokenTurns)}</div>
+        <dl className="my-1 grid grid-cols-2 gap-x-5 tabular-nums">
+          <dt>{t.input}</dt>
+          <dd className="text-right">{usage.input.toLocaleString(messages.tag)}</dd>
+          <dt>{t.read}</dt>
+          <dd className="text-right">{usage.cached.toLocaleString(messages.tag)}</dd>
+          <dt>{t.written}</dt>
+          <dd className="text-right">{usage.written.toLocaleString(messages.tag)}</dd>
+          <dt>{t.output}</dt>
+          <dd className="text-right">{usage.output.toLocaleString(messages.tag)}</dd>
+          {speed && (
+            <>
+              <dt>{t.speed}</dt>
+              <dd className="text-right">{speed}</dd>
+            </>
+          )}
+        </dl>
       </TooltipContent>
     </Tooltip>
   );

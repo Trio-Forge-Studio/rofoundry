@@ -48,6 +48,7 @@ export const appearance = {
   width: "Chat width",
   spacing: "Thread spacing",
   branch: "Show branch name",
+  stats: "Show nerd stats",
   preview: "Chat preview",
   review: "The change is ready to review.",
   message: "Message Claude…",

@@ -458,7 +458,13 @@ it.live("keeps earlier usage and the history cursor through a turn and resubscri
     const updates = yield* Stream.toQueue(watch, { capacity: 1 });
     const initial = yield* Queue.take(updates);
     assert.strictEqual(initial.before, ids[1]);
-    assert.deepStrictEqual(initial.earlierUsage, { ...usage, tokenTurns: 1, costTurns: 1 });
+    assert.deepStrictEqual(initial.earlierUsage, {
+      ...usage,
+      ms: 0,
+      timedOutput: 0,
+      tokenTurns: 1,
+      costTurns: 1,
+    });
     yield* client.sendMessage({ threadId, prompt: "Next" });
     const pending = yield* Queue.take(updates).pipe(
       Effect.repeat({ until: (state) => !!state.permission }),

@@ -71,6 +71,12 @@ it("retains saved theme choices when reading a profile with the retired artwork 
   expect(readAppearance(JSON.stringify({ ...profile, art: false }))).toEqual(profile);
 });
 
+it("keeps a profile saved before nerd stats and hides them", () => {
+  const { stats: _stats, ...older } = { ...defaults, width: "Wide" };
+  expect(readAppearance(JSON.stringify(older))).toEqual({ ...older, stats: false });
+  expect(readAppearance(JSON.stringify({ ...older, stats: true })).stats).toBe(true);
+});
+
 it("round-trips both palettes without exporting local IDs or accepting CSS", () => {
   const { light, dark } = builtins[2];
   const theme = { name: "Print", light, dark };

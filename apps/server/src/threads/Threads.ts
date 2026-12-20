@@ -162,6 +162,7 @@ export const make = Effect.fn("Threads.make")(function* (
       WITH usage AS (
         SELECT m.value ->> '$.usage.input' AS input, m.value ->> '$.usage.cached' AS cached,
           m.value ->> '$.usage.written' AS written, m.value ->> '$.usage.output' AS output,
+          m.value ->> '$.usage.ms' AS ms,
           CASE WHEN m.value ->> '$.kind' = 'cost'
             THEN CAST(substr(m.value ->> '$.text', 2) AS REAL)
             ELSE m.value ->> '$.usage.usd' END AS usd
@@ -171,7 +172,8 @@ export const make = Effect.fn("Threads.make")(function* (
         ) AND m.value ->> '$.kind' IN ('usage','cost')
       )
       SELECT total(input) AS input,total(cached) AS cached,total(written) AS written,total(output) AS output,
-        total(usd) AS usd,count(input) AS tokenTurns,count(usd) AS costTurns FROM usage
+        total(usd) AS usd,total(ms) AS ms,total(CASE WHEN ms IS NOT NULL THEN output END) AS timedOutput,
+        count(input) AS tokenTurns,count(usd) AS costTurns FROM usage
     `;
     return yield* Schema.decodeUnknownEffect(UsageSummary)(row);
   }, Effect.mapError(storageError));

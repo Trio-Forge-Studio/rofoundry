@@ -36,7 +36,8 @@ import {
   type ActionLabel,
   type StandaloneMessage,
 } from "./threadRows.ts";
-import { formatCost, usageLabel } from "./threadUsage.ts";
+import { usageLabel } from "./threadUsage.ts";
+import { useAppearance } from "./appearance.ts";
 
 const icons = {
   command: Terminal,
@@ -256,6 +257,7 @@ const MessageRow = memo(function MessageRow({
   readonly threadId: ThreadId;
 }) {
   const messages = useMessages();
+  const stats = useAppearance().stats;
   const t = messages.threads;
   const { kind, text } = message;
   switch (kind) {
@@ -281,22 +283,17 @@ const MessageRow = memo(function MessageRow({
     case "assistant":
       return <Reply text={text} />;
     case "usage":
-      return (
+      return stats ? (
         <p data-message className="thread-note">
           {message.usage
-            ? t.turn + " · " + usageLabel(message.usage, true, messages)
+            ? t.turn + " · " + usageLabel(message.usage, messages)
             : text === "Turn usage"
               ? t.usage
               : text}
         </p>
-      );
+      ) : null;
     case "cost":
-      return (
-        <p data-message className="thread-note">
-          {t.turnCost} ·{" "}
-          {/^\$\d+(?:\.\d+)?$/.test(text) ? formatCost(Number(text.slice(1)), messages.tag) : text}
-        </p>
-      );
+      return null;
     case "error":
       return (
         <p data-message className="thread-note text-danger">
