@@ -1,22 +1,16 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import {
-  DownloadIcon,
-  GlobeIcon,
-  LoaderCircleIcon,
-  MonitorIcon,
-  SmartphoneIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { DownloadIcon, LoaderCircleIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { auth, errorMessage } from "@/auth";
-import { useLocalePath, useMessages, type Messages } from "@/i18n";
+import { useLocalePath, useMessages } from "@/i18n";
 import { Alert, AuthForm, Name, Password } from "@/AuthForm";
 import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { day } from "@/day";
-import { getAdminAccess } from "@/invites";
+import { getAdminAccess } from "@/admin";
+import { describe, lastActive } from "@/devices";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { lifetimePrice, money } from "@/price";
@@ -465,58 +459,6 @@ function useDevices() {
   }, [apply]);
   const reload = useCallback(async () => apply(await loadDevices()), [apply]);
   return { list, failed, reload };
-}
-
-const browsers = [
-  ["Edg/", "Edge"],
-  ["OPR/", "Opera"],
-  ["Firefox/", "Firefox"],
-  ["Chrome/", "Chrome"],
-  ["Safari/", "Safari"],
-] as const;
-const systems = [
-  ["iPhone", "iPhone"],
-  ["iPad", "iPad"],
-  ["Android", "Android"],
-  ["Windows", "Windows"],
-  ["Mac OS X", "macOS"],
-  ["CrOS", "ChromeOS"],
-  ["Linux", "Linux"],
-] as const;
-
-function describe(
-  userAgent: string | null | undefined,
-  t: Messages["account"]["devices"],
-): {
-  name: string;
-  version?: string;
-  icon: LucideIcon;
-  app?: boolean;
-} {
-  const agent = userAgent ?? "";
-  const app = /^Rofoundry\/(\S+)/.exec(agent);
-  if (app) return { name: t.desktop, version: "v" + app[1], icon: MonitorIcon, app: true };
-  // Earlier desktop builds sent the default user agent of Node's fetch.
-  if (agent === "node") return { name: t.desktop, icon: MonitorIcon, app: true };
-  const browser = browsers.find(([token]) => agent.includes(token))?.[1];
-  const system = systems.find(([token]) => agent.includes(token))?.[1];
-  const icon = /iPhone|Android.*Mobile/.test(agent) ? SmartphoneIcon : GlobeIcon;
-  if (browser && system) return { name: t.browserOn(browser, system), icon };
-  return { name: browser ?? system ?? t.unknown, icon };
-}
-
-const units = [
-  ["day", 86400],
-  ["hour", 3600],
-  ["minute", 60],
-] as const;
-
-function lastActive(date: Date, tag: string, t: Messages["account"]["devices"]) {
-  const seconds = (date.getTime() - Date.now()) / 1000;
-  const unit = units.find(([, size]) => -seconds >= size);
-  if (!unit || (unit[0] === "minute" && seconds > -120)) return t.activeNow;
-  const relative = new Intl.RelativeTimeFormat(tag, { numeric: "auto" });
-  return t.active(relative.format(Math.round(seconds / unit[1]), unit[0]));
 }
 
 function Devices({

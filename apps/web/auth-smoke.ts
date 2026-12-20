@@ -452,17 +452,22 @@ await visible("This page does not exist.");
 }
 await page.goto(site + "/account");
 await link("Admin");
-await heading("Licenses");
-await visible("No invitations yet.");
+await heading("Overview");
+await visible("Accounts");
+const nav = (name: string) =>
+  page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name, exact: true }).click();
+await nav("Invitations");
+await heading("Invitations");
+await visible("No invitations.");
 await input("Email").fill(friend);
 await click("Send");
 await visible(`Invitation sent to ${friend}.`);
-await visible("Pending");
+await page.getByRole("cell", { name: "Pending", exact: true }).waitFor();
 assert.equal(invited.length, 1);
 await page.setViewportSize({ width: 1280, height: 900 });
-await shot("admin", "desktop");
+await shot("admin-invitations", "desktop");
 await page.setViewportSize({ width: 360, height: 800 });
-await shot("admin");
+await shot("admin-invitations");
 
 // The invited friend opens the link signed out, creates the account and accepts the license.
 {
@@ -501,10 +506,34 @@ await shot("admin");
   assert.equal(await guest.getByRole("link", { name: "Admin", exact: true }).count(), 0);
 }
 await page.reload();
-await visible("Accepted");
-await visible("Granted");
+await page.getByRole("cell", { name: "Accepted", exact: true }).waitFor();
 await page.setViewportSize({ width: 1280, height: 900 });
-await shot("admin-accepted", "desktop");
+await nav("Users");
+await heading("Users");
+await visible("2 accounts");
+await page.getByRole("button", { name: "Granted", exact: true }).click();
+await page.waitForURL((url) => url.searchParams.get("license") === "granted");
+await page.getByRole("link", { name: "Builder", exact: true }).waitFor({ state: "detached" });
+await page.getByRole("button", { name: "All", exact: true }).click();
+await page.getByRole("link", { name: "Builder", exact: true }).waitFor();
+await shot("admin-users", "desktop");
+await page.getByRole("link", { name: "Friend", exact: true }).click();
+await heading("Friend");
+await input("Add a note about this account").fill("Invited after the game jam.");
+await click("Add note");
+await page.getByRole("listitem").filter({ hasText: "Invited after the game jam." }).waitFor();
+assert.equal(await input("Add a note about this account").inputValue(), "");
+await shot("admin-user", "desktop");
+await nav("Sales");
+await heading("Sales");
+await visible("€119.99");
+await shot("admin-sales", "desktop");
+await nav("Overview");
+await heading("Overview");
+await page.getByText(/^1 purchased · 1 granted/).waitFor();
+await shot("admin-overview", "desktop");
+await page.setViewportSize({ width: 360, height: 800 });
+await shot("admin-overview");
 
 assert.deepEqual(errors, []);
 assert.deepEqual(apiRequests, [], "The browser must reach the API only through the site");

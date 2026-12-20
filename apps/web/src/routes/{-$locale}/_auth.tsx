@@ -20,7 +20,10 @@ function AccountLayout() {
   const messages = useMessages();
   const matchRoute = useMatchRoute();
   // The account and admin pages draw their own bar and columns.
-  if (matchRoute({ to: "/{-$locale}/account" }) || matchRoute({ to: "/{-$locale}/admin" }))
+  if (
+    matchRoute({ to: "/{-$locale}/account" }) ||
+    matchRoute({ to: "/{-$locale}/admin", fuzzy: true })
+  )
     return <Outlet />;
   const logo = (
     <Link

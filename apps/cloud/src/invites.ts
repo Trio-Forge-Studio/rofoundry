@@ -1,8 +1,8 @@
 import { hubProduct } from "@rofoundry/contracts/cloud";
-import { and, desc, eq, ne, or, sql } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
-import { admin, entitlement, licenseInvite, user } from "./schema.ts";
+import { entitlement, licenseInvite, user } from "./schema.ts";
 import { grantLicense, inviteToLicense } from "./templates.ts";
 
 export interface InviteEnv extends EmailEnv {
@@ -10,8 +10,7 @@ export interface InviteEnv extends EmailEnv {
   SITE_URL: string;
 }
 
-// The site forwards both. The admin routes answer only an account in the `admin` table.
-export const adminPath = "/v1/admin";
+// The site forwards it. GET reads an invitation by its token, and POST accepts it.
 export const invitePath = "/v1/invite";
 
 export const inviteLifetime = 14 * 24 * 60 * 60 * 1000;
@@ -19,7 +18,8 @@ export const inviteLifetime = 14 * 24 * 60 * 60 * 1000;
 type Session = { user: { id: string; email: string } } | null;
 export type GetSession = (headers: Headers) => Promise<Session>;
 
-const message = (text: string, status: number) => Response.json({ message: text }, { status });
+export const message = (text: string, status: number) =>
+  Response.json({ message: text }, { status });
 const normalize = (email: string) => email.trim().toLowerCase();
 const emailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -36,8 +36,8 @@ function newToken() {
     .replace(/=+$/, "");
 }
 
-type InviteState = "pending" | "accepted" | "revoked" | "expired";
-const stateOf = (
+export type InviteState = "pending" | "accepted" | "revoked" | "expired";
+export const stateOf = (
   row: { status: "pending" | "accepted" | "revoked"; expiresAt: Date },
   now: number,
 ): InviteState =>
@@ -68,67 +68,9 @@ async function ownsLicense(env: InviteEnv, userId: string) {
   return !!row;
 }
 
-// The invitations, newest first, and the accounts with their license, newest first.
-async function overview(env: InviteEnv, query: string) {
-  const db = drizzle(env.DB);
-  const now = Date.now();
-  const invites = await db
-    .select()
-    .from(licenseInvite)
-    .orderBy(desc(licenseInvite.createdAt))
-    .limit(100);
-  const search = query.trim().toLowerCase();
-  const rows = await db
-    .select({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      createdAt: user.createdAt,
-      entitlement: entitlement.id,
-      checkout: entitlement.checkoutSessionId,
-    })
-    .from(user)
-    .leftJoin(
-      entitlement,
-      and(
-        eq(entitlement.userId, user.id),
-        eq(entitlement.product, hubProduct),
-        eq(entitlement.status, "active"),
-      ),
-    )
-    .where(
-      search
-        ? or(
-            sql`instr(${user.email}, ${search}) > 0`,
-            sql`instr(lower(${user.name}), ${search}) > 0`,
-          )
-        : undefined,
-    )
-    .orderBy(desc(user.createdAt))
-    .limit(50);
-  return {
-    invites: invites.map((row) => ({
-      id: row.id,
-      email: row.email,
-      kind: row.kind,
-      state: stateOf(row, now),
-      sentAt: row.createdAt.toISOString(),
-      expiresAt: row.expiresAt.toISOString(),
-      acceptedAt: row.acceptedAt?.toISOString() ?? null,
-    })),
-    users: rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      email: row.email,
-      joinedAt: row.createdAt.toISOString(),
-      license: !row.entitlement ? null : row.checkout ? "purchased" : "granted",
-    })),
-  };
-}
-
 // Emails a link to the license. An address with an account gets the grant email, and any other
 // address the invitation to create one. A new invitation replaces the pending one for the address.
-async function sendInvite(env: InviteEnv, invitedBy: string, address: unknown) {
+export async function sendInvite(env: InviteEnv, invitedBy: string, address: unknown) {
   const email = typeof address === "string" ? normalize(address) : "";
   if (!emailShape.test(email)) return message("Enter a valid email address.", 400);
   const db = drizzle(env.DB);
@@ -176,7 +118,7 @@ async function sendInvite(env: InviteEnv, invitedBy: string, address: unknown) {
   return Response.json({ id, email, kind }, { status: 201 });
 }
 
-async function revokeInvite(env: InviteEnv, id: string) {
+export async function revokeInvite(env: InviteEnv, id: string) {
   const changed = await drizzle(env.DB)
     .update(licenseInvite)
     .set({ status: "revoked", updatedAt: new Date() })
@@ -184,37 +126,6 @@ async function revokeInvite(env: InviteEnv, id: string) {
   return changed.meta.changes
     ? new Response(null, { status: 204 })
     : message("Only a pending invitation can be revoked.", 409);
-}
-
-export async function adminApi(request: Request, env: InviteEnv, getSession: GetSession) {
-  const session = await getSession(request.headers);
-  if (!session) return message("Sign in to continue.", 401);
-  const [allowed] = await drizzle(env.DB)
-    .select({ userId: admin.userId })
-    .from(admin)
-    .where(eq(admin.userId, session.user.id))
-    .limit(1);
-  if (!allowed) return message("Only an admin can do this.", 403);
-
-  const url = new URL(request.url);
-  const route = url.pathname.slice(adminPath.length);
-  if (request.method === "GET") {
-    if (route === "") return Response.json(await overview(env, url.searchParams.get("q") ?? ""));
-    // The account page asks this to show its link to the admin page.
-    if (route === "/access") return new Response(null, { status: 204 });
-    return new Response(null, { status: 404 });
-  }
-  if (request.method !== "POST") return new Response(null, { status: 405 });
-  // Only the site sends an email or revokes one, so another origin cannot act for the admin.
-  if (request.headers.get("Origin") !== env.SITE_URL) return new Response(null, { status: 403 });
-  if (route === "/invites") {
-    const body: unknown = await request.json().catch(() => null);
-    const email = typeof body === "object" && body && "email" in body ? body.email : undefined;
-    return sendInvite(env, session.user.id, email);
-  }
-  const revoke = /^\/invites\/([\w-]+)\/revoke$/.exec(route);
-  if (revoke?.[1]) return revokeInvite(env, revoke[1]);
-  return new Response(null, { status: 404 });
 }
 
 // Adds the license to the signed-in account when the invitation names its email. The entitlement

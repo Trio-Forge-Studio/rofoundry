@@ -22,6 +22,11 @@ import { Route as Char123LocaleChar125AuthInviteRouteImport } from './routes/{-$
 import { Route as Char123LocaleChar125AuthResetPasswordRouteImport } from './routes/{-$locale}/_auth.reset-password'
 import { Route as Char123LocaleChar125AuthSignInRouteImport } from './routes/{-$locale}/_auth.sign-in'
 import { Route as Char123LocaleChar125AuthSignUpRouteImport } from './routes/{-$locale}/_auth.sign-up'
+import { Route as Char123LocaleChar125AuthAdminIndexRouteImport } from './routes/{-$locale}/_auth.admin.index'
+import { Route as Char123LocaleChar125AuthAdminInvitationsRouteImport } from './routes/{-$locale}/_auth.admin.invitations'
+import { Route as Char123LocaleChar125AuthAdminSalesRouteImport } from './routes/{-$locale}/_auth.admin.sales'
+import { Route as Char123LocaleChar125AuthAdminUsersIndexRouteImport } from './routes/{-$locale}/_auth.admin.users.index'
+import { Route as Char123LocaleChar125AuthAdminUsersUserIdRouteImport } from './routes/{-$locale}/_auth.admin.users.$userId'
 
 const Char123LocaleChar125RouteRoute =
   Char123LocaleChar125RouteRouteImport.update({
@@ -100,6 +105,36 @@ const Char123LocaleChar125AuthSignUpRoute =
     path: '/sign-up',
     getParentRoute: () => Char123LocaleChar125AuthRoute,
   } as any)
+const Char123LocaleChar125AuthAdminIndexRoute =
+  Char123LocaleChar125AuthAdminIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => Char123LocaleChar125AuthAdminRoute,
+  } as any)
+const Char123LocaleChar125AuthAdminInvitationsRoute =
+  Char123LocaleChar125AuthAdminInvitationsRouteImport.update({
+    id: '/invitations',
+    path: '/invitations',
+    getParentRoute: () => Char123LocaleChar125AuthAdminRoute,
+  } as any)
+const Char123LocaleChar125AuthAdminSalesRoute =
+  Char123LocaleChar125AuthAdminSalesRouteImport.update({
+    id: '/sales',
+    path: '/sales',
+    getParentRoute: () => Char123LocaleChar125AuthAdminRoute,
+  } as any)
+const Char123LocaleChar125AuthAdminUsersIndexRoute =
+  Char123LocaleChar125AuthAdminUsersIndexRouteImport.update({
+    id: '/users/',
+    path: '/users/',
+    getParentRoute: () => Char123LocaleChar125AuthAdminRoute,
+  } as any)
+const Char123LocaleChar125AuthAdminUsersUserIdRoute =
+  Char123LocaleChar125AuthAdminUsersUserIdRouteImport.update({
+    id: '/users/$userId',
+    path: '/users/$userId',
+    getParentRoute: () => Char123LocaleChar125AuthAdminRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/{-$locale}': typeof Char123LocaleChar125RouteRouteWithChildren
@@ -107,26 +142,35 @@ export interface FileRoutesByFullPath {
   '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
   '/{-$locale}/account': typeof Char123LocaleChar125AuthAccountRoute
-  '/{-$locale}/admin': typeof Char123LocaleChar125AuthAdminRoute
+  '/{-$locale}/admin': typeof Char123LocaleChar125AuthAdminRouteWithChildren
   '/{-$locale}/device': typeof Char123LocaleChar125AuthDeviceRoute
   '/{-$locale}/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
   '/{-$locale}/invite': typeof Char123LocaleChar125AuthInviteRoute
   '/{-$locale}/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
   '/{-$locale}/sign-in': typeof Char123LocaleChar125AuthSignInRoute
   '/{-$locale}/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
+  '/{-$locale}/admin/invitations': typeof Char123LocaleChar125AuthAdminInvitationsRoute
+  '/{-$locale}/admin/sales': typeof Char123LocaleChar125AuthAdminSalesRoute
+  '/{-$locale}/admin/': typeof Char123LocaleChar125AuthAdminIndexRoute
+  '/{-$locale}/admin/users/$userId': typeof Char123LocaleChar125AuthAdminUsersUserIdRoute
+  '/{-$locale}/admin/users/': typeof Char123LocaleChar125AuthAdminUsersIndexRoute
 }
 export interface FileRoutesByTo {
   '/{-$locale}': typeof Char123LocaleChar125IndexRoute
   '/{-$locale}/privacy-policy': typeof Char123LocaleChar125PrivacyPolicyRoute
   '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
   '/{-$locale}/account': typeof Char123LocaleChar125AuthAccountRoute
-  '/{-$locale}/admin': typeof Char123LocaleChar125AuthAdminRoute
   '/{-$locale}/device': typeof Char123LocaleChar125AuthDeviceRoute
   '/{-$locale}/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
   '/{-$locale}/invite': typeof Char123LocaleChar125AuthInviteRoute
   '/{-$locale}/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
   '/{-$locale}/sign-in': typeof Char123LocaleChar125AuthSignInRoute
   '/{-$locale}/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
+  '/{-$locale}/admin/invitations': typeof Char123LocaleChar125AuthAdminInvitationsRoute
+  '/{-$locale}/admin/sales': typeof Char123LocaleChar125AuthAdminSalesRoute
+  '/{-$locale}/admin': typeof Char123LocaleChar125AuthAdminIndexRoute
+  '/{-$locale}/admin/users/$userId': typeof Char123LocaleChar125AuthAdminUsersUserIdRoute
+  '/{-$locale}/admin/users': typeof Char123LocaleChar125AuthAdminUsersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -136,13 +180,18 @@ export interface FileRoutesById {
   '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
   '/{-$locale}/_auth/account': typeof Char123LocaleChar125AuthAccountRoute
-  '/{-$locale}/_auth/admin': typeof Char123LocaleChar125AuthAdminRoute
+  '/{-$locale}/_auth/admin': typeof Char123LocaleChar125AuthAdminRouteWithChildren
   '/{-$locale}/_auth/device': typeof Char123LocaleChar125AuthDeviceRoute
   '/{-$locale}/_auth/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
   '/{-$locale}/_auth/invite': typeof Char123LocaleChar125AuthInviteRoute
   '/{-$locale}/_auth/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
   '/{-$locale}/_auth/sign-in': typeof Char123LocaleChar125AuthSignInRoute
   '/{-$locale}/_auth/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
+  '/{-$locale}/_auth/admin/invitations': typeof Char123LocaleChar125AuthAdminInvitationsRoute
+  '/{-$locale}/_auth/admin/sales': typeof Char123LocaleChar125AuthAdminSalesRoute
+  '/{-$locale}/_auth/admin/': typeof Char123LocaleChar125AuthAdminIndexRoute
+  '/{-$locale}/_auth/admin/users/$userId': typeof Char123LocaleChar125AuthAdminUsersUserIdRoute
+  '/{-$locale}/_auth/admin/users/': typeof Char123LocaleChar125AuthAdminUsersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -159,19 +208,28 @@ export interface FileRouteTypes {
     | '/{-$locale}/reset-password'
     | '/{-$locale}/sign-in'
     | '/{-$locale}/sign-up'
+    | '/{-$locale}/admin/invitations'
+    | '/{-$locale}/admin/sales'
+    | '/{-$locale}/admin/'
+    | '/{-$locale}/admin/users/$userId'
+    | '/{-$locale}/admin/users/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/{-$locale}'
     | '/{-$locale}/privacy-policy'
     | '/{-$locale}/terms-of-service'
     | '/{-$locale}/account'
-    | '/{-$locale}/admin'
     | '/{-$locale}/device'
     | '/{-$locale}/forgot-password'
     | '/{-$locale}/invite'
     | '/{-$locale}/reset-password'
     | '/{-$locale}/sign-in'
     | '/{-$locale}/sign-up'
+    | '/{-$locale}/admin/invitations'
+    | '/{-$locale}/admin/sales'
+    | '/{-$locale}/admin'
+    | '/{-$locale}/admin/users/$userId'
+    | '/{-$locale}/admin/users'
   id:
     | '__root__'
     | '/{-$locale}'
@@ -187,6 +245,11 @@ export interface FileRouteTypes {
     | '/{-$locale}/_auth/reset-password'
     | '/{-$locale}/_auth/sign-in'
     | '/{-$locale}/_auth/sign-up'
+    | '/{-$locale}/_auth/admin/invitations'
+    | '/{-$locale}/_auth/admin/sales'
+    | '/{-$locale}/_auth/admin/'
+    | '/{-$locale}/_auth/admin/users/$userId'
+    | '/{-$locale}/_auth/admin/users/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -286,12 +349,74 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LocaleChar125AuthSignUpRouteImport
       parentRoute: typeof Char123LocaleChar125AuthRoute
     }
+    '/{-$locale}/_auth/admin/': {
+      id: '/{-$locale}/_auth/admin/'
+      path: '/'
+      fullPath: '/{-$locale}/admin/'
+      preLoaderRoute: typeof Char123LocaleChar125AuthAdminIndexRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthAdminRoute
+    }
+    '/{-$locale}/_auth/admin/invitations': {
+      id: '/{-$locale}/_auth/admin/invitations'
+      path: '/invitations'
+      fullPath: '/{-$locale}/admin/invitations'
+      preLoaderRoute: typeof Char123LocaleChar125AuthAdminInvitationsRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthAdminRoute
+    }
+    '/{-$locale}/_auth/admin/sales': {
+      id: '/{-$locale}/_auth/admin/sales'
+      path: '/sales'
+      fullPath: '/{-$locale}/admin/sales'
+      preLoaderRoute: typeof Char123LocaleChar125AuthAdminSalesRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthAdminRoute
+    }
+    '/{-$locale}/_auth/admin/users/': {
+      id: '/{-$locale}/_auth/admin/users/'
+      path: '/users'
+      fullPath: '/{-$locale}/admin/users/'
+      preLoaderRoute: typeof Char123LocaleChar125AuthAdminUsersIndexRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthAdminRoute
+    }
+    '/{-$locale}/_auth/admin/users/$userId': {
+      id: '/{-$locale}/_auth/admin/users/$userId'
+      path: '/users/$userId'
+      fullPath: '/{-$locale}/admin/users/$userId'
+      preLoaderRoute: typeof Char123LocaleChar125AuthAdminUsersUserIdRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthAdminRoute
+    }
   }
 }
 
+interface Char123LocaleChar125AuthAdminRouteChildren {
+  Char123LocaleChar125AuthAdminInvitationsRoute: typeof Char123LocaleChar125AuthAdminInvitationsRoute
+  Char123LocaleChar125AuthAdminSalesRoute: typeof Char123LocaleChar125AuthAdminSalesRoute
+  Char123LocaleChar125AuthAdminIndexRoute: typeof Char123LocaleChar125AuthAdminIndexRoute
+  Char123LocaleChar125AuthAdminUsersUserIdRoute: typeof Char123LocaleChar125AuthAdminUsersUserIdRoute
+  Char123LocaleChar125AuthAdminUsersIndexRoute: typeof Char123LocaleChar125AuthAdminUsersIndexRoute
+}
+
+const Char123LocaleChar125AuthAdminRouteChildren: Char123LocaleChar125AuthAdminRouteChildren =
+  {
+    Char123LocaleChar125AuthAdminInvitationsRoute:
+      Char123LocaleChar125AuthAdminInvitationsRoute,
+    Char123LocaleChar125AuthAdminSalesRoute:
+      Char123LocaleChar125AuthAdminSalesRoute,
+    Char123LocaleChar125AuthAdminIndexRoute:
+      Char123LocaleChar125AuthAdminIndexRoute,
+    Char123LocaleChar125AuthAdminUsersUserIdRoute:
+      Char123LocaleChar125AuthAdminUsersUserIdRoute,
+    Char123LocaleChar125AuthAdminUsersIndexRoute:
+      Char123LocaleChar125AuthAdminUsersIndexRoute,
+  }
+
+const Char123LocaleChar125AuthAdminRouteWithChildren =
+  Char123LocaleChar125AuthAdminRoute._addFileChildren(
+    Char123LocaleChar125AuthAdminRouteChildren,
+  )
+
 interface Char123LocaleChar125AuthRouteChildren {
   Char123LocaleChar125AuthAccountRoute: typeof Char123LocaleChar125AuthAccountRoute
-  Char123LocaleChar125AuthAdminRoute: typeof Char123LocaleChar125AuthAdminRoute
+  Char123LocaleChar125AuthAdminRoute: typeof Char123LocaleChar125AuthAdminRouteWithChildren
   Char123LocaleChar125AuthDeviceRoute: typeof Char123LocaleChar125AuthDeviceRoute
   Char123LocaleChar125AuthForgotPasswordRoute: typeof Char123LocaleChar125AuthForgotPasswordRoute
   Char123LocaleChar125AuthInviteRoute: typeof Char123LocaleChar125AuthInviteRoute
@@ -303,7 +428,8 @@ interface Char123LocaleChar125AuthRouteChildren {
 const Char123LocaleChar125AuthRouteChildren: Char123LocaleChar125AuthRouteChildren =
   {
     Char123LocaleChar125AuthAccountRoute: Char123LocaleChar125AuthAccountRoute,
-    Char123LocaleChar125AuthAdminRoute: Char123LocaleChar125AuthAdminRoute,
+    Char123LocaleChar125AuthAdminRoute:
+      Char123LocaleChar125AuthAdminRouteWithChildren,
     Char123LocaleChar125AuthDeviceRoute: Char123LocaleChar125AuthDeviceRoute,
     Char123LocaleChar125AuthForgotPasswordRoute:
       Char123LocaleChar125AuthForgotPasswordRoute,

@@ -10,7 +10,7 @@ const Invite = Schema.Struct({
   state: Schema.Literals(["pending", "accepted", "revoked", "expired"]),
   account: Schema.Boolean,
 });
-const Overview = Schema.Struct({
+const Invites = Schema.Struct({
   invites: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -19,12 +19,11 @@ const Overview = Schema.Struct({
       state: Schema.String,
     }),
   ),
-  users: Schema.Array(
-    Schema.Struct({
-      email: Schema.String,
-      license: Schema.NullOr(Schema.Literals(["purchased", "granted"])),
-    }),
-  ),
+});
+const License = Schema.NullOr(Schema.Literals(["purchased", "granted"]));
+const Users = Schema.Struct({
+  users: Schema.Array(Schema.Struct({ id: Schema.String, email: Schema.String, license: License })),
+  total: Schema.Int,
 });
 
 async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
@@ -70,10 +69,11 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
   const license = async (cookie: string) =>
     Schema.decodeUnknownSync(PurchaseStatus)(await (await request(purchasePath, cookie)).json())
       .license;
-  const overview = async (query = "") =>
-    Schema.decodeUnknownSync(Overview)(
-      await (await request("/v1/admin" + (query ? "?q=" + query : ""), owner)).json(),
-    );
+  // Decodes only the fields a test reads.
+  const admin = async <S extends Schema.Decoder<unknown>>(schema: S, path: string) =>
+    Schema.decodeUnknownSync(schema)(await (await request("/v1/admin" + path, owner)).json());
+  const invites = async () => (await admin(Invites, "/invites")).invites;
+  const users = async (search = "") => admin(Users, "/users" + search);
   const run = async (sql: string, ...params: unknown[]) =>
     (
       await db
@@ -92,7 +92,9 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
     read,
     accept,
     license,
-    overview,
+    admin,
+    invites,
+    users,
     run,
     request,
   };
@@ -142,7 +144,7 @@ test(
       account: false,
     });
     expect(await cloud.read("unknown")).toBe(404);
-    expect((await cloud.overview()).invites).toMatchObject([
+    expect(await cloud.invites()).toMatchObject([
       { email: "new@example.com", kind: "invite", state: "pending" },
     ]);
 
@@ -159,7 +161,7 @@ test(
     expect((await cloud.accept(token, invitee)).status).toBe(200);
     expect(await cloud.read(token)).toMatchObject({ state: "accepted" });
     expect((await cloud.accept(token, cloud.owner)).status).toBe(410);
-    expect((await cloud.overview("new@")).users).toEqual([
+    expect((await cloud.users("?q=new@")).users).toMatchObject([
       { email: "new@example.com", license: "granted" },
     ]);
 
@@ -195,7 +197,7 @@ test(
     await cloud.run("UPDATE licenseInvite SET expiresAt = 0 WHERE status = 'pending'");
     expect(await cloud.read(second)).toMatchObject({ state: "expired" });
     expect((await cloud.accept(second, friend)).status).toBe(410);
-    const [expired] = (await cloud.overview()).invites;
+    const [expired] = await cloud.invites();
     expect(expired).toMatchObject({ state: "expired" });
 
     expect((await cloud.invite("friend@example.com")).status).toBe(201);
@@ -206,11 +208,113 @@ test(
 
     expect((await cloud.invite("later@example.com")).status).toBe(201);
     const later = cloud.tokenFor("later@example.com");
-    const [pending] = (await cloud.overview()).invites;
+    const [pending] = await cloud.invites();
     const revoke = (id: string) =>
       cloud.request(`/v1/admin/invites/${id}/revoke`, cloud.owner, "POST");
     expect((await revoke(pending?.id ?? "")).status).toBe(204);
     expect((await revoke(pending?.id ?? "")).status).toBe(409);
     expect(await cloud.read(later)).toMatchObject({ state: "revoked" });
+  },
+);
+
+const Overview = Schema.Struct({
+  accounts: Schema.Struct({ total: Schema.Int, verified: Schema.Int, week: Schema.Int }),
+  licenses: Schema.Struct({ purchased: Schema.Int, granted: Schema.Int }),
+  revenue: Schema.Array(
+    Schema.Struct({ currency: Schema.String, amount: Schema.Int, count: Schema.Int }),
+  ),
+  invites: Schema.Struct({ pending: Schema.Int, accepted: Schema.Int }),
+  signups: Schema.Array(Schema.Struct({ day: Schema.String, count: Schema.Int })),
+  recentSales: Schema.Array(
+    Schema.Struct({ email: Schema.String, amount: Schema.NullOr(Schema.Int) }),
+  ),
+});
+const Detail = Schema.Struct({
+  user: Schema.Struct({ email: Schema.String, license: License, admin: Schema.Boolean }),
+  licenses: Schema.Array(
+    Schema.Struct({ id: Schema.String, status: Schema.String, source: Schema.String }),
+  ),
+  sessions: Schema.Array(Schema.Struct({ machine: Schema.Boolean })),
+  invites: Schema.Array(Schema.Struct({ state: Schema.String })),
+  notes: Schema.Array(
+    Schema.Struct({ id: Schema.String, text: Schema.String, author: Schema.NullOr(Schema.String) }),
+  ),
+});
+const Sales = Schema.Struct({
+  sales: Schema.Array(Schema.Struct({ email: Schema.String, status: Schema.String })),
+  total: Schema.Int,
+});
+
+test(
+  "the dashboard counts accounts, sales and licenses, and an admin keeps notes and revokes grants",
+  { timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const cloud = await start(onTestFinished);
+    const { sql, params } = adminStatement("owner@example.com");
+    await cloud.run(sql, ...params);
+    const buyer = await cloud.signUp("buyer@example.com");
+    const friend = await cloud.signUp("friend@example.com");
+    // A paid Checkout, as the Stripe webhook leaves it.
+    await cloud.run(
+      `INSERT INTO entitlement (id, userId, product, status, checkoutSessionId, amount, currency,
+  createdAt, updatedAt)
+SELECT 'paid', id, 'lifetime', 'active', 'cs_local', 11999, 'eur', ?, ? FROM user
+WHERE email = 'buyer@example.com'`,
+      Date.now(),
+      Date.now(),
+    );
+    await cloud.invite("friend@example.com");
+    expect((await cloud.accept(cloud.tokenFor("friend@example.com"), friend)).status).toBe(200);
+    await cloud.invite("later@example.com");
+
+    const overview = await cloud.admin(Overview, "/overview");
+    expect(overview.accounts).toEqual({ total: 3, verified: 3, week: 3 });
+    expect(overview.licenses).toEqual({ purchased: 1, granted: 1 });
+    expect(overview.revenue).toEqual([{ currency: "eur", amount: 11999, count: 1 }]);
+    expect(overview.invites).toEqual({ pending: 1, accepted: 1 });
+    expect(overview.signups).toHaveLength(30);
+    expect(overview.signups.at(-1)?.count).toBe(3);
+    expect(overview.recentSales).toEqual([{ email: "buyer@example.com", amount: 11999 }]);
+    expect(await cloud.admin(Sales, "/sales")).toEqual({
+      sales: [{ email: "buyer@example.com", status: "active" }],
+      total: 1,
+    });
+
+    const listed = async (filter: string) =>
+      (await cloud.users("?license=" + filter)).users.map((user) => user.email);
+    expect(await listed("purchased")).toEqual(["buyer@example.com"]);
+    expect(await listed("granted")).toEqual(["friend@example.com"]);
+    expect(await listed("none")).toEqual(["owner@example.com"]);
+    expect((await cloud.users()).total).toBe(3);
+
+    const friendId =
+      (await cloud.users("?q=friend")).users.find((user) => user.email === "friend@example.com")
+        ?.id ?? "";
+    const detail = () => cloud.admin(Detail, "/users/" + friendId);
+    const before = await detail();
+    expect(before.user).toEqual({ email: "friend@example.com", license: "granted", admin: false });
+    expect(before.licenses).toMatchObject([{ status: "active", source: "granted" }]);
+    expect(before.invites).toEqual([{ state: "accepted" }]);
+    expect(before.sessions).toEqual([{ machine: false }]);
+    expect((await cloud.request("/v1/admin/users/unknown", cloud.owner)).status).toBe(404);
+
+    const note = (text: string) =>
+      cloud.request(`/v1/admin/users/${friendId}/notes`, cloud.owner, "POST", { text });
+    expect((await note("  ")).status).toBe(400);
+    expect((await note("Met at the game jam.")).status).toBe(201);
+    const [written] = (await detail()).notes;
+    expect(written).toMatchObject({ text: "Met at the game jam.", author: "owner@example.com" });
+    const drop = () => cloud.request(`/v1/admin/notes/${written?.id}/delete`, cloud.owner, "POST");
+    expect((await drop()).status).toBe(204);
+    expect((await drop()).status).toBe(404);
+
+    // A grant can be revoked from the dashboard, a purchase cannot.
+    const revoke = (id: string) =>
+      cloud.request(`/v1/admin/licenses/${id}/revoke`, cloud.owner, "POST");
+    expect((await revoke("paid")).status).toBe(409);
+    expect((await revoke(before.licenses[0]?.id ?? "")).status).toBe(204);
+    expect(await cloud.license(friend)).toBeNull();
+    expect(await cloud.license(buyer)).toMatchObject({ granted: false });
+    expect((await detail()).user.license).toBeNull();
   },
 );

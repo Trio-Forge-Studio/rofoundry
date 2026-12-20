@@ -31,7 +31,7 @@ The website speaks English and French, like the desktop app. English pages have 
 | `/account`         | Shows the name, the email and the license. You can buy the license, edit the name, change the password and sign out. |
 | `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                              |
 | `/invite`          | Leads an emailed license link to sign-up or sign-in, then accepts the license                                        |
-| `/admin`           | Sends a license by email, lists invitations and accounts. Only for an admin                                          |
+| `/admin/*`         | The admin dashboard: overview, users with a page each, invitations and sales. Only for an admin                      |
 
 | API route            | What it does                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
@@ -42,7 +42,7 @@ The website speaks English and French, like the desktop app. English pages have 
 | `POST /v1/telemetry` | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required                    |
 | `POST /v1/license`   | Returns a signed license token for the bearer's account. See [Desktop license](#desktop-license) |
 | `/v1/invite`         | GET reads an invitation by its token. POST accepts it for the signed-in account                  |
-| `/v1/admin/*`        | Lists invitations and accounts, sends and revokes invitations. Only for an admin                 |
+| `/v1/admin/*`        | Serves the admin dashboard and its actions. Only for an admin, see [Admin](#admin)               |
 
 `packages/contracts/src/cloud.ts` declares health and account routes as an Effect `HttpApi`. The Worker handles [desktop telemetry](#desktop-telemetry) directly in `fetch` so it can limit requests and count bytes before decoding JSON.
 
@@ -92,6 +92,22 @@ A license is an `active` `entitlement` row for the product `lifetime`. The hub p
 - **Which builds ask.** A build asks only when it names both `ROFOUNDRY_CLOUD_URL` and `ROFOUNDRY_LICENSE_KEY`. A smoke run never asks, because it drives the window and quits. [Licenses](cloud-deploy.md#licenses) says how to turn the check on for releases.
 - **License without payment.** An admin sends one from the site's `/admin` page. The Worker emails a link to `/invite?token=…` that lasts 14 days: an address with no account gets an invitation to create one, and an account gets a grant email. The page accepts only for a signed-in account with the invited email, then adds an `active` row whose id is the invitation's, with no Checkout, so a revoked license cannot come back from the same link. A new email to an address revokes its pending link, and the admin can revoke one too. The account page labels such a license Granted. `node scripts/grant.ts <email>` still writes the row directly, with no email. The Stripe webhook finds rows by the entitlement id in a payment, so it never changes these.
 - **Admins.** The `admin` table lists the accounts that may open `/admin` and call `/v1/admin`. Any other account gets 403 from the Worker and a 404 page from the site. `node scripts/admin.ts <email>` in `apps/cloud` adds one, with the same environment as the grant script.
+
+### Admin
+
+The site's `/admin` dashboard reads D1 through `apps/cloud/src/admin.ts`. Every route needs a session of an account in the `admin` table, and every POST the site's `Origin`.
+
+| Route                                | What it does                                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/admin/access`               | 204 for an admin. The account page shows its Admin link on it                                                         |
+| `GET /v1/admin/overview`             | Counts accounts, licenses, revenue per currency and machines, sign-ups for 30 UTC days, the newest accounts and sales |
+| `GET /v1/admin/users`                | 25 accounts a page, newest first. `q` searches the email and the name, `license` filters                              |
+| `GET /v1/admin/users/:id`            | The account, its licenses, live sessions, invitations and notes                                                       |
+| `POST /v1/admin/users/:id/notes`     | Adds a note of up to 2000 characters. `POST /v1/admin/notes/:id/delete` removes one                                   |
+| `POST /v1/admin/licenses/:id/revoke` | Revokes a granted license. A purchase ends with a refund in Stripe instead                                            |
+| `GET`, `POST /v1/admin/invites`      | Lists the last 200 invitations, `state` filters. POST sends one, see License without payment                          |
+| `POST /v1/admin/invites/:id/revoke`  | Revokes a pending invitation                                                                                          |
+| `GET /v1/admin/sales`                | Paid and refunded Checkouts, 25 a page                                                                                |
 
 The repository is public, so the check inside the hub is honor-level. It gates the released build. A person who builds from source can remove it. The addons run on the Worker, so their paywall is enforced.
 

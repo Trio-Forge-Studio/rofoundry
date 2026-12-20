@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "55b051cf-ad99-42a1-a4c6-c68923913168",
+  "id": "ecdcd7f0-6583-4619-bc41-a6a59492f132",
   "prevIds": [
     "7fb0e7fb-9097-4308-8654-eee77891d887"
   ],
@@ -12,6 +12,10 @@
     },
     {
       "name": "admin",
+      "entityType": "tables"
+    },
+    {
+      "name": "adminNote",
       "entityType": "tables"
     },
     {
@@ -188,6 +192,56 @@
     },
     {
       "table": "admin",
+      "name": "createdAt",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "adminNote",
+      "name": "id",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "adminNote",
+      "name": "userId",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "adminNote",
+      "name": "authorId",
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "adminNote",
+      "name": "text",
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "adminNote",
       "name": "createdAt",
       "type": "integer",
       "notNull": true,
@@ -811,6 +865,24 @@
       "entityType": "indexes"
     },
     {
+      "table": "adminNote",
+      "name": "adminNote_user",
+      "columns": [
+        {
+          "value": "userId",
+          "isExpression": false
+        },
+        {
+          "value": "createdAt",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "entityType": "indexes"
+    },
+    {
       "table": "entitlement",
       "name": "entitlement_user",
       "columns": [
@@ -923,6 +995,36 @@
       "entityType": "fks"
     },
     {
+      "table": "adminNote",
+      "name": "fk_adminNote_userId_user_id_fk",
+      "columns": [
+        "userId"
+      ],
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
+      "table": "adminNote",
+      "name": "fk_adminNote_authorId_user_id_fk",
+      "columns": [
+        "authorId"
+      ],
+      "tableTo": "user",
+      "columnsTo": [
+        "id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "SET NULL",
+      "nameExplicit": false,
+      "entityType": "fks"
+    },
+    {
       "table": "entitlement",
       "name": "fk_entitlement_userId_user_id_fk",
       "columns": [
@@ -1026,6 +1128,15 @@
       "name": "admin_pk",
       "columns": [
         "userId"
+      ],
+      "nameExplicit": false,
+      "entityType": "pks"
+    },
+    {
+      "table": "adminNote",
+      "name": "adminNote_pk",
+      "columns": [
+        "id"
       ],
       "nameExplicit": false,
       "entityType": "pks"
