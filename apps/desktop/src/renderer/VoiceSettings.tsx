@@ -215,7 +215,7 @@ function ModelRow({ model, download }: { model: SpeechModel; download: SpeechMod
 const kindText = (t: Messages["appearance"], kind: SpeechDeviceChoice["kind"]) =>
   ({ gpu: t.gpuKind, igpu: t.igpuKind, cpu: t.cpuKind })[kind];
 
-function Device({ device, ready }: { device: SpeechDevice | null; ready: boolean }) {
+function Device({ device }: { device: SpeechDevice | null }) {
   const t = useMessages().appearance;
   const { compute } = useAtomValue(voicePreferencesAtom);
   const listed = useAtomValue(speechDevicesAtom);
@@ -246,7 +246,7 @@ function Device({ device, ready }: { device: SpeechDevice | null; ready: boolean
           value={chosen.id}
           onValueChange={(next) => {
             setVoicePreferences({ compute: next });
-            if (ready) warm(next);
+            warm(next);
           }}
         />
       )}
@@ -577,7 +577,8 @@ export function VoiceSettings({ openProviders }: { openProviders: () => void }) 
       {AsyncResult.isSuccess(result) ? (
         <div className="setting-group">
           <ModelRow model={result.value.model} download={result.value.download} />
-          <Device device={result.value.device} ready={result.value.download.state === "ready"} />
+          {/* Listing the devices installs the speech runtime, which the model download does first. */}
+          {result.value.download.state === "ready" && <Device device={result.value.device} />}
           <KeepMicrophone />
           <HoldKey />
         </div>
