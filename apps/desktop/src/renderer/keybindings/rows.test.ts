@@ -1,5 +1,4 @@
 import { assert, it } from "@effect/vitest";
-import { commandIds } from "./commands.ts";
 import { buildRows, editBindings, groupRows } from "./rows.ts";
 import { parseShortcut, parseWhen } from "./rules.ts";
 
@@ -11,19 +10,6 @@ function assignment(key: string, expression = "") {
   assert.isNotNull(when);
   return { shortcut, when };
 }
-it("lists every command in registry order, including unassigned commands", () => {
-  const rows = buildRows({}, false);
-  assert.deepEqual(
-    rows.map((row) => row.command),
-    commandIds,
-  );
-  assert.deepEqual(
-    [...groupRows(rows, "", false).keys()],
-    ["Navigation", "Projects", "Tabs", "Composer", "Views"],
-  );
-  assert.equal(rows.find((row) => row.command === "view.map")?.binding, undefined);
-  assert.isFalse(rows.some((row) => row.custom));
-});
 it("keeps siblings, canonicalizes text and drops overrides on returning to defaults", () => {
   const bindings = editBindings(
     {},

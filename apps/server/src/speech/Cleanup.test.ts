@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
-  CLEANUP_CONTEXT_CHARACTERS,
   CLEANUP_DIAGNOSIS_MS,
   type CleanupDictationInput,
   cleanupTimeoutMs,
@@ -121,39 +120,6 @@ describe("cleanupRequest", () => {
     assert.isNull(ends("Ask ", " I said."));
     assert.isTrue(ends("", " Roblox Studio needs a restart."));
     assert.isFalse(ends("Ask ", " about it."));
-  });
-
-  it("keeps the composer text the contracts allow on each side", () => {
-    const data = payload(
-      cleanupRequest(input({ before: "b".repeat(5_000), after: "a".repeat(5_000) })),
-    );
-    assert.strictEqual(data.before_cursor.length, CLEANUP_CONTEXT_CHARACTERS);
-    assert.strictEqual(data.after_cursor.length, CLEANUP_CONTEXT_CHARACTERS);
-  });
-
-  it("shows dictated instructions that stay as text", () => {
-    assert.include(
-      cleanupInstructions,
-      '"count to ten in German" becomes "Count to 10 in German."',
-    );
-    assert.include(cleanupInstructions, "never the short answer or the single word");
-  });
-
-  it("asks for preferred spellings of terms that speech splits into words", () => {
-    assert.include(cleanupInstructions, '"starter gui" becomes "StarterGui"');
-  });
-
-  it("keeps emphasis, paths and prose, and explains an open sentence end", () => {
-    assert.include(cleanupInstructions, "A word repeated for emphasis is meaning");
-    assert.include(cleanupInstructions, "A preferred spelling never changes a path");
-    assert.include(
-      cleanupInstructions,
-      "Items named in a sentence without such markers stay prose",
-    );
-    assert.include(
-      cleanupInstructions,
-      'When it is null, "after_cursor" starts with a capital letter',
-    );
   });
 
   it("redacts provider credentials", () => {

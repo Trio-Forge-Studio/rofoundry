@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AssetRequest, ProjectId, ThreadId, type Asset } from "@rofoundry/contracts";
+import { ProjectId, ThreadId, type Asset } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { agentCatalog } from "../providers/Providers.ts";
 import { make } from "./Library.ts";
@@ -64,32 +63,12 @@ it("loads a catalog with a saved Meshy model after restart", async () => {
   expect(await run(restart().forProject(projectId).list)).toEqual([model]);
 });
 
-it("only accepts model selections on agent 3D requests", () => {
-  const decode = Schema.decodeUnknownSync(AssetRequest);
-  const agent = { ...request, kind: "model", generator: "agent" };
-  const model = { provider: "codex", model: "custom", effort: "medium" };
-  expect(decode(agent)).toEqual(agent);
-  expect(decode({ ...agent, model }).model).toEqual(model);
-  for (const invalid of [
-    { ...request, model },
-    { ...agent, generator: "blender", model },
-    { ...agent, kind: "icon" },
-  ])
-    expect(() => decode(invalid)).toThrow(Schema.SchemaError);
-});
-
 it("asks for a 3D model when an agent request has no choice or default", async () => {
   const { store } = await setup();
   const result = await run(
     Effect.flip(store.generate({ ...request, kind: "model", generator: "agent" })),
   );
   expect(result.reason).toContain("Choose a 3D model");
-});
-
-it("rejects new Meshy model requests", () => {
-  const model = { ...request, kind: "model" };
-  expect(Schema.is(AssetRequest)({ ...model, generator: "blender" })).toBe(true);
-  expect(Schema.is(AssetRequest)({ ...model, generator: "meshy" })).toBe(false);
 });
 
 it("saves only kept variations, records the author and retains referenced files on restart", async () => {

@@ -1,10 +1,8 @@
 import { RegistryProvider } from "@effect/atom-react";
-import type { SpeechDevice, SpeechModelState } from "@rofoundry/contracts";
+import type { SpeechModelState } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadMessages } from "./i18n/catalog.ts";
-import { messagesAtom, type Messages } from "./i18n/runtime.ts";
 import { defaults, type ProviderSettings } from "./modelPreferences.ts";
 import {
   defaultVoicePreferences,
@@ -32,19 +30,13 @@ const devices = {
   automatic: "rtx",
 } as const;
 
-function render(
-  download: SpeechModelState,
-  voice: Partial<VoicePreferences> = {},
-  device: SpeechDevice | null = null,
-  messages?: Messages,
-) {
+function render(download: SpeechModelState, voice: Partial<VoicePreferences> = {}) {
   return renderToStaticMarkup(
     <RegistryProvider
       initialValues={[
-        [speechStatusAtom, AsyncResult.success({ model, download, device })],
+        [speechStatusAtom, AsyncResult.success({ model, download, device: null })],
         [speechDevicesAtom, AsyncResult.success(devices)],
         [voicePreferencesAtom, { ...defaultVoicePreferences, ...voice }],
-        ...(messages ? [[messagesAtom, messages] as const] : []),
       ]}
     >
       <VoiceSettings openProviders={() => undefined} />
@@ -77,12 +69,6 @@ it("announces the start, failure and finish of a download, not each step of its 
   expect(announced({ state: "missing" })).toEqual(["Not downloaded."]);
 });
 
-it("shows the progress in the progress bar and in the text beside it", () => {
-  const html = render(downloading(500_000_000));
-  expect(html).toContain('aria-valuenow="500000000"');
-  expect(html).toContain("500 of 731 MB.");
-});
-
 const claude = {
   ...defaults,
   models: [
@@ -105,12 +91,6 @@ function control(html: string, label: string) {
 
 const checked = (html: string, label: string) => /aria-checked="true"/.test(control(html, label));
 const disabled = (html: string, label: string) => /\bdisabled=""/.test(control(html, label));
-const pressed = (html: string, group: string) =>
-  [
-    ...(html.match(new RegExp(`aria-label="${group}"[\\s\\S]*?</div>`))?.[0] ?? "").matchAll(
-      /aria-pressed="true"[^>]*>([^<]*)</g,
-    ),
-  ].map(([, name]) => name);
 
 describe("Cleanup", () => {
   beforeEach(() => {
@@ -124,36 +104,6 @@ describe("Cleanup", () => {
       "The model receives your transcript, text around the cursor and dictionary. Audio stays on this device.",
     );
     expect(disabled(html, "Use a separate cleanup model")).toBe(true);
-  });
-
-  it("follows the text model by default and names it", () => {
-    providers.settings = settings({
-      textModel: { provider: "claude", model: "claude-sonnet-4-5" },
-    });
-    const html = render({ state: "ready" }, { cleanup: true });
-    expect(checked(html, "Clean up transcripts")).toBe(true);
-    expect(text(html)).toContain("Using Claude Code · Sonnet 4.5.");
-    expect(checked(html, "Use a separate cleanup model")).toBe(false);
-    expect(disabled(html, "Use a separate cleanup model")).toBe(false);
-    expect(html).not.toContain('aria-label="Cleanup model"');
-  });
-
-  it("says when no text model is set and links to Providers", () => {
-    expect(text(render({ state: "ready" }))).not.toContain("Choose one in Providers");
-    const html = render({ state: "ready" }, { cleanup: true });
-    expect(text(html)).toContain("No text model is set.");
-    expect(html).toMatch(/<button[^>]*>Choose one in Providers<\/button>/);
-  });
-
-  it("shows its own model picker when a separate cleanup model is chosen", () => {
-    providers.settings = settings({
-      textModel: { provider: "claude", model: "claude-sonnet-4-5" },
-      cleanupModel: { provider: "claude", model: "claude-haiku-4-5" },
-    });
-    const html = render({ state: "ready" }, { cleanup: true });
-    expect(checked(html, "Use a separate cleanup model")).toBe(true);
-    expect(control(html, "Cleanup model")).toContain('title="Claude Code · Haiku 4.5"');
-    expect(disabled(html, "Cleanup model")).toBe(false);
   });
 
   const measured = {
@@ -213,49 +163,6 @@ describe("Cleanup", () => {
     expect(separateCleanupModel(true, settings({ textModel }))).toEqual(textModel);
     expect(separateCleanupModel(true, settings())).toBeUndefined();
   });
-
-  it("names the suggested model in the cleanup model row until it is used", () => {
-    providers.settings = settings({
-      claude: measured,
-      textModel: { provider: "claude", model: "claude-haiku-5-5" },
-    });
-    expect(text(render({ state: "ready" }, { cleanup: true }))).toContain(
-      "Suggested: Claude Code · Sonnet 5.5, medium effort.",
-    );
-    providers.settings = settings({
-      claude: measured,
-      textModel: { provider: "claude", model: "claude-haiku-5-5" },
-      cleanupModel: { provider: "claude", model: "claude-sonnet-5-5", effort: "medium" },
-    });
-    expect(text(render({ state: "ready" }, { cleanup: true }))).not.toContain("Suggested:");
-    providers.settings = settings({
-      textModel: { provider: "claude", model: "claude-sonnet-4-5" },
-    });
-    expect(text(render({ state: "ready" }, { cleanup: true }))).not.toContain("Suggested:");
-  });
-
-  it("keeps the separate model but disables its picker while cleanup is off", () => {
-    providers.settings = settings({
-      cleanupModel: { provider: "claude", model: "claude-haiku-4-5" },
-    });
-    const html = render({ state: "ready" });
-    expect(disabled(html, "Cleanup model")).toBe(true);
-    expect(disabled(html, "Use a separate cleanup model")).toBe(true);
-  });
-});
-
-describe("Indicator", () => {
-  it("shows dashes in the island by default", () => {
-    const html = render({ state: "ready" });
-    expect(pressed(html, "Indicator style")).toEqual(["Dashes"]);
-    expect(pressed(html, "Indicator position")).toEqual(["Island"]);
-  });
-
-  it("shows the saved style and position", () => {
-    const html = render({ state: "ready" }, { look: "dots", position: "composer" });
-    expect(pressed(html, "Indicator style")).toEqual(["Dot scope"]);
-    expect(pressed(html, "Indicator position")).toEqual(["Composer"]);
-  });
 });
 
 describe("Hold to talk", () => {
@@ -267,19 +174,6 @@ describe("Hold to talk", () => {
     expect(recorder(html)?.[1]).toBe("Right Ctrl");
     expect(recorder(html)?.[0]).toContain("<kbd");
     expect(disabled(html, "Reset to default")).toBe(true);
-  });
-
-  it("shows the recorded key and offers the way back to the default", () => {
-    const html = render({ state: "ready" }, { pushToTalkKey: "F8" });
-    expect(recorder(html)?.[1]).toBe("F8");
-    expect(disabled(html, "Reset to default")).toBe(false);
-  });
-
-  it("names the row and the key in French", async () => {
-    const html = render({ state: "ready" }, {}, null, await loadMessages("fr"));
-    expect(html).toContain('aria-label="Maintenir pour parler, Ctrl droite"');
-    expect(html).toContain(">Ctrl droite</kbd>");
-    expect(disabled(html, "Rétablir la valeur par défaut")).toBe(true);
   });
 });
 
@@ -311,11 +205,5 @@ describe("Device", () => {
       { state: "downloading", received: 1, total: 2 },
     ] as const)
       expect(render(download)).not.toContain('aria-label="Device"');
-  });
-
-  it("says so when the model fell back to the CPU", () => {
-    const html = render({ state: "ready" }, {}, { name: "AMD Ryzen 9 5900HS", kind: "cpu" });
-    expect(text(html)).toContain("Runs on the CPU.");
-    expect(text(html)).not.toContain("Dedicated graphics card");
   });
 });

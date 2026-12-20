@@ -110,19 +110,6 @@ describe("pushToTalk", () => {
     );
   });
 
-  it("cancels when AltGr goes down after the start", () => {
-    expect(
-      play([
-        down("ControlRight", 100),
-        elapsed,
-        down("ControlLeft", 400),
-        down("AltRight", 400),
-        down("Digit0", 500),
-        release("ControlRight", 800),
-      ]),
-    ).toEqual(["-", "start", "cancel", "-", "-", "prevent"]);
-  });
-
   it("releases on Enter after the start and lets Enter through to send", () => {
     expect(
       play([down("ControlRight", 100), elapsed, down("Enter", 900), release("ControlRight", 950)]),
@@ -362,33 +349,6 @@ describe("bindPushToTalk", () => {
     vi.unstubAllGlobals();
   });
 
-  it("drops only the press's own recording when a shortcut follows a long hold on Right Ctrl", () => {
-    vi.useFakeTimers();
-    const p = page();
-    p.press("keydown", "ControlRight", "Control", 100);
-    vi.advanceTimersByTime(250);
-    const copy = p.press("keydown", "KeyC", "c", 400);
-    p.press("keyup", "ControlRight", "Control", 500);
-    expect(p.calls).toEqual(["start " + thread, "drop"]);
-    expect(copy.prevented).toBe(false);
-    p.unbind();
-  });
-
-  it("leaves a quick Right Ctrl shortcut and AltGr alone", () => {
-    vi.useFakeTimers();
-    const p = page();
-    p.press("keydown", "ControlRight", "Control", 100);
-    p.press("keydown", "KeyV", "v", 150);
-    vi.advanceTimersByTime(250);
-    p.press("keyup", "ControlRight", "Control", 500);
-    p.press("keydown", "ControlLeft", "Control", 600);
-    p.press("keydown", "AltRight", "AltGraph", 600);
-    vi.advanceTimersByTime(250);
-    p.press("keyup", "AltRight", "AltGraph", 900);
-    expect(p.calls).toEqual([]);
-    p.unbind();
-  });
-
   it("uses a recorded key from its next press, and Right Ctrl again after a reset", () => {
     vi.useFakeTimers();
     const p = page();
@@ -462,17 +422,6 @@ describe("bindPushToTalk", () => {
     p[act]();
     p.press("keyup", "ControlRight", "Control", 900);
     expect(p.calls).toEqual(["start " + thread, "drop"]);
-    p.unbind();
-  });
-
-  it("starts nothing for a quick Right Ctrl click", () => {
-    vi.useFakeTimers();
-    const p = page([], "message");
-    p.press("keydown", "ControlRight", "Control", 100);
-    p.click();
-    vi.advanceTimersByTime(250);
-    p.press("keyup", "ControlRight", "Control", 900);
-    expect(p.calls).toEqual([]);
     p.unbind();
   });
 

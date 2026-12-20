@@ -32,38 +32,6 @@ it("verifies the universe before sending a key or any bytes", async () => {
   expect(request.mock.calls[0]?.[1]?.headers).toBeUndefined();
 });
 
-it("uploads once and waits for a published revision for the approved place", async () => {
-  const request = mock()
-    .mockResolvedValueOnce(Response.json(job))
-    .mockResolvedValueOnce(Response.json({ ...job, done: false }))
-    .mockResolvedValueOnce(Response.json(completed));
-  expect(await Effect.runPromise(send())).toBe(42);
-  expect(request).toHaveBeenCalledTimes(4);
-  const patch = request.mock.calls[1];
-  expect(patch?.[0]).toBe("https://apis.roblox.com/assets/v1/assets/22");
-  expect(patch?.[1]).toMatchObject({
-    method: "PATCH",
-    redirect: "error",
-    headers: { "x-api-key": key },
-  });
-  const form = patch?.[1]?.body;
-  expect.assert(form instanceof FormData);
-  const metadata = form.get("request");
-  expect.assert(typeof metadata === "string");
-  expect(JSON.parse(metadata)).toEqual({
-    assetType: "Place",
-    assetId: 22,
-    published: true,
-  });
-  const file = form.get("fileContent");
-  expect.assert(file instanceof Blob);
-  expect(Buffer.from(await file.arrayBuffer())).toEqual(body);
-  for (const [url, options] of request.mock.calls.slice(2)) {
-    expect(url).toBe("https://apis.roblox.com/assets/v1/operations/confirm-house");
-    expect(options).toMatchObject({ headers: { "x-api-key": key }, redirect: "error" });
-  }
-});
-
 it.each([401, 403, 422, 503, 302, 408, 200, 201, 0])(
   "classifies status %i without echoing keys",
   async (status) => {

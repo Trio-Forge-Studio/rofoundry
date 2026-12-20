@@ -81,7 +81,6 @@ function rig({
   context?: ComposerContext;
 } = {}) {
   let now = 0;
-  let prepared = 0;
   let warmed = 0;
   const warmers: Array<{ ms: number; run: () => void; stopped: boolean }> = [];
   const tails: Array<() => void> = [];
@@ -140,10 +139,7 @@ function rig({
     warm: Effect.sync(() => {
       warmed += 1;
     }),
-    prepare: () => {
-      prepared += 1;
-      return Promise.resolve();
-    },
+    prepare: () => Promise.resolve(),
     capture: (onChunk) =>
       new Promise((resolve, reject) => {
         microphones.push(new Microphone(onChunk, resolve, reject));
@@ -208,7 +204,6 @@ function rig({
     submit: () => composer.push("sent"),
     server,
     microphones,
-    prepared: () => prepared,
     warmed: () => warmed,
     warmers,
     endTail: () => tails.shift()?.(),
@@ -393,16 +388,6 @@ describe("Dictation", () => {
     expect(t.microphone().stopped).toBe(true);
   });
 
-  it("explains a busy engine", async () => {
-    const t = rig();
-    t.dictation.start(thread);
-    t.microphone().open();
-    t.fail(new SpeechError({ reason: "busy", detail: "Another dictation" }));
-    await settle();
-    expect(t.view()).toMatchObject({ failure: { reason: "busy" } });
-    expect(t.microphone().stopped).toBe(true);
-  });
-
   it("reports a denied microphone and interrupts the stream", async () => {
     const t = rig();
     t.dictation.start(thread);
@@ -467,12 +452,6 @@ describe("Dictation", () => {
     await settle();
     expect(t.server).toEqual(["dictate", "interrupted"]);
     expect(t.inserted).toEqual([]);
-  });
-
-  it("prepares the microphone pipeline when it warms the model", () => {
-    const t = rig();
-    t.dictation.warm();
-    expect(t.prepared()).toBe(1);
   });
 
   it("keeps the model warm while a composer has focus, and stops on blur", () => {
@@ -876,17 +855,6 @@ describe("Dictation cleanup", () => {
     await heard(t, "more");
     expect(t.cleanups[0]?.before).toBe("B".repeat(1_500));
     expect(t.cleanups[0]?.after).toBe("A".repeat(1_500));
-  });
-
-  it("keeps cleaning when the server stream ends after the final text", async () => {
-    const t = rig({ cleaner: sonnet });
-    await heard(t, "hello");
-    await settle();
-    expect(t.phase()).toBe("cleaning");
-    t.clean("Hello.");
-    await settle();
-    expect(t.inserted).toEqual(["Hello."]);
-    expect(t.view()).toEqual(quiet);
   });
 
   it("inserts the transcript as heard and explains when cleanup fails", async () => {

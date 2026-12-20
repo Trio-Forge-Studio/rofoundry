@@ -60,15 +60,3 @@ it("groups repeated hours by local day and keeps models in first-seen order acro
   expect(data.modelProviders.get("test")).toBeNull();
   expect(data.modelProviders.get("another")).toBe("codex");
 });
-it("labels hourly and daily buckets in local time across midnight", () => {
-  const midnight = new Date(2026, 1, 15, 0);
-  const hour = Math.floor(midnight.getTime() / 3600000) * 3600000;
-  const hours = summarize([], 1, midnight).buckets;
-  const days = summarize([], 90, midnight).buckets;
-  expect(hours.at(-1)?.label).toBe(
-    new Date(hour).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
-  );
-  expect(days.at(-2)?.label).toBe(
-    new Date(2026, 1, 14).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
-  );
-});

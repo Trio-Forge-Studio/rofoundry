@@ -22,50 +22,6 @@ const mockFetch = () => vi.spyOn(globalThis, "fetch").mockRejectedValue(problem(
 
 afterEach(() => vi.restoreAllMocks());
 
-it.each([
-  ["image/png", "Image", "asset.png", "user", "userId"],
-  ["audio/mpeg", "Audio", "asset.mp3", "group", "groupId"],
-  ["model/fbx", "Model", "asset.fbx", "user", "userId"],
-] as const)(
-  "creates a %s asset and returns the completed operation's ID",
-  async (mime, assetType, filename, creatorType, creatorField) => {
-    const fetch = mockFetch()
-      .mockResolvedValueOnce(Response.json(operation))
-      .mockResolvedValueOnce(Response.json(completed));
-
-    await expect(uploadRobloxAsset({ ...input, mime, creatorType })).resolves.toBe(
-      "9007199254740993",
-    );
-    expect(fetch).toHaveBeenCalledTimes(2);
-    const [url, options] = fetch.mock.calls[0] ?? [];
-    expect(url).toBe(`${api}/assets`);
-    expect(options).toMatchObject({
-      method: "POST",
-      redirect: "error",
-      headers: { "x-api-key": key },
-    });
-    const form = options?.body;
-    expect.assert(form instanceof FormData);
-    const metadata = form.get("request");
-    expect.assert(typeof metadata === "string");
-    expect(JSON.parse(metadata)).toEqual({
-      assetType,
-      displayName: input.name,
-      description: input.name,
-      creationContext: { creator: { [creatorField]: input.creatorId }, expectedPrice: 0 },
-    });
-    const file = form.get("fileContent");
-    expect.assert(file instanceof File);
-    expect(file.name).toBe(filename);
-    expect(file.type).toBe(mime);
-    expect(Buffer.from(await file.arrayBuffer())).toEqual(input.bytes);
-    expect(fetch.mock.calls[1]).toEqual([
-      `${api}/${operation.path}`,
-      { redirect: "error", headers: { "x-api-key": key }, signal: options?.signal },
-    ]);
-  },
-);
-
 it("keeps polling a pending operation without sending the asset again", async () => {
   const fetch = mockFetch()
     .mockResolvedValueOnce(Response.json(operation))

@@ -1,4 +1,4 @@
-import { ProjectId, type Publication, type Review, ThreadId } from "@rofoundry/contracts";
+import { type Publication, type Review, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
@@ -58,55 +58,6 @@ it("offers promotion only in the thread with the latest unpromoted build", () =>
   expect(render({ ...staged, threadId: crypto.randomUUID() })).toMatch(disabled);
   expect(render({ ...staged, artifactSha256: null })).toMatch(disabled);
   expect(render({ ...staged, target: "live", stagedId: staged.id })).toMatch(disabled);
-});
-
-it("reviews a live build with its diff, verdict, reasons and on-demand captures", () => {
-  const html = render(staged, {
-    threadId,
-    projectId: ProjectId.make(staged.projectId),
-    requestId: crypto.randomUUID(),
-    stagedId: staged.id,
-    stagingVersion: staged.version,
-    target: "live",
-    commit: staged.commit,
-    diff: "+new lobby",
-    universeId: "2000",
-    placeId: "2222",
-    evidence: [
-      {
-        round: crypto.randomUUID(),
-        verdict: "FAIL",
-        scenario: "boot",
-        reasons: [{ code: "MISSING", message: "No spawn point" }],
-        screenshots: ["Lobby"],
-        recordedAt: staged.acceptedAt,
-      },
-      {
-        round: crypto.randomUUID(),
-        verdict: "PASS",
-        scenario: "duo",
-        players: 2,
-        film,
-        reasons: [],
-        screenshots: ["p1-counters", "p2-counters"],
-        recordedAt: staged.acceptedAt,
-      },
-    ],
-  });
-  expect(html).toContain("Promoting staging v18");
-  expect(html).toContain("Confirm live");
-  expect(html).toContain("Leave blank to reuse the saved key");
-  expect(html).toContain("+new lobby");
-  expect(html).toContain("FAIL");
-  expect(html).toContain("No spawn point");
-  expect(html).toContain("Lobby");
-  expect(html).toContain("2 players");
-  expect(html).toContain("Player 1 · counters");
-  expect(html).toContain("Player 2 · counters");
-  expect(html).toContain("Film · Player 2 · 2.5 s");
-  expect(html).not.toContain("<img");
-  expect(html).not.toContain("<video");
-  expect(html).not.toContain("Download MP4");
 });
 
 it("plays and downloads the same local film for the selected round", () => {

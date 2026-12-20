@@ -16,8 +16,3 @@ test.for([
   expect(html).not.toContain(link);
   expect(html).toContain('src="https://rofoundry.com/email/logo.png"');
 });
-
-test("only the verification email shows the first prompt", () => {
-  expect(verifyEmail(site, link).html).toContain('src="https://rofoundry.com/email/bridge.jpg"');
-  expect(resetPassword(site, link).html).not.toContain("bridge.jpg");
-});

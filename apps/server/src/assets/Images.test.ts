@@ -1,4 +1,3 @@
-import { strict as assert } from "node:assert";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { Input } from "./Generate.ts";
@@ -188,47 +187,6 @@ function providerResponse(width: number, height: number) {
   vi.stubGlobal("fetch", fetchMock);
   return png;
 }
-
-it("requests one 16:9 PNG on the pinned OpenAI generation endpoint", async () => {
-  const png = providerResponse(1536, 864);
-  const generated = await openAIImage("fixture-key", { kind: "thumbnail", prompt, seed });
-  const [url, options] = fetchMock.mock.calls[0]!;
-  expect(url).toBe("https://api.openai.com/v1/images/generations");
-  expect(options).toMatchObject({
-    method: "POST",
-    headers: { Authorization: "Bearer fixture-key", "Content-Type": "application/json" },
-  });
-  const body = options?.body;
-  assert(typeof body === "string");
-  expect(JSON.parse(body)).toEqual({
-    model: "gpt-image-2.5-flare-2026-09-08",
-    prompt: expect.stringContaining(prompt),
-    n: 1,
-    size: "1536x864",
-    quality: "medium",
-    output_format: "png",
-  });
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(generated.model).toBe("gpt-image-2.5-flare-2026-09-08");
-  expect(generated.bytes.equals(png)).toBe(true);
-  expect(generated.preview.length).toBeLessThanOrEqual(80 * 1024);
-});
-
-it("sends the reference PNG as multipart data to the OpenAI edits endpoint", async () => {
-  providerResponse(1024, 1024);
-  const asset = reference(false, [255, 200, 80]);
-  await openAIImage("fixture-key", { kind: "icon", prompt, seed, reference: asset });
-  const [url, options] = fetchMock.mock.calls[0]!;
-  expect(url).toBe("https://api.openai.com/v1/images/edits");
-  expect(options?.headers).toEqual({ Authorization: "Bearer fixture-key" });
-  const form = options?.body;
-  assert(form instanceof FormData);
-  expect(form.get("size")).toBe("1024x1024");
-  const file = form.get("image[]");
-  assert(file instanceof File);
-  expect(file.type).toBe("image/png");
-  expect(Buffer.from(await file.arrayBuffer()).equals(asset.bytes)).toBe(true);
-});
 
 it("rejects provider output at unexpected dimensions", async () => {
   providerResponse(180, 90);

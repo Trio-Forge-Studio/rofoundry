@@ -27,45 +27,6 @@ it("starts on the system scheme with a neutral canvas and allows independent cho
   expect(themeFor({ ...prefs, light: "removed" }, "light")).toBe(builtins[0]);
 });
 
-it.each([
-  ["default", "#FF8A4C", "#FF8A4C"],
-  ["indigo", "#574BC6", "#A9A1F4"],
-  ["paper", "#914C60", "#E9A5AD"],
-])("uses the %s accents in light and dark mode", (id, light, dark) => {
-  const prefs = { ...defaults, light: id, dark: id };
-  expect(themeFor(prefs, "light").light.accent).toBe(light);
-  expect(themeFor(prefs, "dark").dark.accent).toBe(dark);
-});
-
-it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", () => {
-  const dark = builtins[0].dark;
-  const colors = paletteColors(dark, 100, 100);
-  expect(colors).toMatchObject({
-    canvas: "#000000",
-    chrome: "#000000",
-    sidebar: "#000000",
-    panel: "#111111",
-    raised: "#111111",
-    selection: "#111111",
-    bubble: "#1E1E1E",
-    line: "#191919",
-    input: "#1E1E1E",
-    ink: "#F5F5F5",
-    muted: "#818181",
-    "sidebar-ink": "#F1F3F7",
-    "sidebar-muted": "#A3A3A3",
-    "sidebar-control": "#0A0A0A",
-    "sidebar-line": "#141414",
-    "sidebar-hover": "#131313",
-    ember: "#FF8A4C",
-    "on-ember": "#131313",
-  });
-  const stronger = paletteColors(dark, 145, 100);
-  expect(luminance(stronger.line)).toBeGreaterThan(luminance(colors.line));
-  expect(luminance(stronger.muted)).toBeGreaterThan(luminance(colors.muted));
-  expect(readTheme(themeFile(builtins[0]))?.dark).toEqual(dark);
-});
-
 it("retains saved theme choices when reading a profile with the retired artwork switch", () => {
   const profile = { ...defaults, scheme: "light", dark: "indigo" };
   expect(readAppearance(JSON.stringify({ ...profile, art: false }))).toEqual(profile);

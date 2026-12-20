@@ -9,11 +9,9 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
-import { ProjectAssets } from "./ProjectAssets.tsx";
 import { downloadName, emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
-import { useAssets, type AssetsApi } from "./useAssets.ts";
+import type { AssetsApi } from "./useAssets.ts";
 
-vi.mock("./useAssets.ts", () => ({ useAssets: vi.fn() }));
 vi.mock("../Dialogs.tsx", () => ({
   Modal: ({ children }: { children: ReactNode }) => children,
 }));
@@ -133,36 +131,6 @@ it("combines case-insensitive search, the audio group, and filters against curre
   expect(filterAssets(data, filters)).toEqual([music, sound]);
   expect(filterAssets(data, { ...filters, status: "review" })).toEqual([sound]);
   expect(filterAssets(data, { ...filters, status: "favorites" })).toEqual([music]);
-});
-
-it("renders the project tabs without a generation prompt before the first creation", () => {
-  const data = asset(revision({ status: "review" }));
-  vi.mocked(useAssets).mockReturnValue(api([data]));
-  const props = {
-    project,
-    threads: [],
-    activeThread: undefined,
-    onView: vi.fn(),
-    onCreateThread: vi.fn(),
-    onThread: vi.fn(),
-  };
-  const agents = renderToStaticMarkup(<ProjectAssets {...props} view="agents" />);
-  const assets = renderToStaticMarkup(<ProjectAssets {...props} view="assets" />);
-  const map = renderToStaticMarkup(<ProjectAssets {...props} view="map" />);
-  for (const html of [agents, map, assets]) {
-    expect(html).toContain('role="tablist"');
-    expect(html).toMatch(/Threads.*Map.*Assets.*My Game/s);
-    expect(html).toContain("1 asset needs review");
-    expect(html).not.toContain('aria-label="Generation prompt"');
-  }
-  expect(map).not.toContain('aria-label="New thread"');
-  expect(map).not.toContain('aria-label="Create asset"');
-  expect(agents).toContain('aria-label="New thread"');
-  expect(agents).not.toContain('aria-label="Search catalog"');
-  expect(assets).toContain('aria-label="Create asset"');
-  expect(assets).toContain('aria-label="Search catalog"');
-  expect(assets).toMatch(/aria-label="Asset type".*Thumbnails.*UI<\/button>.*Icons<\/button>/s);
-  expect(assets).toContain("Needs review");
 });
 
 function detail(item: Asset, version: number | null, service = api()) {

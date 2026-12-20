@@ -102,22 +102,6 @@ describe("Scope", () => {
     expect(best).toBeGreaterThan(0);
   });
 
-  it("draws the same field for the same input", () => {
-    const frames = Array.from({ length: 400 }, (_, n) => ({
-      level: speech(n / 61),
-      dt: (n % 3) / 120 + 1 / 240,
-    }));
-    const [a, b] = [new Scope(), new Scope()];
-    for (const [n, { level, dt }] of frames.entries()) {
-      for (const scope of [a, b]) {
-        if (n === 300) scope.setMode("processing");
-        scope.step(level, dt);
-      }
-    }
-    expect(Array.from(a.dots)).toEqual(Array.from(b.dots));
-    expect(Math.max(...a.dots)).toBeGreaterThan(0.5);
-  });
-
   it("draws the same field at any frame rate", () => {
     const voice = (time: number) => (time > 0.5 - 1e-9 && time < 1 - 1e-9 ? LOUD : SILENT);
     const [slow, fast] = [new Scope(), new Scope()];

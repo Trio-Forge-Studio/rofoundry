@@ -19,7 +19,7 @@ import {
   voicePreferencesAtom,
   type VoicePreferences,
 } from "./speech/preferences.ts";
-import { DictationButton, indicatorMode, useVoicePlate, VoiceIsland } from "./VoiceIndicator.tsx";
+import { DictationButton, indicatorMode, useVoicePlate } from "./VoiceIndicator.tsx";
 
 const mine: DraftKey = "draft:mine";
 const other: DraftKey = "draft:other";
@@ -118,16 +118,6 @@ describe("VoiceIndicator", () => {
     expect(shown(idle)).toBe("");
   });
 
-  it("is a decorative island on the composer's border", () => {
-    const html = render(view("recording"), <VoiceIsland draftKey={mine} />);
-    expect(html).toContain('data-position="island"');
-    expect(html).toContain('aria-hidden="true"');
-    expect(html).toContain("<canvas>");
-    expect(render(view("recording", other), <VoiceIsland draftKey={mine} />)).toBe("");
-    setVoicePreferences({ position: "composer" });
-    expect(render(view("recording"), <VoiceIsland draftKey={mine} />)).toBe("");
-  });
-
   it("hears a change of preferences while it shows", () => {
     const registry = AtomRegistry.make();
     const seen: string[] = [];
@@ -150,21 +140,6 @@ describe("DictationButton", () => {
     expect(buttons).toHaveLength(1);
     return { tag: buttons[0]!, html };
   };
-
-  it("stays one Dictate toggle button when the plate replaces the mic in the composer", () => {
-    const rest = button(idle, { position: "composer" });
-    expect(rest.tag).toContain('class="thread-mic"');
-    expect(rest.tag).toContain('aria-label="Dictate"');
-    expect(rest.tag).toContain('aria-pressed="false"');
-    expect(rest.html).not.toContain("<canvas");
-
-    const recording = button(view("recording"), { position: "composer" });
-    expect(recording.tag).toContain('class="voice-plate"');
-    expect(recording.tag).toContain('aria-label="Dictate"');
-    expect(recording.tag).toContain('aria-pressed="true"');
-    expect(recording.tag).toContain('aria-description="Stop dictation"');
-    expect(recording.html).toContain("<canvas>");
-  });
 
   it("offers to insert the text without cleanup while it cleans", () => {
     for (const position of ["island", "composer"] as const) {

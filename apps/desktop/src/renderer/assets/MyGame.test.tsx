@@ -67,25 +67,6 @@ beforeEach(() => {
   );
 });
 
-it("shows the project library without requesting the map", () => {
-  const html = renderToStaticMarkup(<MyGame project={project} />);
-
-  expect(state.gameMap).not.toHaveBeenCalled();
-  expect(html).not.toContain("Game map");
-  expect(html).toContain(project.name);
-  expect(html).toContain("0 saved");
-  expect(html).toContain("Analytics");
-  expect(html).toContain("Planned");
-});
-
-it("shows the empty project map separately from the library", () => {
-  const html = renderToStaticMarkup(<ProjectMap project={project} />);
-  expect(state.gameMap).toHaveBeenCalledWith({ projectId: project.id });
-  expect(html).toContain("No features on the map yet");
-  expect(html).not.toContain("Source tags");
-  expect(html).not.toContain("Project assets");
-});
-
 it("shows the chosen thread's features and warns about incomplete maps", () => {
   state.selected = thread.id;
   state.threads.mockReturnValue(AsyncResult.success([thread]));

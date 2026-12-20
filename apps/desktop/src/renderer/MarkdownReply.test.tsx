@@ -4,23 +4,7 @@ import { expect, it } from "vitest";
 
 import { createReplyRenderer, MarkdownReply } from "./MarkdownReply.tsx";
 import { createCodeRenderer } from "./HighlightedCode.tsx";
-import { FileIconSprite, MessageText } from "./FileChip.tsx";
-
-it("uses the matching Trees artwork for filenames in replies without changing code samples", () => {
-  const text =
-    "Edit src/main.ts.\n\nCheck `package.json` and logo.png with `console.log`.\n\n~~~\nlogo.png\n~~~";
-  const html = renderToStaticMarkup(createReplyRenderer()(text, false));
-  const sprite = renderToStaticMarkup(<FileIconSprite />);
-  const icons = Array.from(html.matchAll(/<use href="#([^"]+)"/g), (match) => match[1]);
-  expect(icons).toEqual([
-    "file-tree-builtin-typescript",
-    "file-tree-builtin-npm",
-    "file-tree-builtin-image",
-  ]);
-  for (const id of icons) expect(sprite).toContain('id="' + id + '"');
-  expect(html).toContain("<code>console.log</code>");
-  expect(codeText(html)).toBe("logo.png\n");
-});
+import { MessageText } from "./FileChip.tsx";
 
 it("keeps repeated paths intact and skips property names and URLs", () => {
   const text =

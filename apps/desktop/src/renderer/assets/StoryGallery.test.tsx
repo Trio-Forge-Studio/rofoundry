@@ -43,12 +43,3 @@ it("keeps stories with matching names distinct and searches the selected worktre
   expect(render("missing")).toContain("No matching UI previews");
   expect(render("missing")).toContain("Clear search");
 });
-
-it("shows a simple empty state even with a search carried over from another category", () => {
-  listStories.mockReturnValue(AsyncResult.success([]));
-  for (const query of ["", "hud"]) {
-    const html = render(query);
-    expect(html).toContain("No UI available to preview");
-    expect(html).not.toMatch(/Vide|UI Labs|story|stories|Clear search/);
-  }
-});

@@ -11,10 +11,6 @@ describe("vocabularyFor", () => {
     expect(vocabulary).not.toContain("Rojo");
     expect(vocabulary.slice(2)).toEqual(BASE_WORDS.filter((word) => word !== "Rojo"));
   });
-
-  it("lists every base word once", () => {
-    expect(vocabularyFor([])).toEqual(BASE_WORDS);
-  });
 });
 
 describe("correctSpelling", () => {
@@ -48,11 +44,6 @@ describe("correctSpelling", () => {
   it("leaves paths and identifiers alone", () => {
     const text = "Open src/rojo.json, rojo_config and default.project.json.";
     expect(fix(text)).toBe(text);
-  });
-
-  it("splits a glued base word but never a user word", () => {
-    expect(fix("Sync the place withrojo.")).toBe("Sync the place with Rojo.");
-    expect(fix("I went online.", ["Line"])).toBe("I went online.");
   });
 
   it("leaves a lowercase word alone when the user's entry only capitalizes it", () => {

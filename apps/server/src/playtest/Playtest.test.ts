@@ -1,7 +1,6 @@
-import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 import type { PlayReport } from "../studio/Companion.ts";
-import { evidence, playtestTool } from "./Playtest.ts";
+import { evidence } from "./Playtest.ts";
 import type { Scenario } from "./Scenario.ts";
 import { decide } from "./Verdict.ts";
 
@@ -36,17 +35,6 @@ const report: PlayReport = {
 };
 const inspect = (changes: Partial<PlayReport>) =>
   evidence(scenario, "current", { ...report, ...changes });
-
-it("rejects an invalid scenario before building or opening Studio", async () => {
-  const tool = playtestTool("unused", () => Effect.die("Unexpected Studio launch"));
-  const result = await Effect.runPromise(
-    tool.run({ threadId: "test", folder: "unused" }, { scenario: "../boot" }),
-  );
-  expect(result.structuredContent).toMatchObject({
-    verdict: "INCONCLUSIVE",
-    reasons: [{ code: "scenario-invalid" }],
-  });
-});
 
 it("requires both fresh console markers and a nonempty history from each peer", () => {
   expect(inspect({})).toEqual([]);

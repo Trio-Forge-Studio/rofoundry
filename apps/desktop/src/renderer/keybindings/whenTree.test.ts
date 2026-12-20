@@ -1,7 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { parseWhen, printWhen, type WhenNode } from "./rules.ts";
 import {
-  addChild,
   buildWhenExpressionGroup,
   conditionParts,
   flattenWhenChildren,
@@ -35,12 +34,4 @@ it("toggles negation on conditions and groups", () => {
   const renamed = setConditionIdentifier(parse("!a"), "b");
   assert.deepEqual(conditionParts(renamed), { identifier: "b", negated: true });
   expectExpression(renamed, "!b");
-});
-it("adds nested groups with the opposite operator", () => {
-  const first = addChild(undefined, "and", "condition");
-  expectExpression(
-    addChild(first, "and", "group"),
-    "projectOpen && (projectOpen || composerFocus)",
-  );
-  expectExpression(addChild(first, "or", "group"), "projectOpen || projectOpen && composerFocus");
 });

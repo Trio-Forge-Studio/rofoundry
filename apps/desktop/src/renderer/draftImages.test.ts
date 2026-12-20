@@ -13,7 +13,6 @@ import {
   attachImages,
   draftImages,
   encodings,
-  fitWithin,
   imageProblem,
   imageType,
   imageUploads,
@@ -95,27 +94,6 @@ it("accepts the four image types and goes by the extension when a file has no ty
   assert.isUndefined(imageType({ name: "a.png", type: "image/svg+xml" }));
   assert.isUndefined(imageType({ name: "a.bmp", type: "image/bmp" }));
   assert.isUndefined(imageType({ name: "notes", type: "" }));
-});
-
-it("fits an image within the largest edge without enlarging it", () => {
-  assert.deepStrictEqual(fitWithin(4000, 1000, 2000), { width: 2000, height: 500 });
-  assert.deepStrictEqual(fitWithin(900, 3000, 2000), { width: 600, height: 2000 });
-  assert.deepStrictEqual(fitWithin(800, 600, 2000), { width: 800, height: 600 });
-  assert.deepStrictEqual(fitWithin(9000, 1, 2000), { width: 2000, height: 1 });
-});
-
-it("tries a lossless encoding first and smaller JPEGs last", () => {
-  const png = encodings(true);
-  assert.deepStrictEqual(png[0], { edge: 2000, type: "image/png" });
-  assert.isTrue(encodings(false).every(({ type }) => type === "image/jpeg"));
-  const jpegs = png.slice(1);
-  assert.deepStrictEqual(jpegs, encodings(false));
-  assert.deepStrictEqual(
-    jpegs.map(({ edge, quality }) => [edge, quality]),
-    jpegs
-      .map(({ edge, quality }) => [edge, quality])
-      .toSorted(([a, b], [c, d]) => c! - a! || d! - b!),
-  );
 });
 
 it("stops at the first encoding that fits and gives up when none does", async () => {

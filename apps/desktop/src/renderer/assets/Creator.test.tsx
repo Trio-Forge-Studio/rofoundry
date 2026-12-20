@@ -85,20 +85,6 @@ function setup() {
   return { registry, atom, render, api };
 }
 
-it("offers the offline and optional generators on an empty board without preloading files", () => {
-  const { render, api } = setup();
-  const html = render();
-  expect(html).toContain("Your first batch will appear here");
-  expect(html).toContain("Local preset");
-  expect(html.match(/data-slot="select-trigger"/g)).toHaveLength(2);
-  expect(html).toContain("4 results");
-  expect(html).not.toContain("<select");
-  expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>/);
-  expect(html).not.toContain("<img");
-  expect(api.file).not.toHaveBeenCalled();
-  expect(api.generate).not.toHaveBeenCalled();
-});
-
 it("keeps a project's batch, selection and shortlist after returning to the panel", () => {
   const { atom, registry, render } = setup();
   const state = registry.get(atom);

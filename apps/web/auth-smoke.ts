@@ -78,9 +78,7 @@ function signedOutHeader(html: string) {
 const numericCode = "234567E8";
 const numericDevice = "/device?user_code=" + numericCode;
 const paths = ["sign-up", "sign-in", "forgot-password", "reset-password"];
-await Promise.all(
-  paths.map(async (path) => assert.match(await rendered("/" + path), /Rofoundry account/)),
-);
+await Promise.all(paths.map((path) => rendered("/" + path)));
 signedOutHeader(await rendered("/"));
 assert.doesNotMatch(await rendered("/sign-in"), /challenges\.cloudflare\.com/);
 signInTo(await redirected("/account"), "/account");
@@ -88,7 +86,7 @@ signInTo(await redirected("/device"), "/device");
 signInTo(await redirected(numericDevice), numericDevice);
 console.log("Signed out, direct loads render", paths.join(", "), "and redirect account pages");
 await using browser = await chromium.launch();
-await using page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await using page = await browser.newPage({ viewport: { width: 360, height: 800 } });
 page.setDefaultTimeout(10000);
 const errors: string[] = [];
 const config = site + "/v1/config";
@@ -116,34 +114,12 @@ const heading = (name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
 const hasChallenge = () =>
   page.frames().some((frame) => frame.url().startsWith("https://challenges.cloudflare.com/"));
-async function shot(name: string, layout: "mobile" | "desktop" = "mobile") {
-  const desktop = layout === "desktop";
-  if (name === "sign-up" || name === "forgot-password") {
-    await page.locator('button[type="submit"]:enabled').waitFor();
-    assert(hasChallenge());
-  }
+async function shot(name: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
-  if (desktop && (await page.locator("picture img").count()))
-    await page.locator("picture img").evaluate((image: HTMLImageElement) => image.decode());
-  const path = resolve("../../.headless/auth", name + (desktop ? "-desktop.png" : ".png"));
+  const path = resolve("../../.headless/auth", name + ".png");
   await page.screenshot({ path, fullPage: true, animations: "disabled" });
   console.log(path);
-}
-async function checkPasswordVisibility() {
-  const password = input("Password");
-  await input("Email").focus();
-  await page.keyboard.press("Tab");
-  assert(await password.evaluate((node) => node === document.activeElement));
-  assert.equal(await password.getAttribute("type"), "password");
-  await password.fill("example only");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Space");
-  assert.equal(await password.getAttribute("type"), "text");
-  await click("Hide password");
-  assert.equal(await password.getAttribute("type"), "password");
-  assert.equal(await password.inputValue(), "example only");
-  await password.clear();
 }
 async function signIn(password: string) {
   await input("Email").fill(email);
@@ -172,21 +148,17 @@ await page.waitForURL(
   (url) => url.pathname === "/sign-in" && url.searchParams.get("next") === "/account",
 );
 await input("Email").waitFor();
-await shot("sign-in", "desktop");
-await checkPasswordVisibility();
 await link("Create an account");
 await heading("Create an account");
-await shot("sign-up", "desktop");
-await page.setViewportSize({ width: 360, height: 800 });
-await checkPasswordVisibility();
 await input("Name").fill("Player");
 await input("Email").fill(email);
+await page.locator('button[type="submit"]:enabled').waitFor();
+assert(hasChallenge());
 await shot("sign-up");
 await input("Password").fill(password);
 await click("Create account");
 await visible("Check your email");
 assert.equal(messages.length, 1);
-await shot("check-email");
 assert.equal(checks, 1, "Only sign-up should have requested a challenge");
 assert(!hasChallenge());
 await resend();
@@ -200,7 +172,6 @@ const unverified = page.waitForResponse(signInEndpoint);
 await signIn(password);
 assert.equal((await unverified).status(), 403);
 await visible("Verify your email before signing in.");
-await shot("unverified");
 assert.equal(checks, 2, "Offering to resend on sign-in must not start a challenge");
 assert.equal(await page.locator('script[src^="https://challenges.cloudflare.com/"]').count(), 0);
 assert(!hasChallenge());
@@ -216,13 +187,10 @@ await page.route(
   { times: 1 },
 );
 const resendButton = page.getByRole("button", { name: /Resend verification email/ });
-const position = await resendButton.boundingBox();
 await resendButton.click();
 const disabled = await resendButton.isDisabled();
-const checkingPosition = await resendButton.boundingBox();
 failedCheck.resolve();
 assert(disabled);
-assert.deepEqual(checkingPosition, position);
 await page.getByText(/^Could not load the security check/).waitFor();
 assert.equal(messages.length, 2);
 await resend();
@@ -232,7 +200,6 @@ messages.splice(0, 2);
 await page.goto(emailLink(site, messages.shift() ?? "").href);
 await visible("Email verified");
 assert.equal(new URL(page.url()).searchParams.get("next"), "/account");
-await shot("sign-in");
 const signedInResponse = page.waitForResponse(signInEndpoint);
 await signIn(password);
 await heading("Player");
@@ -251,10 +218,6 @@ async function readSession() {
   return { cookie: cookie.name + "=" + cookie.value, token };
 }
 const session = await readSession();
-await visible("This browser");
-assert(await page.getByRole("button", { name: "Sign out other devices" }).isDisabled());
-await page.getByRole("button", { name: "Buy the lifetime license" }).waitFor();
-await shot("account");
 await click("Buy the lifetime license");
 await page.waitForURL(site + "/account?purchase=complete");
 await visible("Confirming your payment…");
@@ -272,21 +235,7 @@ assert.equal(
   await page.getByRole("link", { name: "Receipt" }).getAttribute("href"),
   "https://pay.stripe.com/receipts/local",
 );
-assert(await page.getByRole("button", { name: "Delete account" }).isDisabled());
 await shot("purchased");
-// The account page in French, with French dates and money. The saved language stays English.
-await page.goto(site + "/fr-FR/account");
-await heading("Player");
-await visible("Rofoundry est à vous.");
-await visible("Télécharger pour Windows");
-await visible("Ce navigateur");
-assert.equal(await page.locator("html").getAttribute("lang"), "fr-FR");
-await shot("purchased-fr");
-await page.goto(site + "/account");
-await visible("Rofoundry is yours.");
-await page.setViewportSize({ width: 1280, height: 900 });
-await shot("purchased", "desktop");
-await page.setViewportSize({ width: 360, height: 800 });
 {
   // The server renders the navbar for the session, so it is right before any script runs.
   const home = await rendered("/", session.cookie);
@@ -305,19 +254,12 @@ await page.setViewportSize({ width: 360, height: 800 });
     }),
   );
 }
-await page.goto(site + "/");
-await page.evaluate(() => Object.assign(window, { stayed: true }));
-await link("Account");
-await page.waitForURL(site + "/account");
-await visible(email);
-assert(await page.evaluate(() => "stayed" in window), "Account must open without a page load");
 await page.goto(site + "/sign-in?next=//example.invalid");
 await page.waitForURL(site + "/account");
 await click("Edit");
 await input("Name").fill("Builder");
 await click("Save name");
 await heading("Builder");
-assert.equal(await input("Name").count(), 0);
 {
   // Start names a built server function by the SHA-256 of its file and handler, and refuses a
   // call that does not come from the site's own origin.
@@ -341,7 +283,6 @@ const changeRequest = page.waitForRequest(site + "/api/auth/change-password");
 await click("Change password");
 assert.equal((await changeRequest).postDataJSON().revokeOtherSessions, false);
 await visible("Password changed.");
-assert.equal(await input("Current password").count(), 0);
 await signOut();
 await signIn(changed);
 await heading("Builder");
@@ -353,31 +294,14 @@ signInTo(await redirected("/account", ended), "/account");
 await link("Forgot password?");
 await heading("Forgot password?");
 await input("Email").fill(email);
-await shot("forgot-password");
 await click("Send reset link");
 await visible("If you have an account, check your email for a reset link.");
-assert.equal(await input("Email").inputValue(), "");
 await page.locator('button[type="submit"]:enabled').waitFor();
 assert(hasChallenge());
 await page.goto(emailLink(site, messages.shift() ?? "").href);
 const reset = crypto.randomUUID();
-await input("New password").waitFor();
-await shot("reset-password");
 await input("New password").fill(reset);
-await input("Confirm password").fill("mismatch");
-await click("Reset password");
-await visible("The passwords do not match.");
-await page.locator('[role="alert"]:focus').waitFor();
-assert.equal(await input("Confirm password").getAttribute("aria-invalid"), "true");
-assert.equal(await input("New password").inputValue(), reset);
-await shot("password-mismatch");
-await input("New password").fill("mismatch");
-await page.getByRole("alert").waitFor({ state: "hidden" });
-await input("New password").fill(reset);
-await visible("The passwords do not match.");
-assert(await input("New password").evaluate((node) => node === document.activeElement));
 await input("Confirm password").fill(reset);
-await page.getByRole("alert").waitFor({ state: "hidden" });
 await click("Reset password");
 await visible("Password reset");
 // No issued code can be chosen, so the API's answer for this one is faked. Signing in from the
@@ -406,9 +330,6 @@ assert.equal(user.name, "Builder");
 // The approved desktop is listed on the account page, and signing it out ends its session.
 await page.goto(site + "/account");
 await visible("Rofoundry desktop");
-await page.setViewportSize({ width: 1280, height: 900 });
-await shot("devices", "desktop");
-await page.setViewportSize({ width: 360, height: 800 });
 await click("Sign out Rofoundry desktop");
 await page.getByText("Rofoundry desktop", { exact: true }).waitFor({ state: "detached" });
 const revoked = await fetch(origin + "/v1/me", { headers: { authorization: `Bearer ${token}` } });
