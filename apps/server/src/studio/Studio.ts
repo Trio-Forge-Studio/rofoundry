@@ -230,7 +230,7 @@ async function beginForge(options: StudioOptions, compiler: boolean) {
   const plugins = pluginFolder(env);
   await installRojoPlugin(options.pluginSource, env);
   await checkPlugins(plugins);
-  await installPlugin(options.pluginSource, env);
+  await installPlugin(options.pluginSource, env, true);
   if (await forge("status"))
     throw new StudioError({ message: "Worktree already has a Forge session" });
   const owner = compiler ? await forge("up") : await forge("up", "--no-compiler");
