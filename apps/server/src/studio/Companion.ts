@@ -151,7 +151,7 @@ export const studioResults = {
     mimeType: Schema.Literal("image/png"),
   }),
 };
-export const companionVersion = "1.6.0";
+export const companionVersion = "1.6.1";
 
 interface Launch {
   sessionId: string;
@@ -349,11 +349,11 @@ export async function listenCompanion(
   return {
     endpoint: "http://127.0.0.1:" + port,
     unresponsive: () => stalled,
-    async wait() {
+    async wait(limit = timeout) {
       const timer = setTimeout(() => {
         expired = true;
         ready.resolve("");
-      }, timeout);
+      }, limit);
       const id = await ready.promise;
       clearTimeout(timer);
       if (!id || closed)

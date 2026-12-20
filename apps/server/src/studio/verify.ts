@@ -158,6 +158,18 @@ try {
     );
     assert.equal(output.output, edit);
     console.log("Edit Luau read the synced source");
+    const notices = await studio.run(`
+      local found, texts = false, {}
+      for _, item in game:GetService("CoreGui"):GetDescendants() do
+        found = found or item.Name == "RojoNotifications"
+        if item:IsA("TextLabel") and item:FindFirstAncestor("RojoNotifications") then
+          table.insert(texts, item.Text)
+        end
+      end
+      return if found then table.concat(texts, " | ") else "Missing RojoNotifications"
+    `);
+    assert.equal(notices.output, "", "Rojo showed a notification");
+    console.log("Rojo showed no notification");
     assert.ok((await studio.logs()).some((entry) => entry.message.includes(marker)));
     console.log("Found unique print in Studio logs");
     const capture = await studio.screenshot();
@@ -204,7 +216,7 @@ try {
       panel.Enabled = false
       assert(table.find(labels, "Connected"), "Missing connection status")
       assert(table.find(labels, "v${studio.companionVersion}"), "Incorrect companion version")
-      assert(table.concat(labels, " "):match("127%.0%.0%.1:%d+"), "Missing local address")
+      assert(table.concat(labels, " "):match("localhost:%d+"), "Missing local address")
     `);
     console.log("Opened and closed the paired Rofoundry panel");
   } finally {

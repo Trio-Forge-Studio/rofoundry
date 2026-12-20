@@ -1,9 +1,27 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test } from "vitest";
-import { installPlugin, pluginFolder, setOpenPanel, studioPlugin } from "./Plugin.ts";
+import {
+  bundledRojoPlugin,
+  installPlugin,
+  installRojoPlugin,
+  pluginFolder,
+  rojoPlugin,
+  setOpenPanel,
+  studioPlugin,
+} from "./Plugin.ts";
 
 async function setup() {
   const home = await mkdtemp(join(tmpdir(), "companion-"));
@@ -99,4 +117,28 @@ test("an older hub reports a newer plugin without replacing it", async () => {
   });
   await expect(install()).rejects.toThrow("newer");
   expect(await readFile(path, "utf8")).toBe(installed);
+});
+
+test("Rofoundry's Rojo plugin installs once and never replaces an unfamiliar file", async () => {
+  const { home, source, env, folder } = await setup();
+  const bundled = bundledRojoPlugin(source);
+  await mkdir(join(home, "rojo"));
+  await copyFile(
+    join(import.meta.dirname, "../../../studio-plugin/rojo", rojoPlugin.file),
+    bundled,
+  );
+  const path = join(folder, rojoPlugin.file);
+  await Promise.all([installRojoPlugin(source, env), installRojoPlugin(source, env)]);
+  const bytes = await readFile(path);
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(rojoPlugin.hash);
+  await utimes(path, 1, 1);
+  await installRojoPlugin(source, env);
+  expect((await stat(path)).mtimeMs).toBe(1000);
+  await writeFile(path, "unrelated");
+  await expect(installRojoPlugin(source, env)).rejects.toThrow("unfamiliar or edited");
+  expect(await readFile(path, "utf8")).toBe("unrelated");
+  await writeFile(bundled, bytes.subarray(1));
+  await rm(path);
+  await expect(installRojoPlugin(source, env)).rejects.toThrow("does not match its build");
+  await expect(stat(path)).rejects.toThrow();
 });

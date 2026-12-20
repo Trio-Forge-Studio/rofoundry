@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -21,7 +22,13 @@ import {
   readOptional,
   type Owner,
 } from "./Ownership.ts";
-import { installPlugin, pluginFolder, opensPanel } from "./Plugin.ts";
+import {
+  installPlugin,
+  installRojoPlugin,
+  pluginFolder,
+  opensPanel,
+  rojoPlugin,
+} from "./Plugin.ts";
 
 export interface StudioOptions {
   readonly dataDirectory: string;
@@ -65,7 +72,7 @@ async function checkPlugins(folder: string, required = false) {
   await Promise.all(
     Object.entries({
       "ForgePlugin.rbxm": "eac4db263e5ffcd6c3730b68520d31f5247f6fd84afefb765593b9d1b8df9412",
-      "RojoManagedPlugin.rbxm": "8b7d6027045d91007354d64f03a57693f00e2d375c8f78b5a51da8701a5db0cb",
+      [rojoPlugin.file]: rojoPlugin.hash,
     }).map(async ([file, hash]) => {
       const bytes = await readFile(join(folder, file)).catch((error: NodeJS.ErrnoException) => {
         if (required || error.code !== "ENOENT") throw error;
@@ -74,6 +81,24 @@ async function checkPlugins(folder: string, required = false) {
         throw new StudioError({ message: "Refusing to overwrite unfamiliar " + file });
     }),
   );
+}
+
+// Forge's own bound on a Studio launch.
+const launchBound = 180000;
+const rojoReady =
+  'local ready = game:FindFirstChild("ROJO_READY_" .. game:GetService("StudioService"):GetUserId()) return if ready then ready:GetAttribute("SessionId") else ""';
+
+// Forge cannot acknowledge the initial sync of Rofoundry's Rojo plugin, so the hub waits for the plugin's signal.
+async function waitForRojo(
+  run: (code: string) => Promise<{ output: string }>,
+  sessionId: string,
+  deadline: number,
+): Promise<void> {
+  if ((await run(rojoReady)).output === sessionId) return;
+  if (Date.now() > deadline)
+    throw new StudioError({ message: "Rojo did not finish its initial sync in Studio" });
+  await delay(250);
+  return waitForRojo(run, sessionId, deadline);
 }
 
 function commands(worktree: string, env: NodeJS.ProcessEnv) {
@@ -203,6 +228,7 @@ async function beginForge(options: StudioOptions, compiler: boolean) {
   )
     throw new StudioError({ message: "Expected Forge 2.4.1 and Rojo 7.7.1" });
   const plugins = pluginFolder(env);
+  await installRojoPlugin(options.pluginSource, env);
   await checkPlugins(plugins);
   await installPlugin(options.pluginSource, env);
   if (await forge("status"))
@@ -281,7 +307,9 @@ export async function createStudio(
       openPanel: await opensPanel(dataDirectory),
     });
     companion = bridge;
-    const rojoSessionId = await bridge.wait();
+    const deadline = Date.now() + launchBound;
+    const rojoSessionId = await bridge.wait(launchBound);
+    await waitForRojo(bridge.run, rojoSessionId, deadline);
     await checkPlugins(plugins, true);
     return {
       threadId,

@@ -1117,7 +1117,7 @@ local function serve(id, key)
 	repeat
 		for offset = 0, 4, 2 do
 			local port = 16384 + buffer.readu16(ports, offset) % 32768
-			local endpoint = "http://127.0.0.1:" .. port
+			local endpoint = "http://localhost:" .. port
 			local function proof(role)
 				local hash = digest("Rofoundry:" .. role .. ":" .. id .. ":" .. port .. ":" .. key)
 				return buffer.tostring(encoding:Base64Encode(hash))
