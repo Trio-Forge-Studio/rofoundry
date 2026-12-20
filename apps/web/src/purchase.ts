@@ -9,6 +9,8 @@ export interface PurchaseStatus {
   owned: boolean;
   license: {
     purchasedAt: string;
+    // An invitation or the grant script gave it, so there is no payment.
+    granted: boolean;
     amount: number | null;
     currency: string | null;
     receiptUrl: string | null;
@@ -37,6 +39,7 @@ export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
       license: license
         ? {
             purchasedAt: String(license.purchasedAt),
+            granted: license.granted === true,
             amount: typeof license.amount === "number" ? license.amount : null,
             currency: typeof license.currency === "string" ? license.currency : null,
             receiptUrl: typeof license.receiptUrl === "string" ? license.receiptUrl : null,

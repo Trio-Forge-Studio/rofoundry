@@ -37,6 +37,7 @@ export async function purchaseStatus(env: BillingEnv, userId: string): Promise<P
       amount: entitlement.amount,
       currency: entitlement.currency,
       receiptUrl: entitlement.receiptUrl,
+      checkoutSessionId: entitlement.checkoutSessionId,
     })
     .from(entitlement)
     .where(
@@ -54,6 +55,8 @@ export async function purchaseStatus(env: BillingEnv, userId: string): Promise<P
     license: license
       ? {
           purchasedAt: license.createdAt.toISOString(),
+          // A license with no Checkout came from an invitation or the grant script.
+          granted: license.checkoutSessionId === null,
           amount: license.amount,
           currency: license.currency,
           receiptUrl: license.receiptUrl,

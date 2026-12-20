@@ -113,3 +113,30 @@ export const deviceCode = sqliteTable("deviceCode", {
   clientId: text(),
   scope: text(),
 });
+
+// The accounts that may open the site's admin page. A script adds the owner: see scripts/admin.ts.
+export const admin = sqliteTable("admin", {
+  userId: text()
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  createdAt: timestamp().notNull(),
+});
+
+// A license an admin offers by email. `kind` says whether the address had an account when the
+// email went out. The link holds a token, and the row keeps only its SHA-256. Accepting it adds an
+// entitlement with the invitation's id.
+export const licenseInvite = sqliteTable(
+  "licenseInvite",
+  {
+    ...record(),
+    email: text().notNull(),
+    tokenHash: text().notNull().unique(),
+    kind: text({ enum: ["invite", "grant"] }).notNull(),
+    status: text({ enum: ["pending", "accepted", "revoked"] }).notNull(),
+    invitedBy: text().references(() => user.id, { onDelete: "set null" }),
+    userId: text().references(() => user.id, { onDelete: "set null" }),
+    expiresAt: timestamp().notNull(),
+    acceptedAt: timestamp(),
+  },
+  (t) => [index("licenseInvite_email").on(t.email, t.status)],
+);

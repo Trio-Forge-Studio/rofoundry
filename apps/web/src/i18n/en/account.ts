@@ -1,5 +1,6 @@
 export const account = {
   eyebrow: "Account",
+  admin: "Admin",
   signOut: "Sign out",
   signOutFailed: "Sign out failed. Retry",
   cancel: "Cancel",
@@ -34,6 +35,7 @@ export const account = {
     status: "Status",
     active: "Active",
     purchased: "Purchased",
+    granted: "Granted",
     paid: "Paid",
     download: "Download for Windows",
     receipt: "Receipt",

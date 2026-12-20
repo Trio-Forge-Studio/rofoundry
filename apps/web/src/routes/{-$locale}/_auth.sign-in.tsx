@@ -9,8 +9,14 @@ import { safeNext } from "@/next-path";
 export const Route = createFileRoute("/{-$locale}/_auth/sign-in")({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { next?: string | undefined; verified?: string | undefined; error?: string | undefined } => ({
+  ): {
+    next?: string | undefined;
+    verified?: string | undefined;
+    error?: string | undefined;
+    email?: string | undefined;
+  } => ({
     next: safeNext(search.next),
+    email: typeof search.email === "string" ? search.email : undefined,
     verified: typeof search.verified === "string" ? search.verified : undefined,
     error: typeof search.error === "string" ? search.error : undefined,
   }),
@@ -56,7 +62,7 @@ function SignIn() {
         )
       )}
       <AuthForm
-        defaultValues={{ email: "", currentPassword: "" }}
+        defaultValues={{ email: search.email ?? "", currentPassword: "" }}
         submit={
           <>
             {m.submit} <ArrowRightIcon aria-hidden="true" />

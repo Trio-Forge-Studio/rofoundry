@@ -1,0 +1,47 @@
+import type { Messages } from "../en/index.ts";
+
+export const admin = {
+  title: "Administration",
+  eyebrow: "Administration",
+  heading: "Licences",
+  account: "Compte",
+  send: {
+    title: "Envoyer une licence",
+    submit: "Envoyer",
+    sentInvite: (email: string) => `Invitation envoyée à ${email}.`,
+    sentGrant: (email: string) => `Licence envoyée à ${email}.`,
+    owned: "Ce compte possède déjà Rofoundry.",
+    invalid: "Saisissez une adresse e-mail valide.",
+  },
+  invites: {
+    title: "Invitations",
+    empty: "Aucune invitation pour l’instant.",
+    invite: "Nouveau compte",
+    grant: "Compte existant",
+    states: {
+      pending: "En attente",
+      accepted: "Acceptée",
+      revoked: "Révoquée",
+      expired: "Expirée",
+    },
+    sent: (date: string) => `Envoyée le ${date}`,
+    accepted: (date: string) => `Acceptée le ${date}`,
+    revoke: "Révoquer",
+    revokeLabel: (email: string) => `Révoquer l’invitation de ${email}`,
+    resend: "Renvoyer",
+    resendLabel: (email: string) => `Renvoyer l’invitation à ${email}`,
+  },
+  users: {
+    title: "Comptes",
+    search: "Rechercher un compte",
+    searchPlaceholder: "Adresse e-mail ou nom",
+    submit: "Rechercher",
+    empty: "Aucun compte trouvé.",
+    purchased: "Achetée",
+    granted: "Offerte",
+    pending: "Invitation en attente",
+    sendLicense: "Envoyer une licence",
+    sendLicenseLabel: (email: string) => `Envoyer une licence à ${email}`,
+    joined: (date: string) => `Inscrit le ${date}`,
+  },
+} satisfies Messages["admin"];

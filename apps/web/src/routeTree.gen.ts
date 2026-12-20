@@ -15,8 +15,10 @@ import { Route as Char123LocaleChar125AuthRouteImport } from './routes/{-$locale
 import { Route as Char123LocaleChar125PrivacyPolicyRouteImport } from './routes/{-$locale}/privacy-policy'
 import { Route as Char123LocaleChar125TermsOfServiceRouteImport } from './routes/{-$locale}/terms-of-service'
 import { Route as Char123LocaleChar125AuthAccountRouteImport } from './routes/{-$locale}/_auth.account'
+import { Route as Char123LocaleChar125AuthAdminRouteImport } from './routes/{-$locale}/_auth.admin'
 import { Route as Char123LocaleChar125AuthDeviceRouteImport } from './routes/{-$locale}/_auth.device'
 import { Route as Char123LocaleChar125AuthForgotPasswordRouteImport } from './routes/{-$locale}/_auth.forgot-password'
+import { Route as Char123LocaleChar125AuthInviteRouteImport } from './routes/{-$locale}/_auth.invite'
 import { Route as Char123LocaleChar125AuthResetPasswordRouteImport } from './routes/{-$locale}/_auth.reset-password'
 import { Route as Char123LocaleChar125AuthSignInRouteImport } from './routes/{-$locale}/_auth.sign-in'
 import { Route as Char123LocaleChar125AuthSignUpRouteImport } from './routes/{-$locale}/_auth.sign-up'
@@ -56,6 +58,12 @@ const Char123LocaleChar125AuthAccountRoute =
     path: '/account',
     getParentRoute: () => Char123LocaleChar125AuthRoute,
   } as any)
+const Char123LocaleChar125AuthAdminRoute =
+  Char123LocaleChar125AuthAdminRouteImport.update({
+    id: '/admin',
+    path: '/admin',
+    getParentRoute: () => Char123LocaleChar125AuthRoute,
+  } as any)
 const Char123LocaleChar125AuthDeviceRoute =
   Char123LocaleChar125AuthDeviceRouteImport.update({
     id: '/device',
@@ -66,6 +74,12 @@ const Char123LocaleChar125AuthForgotPasswordRoute =
   Char123LocaleChar125AuthForgotPasswordRouteImport.update({
     id: '/forgot-password',
     path: '/forgot-password',
+    getParentRoute: () => Char123LocaleChar125AuthRoute,
+  } as any)
+const Char123LocaleChar125AuthInviteRoute =
+  Char123LocaleChar125AuthInviteRouteImport.update({
+    id: '/invite',
+    path: '/invite',
     getParentRoute: () => Char123LocaleChar125AuthRoute,
   } as any)
 const Char123LocaleChar125AuthResetPasswordRoute =
@@ -93,8 +107,10 @@ export interface FileRoutesByFullPath {
   '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
   '/{-$locale}/account': typeof Char123LocaleChar125AuthAccountRoute
+  '/{-$locale}/admin': typeof Char123LocaleChar125AuthAdminRoute
   '/{-$locale}/device': typeof Char123LocaleChar125AuthDeviceRoute
   '/{-$locale}/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
+  '/{-$locale}/invite': typeof Char123LocaleChar125AuthInviteRoute
   '/{-$locale}/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
   '/{-$locale}/sign-in': typeof Char123LocaleChar125AuthSignInRoute
   '/{-$locale}/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
@@ -104,8 +120,10 @@ export interface FileRoutesByTo {
   '/{-$locale}/privacy-policy': typeof Char123LocaleChar125PrivacyPolicyRoute
   '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
   '/{-$locale}/account': typeof Char123LocaleChar125AuthAccountRoute
+  '/{-$locale}/admin': typeof Char123LocaleChar125AuthAdminRoute
   '/{-$locale}/device': typeof Char123LocaleChar125AuthDeviceRoute
   '/{-$locale}/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
+  '/{-$locale}/invite': typeof Char123LocaleChar125AuthInviteRoute
   '/{-$locale}/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
   '/{-$locale}/sign-in': typeof Char123LocaleChar125AuthSignInRoute
   '/{-$locale}/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
@@ -118,8 +136,10 @@ export interface FileRoutesById {
   '/{-$locale}/terms-of-service': typeof Char123LocaleChar125TermsOfServiceRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
   '/{-$locale}/_auth/account': typeof Char123LocaleChar125AuthAccountRoute
+  '/{-$locale}/_auth/admin': typeof Char123LocaleChar125AuthAdminRoute
   '/{-$locale}/_auth/device': typeof Char123LocaleChar125AuthDeviceRoute
   '/{-$locale}/_auth/forgot-password': typeof Char123LocaleChar125AuthForgotPasswordRoute
+  '/{-$locale}/_auth/invite': typeof Char123LocaleChar125AuthInviteRoute
   '/{-$locale}/_auth/reset-password': typeof Char123LocaleChar125AuthResetPasswordRoute
   '/{-$locale}/_auth/sign-in': typeof Char123LocaleChar125AuthSignInRoute
   '/{-$locale}/_auth/sign-up': typeof Char123LocaleChar125AuthSignUpRoute
@@ -132,8 +152,10 @@ export interface FileRouteTypes {
     | '/{-$locale}/terms-of-service'
     | '/{-$locale}/'
     | '/{-$locale}/account'
+    | '/{-$locale}/admin'
     | '/{-$locale}/device'
     | '/{-$locale}/forgot-password'
+    | '/{-$locale}/invite'
     | '/{-$locale}/reset-password'
     | '/{-$locale}/sign-in'
     | '/{-$locale}/sign-up'
@@ -143,8 +165,10 @@ export interface FileRouteTypes {
     | '/{-$locale}/privacy-policy'
     | '/{-$locale}/terms-of-service'
     | '/{-$locale}/account'
+    | '/{-$locale}/admin'
     | '/{-$locale}/device'
     | '/{-$locale}/forgot-password'
+    | '/{-$locale}/invite'
     | '/{-$locale}/reset-password'
     | '/{-$locale}/sign-in'
     | '/{-$locale}/sign-up'
@@ -156,8 +180,10 @@ export interface FileRouteTypes {
     | '/{-$locale}/terms-of-service'
     | '/{-$locale}/'
     | '/{-$locale}/_auth/account'
+    | '/{-$locale}/_auth/admin'
     | '/{-$locale}/_auth/device'
     | '/{-$locale}/_auth/forgot-password'
+    | '/{-$locale}/_auth/invite'
     | '/{-$locale}/_auth/reset-password'
     | '/{-$locale}/_auth/sign-in'
     | '/{-$locale}/_auth/sign-up'
@@ -211,6 +237,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LocaleChar125AuthAccountRouteImport
       parentRoute: typeof Char123LocaleChar125AuthRoute
     }
+    '/{-$locale}/_auth/admin': {
+      id: '/{-$locale}/_auth/admin'
+      path: '/admin'
+      fullPath: '/{-$locale}/admin'
+      preLoaderRoute: typeof Char123LocaleChar125AuthAdminRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthRoute
+    }
     '/{-$locale}/_auth/device': {
       id: '/{-$locale}/_auth/device'
       path: '/device'
@@ -223,6 +256,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot-password'
       fullPath: '/{-$locale}/forgot-password'
       preLoaderRoute: typeof Char123LocaleChar125AuthForgotPasswordRouteImport
+      parentRoute: typeof Char123LocaleChar125AuthRoute
+    }
+    '/{-$locale}/_auth/invite': {
+      id: '/{-$locale}/_auth/invite'
+      path: '/invite'
+      fullPath: '/{-$locale}/invite'
+      preLoaderRoute: typeof Char123LocaleChar125AuthInviteRouteImport
       parentRoute: typeof Char123LocaleChar125AuthRoute
     }
     '/{-$locale}/_auth/reset-password': {
@@ -251,8 +291,10 @@ declare module '@tanstack/react-router' {
 
 interface Char123LocaleChar125AuthRouteChildren {
   Char123LocaleChar125AuthAccountRoute: typeof Char123LocaleChar125AuthAccountRoute
+  Char123LocaleChar125AuthAdminRoute: typeof Char123LocaleChar125AuthAdminRoute
   Char123LocaleChar125AuthDeviceRoute: typeof Char123LocaleChar125AuthDeviceRoute
   Char123LocaleChar125AuthForgotPasswordRoute: typeof Char123LocaleChar125AuthForgotPasswordRoute
+  Char123LocaleChar125AuthInviteRoute: typeof Char123LocaleChar125AuthInviteRoute
   Char123LocaleChar125AuthResetPasswordRoute: typeof Char123LocaleChar125AuthResetPasswordRoute
   Char123LocaleChar125AuthSignInRoute: typeof Char123LocaleChar125AuthSignInRoute
   Char123LocaleChar125AuthSignUpRoute: typeof Char123LocaleChar125AuthSignUpRoute
@@ -261,9 +303,11 @@ interface Char123LocaleChar125AuthRouteChildren {
 const Char123LocaleChar125AuthRouteChildren: Char123LocaleChar125AuthRouteChildren =
   {
     Char123LocaleChar125AuthAccountRoute: Char123LocaleChar125AuthAccountRoute,
+    Char123LocaleChar125AuthAdminRoute: Char123LocaleChar125AuthAdminRoute,
     Char123LocaleChar125AuthDeviceRoute: Char123LocaleChar125AuthDeviceRoute,
     Char123LocaleChar125AuthForgotPasswordRoute:
       Char123LocaleChar125AuthForgotPasswordRoute,
+    Char123LocaleChar125AuthInviteRoute: Char123LocaleChar125AuthInviteRoute,
     Char123LocaleChar125AuthResetPasswordRoute:
       Char123LocaleChar125AuthResetPasswordRoute,
     Char123LocaleChar125AuthSignInRoute: Char123LocaleChar125AuthSignInRoute,

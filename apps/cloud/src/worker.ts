@@ -20,6 +20,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { authRateLimit, stripeWebhookPath } from "../runtime.ts";
 import { purchaseStatus, startPurchase, stripeWebhook, type BillingEnv } from "./billing.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
+import { adminApi, adminPath, inviteApi, invitePath } from "./invites.ts";
 import { issueLicense, type LicenseEnv } from "./license.ts";
 import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
@@ -174,6 +175,10 @@ export default {
     if (pathname === licensePath && request.method === "POST") return license(request, env, auth);
     router ??= api(auth, env.TURNSTILE_SITE_KEY);
     if (pathname === purchasePath) return purchase(request, env, auth);
+    const getSession = (headers: Headers) => auth.api.getSession({ headers });
+    if (pathname === invitePath) return inviteApi(request, env, getSession);
+    if (pathname === adminPath || pathname.startsWith(adminPath + "/"))
+      return adminApi(request, env, getSession);
     if (!pathname.startsWith("/api/auth/")) return router.handler(request);
     if (await rateLimited(request, env, pathname)) {
       return Response.json(

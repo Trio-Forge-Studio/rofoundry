@@ -7,7 +7,11 @@ export function apiOrigin() {
 // The cloud Worker answers these paths. The site forwards them, so the session cookie that the
 // cloud Worker sets belongs to the site's own host.
 export function isCloudPath(p: string) {
-  return p.startsWith("/api/auth/") || p === "/v1/purchase" || p === "/v1/config";
+  return (
+    p.startsWith("/api/auth/") ||
+    p.startsWith("/v1/admin/") ||
+    ["/v1/purchase", "/v1/config", "/v1/invite", "/v1/admin"].includes(p)
+  );
 }
 
 export function forwardToCloud(request: Request) {

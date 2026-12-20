@@ -2,6 +2,7 @@ import type { Messages } from "../en/index.ts";
 
 export const account = {
   eyebrow: "Compte",
+  admin: "Administration",
   signOut: "Se déconnecter",
   signOutFailed: "Échec de la déconnexion. Réessayer",
   cancel: "Annuler",
@@ -36,6 +37,7 @@ export const account = {
     status: "Statut",
     active: "Active",
     purchased: "Date d’achat",
+    granted: "Offerte le",
     paid: "Montant payé",
     download: "Télécharger pour Windows",
     receipt: "Reçu",

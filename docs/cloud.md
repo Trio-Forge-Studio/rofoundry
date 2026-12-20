@@ -30,6 +30,8 @@ The website speaks English and French, like the desktop app. English pages have 
 | `/reset-password`  | Sets a new password with the emailed token                                                                           |
 | `/account`         | Shows the name, the email and the license. You can buy the license, edit the name, change the password and sign out. |
 | `/device`          | Checks a desktop code and asks the signed-in user to approve or deny it                                              |
+| `/invite`          | Leads an emailed license link to sign-up or sign-in, then accepts the license                                        |
+| `/admin`           | Sends a license by email, lists invitations and accounts. Only for an admin                                          |
 
 | API route            | What it does                                                                                     |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
@@ -39,6 +41,8 @@ The website speaks English and French, like the desktop app. English pages have 
 | `GET /v1/me`         | Returns the signed-in user. Needs `Authorization: Bearer <token>`                                |
 | `POST /v1/telemetry` | Checks a batch of desktop spans and forwards it to Axiom. No sign-in required                    |
 | `POST /v1/license`   | Returns a signed license token for the bearer's account. See [Desktop license](#desktop-license) |
+| `/v1/invite`         | GET reads an invitation by its token. POST accepts it for the signed-in account                  |
+| `/v1/admin/*`        | Lists invitations and accounts, sends and revokes invitations. Only for an admin                 |
 
 `packages/contracts/src/cloud.ts` declares health and account routes as an Effect `HttpApi`. The Worker handles [desktop telemetry](#desktop-telemetry) directly in `fetch` so it can limit requests and count bytes before decoding JSON.
 
@@ -86,7 +90,8 @@ A license is an `active` `entitlement` row for the product `lifetime`. The hub p
 - **The Worker refuses.** A 401 or a 403 locks the hub at once and deletes the saved token. A refund, or a dispute that is open or lost, locks an online hub at its next daily check.
 - **The Worker gives no answer.** The hub runs on the saved token until it expires. A refunded hub that stays offline runs up to 7 days.
 - **Which builds ask.** A build asks only when it names both `ROFOUNDRY_CLOUD_URL` and `ROFOUNDRY_LICENSE_KEY`. A smoke run never asks, because it drives the window and quits. [Licenses](cloud-deploy.md#licenses) says how to turn the check on for releases.
-- **License without payment.** `node scripts/grant.ts <email>` in `apps/cloud` writes an `active` row with no Checkout. The Stripe webhook finds rows by the entitlement id in a payment, so it never changes this one.
+- **License without payment.** An admin sends one from the site's `/admin` page. The Worker emails a link to `/invite?token=…` that lasts 14 days: an address with no account gets an invitation to create one, and an account gets a grant email. The page accepts only for a signed-in account with the invited email, then adds an `active` row whose id is the invitation's, with no Checkout, so a revoked license cannot come back from the same link. A new email to an address revokes its pending link, and the admin can revoke one too. The account page labels such a license Granted. `node scripts/grant.ts <email>` still writes the row directly, with no email. The Stripe webhook finds rows by the entitlement id in a payment, so it never changes these.
+- **Admins.** The `admin` table lists the accounts that may open `/admin` and call `/v1/admin`. Any other account gets 403 from the Worker and a 404 page from the site. `node scripts/admin.ts <email>` in `apps/cloud` adds one, with the same environment as the grant script.
 
 The repository is public, so the check inside the hub is honor-level. It gates the released build. A person who builds from source can remove it. The addons run on the Worker, so their paywall is enforced.
 

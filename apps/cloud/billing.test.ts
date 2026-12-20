@@ -108,6 +108,7 @@ test(
       owned: true,
       license: {
         purchasedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+        granted: false,
         amount: 11999,
         currency: "eur",
         receiptUrl: "https://pay.stripe.com/receipts/local",

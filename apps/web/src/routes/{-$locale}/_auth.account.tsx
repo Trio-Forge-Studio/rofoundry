@@ -15,6 +15,8 @@ import { Alert, AuthForm, Name, Password } from "@/AuthForm";
 import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { day } from "@/day";
+import { getAdminAccess } from "@/invites";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { lifetimePrice, money } from "@/price";
@@ -29,7 +31,10 @@ export const Route = createFileRoute("/{-$locale}/_auth/account")({
       throw redirect({ to: "/{-$locale}/sign-in", params, search: { next: location.href } });
     return { session: context.session };
   },
-  loader: () => getPurchaseStatus(),
+  loader: async () => {
+    const [status, admin] = await Promise.all([getPurchaseStatus(), getAdminAccess()]);
+    return { status, admin };
+  },
   component: Account,
 });
 
@@ -45,9 +50,16 @@ function Account() {
   const devices = useDevices();
   const { name, email } = session.user;
   const t = useMessages().account;
+  const localePath = useLocalePath();
+  const { admin } = Route.useLoaderData();
   return (
     <>
       <AccountHeader>
+        {admin && (
+          <a className={cn(textAction, "text-muted-foreground")} href={localePath("/admin")}>
+            {t.admin}
+          </a>
+        )}
         <SignOut />
       </AccountHeader>
       <main className="mx-auto grid max-w-[50rem] gap-4 px-5 pt-[clamp(2rem,7svh,4rem)] pb-16 wrap-anywhere">
@@ -257,13 +269,6 @@ function Security({ devices }: { devices: number | undefined }) {
   );
 }
 
-// The server and the browser must print the same date, so both use UTC.
-function day(tag: string, date: string) {
-  return new Intl.DateTimeFormat(tag, { dateStyle: "medium", timeZone: "UTC" }).format(
-    new Date(date),
-  );
-}
-
 function License() {
   const messages = useMessages();
   const { connectionError } = messages.common;
@@ -271,7 +276,7 @@ function License() {
   const localePath = useLocalePath();
   // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
   const confirming = Route.useSearch().purchase === "complete";
-  const initial = Route.useLoaderData();
+  const initial = Route.useLoaderData().status;
   const [status, setStatus] = useState<PurchaseStatus | "failed">(initial ?? "failed");
   const [waiting, setWaiting] = useState(confirming && !initial?.owned);
   useEffect(() => {
@@ -315,7 +320,11 @@ function License() {
           <span className="mr-2 inline-block size-[7px] rounded-full bg-[#79d6ac] shadow-[0_0_0_3px_#79d6ac2a]" />
           {t.active}
         </Fact>
-        {license && <Fact label={t.purchased}>{day(messages.tag, license.purchasedAt)}</Fact>}
+        {license && (
+          <Fact label={license.granted ? t.granted : t.purchased}>
+            {day(messages.tag, license.purchasedAt)}
+          </Fact>
+        )}
         {license?.amount != null && license.currency && (
           <Fact label={t.paid}>{money(messages.tag, license.amount, license.currency)}</Fact>
         )}
