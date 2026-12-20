@@ -28,6 +28,7 @@ import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
 import { MessageText } from "./FileChip.tsx";
+import { TurnFiles } from "./ComposerImages.tsx";
 import { TurnImages } from "./TurnImages.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
 import {
@@ -267,6 +268,7 @@ const MessageRow = memo(function MessageRow({
           {message.images?.length ? (
             <TurnImages threadId={threadId} images={message.images} />
           ) : null}
+          {message.files?.length ? <TurnFiles files={message.files} /> : null}
           <p
             data-message
             className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"

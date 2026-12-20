@@ -26,7 +26,7 @@ const DraftImage = Schema.Struct({
   height: Schema.optionalKey(Schema.Int),
 });
 export type DraftImage = typeof DraftImage.Type;
-export type ImageProblem = "type" | "size" | "pixels" | "count" | "unreadable";
+export type ImageProblem = "type" | "size" | "pixels" | "count" | "unreadable" | "fileCount";
 
 /** The largest file the composer tries to shrink. */
 const maxSourceImageBytes = 50 * 1024 * 1024;

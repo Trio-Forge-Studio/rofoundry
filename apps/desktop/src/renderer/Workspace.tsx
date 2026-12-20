@@ -92,7 +92,14 @@ import {
 import { Modal } from "./Dialogs.tsx";
 import { Diff } from "./Diff.tsx";
 import { PromptEditor } from "./PromptEditor.tsx";
-import { AttachImages, ComposerImages, ImageAlert, useImageIntake } from "./ComposerImages.tsx";
+import {
+  AttachFiles,
+  ComposerFiles,
+  ComposerImages,
+  ImageAlert,
+  useFileIntake,
+} from "./ComposerImages.tsx";
+import { draftFiles, unsentFiles } from "./draftFiles.ts";
 import { draftImages, imageUploads, sendAfterImages, unsentImages } from "./draftImages.ts";
 import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
@@ -278,10 +285,13 @@ function HiddenDraft({ id, onOpen }: { id: DraftId; onOpen: () => void }) {
 
   const text = useAtomValue(draftMessage(id));
   const images = useAtomValue(draftImages(id)).length;
+  const files = useAtomValue(draftFiles(id))?.length ?? 0;
   return (
     <button onClick={onOpen}>
       <SquarePen size={14} />
-      <span className="truncate">{t.draft(text || (images ? t.imageCount(images) : ""))}</span>
+      <span className="truncate">
+        {t.draft(text || (images ? t.imageCount(images) : files ? t.fileCount(files) : ""))}
+      </span>
     </button>
   );
 }
@@ -652,7 +662,7 @@ function Composer({
 
   const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
   const composer = useRef<HTMLDivElement>(null);
-  const intake = useImageIntake(draftKey);
+  const intake = useFileIntake(draftKey);
   const ready = pref.enabled && !unavailable && !pending && !posting && !paused;
   const idle = ready && !running;
   const suggest = prefs.suggestNextPrompt && !delegated;
@@ -681,11 +691,13 @@ function Composer({
         if (sendAfterImages(registry, draftKey, later)) return;
         const prompt = registry.get(draftMessage(draftKey));
         const images = imageUploads(registry.get(draftImages(draftKey)));
+        const files = registry.get(draftFiles(draftKey)) ?? [];
         if (ready && prompt?.trim())
           onSend(
             {
               prompt,
               ...(images.length && { images }),
+              ...(files.length && { files }),
               ...(suggest && { suggestNextPrompt: true }),
               mode,
               fast,
@@ -706,6 +718,7 @@ function Composer({
       <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2" {...intake}>
         <VoiceIsland draftKey={draftKey} />
         <ComposerImages draftKey={draftKey} />
+        <ComposerFiles draftKey={draftKey} />
         <PromptEditor
           suggestion={idle && suggest ? suggestion : undefined}
           projectId={projectId}
@@ -733,7 +746,7 @@ function Composer({
             <span className="text-xs text-muted">{t.enable(name)}</span>
           )}
 
-          <AttachImages draftKey={draftKey} disabled={pending} />
+          <AttachFiles draftKey={draftKey} disabled={pending} />
           <DictationButton draftKey={draftKey} disabled={pending} />
           {onStop && (
             <button
@@ -818,6 +831,7 @@ function Chat({
   const draft = draftMessage(threadId);
   const setDraft = useAtomSet(draft);
   const setImages = useAtomSet(draftImages(threadId));
+  const setFiles = useAtomSet(draftFiles(threadId));
   const [error, setError] = useState("");
   const [sending, setPending] = useState(false);
   // A message on its way to the agent, which can take a moment to accept it into its turn. Stop
@@ -1002,6 +1016,7 @@ function Chat({
             if (await post(send({ ...message, followUp }))) {
               setDraft((current) => unsentText(current, message.prompt));
               setImages((current) => unsentImages(current, message.images));
+              setFiles((current) => unsentFiles(current, message.files));
             }
           }}
         />

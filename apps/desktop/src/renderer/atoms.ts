@@ -28,6 +28,7 @@ import type { UpdateSnapshot, UpdateTrack } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
 import { syncAgentModels } from "./providerSettings.ts";
 import { acceptStartedThread, draftMessage, type DraftId } from "./drafts.ts";
+import { attachFiles } from "./draftFiles.ts";
 import { draftImages, imageProblem, preparingImages, storedImage } from "./draftImages.ts";
 import { withThreadUsage } from "./threadUsage.ts";
 
@@ -58,6 +59,10 @@ declare global {
         input: import("@rofoundry/contracts/ipc").AssetUploadInput,
       ) => Promise<import("@rofoundry/contracts/ipc").AssetUploadResult>;
       readonly chooseFolder: () => Promise<string | undefined>;
+      /** Folders to attach to a message, or none when the user cancels. */
+      readonly chooseAttachedFolders: () => Promise<string[]>;
+      /** The path of a picked or dropped file, or "" for one that has no file on disk. */
+      readonly pathForFile: (file: File) => string;
       readonly listWsl: () => Promise<string[]>;
       readonly switchEngine: (distro: string | null) => Promise<boolean>;
       readonly bootstrap: () => Promise<unknown>;
@@ -215,7 +220,7 @@ export const removeQueuedAtom = Atom.family((threadId: ThreadId) =>
   ),
 );
 /**
- * Takes a queued message back into the composer with its images. The message leaves the queue
+ * Takes a queued message back into the composer with its images, files and folders. The message leaves the queue
  * first, so one that already went out stays out of the composer.
  */
 export const takeQueuedAtom = Atom.family((threadId: ThreadId) =>
@@ -246,6 +251,7 @@ export const takeQueuedAtom = Atom.family((threadId: ThreadId) =>
           return;
         }
         yield* client.removeQueuedMessage({ threadId, id: message.id });
+        attachFiles(registry, threadId, message.files ?? []);
         const text = draftMessage(threadId);
         const current = registry.get(text);
         registry.set(text, current ? current + "\n\n" + message.prompt : message.prompt);

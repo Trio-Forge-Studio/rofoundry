@@ -7,6 +7,7 @@ export const LIST_WSL = "rofoundry:list-wsl";
 export const SWITCH_ENGINE = "rofoundry:switch-engine";
 export const BOOTSTRAP = "rofoundry:bootstrap";
 export const CHOOSE_FOLDER = "rofoundry:choose-folder";
+export const CHOOSE_ATTACHED_FOLDERS = "rofoundry:choose-attached-folders";
 export const ACCEPT_PUBLICATION = "rofoundry:accept-publication";
 export const ACCEPT_ASSET_UPLOAD = "rofoundry:accept-asset-upload";
 export const API_KEY_SETTINGS = "rofoundry:api-key-settings";

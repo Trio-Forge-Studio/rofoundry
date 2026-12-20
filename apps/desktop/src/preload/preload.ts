@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   SYSTEM_LANGUAGES,
   UPDATE_STATE,
@@ -9,6 +9,7 @@ import {
   SWITCH_ENGINE,
   BOOTSTRAP,
   CHOOSE_FOLDER,
+  CHOOSE_ATTACHED_FOLDERS,
   ACCEPT_PUBLICATION,
   ACCEPT_ASSET_UPLOAD,
   API_KEY_SETTINGS,
@@ -40,6 +41,8 @@ contextBridge.exposeInMainWorld("rofoundry", {
   connectElevenLabs: (input: unknown): Promise<unknown> =>
     ipcRenderer.invoke(CONNECT_ELEVENLABS, input),
   chooseFolder: (): Promise<string | undefined> => ipcRenderer.invoke(CHOOSE_FOLDER),
+  chooseAttachedFolders: (): Promise<string[]> => ipcRenderer.invoke(CHOOSE_ATTACHED_FOLDERS),
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
   listWsl: () => ipcRenderer.invoke(LIST_WSL),
   switchEngine: (distro: string | null) => ipcRenderer.invoke(SWITCH_ENGINE, distro),
   bootstrap: () => ipcRenderer.invoke(BOOTSTRAP),

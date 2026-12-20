@@ -8,6 +8,7 @@ import {
   type Thread,
   type ThreadStatus,
   type ThreadId,
+  type TurnFile,
   type TurnImage,
   type TurnOptions,
   ThreadError,
@@ -33,11 +34,12 @@ export type Prompt = {
   readonly restart?: boolean;
   readonly senderThreadId?: ThreadId;
   readonly images?: ReadonlyArray<TurnImage>;
+  readonly files?: ReadonlyArray<TurnFile>;
 };
 
 export function promptMessage(
   id: string,
-  { prompt, senderThreadId, restart, images }: Prompt,
+  { prompt, senderThreadId, restart, images, files }: Prompt,
 ): Message {
   if (restart) return { id, kind: "notice", text: "Continuing after the server restarted." };
   return {
@@ -46,17 +48,20 @@ export function promptMessage(
     text: prompt,
     ...(senderThreadId && { senderThreadId }),
     ...(images?.length && { images }),
+    ...(files?.length && { files }),
   };
 }
 
 /**
- * Sends a user message into a thread's running turn, with the images stored for it. It rejects
+ * Sends a user message into a thread's running turn, with the images stored for it and the files
+ * and folders it points to. It rejects
  * when the agent cannot take the message, and `read` runs once the agent has taken it.
  */
 export type ThreadSteer = (
   text: string,
   read: () => void,
   images?: ReadonlyArray<TurnImage>,
+  files?: ReadonlyArray<TurnFile>,
 ) => Promise<void>;
 
 export type Run = (
@@ -216,7 +221,12 @@ export function conversation(
    * that has not answered in time leaves `later`, which ends with its answer: the message may
    * still join the turn, and it is shown in the conversation when it does.
    */
-  const steer = (prompt: string, text: string, images?: ReadonlyArray<TurnImage>) =>
+  const steer = (
+    prompt: string,
+    text: string,
+    images?: ReadonlyArray<TurnImage>,
+    files?: ReadonlyArray<TurnFile>,
+  ) =>
     Effect.suspend(() => {
       const target = steering;
       if (!target?.live()) return Effect.succeed<Steered>({ taken: false });
@@ -229,12 +239,17 @@ export function conversation(
       const settle = (taken: boolean) => {
         if (taken) {
           flush();
-          publishMessage({ kind: "user", text: prompt, ...(images?.length && { images }) });
+          publishMessage({
+            kind: "user",
+            text: prompt,
+            ...(images?.length && { images }),
+            ...(files?.length && { files }),
+          });
           if (!entry.read) target.unread.add(entry);
         }
         Deferred.doneUnsafe(answer, Effect.succeed(taken));
       };
-      target.send(text, read, images).then(
+      target.send(text, read, images, files).then(
         () => settle(steering === target),
         () => settle(false),
       );

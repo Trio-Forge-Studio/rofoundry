@@ -16,6 +16,7 @@ import {
   type ThreadAlert,
   ThreadError,
   ThreadId,
+  TurnFile,
   TurnImage,
   TurnInput,
   TurnOptions,
@@ -45,6 +46,7 @@ import {
   type Steered,
 } from "./Conversation.ts";
 import { completionPrompt, delegations, outcome, withMentions, type Task } from "./Delegation.ts";
+import * as TurnFiles from "./TurnFiles.ts";
 import type { TurnImages } from "./TurnImages.ts";
 
 type Restart = {
@@ -98,6 +100,7 @@ const decodeWorkspace = Schema.decodeUnknownEffect(
 );
 const decodeTurn = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Message)));
 const decodeImages = Schema.decodeUnknownEffect(Schema.Array(TurnImage));
+const decodeFiles = Schema.decodeUnknownEffect(Schema.Array(TurnFile));
 const decodeInput = Schema.decodeUnknownEffect(TurnInput);
 const sentError = () => problem("This message was already sent.");
 /** A message joins a running turn only when it asks for the turn's own options. */
@@ -108,7 +111,24 @@ const sameOptions = (turn: TurnOptions | undefined, message: TurnOptions) =>
   turn.effort === message.effort &&
   !turn.fast === !message.fast;
 const visibleQueue = (rows: ReadonlyArray<typeof queuedMessages.$inferSelect>) =>
-  rows.map(({ id, prompt, images }) => ({ id, prompt, ...(images?.length && { images }) }));
+  rows.map(({ id, prompt, images, files }) => ({
+    id,
+    prompt,
+    ...(images?.length && { images }),
+    ...(files?.length && { files }),
+  }));
+/** A message's images and files once the thread holds them. */
+type Stored = {
+  readonly images: ReadonlyArray<TurnImage> | undefined;
+  readonly files: ReadonlyArray<TurnFile> | undefined;
+};
+const storedOf = (row: {
+  readonly images: ReadonlyArray<TurnImage> | null;
+  readonly files: ReadonlyArray<TurnFile> | null;
+}): Stored | undefined =>
+  row.images?.length || row.files?.length
+    ? { images: row.images?.length ? row.images : undefined, files: row.files ?? undefined }
+    : undefined;
 const pageTurns = 20;
 const stoppedEarly = "The server stopped before this turn finished.";
 const transcriptKinds = new Set<Message["kind"]>(["user", "assistant", "file", "error", "notice"]);
@@ -278,6 +298,7 @@ export const make = Effect.fn("Threads.make")(function* (
         id: turns.id,
         prompt: turns.prompt,
         images: turns.images,
+        files: turns.files,
         restartOf: turns.restartOf,
         senderThreadId: turns.senderThreadId,
         result: turns.result,
@@ -296,6 +317,7 @@ export const make = Effect.fn("Threads.make")(function* (
           prompt: row.prompt,
           restart: !!row.restartOf,
           ...(row.images ? { images: yield* decodeImages(row.images) } : {}),
+          ...(row.files ? { files: yield* decodeFiles(row.files) } : {}),
           ...(row.senderThreadId
             ? { senderThreadId: yield* Schema.decodeEffect(ThreadId)(row.senderThreadId) }
             : {}),
@@ -459,7 +481,7 @@ export const make = Effect.fn("Threads.make")(function* (
 
   const runTurn = Effect.fn("Threads.submit")(function* (
     thread: Thread,
-    { prompt, suggestNextPrompt, images: uploads, ...options }: TurnInput,
+    { prompt, suggestNextPrompt, images: uploads, files: pointed, ...options }: TurnInput,
     {
       first,
       senderThreadId,
@@ -473,14 +495,25 @@ export const make = Effect.fn("Threads.make")(function* (
       wake?: Task;
       restart?: Restart;
       queuedId?: string;
-      /** The message's images when the thread already holds them, as a queued message's. */
-      stored?: ReadonlyArray<TurnImage> | undefined;
+      /**
+       * The message's images when the thread already holds them, and its files once checked, as a
+       * queued message's.
+       */
+      stored?: Stored | undefined;
     } = {},
   ) {
     const threadId = thread.id;
     const id = randomUUID();
-    const images =
-      stored ?? (uploads?.length ? yield* services.images.save(threadId, uploads) : undefined);
+    const images = stored
+      ? stored.images
+      : uploads?.length
+        ? yield* services.images.save(threadId, uploads)
+        : undefined;
+    const files = stored
+      ? stored.files
+      : pointed?.length
+        ? yield* TurnFiles.check(pointed)
+        : undefined;
     let task = wake?.continuation;
     let completion: string | undefined;
     let failed = true;
@@ -541,6 +574,7 @@ export const make = Effect.fn("Threads.make")(function* (
         threadId,
         prompt,
         images: images ?? null,
+        files: files ?? null,
         restartOf: restart?.id,
         senderThreadId: senderThreadId ?? null,
         options,
@@ -592,6 +626,7 @@ export const make = Effect.fn("Threads.make")(function* (
           {
             prompt,
             ...(images && { images }),
+            ...(files && { files }),
             ...(suggestNextPrompt && { suggestNextPrompt }),
             ...(restart && { restart: true }),
             ...(senderThreadId && { senderThreadId }),
@@ -701,13 +736,18 @@ export const make = Effect.fn("Threads.make")(function* (
   const steer = (
     thread: Thread,
     prompt: string,
-    images?: ReadonlyArray<TurnImage>,
+    stored?: Stored,
   ): Effect.Effect<Steered, ThreadError> =>
     Effect.gen(function* () {
       const current = yield* existing(thread.id);
       if (!current) return { taken: false };
       const peers = prompt.includes("@") ? yield* listThreads(thread) : [];
-      return yield* current.steer(prompt, withMentions(prompt, peers), images);
+      return yield* current.steer(
+        prompt,
+        withMentions(prompt, peers),
+        stored?.images,
+        stored?.files,
+      );
     }).pipe(Effect.scoped);
   const queuedRow = (threadId: ThreadId, id: string) =>
     and(eq(queuedMessages.threadId, threadId), eq(queuedMessages.id, id));
@@ -761,7 +801,7 @@ export const make = Effect.fn("Threads.make")(function* (
       Effect.flatMap((input) =>
         runTurn(thread, input, {
           queuedId: row.id,
-          stored: row.images?.length ? row.images : undefined,
+          stored: storedOf(row),
         }),
       ),
       Effect.andThen(publishQueue(thread.id)),
@@ -877,9 +917,9 @@ export const make = Effect.fn("Threads.make")(function* (
   }: TurnInput & { threadId: ThreadId; followUp?: FollowUp }) {
     if (!input.prompt.trim()) return yield* problem("Enter a message.");
     const thread = yield* verified(threadId);
-    const { prompt, images: uploads, ...options } = input;
+    const { prompt, images: uploads, files: pointed, ...options } = input;
     // A message that waits or joins a turn stores its images first, so they stay with it.
-    let stored: ReadonlyArray<TurnImage> | undefined;
+    let stored: Stored | undefined;
     const queue = (later?: Deferred.Deferred<boolean>) =>
       Effect.gen(function* () {
         const id = randomUUID();
@@ -889,7 +929,8 @@ export const make = Effect.fn("Threads.make")(function* (
             id,
             threadId,
             prompt,
-            images: stored ?? null,
+            images: stored?.images ?? null,
+            files: stored?.files ?? null,
             options,
             createdAt: new Date().toISOString(),
           })
@@ -910,7 +951,10 @@ export const make = Effect.fn("Threads.make")(function* (
           yield* resumeQueue(threadId);
           return false;
         }
-        if (uploads?.length) stored = yield* services.images.save(threadId, uploads);
+        stored = {
+          images: uploads?.length ? yield* services.images.save(threadId, uploads) : undefined,
+          files: pointed?.length ? yield* TurnFiles.check(pointed) : undefined,
+        };
         yield* resumeQueue(threadId);
         if (followUp === "steer" && joins(thread, options)) return true;
         yield* queue();
@@ -1023,7 +1067,7 @@ export const make = Effect.fn("Threads.make")(function* (
       );
     const row = yield* place(true);
     if (!row) return;
-    const { taken, later } = yield* steer(thread, row.prompt, row.images ?? undefined).pipe(
+    const { taken, later } = yield* steer(thread, row.prompt, storedOf(row)).pipe(
       Effect.onError(() => Effect.sync(() => offers.delete(id))),
     );
     if (later) yield* follow(threadId, id, row.prompt, later);
@@ -1098,7 +1142,7 @@ export const make = Effect.fn("Threads.make")(function* (
           projectId,
           title,
           initialOptions: first
-            ? Struct.omit(input, ["prompt", "suggestNextPrompt", "images"])
+            ? Struct.omit(input, ["prompt", "suggestNextPrompt", "images", "files"])
             : defaults
               ? Struct.omit(defaults, ["provider"])
               : null,

@@ -33,6 +33,7 @@ import {
   SWITCH_ENGINE,
   BOOTSTRAP,
   CHOOSE_FOLDER,
+  CHOOSE_ATTACHED_FOLDERS,
   ACCEPT_PUBLICATION,
   ACCEPT_ASSET_UPLOAD,
   API_KEY_SETTINGS,
@@ -281,6 +282,15 @@ const run = (
           });
           return result.canceled ? undefined : result.filePaths[0];
         });
+        Electron.ipcMain.handle(CHOOSE_ATTACHED_FOLDERS, async (event) => {
+          if (!mainWindow.isTrustedSender(event)) return [];
+          const owner = Electron.BrowserWindow.fromWebContents(event.sender);
+          if (!owner) return [];
+          const result = await Electron.dialog.showOpenDialog(owner, {
+            properties: ["openDirectory", "multiSelections"],
+          });
+          return result.canceled ? [] : result.filePaths;
+        });
       }),
       () =>
         Effect.sync(() => {
@@ -299,6 +309,7 @@ const run = (
           Electron.ipcMain.removeHandler(SET_BADGE);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
+          Electron.ipcMain.removeHandler(CHOOSE_ATTACHED_FOLDERS);
         }),
     );
 
