@@ -214,26 +214,6 @@ describe("Cleanup", () => {
     expect(separateCleanupModel(true, settings())).toBeUndefined();
   });
 
-  it("names the suggested model in the cleanup model row until it is used", () => {
-    providers.settings = settings({
-      claude: measured,
-      textModel: { provider: "claude", model: "claude-haiku-5-5" },
-    });
-    expect(text(render({ state: "ready" }, { cleanup: true }))).toContain(
-      "Suggested: Claude Code · Sonnet 5.5, medium effort.",
-    );
-    providers.settings = settings({
-      claude: measured,
-      textModel: { provider: "claude", model: "claude-haiku-5-5" },
-      cleanupModel: { provider: "claude", model: "claude-sonnet-5-5", effort: "medium" },
-    });
-    expect(text(render({ state: "ready" }, { cleanup: true }))).not.toContain("Suggested:");
-    providers.settings = settings({
-      textModel: { provider: "claude", model: "claude-sonnet-4-5" },
-    });
-    expect(text(render({ state: "ready" }, { cleanup: true }))).not.toContain("Suggested:");
-  });
-
   it("keeps the separate model but disables its picker while cleanup is off", () => {
     providers.settings = settings({
       cleanupModel: { provider: "claude", model: "claude-haiku-4-5" },

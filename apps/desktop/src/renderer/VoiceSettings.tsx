@@ -17,7 +17,6 @@ import { KeyRecorder } from "./keybindings/KeyRecorder.tsx";
 import { getKeybindingRules } from "./keybindings/store.ts";
 import { Warning } from "./keybindings/WhenBuilder.tsx";
 import {
-  availableCleanupModel,
   availableOwnCleanupModel,
   availableTextModel,
   recommendedCleanupModel,
@@ -357,9 +356,6 @@ export function separateCleanupModel(on: boolean, prefs: ProviderSettings) {
   return on ? (recommendedCleanupModel(prefs) ?? availableTextModel(prefs)) : undefined;
 }
 
-const sameModel = (left: TextModel | undefined, right: TextModel) =>
-  left?.provider === right.provider && left.model === right.model && left.effort === right.effort;
-
 function Cleanup({ openProviders }: { openProviders: () => void }) {
   const t = useMessages().appearance;
   const { cleanup } = useAtomValue(voicePreferencesAtom);
@@ -369,12 +365,6 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
   const [chosen, choose] = useState(own !== undefined);
   const separate = chosen || own !== undefined;
   const text = modelName(prefs, names, availableTextModel(prefs));
-  const recommended = recommendedCleanupModel(prefs);
-  const suggestion =
-    recommended && !sameModel(availableCleanupModel(prefs), recommended)
-      ? modelName(prefs, names, recommended) +
-        (recommended.effort ? t.effort(t.levels[recommended.effort]) : "")
-      : undefined;
   const useSeparate = (on: boolean) => {
     choose(on);
     setCleanupModel(separateCleanupModel(on, prefs));
@@ -415,7 +405,6 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
                   </button>
                 </p>
               ))}
-            {cleanup && suggestion && <p>{t.suggested(suggestion)}</p>}
           </div>
           {separate && (
             <ModelSetting

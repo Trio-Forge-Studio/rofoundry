@@ -15,7 +15,6 @@ export const appearance = {
   failedDownload: (value: string) => `The download failed. ${value}`,
   gpu: (value: string) => `Runs on ${value}.`,
   usingText: (value: string) => `Using ${value}.`,
-  suggested: (value: string) => `Suggested: ${value}.`,
   modelSize: (value: string) => ` It takes ${value} MB and runs on this computer.`,
   usedSize: (value: string) => ` It uses ${value} MB on this computer.`,
   engineError: (value: string) => `The speech engine failed: ${value}`,

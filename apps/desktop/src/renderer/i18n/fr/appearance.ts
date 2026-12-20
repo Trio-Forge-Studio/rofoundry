@@ -17,7 +17,6 @@ export const appearance = {
   failedDownload: (value: string) => `Échec du téléchargement. ${value}`,
   gpu: (value: string) => `Exécution sur ${value}.`,
   usingText: (value: string) => `Modèle actuel : ${value}.`,
-  suggested: (value: string) => `Suggestion : ${value}.`,
   modelSize: (value: string) => ` Il occupe ${value} Mo et fonctionne sur cet ordinateur.`,
   usedSize: (value: string) => ` Il occupe ${value} Mo sur cet ordinateur.`,
   engineError: (value: string) => `Échec de la reconnaissance vocale : ${value}`,
