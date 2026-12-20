@@ -122,3 +122,37 @@ export const resetPassword = (site: string, url: string) =>
     url,
     note: "This link expires in 1 hour. If you didn’t ask for this, you can ignore this email and your password won’t change.",
   });
+
+const inviteNote =
+  "This link expires in 14 days. If you weren’t expecting a license, you can ignore this email.";
+
+// For an address with no account: the link leads to sign-up, then to the license.
+export const inviteToLicense = (site: string, url: string) =>
+  render(site, {
+    subject: "You’re invited to Rofoundry",
+    preheader: "A lifetime Rofoundry license is waiting for you.",
+    title: "You’re invited to",
+    accent: "Rofoundry.",
+    body: "Trio Forge Studio gave you a lifetime Rofoundry license. Create your account with this email address to claim it.",
+    action: "Claim my license",
+    url,
+    note: inviteNote,
+    prompt: {
+      text: "Make the bridge crumble behind me as I run.",
+      image: "/email/bridge.jpg",
+      alt: "A runner crosses a crumbling bridge above a river of molten metal.",
+    },
+  });
+
+// For an address that already has an account.
+export const grantLicense = (site: string, url: string) =>
+  render(site, {
+    subject: "A Rofoundry license for you",
+    preheader: "Accept your lifetime Rofoundry license.",
+    title: "Your license is",
+    accent: "waiting.",
+    body: "Trio Forge Studio gave your Rofoundry account a lifetime license. Accept it to start building.",
+    action: "Accept my license",
+    url,
+    note: inviteNote,
+  });

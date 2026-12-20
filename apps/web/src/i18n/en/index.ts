@@ -1,9 +1,11 @@
 import { locales } from "../locales.ts";
 import { account } from "./account.ts";
+import { admin } from "./admin.ts";
 import { auth } from "./auth.ts";
 import { common } from "./common.ts";
 import { demos } from "./demos.ts";
 import { home } from "./home.ts";
+import { invite } from "./invite.ts";
 import { legal } from "./legal.ts";
 import { site } from "./site.ts";
 
@@ -16,6 +18,8 @@ export const en = {
   legal,
   auth,
   account,
+  admin,
+  invite,
 };
 
 type Widen<T> = T extends string

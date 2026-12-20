@@ -10,6 +10,7 @@ import {
 import { telemetryPath } from "@rofoundry/contracts/telemetry";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { admin } from "better-auth/plugins/admin";
 import { captcha } from "better-auth/plugins/captcha";
 import { bearer } from "better-auth/plugins/bearer";
 import { deviceAuthorization } from "better-auth/plugins/device-authorization";
@@ -19,10 +20,13 @@ import { HttpRouter, HttpServer } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { authRateLimit, stripeWebhookPath } from "../runtime.ts";
 import { purchaseStatus, startPurchase, stripeWebhook, type BillingEnv } from "./billing.ts";
+import { adminApi, adminPath } from "./admin.ts";
 import { delivery, sendEmail, type EmailEnv } from "./email.ts";
+import { inviteApi, invitePath } from "./invites.ts";
 import { issueLicense, type LicenseEnv } from "./license.ts";
 import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
+import { ac, adminRole, roles } from "./roles.ts";
 import { resetPassword, verifyEmail } from "./templates.ts";
 import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 
@@ -101,6 +105,14 @@ function makeAuth(env: Env) {
         validateClient: (id) => id === "rofoundry-desktop",
       }),
       bearer(),
+      admin({
+        ac,
+        roles,
+        adminRoles: [adminRole],
+        defaultRole: "user",
+        // An admin who signs in as an account to see what it sees keeps that session an hour.
+        impersonationSessionDuration: 60 * 60,
+      }),
     ],
   });
 }
@@ -174,6 +186,10 @@ export default {
     if (pathname === licensePath && request.method === "POST") return license(request, env, auth);
     router ??= api(auth, env.TURNSTILE_SITE_KEY);
     if (pathname === purchasePath) return purchase(request, env, auth);
+    const getSession = (headers: Headers) => auth.api.getSession({ headers });
+    if (pathname === invitePath) return inviteApi(request, env, getSession);
+    if (pathname === adminPath || pathname.startsWith(adminPath + "/"))
+      return adminApi(request, env, getSession);
     if (!pathname.startsWith("/api/auth/")) return router.handler(request);
     if (await rateLimited(request, env, pathname)) {
       return Response.json(

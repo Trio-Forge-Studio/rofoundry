@@ -18,4 +18,6 @@ export const site = {
   siteNav: "Site",
   accountNav: "Account",
   notFound: "This page does not exist.",
+  impersonating: (email: string) => `Signed in as ${email}`,
+  stopImpersonating: "Back to admin",
 };

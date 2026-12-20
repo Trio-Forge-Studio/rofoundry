@@ -42,6 +42,7 @@ export const PurchaseStatus = Schema.Struct({
   license: Schema.NullOr(
     Schema.Struct({
       purchasedAt: Schema.String,
+      granted: Schema.Boolean,
       amount: Schema.NullOr(Schema.Int),
       currency: Schema.NullOr(Schema.String),
       receiptUrl: Schema.NullOr(Schema.String),

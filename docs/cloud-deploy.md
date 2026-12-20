@@ -147,7 +147,7 @@ Releases require a license once the repository variable `ROFOUNDRY_LICENSE_KEY` 
 3. Set the repository variable `ROFOUNDRY_LICENSE_KEY`. From the next release on, a hub runs only when signed in to an account that owns a license.
 
 - **Production's pair is set.** Since 19 December 2026 the two production environments hold the signing key and the repository variable holds its public key. The first release built with this step requires a license. Set `PAUSE_CANARY=true` until production is deployed and the licenses are granted.
-- **The grant has not run on a deployed stage.** Its statement is tested on a local D1. The call to Cloudflare's D1 API is not.
+- **The grant ran on production on 19 December 2026**, through Cloudflare's D1 API. `scripts/admin.ts` shares its call, in `scripts/d1.ts`.
 - **Changing the key locks installed builds.** A build pins one public key. After a change it refuses the new tokens, runs on its saved one for up to 7 days, then stays locked until it updates.
 - **A preview or a `dev_` stage issues no license**, unless its environment sets the key. `license.test.ts` covers the route on a local Worker, which makes its own pair.
 
@@ -273,7 +273,7 @@ These names come from the permission catalog in Alchemy's source and from Cloudf
 
 ## The website
 
-The site in `apps/web` is a Worker that renders each page on the server and serves `apps/web/dist/client` as static assets. It forwards `/api/auth/*`, `/v1/purchase` and `/v1/config` to the cloud Worker at its `API_ORIGIN` variable, so the session cookie belongs to the site's host. `apps/web/wrangler.jsonc` declares two Workers and the `API_ORIGIN` of each. The Cloudflare Vite plugin bakes the environment into the build and records it in `apps/web/.wrangler/deploy/config.json`: set `CLOUDFLARE_ENV=staging` when building for staging, and `API_ORIGIN` to point a build at another cloud Worker. `wrangler deploy` and `wrangler preview` then publish that build, so neither takes `--env`. A Worker Preview ignores the build's `vars` and reads only `previews.vars` and `--var`, so `preview.yml` passes `API_ORIGIN` with `--var`. The site uses no Alchemy state, no plan and no guard, so every run builds and publishes.
+The site in `apps/web` is a Worker that renders each page on the server and serves `apps/web/dist/client` as static assets. It forwards `/api/auth/*`, `/v1/purchase`, `/v1/config`, `/v1/invite` and `/v1/admin/*` to the cloud Worker at its `API_ORIGIN` variable, so the session cookie belongs to the site's host. `apps/web/wrangler.jsonc` declares two Workers and the `API_ORIGIN` of each. The Cloudflare Vite plugin bakes the environment into the build and records it in `apps/web/.wrangler/deploy/config.json`: set `CLOUDFLARE_ENV=staging` when building for staging, and `API_ORIGIN` to point a build at another cloud Worker. `wrangler deploy` and `wrangler preview` then publish that build, so neither takes `--env`. A Worker Preview ignores the build's `vars` and reads only `previews.vars` and `--var`, so `preview.yml` passes `API_ORIGIN` with `--var`. The site uses no Alchemy state, no plan and no guard, so every run builds and publishes.
 
 The server reads the visitor's session from the cloud Worker before it renders, so the navbar and each page match it, and the account pages redirect before they render. No route is prerendered. The desktop does not use the site's forwarding: it calls `api.rofoundry.com` with a bearer token.
 

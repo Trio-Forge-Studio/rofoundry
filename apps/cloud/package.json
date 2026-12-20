@@ -8,6 +8,7 @@
     "deploy": "node scripts/deploy.ts apply",
     "license-key": "node scripts/license-key.ts",
     "grant": "node scripts/grant.ts",
+    "admin": "node scripts/admin.ts",
     "test": "vp test run"
   },
   "dependencies": {

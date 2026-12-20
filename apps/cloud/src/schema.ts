@@ -13,6 +13,11 @@ export const user = sqliteTable("user", {
   email: text().notNull().unique(),
   emailVerified: integer({ mode: "boolean" }).notNull().default(false),
   image: text(),
+  // Better Auth's admin plugin. `role` holds comma-separated roles, see src/roles.ts.
+  role: text(),
+  banned: integer({ mode: "boolean" }).default(false),
+  banReason: text(),
+  banExpires: timestamp(),
 });
 
 const userId = () =>
@@ -29,6 +34,8 @@ export const session = sqliteTable(
     expiresAt: timestamp().notNull(),
     ipAddress: text(),
     userAgent: text(),
+    // The admin who signed in as this account, for a session the admin plugin made.
+    impersonatedBy: text(),
   },
   (t) => [index("session_user").on(t.userId)],
 );
@@ -113,3 +120,35 @@ export const deviceCode = sqliteTable("deviceCode", {
   clientId: text(),
   scope: text(),
 });
+
+// A license an admin offers by email. `kind` says whether the address had an account when the
+// email went out. The link holds a token, and the row keeps only its SHA-256. Accepting it adds an
+// entitlement with the invitation's id.
+export const licenseInvite = sqliteTable(
+  "licenseInvite",
+  {
+    ...record(),
+    email: text().notNull(),
+    tokenHash: text().notNull().unique(),
+    kind: text({ enum: ["invite", "grant"] }).notNull(),
+    status: text({ enum: ["pending", "accepted", "revoked"] }).notNull(),
+    invitedBy: text().references(() => user.id, { onDelete: "set null" }),
+    userId: text().references(() => user.id, { onDelete: "set null" }),
+    expiresAt: timestamp().notNull(),
+    acceptedAt: timestamp(),
+  },
+  (t) => [index("licenseInvite_email").on(t.email, t.status)],
+);
+
+// What an admin wrote about an account on the admin page. Only admins read them.
+export const adminNote = sqliteTable(
+  "adminNote",
+  {
+    id: text().primaryKey(),
+    userId: userId(),
+    authorId: text().references(() => user.id, { onDelete: "set null" }),
+    text: text().notNull(),
+    createdAt: timestamp().notNull(),
+  },
+  (t) => [index("adminNote_user").on(t.userId, t.createdAt)],
+);

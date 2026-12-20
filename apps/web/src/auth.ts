@@ -1,4 +1,4 @@
-import { deviceAuthorizationClient } from "better-auth/client/plugins";
+import { adminClient, deviceAuthorizationClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
 import { localizePath, type Locale, type Messages } from "@/i18n";
@@ -6,7 +6,7 @@ import { localizePath, type Locale, type Messages } from "@/i18n";
 // The site forwards /api/auth to the cloud Worker, so the client uses its default, the page's own
 // origin.
 export const auth = createAuthClient({
-  plugins: [deviceAuthorizationClient()],
+  plugins: [deviceAuthorizationClient(), adminClient()],
 });
 
 /** The message for a Better Auth or Turnstile error, in the page's language. */

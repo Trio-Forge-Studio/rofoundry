@@ -1,7 +1,17 @@
 import { HeadContent, Scripts, createRootRoute, useLocation } from "@tanstack/react-router";
+import { useState } from "react";
 
+import { stopImpersonating } from "@/admin";
 import { textFonts } from "@/fonts";
-import { locales, localizePath, splitLocale, useLocale, useMessages, type Locale } from "@/i18n";
+import {
+  locales,
+  localizePath,
+  splitLocale,
+  useLocale,
+  useLocalePath,
+  useMessages,
+  type Locale,
+} from "@/i18n";
 import { getSession } from "@/session";
 import { HOME } from "@/seo";
 import styles from "@/styles.css?url";
@@ -39,6 +49,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       </head>
       <body id="top">
         {children}
+        <ImpersonationBar />
         <Scripts />
       </body>
     </html>
@@ -58,6 +69,39 @@ function LocaleLinks() {
       ))}
       <link rel="alternate" hrefLang="x-default" href={url("en")} />
     </>
+  );
+}
+
+// While an admin is signed in as an account, every page says so and offers the way back.
+function ImpersonationBar() {
+  const { session } = Route.useRouteContext();
+  const t = useMessages().site;
+  const localePath = useLocalePath();
+  const [busy, setBusy] = useState(false);
+  if (!session?.session.impersonatedBy) return null;
+  const { id, email } = session.user;
+  return (
+    <div
+      role="status"
+      className="fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-full border border-primary/40 bg-[#1d1410] px-5 py-2 text-sm shadow-lg"
+    >
+      <span className="wrap-anywhere">{t.impersonating(email)}</span>
+      <button
+        type="button"
+        className="font-semibold text-primary hover:text-foreground"
+        disabled={busy}
+        aria-busy={busy}
+        onClick={async () => {
+          setBusy(true);
+          const error = await stopImpersonating();
+          // A full load renders the dashboard on the server as the admin again.
+          if (!error) location.assign(localePath("/admin/users/" + id));
+          else setBusy(false);
+        }}
+      >
+        {t.stopImpersonating}
+      </button>
+    </div>
   );
 }
 

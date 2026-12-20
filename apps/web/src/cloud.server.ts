@@ -1,4 +1,7 @@
+import { getRequestHeader } from "@tanstack/react-start/server";
 import { env } from "cloudflare:workers";
+
+import { record } from "@/parse";
 
 export function apiOrigin() {
   return env.API_ORIGIN;
@@ -7,7 +10,11 @@ export function apiOrigin() {
 // The cloud Worker answers these paths. The site forwards them, so the session cookie that the
 // cloud Worker sets belongs to the site's own host.
 export function isCloudPath(p: string) {
-  return p.startsWith("/api/auth/") || p === "/v1/purchase" || p === "/v1/config";
+  return (
+    p.startsWith("/api/auth/") ||
+    p.startsWith("/v1/admin/") ||
+    ["/v1/purchase", "/v1/config", "/v1/invite", "/v1/admin"].includes(p)
+  );
 }
 
 export function forwardToCloud(request: Request) {
@@ -32,4 +39,21 @@ export function forwardToCloud(request: Request) {
     body: request.body,
     redirect: "manual",
   }).catch(() => new Response(null, { status: 503 }));
+}
+
+/**
+ * Reads from the cloud Worker on the server, with the cookie of the current request. Resolves to
+ * the status when the Worker refuses or answers without a body, and to 0 when it cannot answer
+ * within 5 seconds.
+ */
+export async function readCloud(path: string): Promise<Record<string, unknown> | number> {
+  const cookie = getRequestHeader("cookie");
+  const response = await fetch(new URL(path, apiOrigin()), {
+    headers: cookie ? { cookie } : {},
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => null);
+  if (!response) return 0;
+  if (!response.ok || response.status === 204) return response.status;
+  const body: unknown = await response.json().catch(() => null);
+  return body ? record(body) : 0;
 }

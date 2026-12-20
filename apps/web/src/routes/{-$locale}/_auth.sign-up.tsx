@@ -15,8 +15,12 @@ import { AuthForm, Email, Name, Password, Resend } from "@/AuthForm";
 import { safeNext } from "@/next-path";
 
 export const Route = createFileRoute("/{-$locale}/_auth/sign-up")({
-  validateSearch: (search: Record<string, unknown>): { next?: string | undefined } => ({
+  // An invitation fills in the address it was sent to.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { next?: string | undefined; email?: string | undefined } => ({
     next: safeNext(search.next),
+    email: typeof search.email === "string" ? search.email : undefined,
   }),
   beforeLoad: ({ context, search, params }) => {
     if (context.session) {
@@ -33,7 +37,7 @@ function SignUp() {
   const localePath = useLocalePath();
   const m = useMessages().auth.signUp;
   const [address, setAddress] = useState("");
-  const { next } = Route.useSearch();
+  const { next, email: invited } = Route.useSearch();
   const signIn = (
     <p>
       {m.haveAccount}{" "}
@@ -63,7 +67,7 @@ function SignUp() {
         {signIn}
       </header>
       <AuthForm
-        defaultValues={{ name: "", email: "", password: "" }}
+        defaultValues={{ name: "", email: invited ?? "", password: "" }}
         submit={
           <>
             {m.submit} <ArrowRightIcon aria-hidden="true" />

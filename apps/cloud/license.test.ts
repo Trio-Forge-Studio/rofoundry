@@ -92,7 +92,9 @@ test(
     });
     expect((claims?.exp ?? 0) - (claims?.iat ?? 0)).toBe(7 * 24 * 60 * 60);
     expect(await verifyLicense(license, (await licenseKeyPair()).publicKey)).toBeNull();
-    expect(await verifyLicense(license.slice(0, -2) + "AA", cloud.publicKey)).toBeNull();
+    const flipped = license.at(-2) === "A" ? "B" : "A";
+    const tampered = license.slice(0, -2) + flipped + license.slice(-1);
+    expect(await verifyLicense(tampered, cloud.publicKey)).toBeNull();
 
     // The token extends the desktop session far past Better Auth's seven days, and marks it active.
     const session = await fetch(cloud.origin + "/api/auth/get-session", {

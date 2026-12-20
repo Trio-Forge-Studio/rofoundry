@@ -8,11 +8,15 @@ import { preview } from "vite-plus";
 import { fakeStripe } from "../cloud/fake-stripe.ts";
 import { approvedToken, emailLink, issueCode, me } from "../cloud/flow.ts";
 import { localPort, startLocal } from "../cloud/local.ts";
+import { adminStatement } from "../cloud/scripts/admin.ts";
 
 const port = await localPort();
 const site = "http://127.0.0.1:" + port;
 const email = "player@example.com";
 const messages: string[] = [];
+// The emails to the address the admin invites.
+const friend = "friend@example.com";
+const invited: string[] = [];
 // Checkout returns the buyer at once, as if they had paid on Stripe's page.
 const stripe = fakeStripe(site + "/account?purchase=complete");
 
@@ -21,8 +25,12 @@ const worker = await startLocal(
   crypto.randomUUID(),
   "accounts@example.com",
   (mail) => {
-    assert.equal(mail.to, email);
-    messages.push(mail.text);
+    if (mail.to === friend) {
+      invited.push(mail.text);
+    } else {
+      assert.equal(mail.to, email);
+      messages.push(mail.text);
+    }
   },
   "cloudflare",
   {},
@@ -105,6 +113,8 @@ page.on("pageerror", (error) => errors.push(error.message));
 page.on("console", (message) => {
   // Signing in before verification deliberately returns 403.
   if (message.location().url === signInEndpoint && message.text().includes("403")) return;
+  // The admin page answers 404 to an account that is not an admin.
+  if (message.location().url === site + "/admin" && message.text().includes("404")) return;
   if (message.type() === "error") errors.push(message.text());
 });
 const input = (name: string) => page.getByLabel(name, { exact: true });
@@ -116,18 +126,18 @@ const heading = (name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
 const hasChallenge = () =>
   page.frames().some((frame) => frame.url().startsWith("https://challenges.cloudflare.com/"));
-async function shot(name: string, layout: "mobile" | "desktop" = "mobile") {
+async function shot(name: string, layout: "mobile" | "desktop" = "mobile", tab = page) {
   const desktop = layout === "desktop";
   if (name === "sign-up" || name === "forgot-password") {
-    await page.locator('button[type="submit"]:enabled').waitFor();
+    await tab.locator('button[type="submit"]:enabled').waitFor();
     assert(hasChallenge());
   }
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
-  if (desktop && (await page.locator("picture img").count()))
-    await page.locator("picture img").evaluate((image: HTMLImageElement) => image.decode());
+  await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+  assert(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
+  if (desktop && (await tab.locator("picture img").count()))
+    await tab.locator("picture img").evaluate((image: HTMLImageElement) => image.decode());
   const path = resolve("../../.headless/auth", name + (desktop ? "-desktop.png" : ".png"));
-  await page.screenshot({ path, fullPage: true, animations: "disabled" });
+  await tab.screenshot({ path, fullPage: true, animations: "disabled" });
   console.log(path);
 }
 async function checkPasswordVisibility() {
@@ -420,8 +430,132 @@ await click("Check code");
 await visible(denied.user_code);
 await click("Deny");
 await visible("Device denied. You can close this page.");
+
+// The admin page exists only for an admin. An admin sends a license to an address with no account.
+await page.goto(site + "/account");
+await heading("Builder");
+assert.equal(await page.getByRole("link", { name: "Admin", exact: true }).count(), 0);
+await page.goto(site + "/admin");
+await visible("This page does not exist.");
+{
+  const db = await worker.getD1Database("DB");
+  const { sql, params } = adminStatement(email);
+  assert.equal(
+    (
+      await db
+        .prepare(sql)
+        .bind(...params)
+        .run()
+    ).meta.changes,
+    1,
+  );
+}
+await page.goto(site + "/account");
+await link("Admin");
+await heading("Overview");
+await visible("Accounts");
+const nav = (name: string) =>
+  page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name, exact: true }).click();
+await nav("Invitations");
+await heading("Invitations");
+await visible("No invitations.");
+await input("Email").fill(friend);
+await click("Send");
+await visible(`Invitation sent to ${friend}.`);
+await page.getByRole("cell", { name: "Pending", exact: true }).waitFor();
+assert.equal(invited.length, 1);
+await page.setViewportSize({ width: 1280, height: 900 });
+await shot("admin-invitations", "desktop");
+await page.setViewportSize({ width: 360, height: 800 });
+await shot("admin-invitations");
+
+// The invited friend opens the link signed out, creates the account and accepts the license.
+{
+  await using guest = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  guest.setDefaultTimeout(10000);
+  guest.on("pageerror", (error) => errors.push(error.message));
+  const button = (name: string) => guest.getByRole("button", { name, exact: true });
+  const title = (name: string) =>
+    guest.getByRole("heading", { level: 1, name, exact: true }).waitFor();
+  const invitation = emailLink(site, invited.shift() ?? "");
+  assert.equal(invitation.pathname, "/invite");
+  await guest.goto(invitation.href);
+  await title("A Rofoundry license for you");
+  await guest.getByText(`A lifetime license for ${friend}.`, { exact: true }).waitFor();
+  await shot("invite", "desktop", guest);
+  await guest.getByRole("link", { name: "Create your account", exact: true }).click();
+  await title("Create an account");
+  assert.equal(await guest.getByLabel("Email", { exact: true }).inputValue(), friend);
+  const friendPassword = crypto.randomUUID();
+  await guest.getByLabel("Name", { exact: true }).fill("Friend");
+  await guest.getByLabel("Password", { exact: true }).fill(friendPassword);
+  await button("Create account").click();
+  await guest.getByText("Check your email", { exact: true }).waitFor();
+  await guest.goto(emailLink(site, invited.shift() ?? "").href);
+  await guest.getByText("Email verified", { exact: true }).waitFor();
+  await guest.getByLabel("Email", { exact: true }).fill(friend);
+  await guest.getByLabel("Password", { exact: true }).fill(friendPassword);
+  await button("Sign in").click();
+  await guest.waitForURL((url) => url.pathname === "/invite");
+  await shot("invite-accept", "desktop", guest);
+  await button("Accept the license").click();
+  await title("Rofoundry is yours.");
+  await guest.getByRole("link", { name: "Go to your account", exact: true }).click();
+  await guest.getByText("Granted", { exact: true }).waitFor();
+  await guest.getByRole("link", { name: "Download for Windows", exact: true }).waitFor();
+  assert.equal(await guest.getByRole("link", { name: "Admin", exact: true }).count(), 0);
+}
+await page.reload();
+await page.getByRole("cell", { name: "Accepted", exact: true }).waitFor();
+await page.setViewportSize({ width: 1280, height: 900 });
+await nav("Users");
+await heading("Users");
+await visible("2 accounts");
+await page.getByRole("button", { name: "Granted", exact: true }).click();
+await page.waitForURL((url) => url.searchParams.get("license") === "granted");
+await page.getByRole("link", { name: "Builder", exact: true }).waitFor({ state: "detached" });
+await page.getByRole("button", { name: "All", exact: true }).click();
+await page.getByRole("link", { name: "Builder", exact: true }).waitFor();
+await shot("admin-users", "desktop");
+await page.getByRole("link", { name: "Friend", exact: true }).click();
+await heading("Friend");
+await input("Add a note about this account").fill("Invited after the game jam.");
+await click("Add note");
+await page.getByRole("listitem").filter({ hasText: "Invited after the game jam." }).waitFor();
+assert.equal(await input("Add a note about this account").inputValue(), "");
+await shot("admin-user", "desktop");
+// The admin signs in as the account through Better Auth's admin plugin and comes back.
+await click("Sign in as this account");
+await page.waitForURL(site + "/account");
+await heading("Friend");
+await visible(`Signed in as ${friend}`);
+await shot("impersonating", "desktop");
+await click("Back to admin");
+await page.waitForURL((url) => url.pathname.startsWith("/admin/users/"));
+await heading("Friend");
+assert.equal(await page.getByText(`Signed in as ${friend}`).count(), 0);
+await page.getByText("Admin session", { exact: true }).waitFor({ state: "detached" });
+// A ban needs a second click and keeps its reason.
+await click("Ban");
+await input("Reason").fill("Shared the account");
+await click("Ban account");
+await visible("Reason: Shared the account");
+await shot("admin-user-banned", "desktop");
+await click("Unban");
+await page.getByText("Reason: Shared the account").waitFor({ state: "detached" });
+await nav("Sales");
+await heading("Sales");
+await visible("€119.99");
+await shot("admin-sales", "desktop");
+await nav("Overview");
+await heading("Overview");
+await page.getByText(/^1 purchased · 1 granted/).waitFor();
+await shot("admin-overview", "desktop");
+await page.setViewportSize({ width: 360, height: 800 });
+await shot("admin-overview");
+
 assert.deepEqual(errors, []);
 assert.deepEqual(apiRequests, [], "The browser must reach the API only through the site");
 console.log(
-  "Auth smoke passed. Server-rendered session, redirects, no token in pages, account, purchase, password change and reset, device approval and sign-out, bearer /v1/me and denial.",
+  "Auth smoke passed. Server-rendered session, redirects, no token in pages, account, purchase, password change and reset, device approval and sign-out, bearer /v1/me and denial, admin invitation and acceptance.",
 );
