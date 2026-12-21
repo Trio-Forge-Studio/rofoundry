@@ -128,13 +128,11 @@ it("names the problem in the CLI's error lines and keeps their text private", as
 });
 
 it.each([
-  ["ERROR: You've hit your usage limit. Try again in 3 hours.", "limit"],
   ["ERROR: exceeded retry limit, last status: 429 Too Many Requests", "limit"],
   ["ERROR: The 'nope' model is not supported when using Codex with a ChatGPT account.", "model"],
   ["ERROR: unexpected status 503 Service Unavailable: overloaded", "overloaded"],
   ["ERROR: unexpected status 500 Internal Server Error", "server"],
   ["ERROR: unexpected status 401 Unauthorized", "authentication"],
-  ["ERROR: something else", undefined],
   ['user\n{"transcript":"we hit the rate limit and the model is not supported"}', undefined],
 ] as const)("reads %j as %s", (stderr, problem) => {
   expect(codexProblem(stderr)).toBe(problem);

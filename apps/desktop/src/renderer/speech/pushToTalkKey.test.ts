@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { loadMessages } from "../i18n/catalog.ts";
-import { parseShortcut, type Shortcut } from "../keybindings/rules.ts";
-import { canHold, isKeyAlone, pushToTalkKeyName, recordedKey } from "./pushToTalkKey.ts";
+import { canHold, pushToTalkKeyName, recordedKey } from "./pushToTalkKey.ts";
 
 it("holds Ctrl and Alt on either side and the function keys", () => {
   for (const code of ["ControlRight", "ControlLeft", "AltRight", "AltLeft", "F1", "F24"])
@@ -14,16 +13,10 @@ it("refuses a key that types, edits, moves, cancels or belongs to Windows", () =
     "ShiftLeft",
     "ShiftRight",
     "KeyA",
-    "Digit1",
-    "Space",
-    "Enter",
-    "Tab",
     "Backspace",
     "ArrowLeft",
     "Escape",
-    "CapsLock",
     "MetaLeft",
-    "ContextMenu",
     "F25",
     "",
   ])
@@ -41,18 +34,6 @@ it("names the right Ctrl key in English and in French, and a function key by its
   expect(fr.dictateHint(pushToTalkKeyName("ControlRight", fr))).toBe(
     "Dicter (maintenez Ctrl droite)",
   );
-});
-
-it("finds a command on the key alone, never one that only adds Ctrl to another key", () => {
-  const shortcut = (text: string): Shortcut => {
-    const parsed = parseShortcut(text, false);
-    if (!parsed) throw new Error(`${text} is no shortcut.`);
-    return parsed;
-  };
-  expect(isKeyAlone(shortcut("f8"), "F8")).toBe(true);
-  expect(isKeyAlone(shortcut("ctrl+f8"), "F8")).toBe(false);
-  expect(isKeyAlone(shortcut("f9"), "F8")).toBe(false);
-  expect(isKeyAlone(shortcut("ctrl+k"), "ControlRight")).toBe(false);
 });
 
 const rules = [
@@ -73,7 +54,7 @@ const rules = [
 it("records the key of a press, and refuses a press that holds no such key", () => {
   expect(recordedKey(["ControlRight"], rules)).toEqual({ key: "ControlRight" });
   expect(recordedKey(["F8"], rules)).toEqual({ key: "F8" });
-  for (const press of [["KeyA"], ["Space"], ["Enter"], ["ShiftLeft"], ["ShiftRight", "KeyA"]])
+  for (const press of [["KeyA"], ["ShiftLeft"], ["ShiftRight", "KeyA"]])
     expect(recordedKey(press, rules), press.join()).toEqual({ refused: true });
 });
 

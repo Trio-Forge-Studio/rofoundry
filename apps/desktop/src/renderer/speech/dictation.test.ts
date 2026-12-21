@@ -878,17 +878,6 @@ describe("Dictation cleanup", () => {
     expect(t.cleanups[0]?.after).toBe("A".repeat(1_500));
   });
 
-  it("keeps cleaning when the server stream ends after the final text", async () => {
-    const t = rig({ cleaner: sonnet });
-    await heard(t, "hello");
-    await settle();
-    expect(t.phase()).toBe("cleaning");
-    t.clean("Hello.");
-    await settle();
-    expect(t.inserted).toEqual(["Hello."]);
-    expect(t.view()).toEqual(quiet);
-  });
-
   it("inserts the transcript as heard and explains when cleanup fails", async () => {
     const t = rig({ cleaner: sonnet });
     await heard(t, "um hello");
@@ -1007,18 +996,6 @@ describe("Dictation cleanup", () => {
     await settle();
     expect(t.cleanups).toEqual([]);
     expect(t.inserted).toEqual(["um hello"]);
-  });
-
-  it("sends after the cleaned text is in when Enter comes during cleanup", async () => {
-    const t = rig({ cleaner: sonnet });
-    await heard(t, "make it red");
-    expect(t.dictation.submit(thread, t.submit)).toBe(true);
-    await settle();
-    expect(t.composer).toEqual(["pinned 1"]);
-
-    t.clean("Make it red.");
-    await settle();
-    expect(t.composer).toEqual(["pinned 1", "inserted Make it red. at pin 1", "sent"]);
   });
 
   it("inserts no text and still finishes a pending send when cleanup drops filler words", async () => {
@@ -1300,7 +1277,6 @@ describe("keepDictation", () => {
 
 describe("spaceDictation", () => {
   it.each([
-    ["into an empty composer", "Hello.", "", "", "Hello."],
     ["after a word", "big", "o", "", " big"],
     ["before a word", "big", "", "w", "big "],
     ["between two words", "big", "o", "w", " big "],

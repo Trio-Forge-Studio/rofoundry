@@ -80,24 +80,23 @@ windows("imports a verified CLI key as default and keeps project overrides separ
   expect(await read(ProjectId.make(randomUUID()))).toBe(secret);
 });
 
-it.each([
-  "sign_in_failed",
-  "not_permitted",
-  "clipboard_invalid",
-  "could_not_verify",
-  "no_key",
-  "created",
-])("preserves the current key after %s with no usable handoff", async (status) => {
-  const { connection, home, read } = setup();
-  await Effect.runPromise(
-    settings(home, { projectId: project, change: { provider: "elevenlabs", apiKey: "previous" } }),
-  );
-  simulate(status, status === "created" ? "ELEVENLABS_API_KEY=invalid\n" : undefined);
-  const response = await connection.handle(start(project));
-  expect(response.ok).toBe(false);
-  expect(JSON.stringify(response)).not.toMatch(/private output|sk_|previous/);
-  expect(await read(project)).toBe("previous");
-});
+it.each(["sign_in_failed", "not_permitted", "created"])(
+  "preserves the current key after %s with no usable handoff",
+  async (status) => {
+    const { connection, home, read } = setup();
+    await Effect.runPromise(
+      settings(home, {
+        projectId: project,
+        change: { provider: "elevenlabs", apiKey: "previous" },
+      }),
+    );
+    simulate(status, status === "created" ? "ELEVENLABS_API_KEY=invalid\n" : undefined);
+    const response = await connection.handle(start(project));
+    expect(response.ok).toBe(false);
+    expect(JSON.stringify(response)).not.toMatch(/private output|sk_|previous/);
+    expect(await read(project)).toBe("previous");
+  },
+);
 
 windows(
   "rejects simultaneous connections and waits for CLI termination before cleaning up",

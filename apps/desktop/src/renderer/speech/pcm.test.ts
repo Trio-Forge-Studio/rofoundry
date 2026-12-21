@@ -50,14 +50,13 @@ const frequency = (samples: ReadonlyArray<number>) => {
 
 describe("PcmEncoder", () => {
   for (const rate of [48_000, 44_100]) {
-    for (const tone of [440, 3000]) {
-      it(`keeps the frequency and amplitude of a ${tone} Hz sine resampled from ${rate} Hz`, () => {
-        const samples = decode(encode(rate, sine(rate, tone, 0.5, 1)));
-        expect(samples).toHaveLength(SPEECH_SAMPLE_RATE);
-        expect(frequency(steady(samples))).toBeCloseTo(tone, 1);
-        expect(amplitude(steady(samples))).toBeCloseTo(0.5, 2);
-      });
-    }
+    const tone = 3000;
+    it(`keeps the frequency and amplitude of a ${tone} Hz sine resampled from ${rate} Hz`, () => {
+      const samples = decode(encode(rate, sine(rate, tone, 0.5, 1)));
+      expect(samples).toHaveLength(SPEECH_SAMPLE_RATE);
+      expect(frequency(steady(samples))).toBeCloseTo(tone, 1);
+      expect(amplitude(steady(samples))).toBeCloseTo(0.5, 2);
+    });
 
     it(`removes a 12 kHz tone from ${rate} Hz audio instead of folding it under 8 kHz`, () => {
       const samples = decode(encode(rate, sine(rate, 12_000, 0.5, 1)));

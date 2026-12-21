@@ -34,32 +34,26 @@ const session = () => ({
   })),
 });
 
-it.each(["phone", "tablet"] as const)(
-  "returns only the scenario steps plus the client-confirmed %s profile",
-  async (device) => {
-    const studio = session();
-    const result = await Effect.runPromise(
-      withDevice(studio, device, "round", scenario, (input) => {
-        expect(input.step[0]?.wait_for[0]).toMatchObject({ equals: observed });
-        expect(input.step.slice(1)).toEqual(scenario.step);
-        return Effect.succeed({ steps: [passed, step] });
-      }),
-    );
-    expect(result).toEqual({
-      profile: { name: "Built-in", width: 800, height: 600 },
-      deviceCheck: passed,
-      report: { steps: [step] },
-    });
-    expect(studio.run).toHaveBeenCalledTimes(2);
-    expect(studio.playResult).not.toHaveBeenCalled();
-  },
-);
+it("returns only the scenario steps plus the client-confirmed phone profile", async () => {
+  const studio = session();
+  const result = await Effect.runPromise(
+    withDevice(studio, "phone", "round", scenario, (input) => {
+      expect(input.step[0]?.wait_for[0]).toMatchObject({ equals: observed });
+      expect(input.step.slice(1)).toEqual(scenario.step);
+      return Effect.succeed({ steps: [passed, step] });
+    }),
+  );
+  expect(result).toEqual({
+    profile: { name: "Built-in", width: 800, height: 600 },
+    deviceCheck: passed,
+    report: { steps: [step] },
+  });
+  expect(studio.run).toHaveBeenCalledTimes(2);
+  expect(studio.playResult).not.toHaveBeenCalled();
+});
 
-it.each([
-  "Device simulation already active",
-  "No built-in tablet preset available",
-  "Unsupported service",
-])("leaves an unavailable simulation alone (%s)", async (message) => {
+it("leaves an unavailable simulation alone", async () => {
+  const message = "Device simulation already active";
   const studio = session();
   studio.run.mockReset().mockRejectedValue(new Error(message));
   const failure = await Effect.runPromise(

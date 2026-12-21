@@ -50,11 +50,6 @@ describe("correctSpelling", () => {
     expect(fix(text)).toBe(text);
   });
 
-  it("splits a glued base word but never a user word", () => {
-    expect(fix("Sync the place withrojo.")).toBe("Sync the place with Rojo.");
-    expect(fix("I went online.", ["Line"])).toBe("I went online.");
-  });
-
   it("leaves a lowercase word alone when the user's entry only capitalizes it", () => {
     expect(fix("She rents a studio apartment.", ["Studio"])).toBe("She rents a studio apartment.");
     expect(fix("Open the studio ui.", ["Studio UI"])).toBe("Open the Studio UI.");

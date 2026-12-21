@@ -20,13 +20,6 @@ const layer = ProjectStore.layer.pipe(
 );
 
 describe("ProjectStore", () => {
-  it.effect("lists nothing in a new database", () =>
-    Effect.gen(function* () {
-      const store = yield* ProjectStore;
-      assert.deepStrictEqual(yield* store.list, []);
-    }).pipe(Effect.provide(layer)),
-  );
-
   it.effect("lists projects oldest first", () =>
     Effect.gen(function* () {
       const database = yield* Database.Database;

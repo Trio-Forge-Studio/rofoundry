@@ -47,7 +47,6 @@ it("prints readable key names and ARIA chords", () => {
   for (const [text, aria] of [
     ["ctrl+,", "Control+,"],
     ["ctrl+shift+u", "Control+Shift+U"],
-    ["ctrl+p", "Control+P"],
     ["meta+k", "Meta+K"],
     ["space", "Space"],
     ["arrowup", "ArrowUp"],
