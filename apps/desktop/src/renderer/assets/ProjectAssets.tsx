@@ -20,6 +20,7 @@ import "./catalog.css";
 const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
 const StoryViewer = lazy(() => import("./StoryViewer.tsx"));
 const VfxViewer = lazy(() => import("./vfx/VfxViewer.tsx"));
+const AnimationViewer = lazy(() => import("./animation/AnimationViewer.tsx"));
 
 export function ProjectAssets({
   project,
@@ -52,7 +53,9 @@ export function ProjectAssets({
   const community = selection && "community" in selection;
   const ui = !community && filters.kind === "ui";
   const vfx = !community && filters.kind === "vfx";
-  const matching = ui || vfx ? [] : filterAssets(api.assets, filters);
+  const animation = !community && filters.kind === "animation";
+  const worktreeView = ui || vfx || animation;
+  const matching = worktreeView ? [] : filterAssets(api.assets, filters);
   const awaitingReview = api.assets.filter(
     (asset) => asset.revisions[0].status === "review",
   ).length;
@@ -83,7 +86,10 @@ export function ProjectAssets({
     const kind =
       resumeKind ??
       asset?.kind ??
-      (filters.kind === "all" || filters.kind === "ui" || filters.kind === "vfx"
+      (filters.kind === "all" ||
+      filters.kind === "ui" ||
+      filters.kind === "vfx" ||
+      filters.kind === "animation"
         ? "thumbnail"
         : filters.kind === "audio"
           ? "sound"
@@ -118,6 +124,8 @@ export function ProjectAssets({
                   t.projects.uiPreviews
                 ) : vfx ? (
                   t.assets.vfx.preview
+                ) : animation ? (
+                  t.animation.preview
                 ) : (
                   <>
                     {t.projects.catalog}{" "}
@@ -166,19 +174,25 @@ export function ProjectAssets({
               <span className="truncate">{owner.title}</span>
             </span>
           )}
-          {view === "assets" && (ui || vfx) && !preview && checkout && (
+          {view === "assets" && worktreeView && !preview && checkout && (
             <>
               <GitBranch size={14} className="shrink-0 text-muted" />
               <Select<ThreadId>
                 variant="ghost"
-                label={vfx ? t.assets.vfx.worktree : t.projects.storyWorktree}
+                label={
+                  animation
+                    ? t.animation.worktree
+                    : vfx
+                      ? t.assets.vfx.worktree
+                      : t.projects.storyWorktree
+                }
                 value={checkout.id}
                 items={available.map(({ id, title }) => ({ value: id, label: title }))}
                 onValueChange={(worktree) => setCatalog((state) => ({ ...state, worktree }))}
               />
             </>
           )}
-          {view === "assets" && !creating && !ui && !vfx && !community && !selected && (
+          {view === "assets" && !creating && !worktreeView && !community && !selected && (
             <>
               <input
                 hidden
@@ -230,7 +244,7 @@ export function ProjectAssets({
               </button>
             </>
           )}
-          {view === "assets" && !creating && !ui && !vfx && !community && (
+          {view === "assets" && !creating && !worktreeView && !community && (
             <button
               type="button"
               className="primary"
@@ -344,23 +358,27 @@ export function ProjectAssets({
                   : notice && t.projects.savedAsset(notice)
               }
               onDismissNotice={() => setCatalog((state) => ({ ...state, notice: "" }))}
-              vfx={
+              viewer={
                 <Suspense
                   fallback={
                     <p className="m5-catalog-empty" role="status">
-                      {t.assets.vfx.loading}
+                      {animation ? t.animation.loading : t.assets.vfx.loading}
                     </p>
                   }
                 >
-                  <VfxViewer
-                    key={checkout?.id ?? project.id}
-                    threadId={checkout?.id}
-                    initialFile={
-                      catalog.importedVfx?.threadId === checkout?.id
-                        ? catalog.importedVfx?.file
-                        : undefined
-                    }
-                  />
+                  {animation ? (
+                    <AnimationViewer key={checkout?.id ?? project.id} threadId={checkout?.id} />
+                  ) : (
+                    <VfxViewer
+                      key={checkout?.id ?? project.id}
+                      threadId={checkout?.id}
+                      initialFile={
+                        catalog.importedVfx?.threadId === checkout?.id
+                          ? catalog.importedVfx?.file
+                          : undefined
+                      }
+                    />
+                  )}
                 </Suspense>
               }
               stories={

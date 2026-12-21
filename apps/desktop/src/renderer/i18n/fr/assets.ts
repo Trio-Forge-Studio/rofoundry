@@ -72,6 +72,7 @@ export const assets = {
     own: "Un autre membre de l’équipe de modération doit examiner votre contribution.",
   },
   filters: {
+    animation: "Animations",
     all: "Tout",
     thumbnail: "Miniatures",
     ui: "Interface",
@@ -94,6 +95,7 @@ export const assets = {
     thumbnail: "Aucune miniature pour le moment",
     ui: "Aucune interface à prévisualiser",
     vfx: "Aucun effet à prévisualiser",
+    animation: "Aucune animation à prévisualiser",
     icon: "Aucune icône pour le moment",
     image: "Aucune image pour le moment",
     model: "Aucun modèle 3D pour le moment",

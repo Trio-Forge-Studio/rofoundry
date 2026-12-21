@@ -1,0 +1,432 @@
+.animation-player {
+  container-type: inline-size;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(10px, 1.6vw, 22px);
+}
+
+.animation-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(176px, 24cqi, 276px);
+  gap: clamp(10px, 1.5cqi, 20px);
+  height: 100%;
+  min-height: 410px;
+}
+
+.animation-stage,
+.animation-inspector {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+  background: var(--color-panel);
+  color: var(--color-panel-ink);
+}
+
+.animation-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.animation-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+}
+
+.animation-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.animation-heading > div,
+.animation-heading p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.animation-heading h2 {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.animation-heading p {
+  margin-top: 3px;
+  color: var(--color-panel-muted);
+  font-size: 11px;
+}
+
+.animation-heading p svg,
+.animation-rig {
+  flex: none;
+}
+
+.animation-heading :is(h2, p span),
+.animation-track > span,
+.animation-timeline-label > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.animation-rig {
+  border: 1px solid var(--color-edge);
+  border-radius: 5px;
+  padding: 1px 5px;
+  color: var(--color-panel-muted);
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.animation-export,
+.animation-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+
+.animation-export {
+  min-height: 32px;
+  padding-inline: 9px;
+  border-color: var(--color-edge);
+  background: var(--color-panel);
+  color: var(--color-panel-ink);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.animation-icon {
+  width: 30px;
+  height: 30px;
+  color: inherit;
+}
+
+.animation-icon:hover:not(:disabled),
+.animation-export:hover:not(:disabled),
+.animation-track:hover {
+  background: color-mix(in srgb, var(--color-panel-ink) 8%, var(--color-panel));
+  color: var(--color-panel-ink);
+}
+
+.animation-icon[aria-pressed="true"],
+.animation-track[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-ember) 34%, var(--color-edge));
+  background: color-mix(in srgb, var(--color-ember) 12%, var(--color-panel));
+  color: var(--color-panel-ink);
+}
+
+.animation-icon[data-primary="true"] {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+}
+
+.animation-icon[data-primary="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ember) 90%, var(--color-panel-ink));
+}
+
+.animation-player :is(button, input):disabled {
+  opacity: 0.45;
+}
+
+.animation-stale {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--color-edge);
+  background: color-mix(in srgb, var(--color-warning) 10%, var(--color-panel));
+  color: var(--color-panel-ink);
+  font-size: 12px;
+}
+
+.animation-stale svg {
+  flex: none;
+  color: var(--color-warning);
+}
+
+.animation-viewport {
+  --animation-stage-surface: #141c29;
+  --animation-stage-ink: #e4e9f2;
+  position: relative;
+  flex: 1;
+  min-height: 224px;
+  border-block: 1px solid var(--color-edge);
+  background: var(--animation-stage-surface);
+  color: var(--animation-stage-ink);
+}
+
+.animation-viewport[data-light="true"] {
+  --animation-stage-surface: #d5dfe9;
+  --animation-stage-ink: #223047;
+}
+
+.animation-viewport canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.animation-viewport canvas:active {
+  cursor: grabbing;
+}
+
+.animation-viewport canvas:focus-visible {
+  outline-offset: -2px;
+}
+
+.animation-viewport-tools,
+.animation-guide {
+  position: absolute;
+  border: 1px solid color-mix(in srgb, var(--animation-stage-ink) 16%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--animation-stage-surface) 86%, transparent);
+}
+
+.animation-viewport-tools {
+  inset: 10px 10px auto auto;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+}
+
+.animation-viewport-tools .animation-icon:hover,
+.animation-viewport-tools .animation-icon[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--animation-stage-ink) 15%, var(--animation-stage-surface));
+  color: var(--animation-stage-ink);
+}
+
+.animation-guide {
+  inset: auto auto 10px 10px;
+  max-width: calc(100% - 20px);
+  padding: 4px 8px;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.animation-viewport-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.animation-controls {
+  padding: 8px 14px 10px;
+}
+
+.animation-timeline-label,
+.animation-transport,
+.animation-transport > div,
+.animation-key-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.animation-timeline-label {
+  color: var(--color-panel-ink);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.animation-timeline-label > svg {
+  flex: none;
+  color: var(--color-ember);
+}
+
+.animation-key-controls {
+  gap: 0;
+}
+
+.animation-key-controls .animation-icon {
+  width: 23px;
+  height: 24px;
+}
+
+.animation-time {
+  margin-inline-start: auto;
+  color: var(--color-panel-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.animation-time strong {
+  color: var(--color-panel-ink);
+  font-weight: 650;
+}
+
+.animation-timeline {
+  position: relative;
+  margin-block: 3px 6px;
+}
+
+.animation-timeline::before {
+  position: absolute;
+  inset: 7px 6px auto;
+  height: 4px;
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--color-ember) var(--animation-progress),
+    var(--color-edge) var(--animation-progress)
+  );
+  content: "";
+  pointer-events: none;
+}
+
+.animation-timeline input[type="range"] {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 18px;
+  appearance: none;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+
+.animation-timeline input::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  appearance: none;
+  border: 2px solid var(--color-panel);
+  border-radius: 50%;
+  background: var(--color-ember);
+  box-shadow: 0 0 0 1px var(--color-ember);
+}
+
+.animation-key-lane {
+  position: relative;
+  height: 13px;
+  margin-inline: 6px;
+  background: repeating-linear-gradient(to right, var(--color-edge) 0 1px, transparent 1px 12.5%)
+    left top / 100% 4px no-repeat;
+}
+
+.animation-key {
+  position: absolute;
+  display: grid;
+  width: 13px;
+  height: 12px;
+  place-items: center;
+  transform: translateX(-50%);
+}
+
+.animation-key::after {
+  width: 6px;
+  height: 6px;
+  rotate: 45deg;
+  border: 1px solid var(--color-panel);
+  background: var(--color-ember);
+  content: "";
+}
+
+.animation-key:hover:not(:disabled) {
+  z-index: 1;
+}
+
+.animation-key:hover:not(:disabled)::after {
+  scale: 1.45;
+}
+
+.animation-transport {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.animation-inspector {
+  overflow: auto;
+}
+
+.animation-library,
+.animation-tracks {
+  padding: 12px;
+}
+
+.animation-library + .animation-tracks {
+  border-top: 1px solid var(--color-edge);
+}
+
+.animation-tracks h3 {
+  margin: 0 2px 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.animation-tracks ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.animation-track {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12px;
+  text-align: start;
+}
+
+.animation-track svg,
+.animation-track small {
+  color: var(--color-panel-muted);
+}
+
+.animation-track[aria-pressed="true"] svg {
+  fill: var(--color-ember);
+  color: var(--color-ember);
+}
+
+.animation-track small {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+@container (max-width: 610px) {
+  .animation-layout {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .animation-viewport {
+    min-height: clamp(224px, 63cqi, 380px);
+  }
+}
+
+@container (max-width: 360px) {
+  .animation-header .animation-export span {
+    display: none;
+  }
+}

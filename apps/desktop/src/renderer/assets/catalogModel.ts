@@ -8,6 +8,7 @@ import {
 } from "@rofoundry/contracts";
 import {
   Box,
+  Clapperboard,
   Image,
   LayoutGrid,
   Monitor,
@@ -32,6 +33,7 @@ export const typeFilters = [
   { value: "all", Icon: LayoutGrid },
   { value: "thumbnail", Icon: kindIcons.thumbnail },
   { value: "ui", Icon: PanelsTopLeft },
+  { value: "animation", Icon: Clapperboard },
   { value: "vfx", Icon: Sparkles },
   { value: "icon", Icon: kindIcons.icon },
   { value: "image", Icon: kindIcons.image },

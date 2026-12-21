@@ -1,0 +1,25 @@
+export const animation = {
+  worktree: "Répertoire de travail des animations",
+  loading: "Chargement des animations…",
+  loadFailed: "Impossible de lire les animations de ce répertoire de travail.",
+  clips: "Animations du projet",
+  examples: "Exemples",
+  emptyWorktree:
+    "Ajoutez un fichier .animation.json dans le dossier animations/ de ce répertoire de travail.",
+  noWorktree: "Créez une discussion pour prévisualiser vos animations.",
+  preview: "Aperçu de l’animation",
+  playback: "Lecture",
+  tracks: "Pistes d’articulation",
+  joints: "Afficher les articulations",
+  keyCount: (count: number, tag: string) =>
+    `${count.toLocaleString(tag)} ${count > 1 ? "clés" : "clé"}`,
+  keyAt: (time: string) => `Aller à la clé à ${time}`,
+  previousKey: "Clé précédente",
+  nextKey: "Clé suivante",
+  previousFrame: "Image précédente à 30 i/s",
+  nextFrame: "Image suivante à 30 i/s",
+  stale: "Dernier clip valide affiché. Un fichier à jour et valide est nécessaire pour l’export.",
+  export: "Télécharger le .rbxmx",
+  webgl: "L’aperçu de l’animation n’a pas pu démarrer ou a perdu son contexte WebGL.",
+  keys: "Espace lance ou met en pause la lecture. La virgule recule d’une image et le point avance d’une image. Utilisez les flèches pour déplacer la vue, Ctrl et les flèches pour pivoter, et plus et moins pour zoomer. Début réinitialise la caméra.",
+};

@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
 import {
+  type AnimationClip,
   vfxGuideExample,
   LicenseRequired,
   ProjectId,
@@ -155,6 +156,49 @@ it.live(
       });
       assert.include(
         (yield* Effect.flip(client.listVfx(input))).message,
+        "registration or branch changed",
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+  30_000,
+);
+
+it.live(
+  "lists animations from the verified worktree and reports invalid edits",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const client = yield* connect(yield* startAt(home, true));
+      const project = yield* client.createProject({ name: "Animations", parentFolder: home });
+      const first = yield* client.createThread({ projectId: project.id, title: "First" });
+      const second = yield* client.createThread({ projectId: project.id, title: "Second" });
+      const input = { threadId: first.id };
+      assert.deepEqual(yield* client.listAnimations(input), []);
+      const folder = Path.join(first.folder, "animations");
+      yield* fs.makeDirectory(folder);
+      const file = "nod.animation.json";
+      const clip: AnimationClip = {
+        version: 1,
+        name: "Nod",
+        rig: "R6",
+        duration: 1,
+        loop: false,
+        tracks: [{ joint: "Head", keys: [{ time: 0.5, rotation: [20, 0, 0] }] }],
+      };
+      yield* fs.writeFileString(Path.join(folder, file), JSON.stringify(clip));
+      assert.deepEqual(yield* client.listAnimations(input), [{ file, clip }]);
+      assert.deepEqual(yield* client.listAnimations({ threadId: second.id }), []);
+      yield* fs.writeFileString(Path.join(folder, file), '{"version":');
+      const [invalid] = yield* client.listAnimations(input);
+      assert.equal(invalid?.file, file);
+      assert.property(invalid, "error");
+      execFileSync("git", ["switch", "--detach"], {
+        cwd: first.folder,
+        windowsHide: true,
+        stdio: "pipe",
+      });
+      assert.include(
+        (yield* Effect.flip(client.listAnimations(input))).message,
         "registration or branch changed",
       );
     }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),

@@ -151,7 +151,7 @@ function StatusMenu({
 
 export function Catalog({
   stories,
-  vfx,
+  viewer,
   projectId,
   api,
   matching,
@@ -165,7 +165,7 @@ export function Catalog({
   onDismissNotice,
 }: {
   stories: ReactNode;
-  vfx?: ReactNode;
+  viewer?: ReactNode;
   projectId: ProjectId;
   api: AssetsApi;
   matching: readonly Asset[];
@@ -194,6 +194,7 @@ export function Catalog({
     onFilters(next);
   }
 
+  const playback = filters.kind === "vfx" || filters.kind === "animation";
   const category = { ...emptyFilters, kind: filters.kind };
   const filteredOut =
     matching.length === 0 &&
@@ -223,7 +224,7 @@ export function Catalog({
         >
           <Globe size={15} /> {t.assets.community.collections.community}
         </button>
-        {filters.kind !== "vfx" && (
+        {!playback && (
           <label className="m5-catalog-search">
             <Search size={14} />
             <input
@@ -235,13 +236,13 @@ export function Catalog({
             />
           </label>
         )}
-        {filters.kind !== "ui" && filters.kind !== "vfx" && (
+        {filters.kind !== "ui" && !playback && (
           <StatusMenu
             status={filters.status}
             onStatus={(status) => filter({ ...filters, status })}
           />
         )}
-        {filters.kind !== "vfx" && (
+        {!playback && (
           <div className="m5-catalog-layout" role="group" aria-label={t.assets.layout}>
             <button
               type="button"
@@ -268,11 +269,11 @@ export function Catalog({
       </div>
     </div>
   );
-  if (filters.kind === "ui" || filters.kind === "vfx")
+  if (filters.kind === "ui" || playback)
     return (
       <>
         {bar}
-        {filters.kind === "ui" ? stories : vfx}
+        {filters.kind === "ui" ? stories : viewer}
       </>
     );
   return (

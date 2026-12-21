@@ -70,6 +70,7 @@ export const assets = {
     own: "Another reviewer must review your contribution.",
   },
   filters: {
+    animation: "Animations",
     all: "All",
     thumbnail: "Thumbnails",
     ui: "UI",
@@ -92,6 +93,7 @@ export const assets = {
     thumbnail: "No thumbnails yet",
     ui: "No UI available to preview",
     vfx: "No effects available to preview",
+    animation: "No animations available to preview",
     icon: "No icons yet",
     image: "No images yet",
     model: "No 3D models yet",

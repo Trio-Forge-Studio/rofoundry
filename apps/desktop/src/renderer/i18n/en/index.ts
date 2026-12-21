@@ -2,6 +2,7 @@ import { settings } from "./settings.ts";
 import { appearance } from "./appearance.ts";
 import { models } from "./models.ts";
 import { assets } from "./assets.ts";
+import { animation } from "./animation.ts";
 import { workspace } from "./workspace.ts";
 import { threads } from "./threads.ts";
 import { commands } from "./commands.ts";
@@ -12,6 +13,7 @@ export const en = {
   appearance,
   models,
   assets,
+  animation,
   workspace,
   threads,
   commands,

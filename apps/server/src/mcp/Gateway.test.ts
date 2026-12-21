@@ -1,10 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { vfxGuideExample, ProjectId, ThreadId } from "@rofoundry/contracts";
+import {
+  AnimationClip,
+  animationParts,
+  vfxGuideExample,
+  ProjectId,
+  ThreadId,
+} from "@rofoundry/contracts";
 import * as Memory from "../projects/Memory.ts";
 import {
   readdirSync,
   cpSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -17,6 +24,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished } from "vitest";
 import { validationTool } from "../assets/VfxFiles.ts";
+import { validationTool as animationValidationTool } from "../assets/AnimationFiles.ts";
 import { problem } from "../threads/Conversation.ts";
 import { make, type Tool } from "./Gateway.ts";
 
@@ -182,6 +190,116 @@ it("teaches VFX authoring and validates only the caller's verified files", () =>
       folders.delete(first);
       expect(await send(a, call("vfx_validate", { file }))).toMatchObject({
         result: { isError: true, structuredContent: { message: "Worktree verification failed." } },
+      });
+    },
+  );
+});
+
+it("advertises animation authoring and validates the basename against the credential's worktree", () => {
+  const projectId = ProjectId.make(randomUUID());
+  const first = ThreadId.make(randomUUID());
+  const second = ThreadId.make(randomUUID());
+  const folders = new Map<ThreadId, string>();
+  return withGateway(
+    [
+      animationValidationTool((id, project) => {
+        const folder = folders.get(id);
+        return project === projectId && folder
+          ? Effect.succeed({ folder })
+          : Effect.fail(problem("Worktree verification failed."));
+      }),
+    ],
+    async (gateway, home) => {
+      const file = "greeting.animation.json";
+      const firstFolder = join(home, first);
+      const secondFolder = join(home, second);
+      const a = gateway.issue({ projectId, threadId: first, folder: secondFolder });
+      const b = gateway.issue({ projectId, threadId: second, folder: firstFolder });
+      expect(await send(a, rpc("tools/list"))).toMatchObject({
+        result: {
+          tools: expect.arrayContaining([
+            {
+              name: "animation_validate",
+              description: expect.any(String),
+              inputSchema: expect.objectContaining({ additionalProperties: false }),
+            },
+          ]),
+        },
+      });
+      const guide = await send(a, call("animation_validate"));
+      expect(guide).toMatchObject({
+        result: {
+          isError: false,
+          structuredContent: {
+            instructions: expect.stringContaining("Assets → Animations"),
+            joints: animationParts,
+          },
+        },
+      });
+      const {
+        result: {
+          structuredContent: { example },
+        },
+      } = Schema.decodeUnknownSync(
+        Schema.Struct({
+          result: Schema.Struct({ structuredContent: Schema.Struct({ example: AnimationClip }) }),
+        }),
+      )(guide);
+      for (const [id, folder, name] of [
+        [first, firstFolder, "First"],
+        [second, secondFolder, "Second"],
+      ] as const) {
+        folders.set(id, folder);
+        mkdirSync(join(folder, "animations"), { recursive: true });
+        writeFileSync(join(folder, "animations", file), JSON.stringify({ ...example, name }));
+      }
+      expect(await send(a, call("animation_validate", { file }))).toMatchObject({
+        result: {
+          isError: false,
+          structuredContent: { file, name: "First", rig: example.rig, duration: example.duration },
+        },
+      });
+      expect(await send(b, call("animation_validate", { file }))).toMatchObject({
+        result: { isError: false, structuredContent: { file, name: "Second" } },
+      });
+      const invalidFiles = [
+        "../" + file,
+        "C:\\" + file,
+        "con.animation.json",
+        "greeting--one.animation.json",
+      ];
+      for (const result of await Promise.all(
+        invalidFiles.map((invalid) => send(a, call("animation_validate", { file: invalid }))),
+      )) {
+        expect(result).toMatchObject({
+          result: {
+            isError: true,
+            structuredContent: { message: expect.stringContaining("lowercase hyphenated") },
+          },
+        });
+      }
+      expect(await send(a, call("animation_validate", { file, threadId: second }))).toMatchObject({
+        error: { code: -32602 },
+      });
+      const foreign = gateway.issue({
+        projectId: ProjectId.make(randomUUID()),
+        threadId: first,
+        folder: firstFolder,
+      });
+      expect(await send(foreign, call("animation_validate", { file }))).toMatchObject({
+        result: { isError: true, structuredContent: { message: "Worktree verification failed." } },
+      });
+      const linked = "linked.animation.json";
+      linkSync(join(secondFolder, "animations", file), join(firstFolder, "animations", linked));
+      expect(await send(a, call("animation_validate", { file: linked }))).toMatchObject({
+        result: {
+          isError: true,
+          structuredContent: { message: expect.stringContaining("No regular animation file") },
+        },
+      });
+      writeFileSync(join(firstFolder, "animations", file), '{"version":');
+      expect(await send(a, call("animation_validate", { file }))).toMatchObject({
+        result: { isError: true, structuredContent: { file, message: expect.any(String) } },
       });
     },
   );
