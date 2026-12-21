@@ -28,7 +28,7 @@ test(
     const address = receiver.address();
     if (!address || typeof address === "string") throw new Error("Missing local port");
     const env = {
-      ALCHEMY_STAGE: "staging",
+      ALCHEMY_STAGE: "prod",
       AXIOM_TRACES_DATASET: dataset,
       AXIOM_INGEST_TOKEN: token,
     };
@@ -73,7 +73,7 @@ test(
     expect(batches[0]?.resourceSpans[0]?.resource.attributes).toEqual(
       expect.arrayContaining([
         { key: "service.name", value: { stringValue: "rofoundry-cloud" } },
-        { key: "deployment.environment.name", value: { stringValue: "staging" } },
+        { key: "deployment.environment.name", value: { stringValue: "production" } },
       ]),
     );
     expect(spans()[0]).toMatchObject({
