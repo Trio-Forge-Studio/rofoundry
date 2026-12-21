@@ -2,7 +2,8 @@ import { contributionPath, referencePath, ReferenceQuery } from "@rofoundry/cont
 import { communityPath } from "@rofoundry/contracts/community";
 import { Schema } from "effect";
 import { purchaseStatus, type BillingEnv } from "./billing.ts";
-import { communityApi, contributionKey } from "./community.ts";
+import { communityApi } from "./community.ts";
+import { uploadKey } from "./assetKeys.ts";
 
 export interface CatalogEnv extends BillingEnv {
   CATALOG: D1Database;
@@ -30,14 +31,16 @@ async function contribute(request: Request, env: CatalogEnv, userId: string) {
     Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex") !== digest
   )
     return new Response(null, { status: 400 });
-  await env.CONTRIBUTIONS.put(contributionKey(userId, digest), data, {
+  const key = uploadKey(kind, mime, digest);
+  await env.CONTRIBUTIONS.put(key, data, {
     onlyIf: { etagDoesNotMatch: "*" },
+    httpMetadata: { contentType: mime },
     customMetadata: { kind, mime },
   });
   const name = `${kind[0]!.toUpperCase()}${kind.slice(1)} ${digest.slice(0, 8)}`;
   await env.CATALOG.prepare(
-    `INSERT INTO contribution (id, owner, sha256, kind, mime, bytes, createdAt, name, searchable)
-     VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(owner, sha256) DO NOTHING`,
+    `INSERT INTO contribution (id, owner, sha256, kind, mime, bytes, createdAt, name, searchable, objectKey)
+     VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner, sha256) DO NOTHING`,
   )
     .bind(
       crypto.randomUUID(),
@@ -49,6 +52,7 @@ async function contribute(request: Request, env: CatalogEnv, userId: string) {
       new Date().toISOString(),
       name,
       name.toLowerCase(),
+      key,
     )
     .run();
   return new Response(null, { status: 202 });

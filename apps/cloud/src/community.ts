@@ -10,9 +10,6 @@ import {
 import { Schema } from "effect";
 import type { CatalogEnv } from "./catalog.ts";
 
-export const contributionKey = (owner: string, digest: string) =>
-  "pending/" + encodeURIComponent(owner) + "/" + digest;
-export const modelKey = (digest: string) => contributionKey("intelfy:models", digest);
 const decodeNative = Schema.decodeUnknownSync(Schema.fromJsonString(NativeVfx));
 
 const pageSize = 12;
@@ -35,10 +32,10 @@ type Row = Omit<CommunityItem, "mine" | "favorite" | "reported" | "sourceUrl" | 
   reported: number | null;
 };
 
-function item({ sourceUrl, nativeVfx, ...row }: Row): CommunityItem {
+function item({ sourceUrl, nativeVfx, ...row }: Row, review = false): CommunityItem {
   return {
     ...row,
-    ...(sourceUrl && { sourceUrl }),
+    ...(review && sourceUrl && { sourceUrl }),
     ...(nativeVfx && { nativeVfx: decodeNative(nativeVfx) }),
     mine: !!row.mine,
     favorite: !!row.favorite,
@@ -71,7 +68,7 @@ async function browse(db: D1Database, user: string, canReview: boolean, query: C
     )
     .all<Row>();
   return Response.json({
-    items: results.slice(0, pageSize).map(item),
+    items: results.slice(0, pageSize).map((row) => item(row, query.collection === "review")),
     nextOffset: results.length > pageSize ? query.offset + pageSize : null,
     canReview,
   } satisfies CommunityPage);
@@ -144,17 +141,16 @@ async function file(
   importing: boolean,
 ) {
   const row = await env.CATALOG.prepare(
-    `${selectItem}, c.owner, a.used ${fromItem} WHERE c.id=?3
+    `${selectItem}, c.owner, c.objectKey, a.used ${fromItem} WHERE c.id=?3
      AND (c.status='approved' OR (?4 AND (c.owner=?1 OR (?2 AND c.status='pending'))))`,
   )
     .bind(user, Number(canReview), id, Number(!importing))
-    .first<Row & { owner: string; used: number | null }>();
+    .first<Row & { owner: string; objectKey: string | null; used: number | null }>();
   if (!row) return new Response(null, { status: 404 });
-  const { owner, used, ...metadata } = row;
+  const { owner, objectKey, used, ...metadata } = row;
+  const legacyOwner = metadata.mime === rbxmMime ? "intelfy:models" : owner;
   const data = await env.CONTRIBUTIONS.get(
-    metadata.mime === rbxmMime
-      ? modelKey(metadata.sha256)
-      : contributionKey(owner, metadata.sha256),
+    objectKey ?? `pending/${encodeURIComponent(legacyOwner)}/${metadata.sha256}`,
   );
   if (!data || data.size !== metadata.bytes) return new Response(null, { status: 404 });
   if (importing) {
