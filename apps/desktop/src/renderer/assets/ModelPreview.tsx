@@ -10,7 +10,13 @@ const loadScene = () => import("./modelScene.ts");
 
 type Viewer = Awaited<ReturnType<typeof mountModel>>;
 
-export function ModelPreview({ sample, file }: { sample: AssetSample; file: AssetsApi["file"] }) {
+export function ModelPreview({
+  sample,
+  file,
+}: {
+  sample: Pick<AssetSample, "id" | "name" | "generator" | "preview">;
+  file: AssetsApi["file"];
+}) {
   const t = useMessages();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [viewer, setViewer] = useState<Viewer>();

@@ -8,6 +8,8 @@ import {
   stripeWebhookPath,
   telemetryRateLimit,
   authRateLimit,
+  assetRateLimit,
+  previewRateLimit,
   testTurnstile,
 } from "./runtime.ts";
 import { declareMonitors } from "./src/monitoring.ts";
@@ -136,6 +138,23 @@ export default Alchemy.Stack(
       name: databaseName(stage),
       migrations,
     });
+    const CATALOG = yield* Cloudflare.D1.Database("Catalog", {
+      name: `rofoundry-catalog-${stage}`,
+      migrations: "./catalog",
+    });
+    const CONTRIBUTIONS = yield* Cloudflare.R2.Bucket("Contributions", {
+      name: `rofoundry-contributions-${stage}`,
+    });
+    if (stage === "prod") {
+      yield* Cloudflare.Worker("References", {
+        name: `rofoundry-references-${stage}`,
+        main: "./src/virality.ts",
+        compatibility,
+        workersDev: false,
+        crons: ["*/5 * * * *"],
+        env: { CATALOG, CONTRIBUTIONS },
+      });
+    }
     // The release workflow writes installers and update feeds here, and every build reads them
     // on the downloads host. The bucket outlives the stack so installed builds keep updating.
     if (stage === "prod") {
@@ -171,6 +190,10 @@ export default Alchemy.Stack(
         ...(yield* licenseBindings),
         EMAIL_PROVIDER: provider,
         DB,
+        CATALOG,
+        CONTRIBUTIONS,
+        ASSET_RATE_LIMIT: Cloudflare.RateLimit("ASSET_RATE_LIMIT", assetRateLimit),
+        PREVIEW_RATE_LIMIT: Cloudflare.RateLimit("PREVIEW_RATE_LIMIT", previewRateLimit),
         TELEMETRY_RATE_LIMIT: Cloudflare.RateLimit("TELEMETRY_RATE_LIMIT", telemetryRateLimit),
         AUTH_RATE_LIMIT: Cloudflare.RateLimit("AUTH_RATE_LIMIT", authRateLimit),
       },

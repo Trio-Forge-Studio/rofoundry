@@ -8,6 +8,8 @@ import {
   licenseKeyPair,
   migrations,
   authRateLimit,
+  assetRateLimit,
+  previewRateLimit,
   telemetryRateLimit,
   testTurnstile,
 } from "./runtime.ts";
@@ -75,6 +77,7 @@ export async function startLocal(
   traces: TraceEnv = {},
   site = localSite,
   stripe?: LocalStripe,
+  resourcePersistencePath?: string,
 ) {
   const key = crypto.randomUUID();
   // Each local Worker signs licenses with its own key. `licenseKey` is what a hub build pins.
@@ -126,6 +129,7 @@ export async function startLocal(
   const host = "127.0.0.1";
   const port = await localPort();
   const worker = new Miniflare({
+    ...(resourcePersistencePath && { resourcePersistencePath }),
     host,
     port,
     workers: [
@@ -167,6 +171,18 @@ export async function startLocal(
                 }
               : {}),
             DB: { type: "d1", id: "auth" },
+            CATALOG: { type: "d1", id: "catalog" },
+            CONTRIBUTIONS: { type: "r2", name: "contributions" },
+            ASSET_RATE_LIMIT: {
+              type: "rate-limit",
+              namespace: assetRateLimit.namespaceId,
+              simple: assetRateLimit.simple,
+            },
+            PREVIEW_RATE_LIMIT: {
+              type: "rate-limit",
+              namespace: previewRateLimit.namespaceId,
+              simple: previewRateLimit.simple,
+            },
             TELEMETRY_RATE_LIMIT: {
               type: "rate-limit",
               namespace: telemetryRateLimit.namespaceId,
@@ -194,24 +210,27 @@ export async function startLocal(
     ],
   });
   try {
-    const db = await worker.getD1Database("DB");
-    const executor = makeD1MigrationExecutor((sql) =>
-      Effect.tryPromise({
-        try: async () => ({
-          result: await db.batch(
-            splitSqliteStatements(sql).map((statement) => db.prepare(statement)),
-          ),
+    const migrate = async (binding: string, directory: string) => {
+      const db = await worker.getD1Database(binding);
+      const executor = makeD1MigrationExecutor((sql) =>
+        Effect.tryPromise({
+          try: async () => ({
+            result: await db.batch(
+              splitSqliteStatements(sql).map((statement) => db.prepare(statement)),
+            ),
+          }),
+          catch: (cause) => new MigrationError({ message: "Local D1 query failed", cause }),
         }),
-        catch: (cause) => new MigrationError({ message: "Local D1 query failed", cause }),
-      }),
-    );
-    await Effect.runPromise(
-      runMigrations({
-        input: normalizeMigrationsInput(resolve(import.meta.dirname, migrations)),
-        stamped: {},
-        withExecutor: (apply) => apply(executor),
-      }).pipe(Effect.provide(PlatformServices)),
-    );
+      );
+      await Effect.runPromise(
+        runMigrations({
+          input: normalizeMigrationsInput(resolve(import.meta.dirname, directory)),
+          stamped: {},
+          withExecutor: (apply) => apply(executor),
+        }).pipe(Effect.provide(PlatformServices)),
+      );
+    };
+    await Promise.all([migrate("DB", migrations), migrate("CATALOG", "./catalog")]);
     return Object.assign(worker, { licenseKey: license.publicKey });
   } catch (error) {
     await worker.dispose();
@@ -220,6 +239,8 @@ export async function startLocal(
 }
 
 if (import.meta.main) {
+  const seed = process.argv.includes("--seed-only");
+  const community = seed || process.argv.includes("--community");
   const worker = await startLocal(
     process.env.BETTER_AUTH_SECRET || crypto.randomUUID(),
     process.env.EMAIL_FROM || "local@example.com",
@@ -233,7 +254,29 @@ if (import.meta.main) {
         }
       : {},
     process.env.SITE_URL,
+    undefined,
+    community ? resolve(import.meta.dirname, "../../.rofoundry/community-cloud") : undefined,
   );
-  console.log("Local Worker", (await worker.ready).origin);
-  console.log("License key", worker.licenseKey);
+  if (seed) {
+    const { refresh } = await import("./src/virality.ts");
+    const db = await worker.getD1Database("CATALOG");
+    const bucket = await worker.getR2Bucket("CONTRIBUTIONS");
+    try {
+      await refresh(db, bucket, Date.now());
+      console.log(
+        (
+          await db
+            .prepare(
+              "SELECT r.kind, c.mime, c.status, count(*) AS files, sum(c.bytes) AS bytes FROM contribution c JOIN reference r ON c.id IN (r.contributionId, r.modelId) WHERE c.status <> 'withdrawn' GROUP BY r.kind, c.mime, c.status",
+            )
+            .all()
+        ).results,
+      );
+    } finally {
+      await worker.dispose();
+    }
+  } else {
+    console.log("Local Worker", (await worker.ready).origin);
+    console.log("License key", worker.licenseKey);
+  }
 }

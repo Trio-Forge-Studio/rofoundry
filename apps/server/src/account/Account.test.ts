@@ -4,6 +4,7 @@ import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { clientId, make, type SessionStore, userAgent } from "./Account.ts";
+import { referenceTool } from "../assets/AssetTools.ts";
 
 const origin = "https://api.example.test";
 const user = { id: "u1", email: "ada@example.test", name: "Ada" };
@@ -17,6 +18,39 @@ function memory(initial: string | null = null) {
   };
   return { state, store };
 }
+
+it.effect("reference searches send the query and keep account credentials out of the result", () =>
+  Effect.gen(function* () {
+    const workspace = { threadId: "private-thread", folder: "private-folder" };
+    const query = { kind: "thumbnail", query: "Pets & collection" };
+    const { store, state } = memory();
+    const result = {
+      source: "Intelfy",
+      results: [
+        {
+          title: "Pets",
+          kind: "thumbnail",
+          url: "https://intelfy.co/test.png",
+          tags: "Pets",
+          observed: 1,
+        },
+      ],
+    };
+    const account = make({
+      origin,
+      store,
+      request: async (input, init) => {
+        expect(input).toBe(origin + "/v1/assets/references?kind=thumbnail&q=Pets+%26+collection");
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer good");
+        return Response.json({ ...result, extra: "unexpected" });
+      },
+    });
+    const tool = referenceTool(account.references);
+    expect((yield* tool.run(workspace, query)).isError).toBe(true);
+    state.token = "good";
+    expect(yield* tool.run(workspace, query)).toEqual({ structuredContent: result });
+  }),
+);
 
 function worker(tokenReplies: Response[] = []) {
   const calls: { path: string; body: unknown; headers: Headers }[] = [];

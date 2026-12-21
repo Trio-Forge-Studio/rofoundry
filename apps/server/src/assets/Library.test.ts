@@ -1,13 +1,22 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AssetRequest, ProjectId, ThreadId, type Asset } from "@rofoundry/contracts";
+import {
+  AssetRequest,
+  ProjectId,
+  ThreadId,
+  ThreadError,
+  type Asset,
+  type CommunityItem,
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { agentCatalog } from "../providers/Providers.ts";
 import { make } from "./Library.ts";
+import { encodePng } from "./ImagePng.ts";
+import { validateCommunityFile } from "./CommunityFile.ts";
 
 const run = Effect.runPromise;
 const request = { kind: "icon", generator: "local", prompt: "Rising tide", count: 1 } as const;
@@ -16,10 +25,12 @@ async function setup() {
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
   const upload = vi.fn(async () => "2345");
+  const contribute = vi.fn(() => Effect.void);
   const restart = () =>
     make(home, {
       catalog: agentCatalog(),
       upload,
+      contribute,
       generate: async (_generator, input) => ({
         bytes: Buffer.from(String(input.seed)),
         name: "Tide",
@@ -47,8 +58,144 @@ async function setup() {
     const saved = await run(store.save([{ sampleId: samples[0]!.id, name: "Tide" }]));
     return saved[0]!;
   }
-  return { projectId, store, hub, scope, upload, restart, draft, propose };
+  return { projectId, store, hub, scope, upload, restart, draft, propose, contribute };
 }
+
+const png = encodePng({ width: 1, height: 1, pixels: Uint8Array.of(1, 2, 3, 255) });
+function community(data: Buffer = png): CommunityItem {
+  return {
+    id: randomUUID(),
+    kind: "icon",
+    name: "Shell",
+    tags: "",
+    mime: "image/png",
+    bytes: data.length,
+    sha256: createHash("sha256").update(data).digest("hex"),
+    createdAt: new Date().toISOString(),
+    status: "approved",
+    mine: false,
+    favorite: false,
+    reported: false,
+    uses: 0,
+  };
+}
+
+it("keeps a single community copy per project through concurrent imports, acceptance and restart", async () => {
+  const { store, projectId, restart, contribute, propose, hub } = await setup();
+  const item = community();
+  const [asset, duplicate] = await Promise.all([
+    run(store.importCommunity(item, png)),
+    run(store.importCommunity(item, png)),
+  ]);
+  expect(asset).toEqual(duplicate);
+  expect(asset.id).not.toBe(item.id);
+  const revision = asset.revisions[0];
+  expect(revision).toMatchObject({
+    communityId: item.id,
+    generator: "community",
+    status: "draft",
+    version: 1,
+  });
+  expect(revision.preview).toMatch(/^data:image\/png/);
+  expect(revision.robloxId).toBeUndefined();
+  await run(store.accept(propose(asset), true));
+  expect(contribute).not.toHaveBeenCalled();
+  const reopened = restart().forProject(projectId);
+  const again = await run(reopened.importCommunity(item, png));
+  expect(again.id).toBe(asset.id);
+  expect(again.revisions[0].status).toBe("accepted");
+  expect(await run(reopened.list)).toEqual([again]);
+  expect(await run(reopened.file(revision.id))).toEqual({
+    mime: item.mime,
+    data: png.toString("base64"),
+  });
+  const threadId = ThreadId.make(randomUUID());
+  const other = await run(
+    hub.forProject(ProjectId.make(randomUUID())).importCommunity(item, png, threadId),
+  );
+  expect(other.id).not.toBe(asset.id);
+  expect(other.revisions[0]).toMatchObject({ status: "review", threadId });
+});
+
+it("rejects truncated Roblox models even with a matching digest", async () => {
+  const { store } = await setup();
+  const data = Buffer.from(
+    "3c726f626c6f782189ff0d0a1a0a000001000000010000000000000000000000494e5354",
+    "hex",
+  );
+  const item: CommunityItem = {
+    ...community(data),
+    kind: "model",
+    mime: "application/x-roblox-model",
+    nativeVfx: { module: "RainFX", preset: 12 },
+  };
+  await expect(run(store.importCommunity(item, data))).rejects.toBeInstanceOf(ThreadError);
+  expect(await run(store.list)).toEqual([]);
+});
+
+it("rejects unapproved, damaged, and mislabeled files before saving", async () => {
+  const { store } = await setup();
+  const item = community();
+  const invalid: CommunityItem[] = [
+    { ...item, status: "pending" },
+    { ...item, bytes: 1 },
+    { ...item, sha256: "0".repeat(64) },
+    { ...item, kind: "sound" },
+    { ...item, mime: "audio/mpeg" },
+  ];
+  await Promise.all(
+    invalid.map((bad) =>
+      expect(run(store.importCommunity(bad, png))).rejects.toBeInstanceOf(ThreadError),
+    ),
+  );
+  const script = Buffer.from("print(1)");
+  await expect(run(store.importCommunity(community(script), script))).rejects.toBeInstanceOf(
+    ThreadError,
+  );
+  expect(await run(store.list)).toEqual([]);
+});
+
+it("checks GLB chunk boundaries and rejects external resources or scripts", () => {
+  function glb(extra: object) {
+    const json = JSON.stringify({ asset: { version: "2.0" }, ...extra });
+    const data = Buffer.alloc(20 + Math.ceil(json.length / 4) * 4, 32);
+    data.write("glTF");
+    data.writeUInt32LE(2, 4);
+    data.writeUInt32LE(data.length, 8);
+    data.writeUInt32LE(data.length - 20, 12);
+    data.write("JSON" + json, 16);
+    return data;
+  }
+  const validate = (data: Buffer) =>
+    validateCommunityFile({ ...community(data), kind: "model", mime: "model/gltf-binary" }, data);
+  validate(glb({}));
+  for (const data of [
+    glb({}).subarray(0, -1),
+    glb({ buffers: [{ uri: "../local" }] }),
+    glb({ images: [{ uri: "https://example.com/image" }] }),
+    glb({ script: "print(1)" }),
+  ])
+    expect(() => validate(data)).toThrow(ThreadError);
+});
+
+it("contributes only newly accepted, eligible files when sharing is enabled", async () => {
+  const { store, draft, propose, contribute } = await setup();
+  const privateAsset = await draft();
+  await run(store.accept(propose(privateAsset), false));
+  const [sample] = await run(
+    store.generate({ ...request, reference: privateAsset.revisions[0].id }),
+  );
+  const [variation] = await run(store.save([{ sampleId: sample!.id, name: "Variation" }]));
+  await run(store.accept(propose(variation!), true));
+  const asset = await draft();
+  expect(contribute).not.toHaveBeenCalled();
+  await run(store.accept(propose(asset), true));
+  await expect(run(store.accept(propose(asset), true))).rejects.toThrow(/already accepted/);
+  expect(contribute).toHaveBeenCalledExactlyOnceWith(
+    { ...asset.revisions[0], status: "accepted" },
+    Buffer.from(String(asset.revisions[0].seed)),
+  );
+});
 
 it("loads a catalog with a saved Meshy model after restart", async () => {
   const { draft, scope, restart, projectId } = await setup();

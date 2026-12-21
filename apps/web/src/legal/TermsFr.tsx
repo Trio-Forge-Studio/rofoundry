@@ -70,8 +70,12 @@ export function TermsFr() {
       <h2>Vos jeux et contenus</h2>
       <p>
         Les jeux, le code, les prompts, les ressources et les autres contenus que vous créez avec
-        Rofoundry vous appartiennent. Nous ne les recevons pas et ne revendiquons aucun droit sur
-        eux.
+        Rofoundry vous appartiennent. Sauf si vous désactivez les contributions automatiques dans
+        les paramètres, nous recevons une copie des ressources admissibles que vous acceptez pour
+        examiner leur ajout à la bibliothèque communautaire. Les autres titulaires d’une licence
+        peuvent importer les contributions approuvées dans leurs projets. Le retrait d’une
+        contribution laisse les copies déjà importées dans ces projets. Nous ne revendiquons aucun
+        droit de propriété sur vos contributions.
       </p>
       <p>
         Rofoundry fonctionne avec des services que vous connectez sous vos propres comptes et clés,

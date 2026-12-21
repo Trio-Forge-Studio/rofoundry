@@ -6,7 +6,14 @@ import {
   type AccountSignInStep,
   type AccountStatus,
   AccountUser,
+  type AssetRevision,
 } from "@rofoundry/contracts";
+import {
+  contributionPath,
+  referencePath,
+  type ReferenceQuery,
+  References,
+} from "@rofoundry/contracts/cloud";
 import { CloudSessionReply, type CloudSessionRequest } from "@rofoundry/contracts/ipc";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -16,6 +23,7 @@ import * as Stream from "effect/Stream";
 import { host, inLinuxEngine } from "../wsl/Channel.ts";
 import { appVersion } from "../telemetry/config.ts";
 import { openUrl } from "./Browser.ts";
+import { communityLibrary } from "../assets/Community.ts";
 
 export const clientId = "rofoundry-desktop";
 const fail = (reason: AccountFailure) => new AccountError({ reason });
@@ -168,6 +176,53 @@ export function make({
   });
 
   return {
+    community: communityLibrary(
+      Effect.fnUntraced(function* (path, input) {
+        if (!origin || !store) return yield* fail("unavailable");
+        const token = yield* store.read;
+        if (!token) return yield* fail("denied");
+        return yield* send(path, {
+          headers: {
+            authorization: "Bearer " + token,
+            ...(input && { "content-type": "application/json" }),
+          },
+          ...(input && { method: "POST", body: JSON.stringify(input) }),
+        });
+      }),
+    ),
+    references: Effect.fn("Account.references")(function* ({
+      kind,
+      query,
+    }: typeof ReferenceQuery.Type) {
+      if (!origin || !store) return yield* fail("unavailable");
+      const token = yield* store.read;
+      if (!token) return yield* fail("denied");
+      const response = yield* send(
+        referencePath + "?" + new URLSearchParams({ kind, q: query }).toString(),
+        {
+          headers: { authorization: "Bearer " + token },
+        },
+      );
+      if (response.status === 401 || response.status === 403) return yield* fail("denied");
+      if (!response.ok) return yield* fail("failed");
+      return yield* read(References, yield* body(response));
+    }),
+    contribute: Effect.fn("Account.contribute")(function* (revision: AssetRevision, data: Buffer) {
+      if (!origin || !store) return;
+      const token = yield* store.read;
+      if (!token) return;
+      const response = yield* send(contributionPath, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + token,
+          "content-type": revision.mime,
+          "x-asset-kind": revision.kind,
+          "x-asset-sha256": revision.sha256,
+        },
+        body: new Uint8Array(data),
+      });
+      yield* response.ok ? Effect.void : Effect.fail(fail("failed"));
+    }),
     status: Effect.gen(function* (): Effect.fn.Return<AccountStatus, AccountError> {
       if (!origin || !store) return { state: "unavailable" };
       const token = yield* store.read;

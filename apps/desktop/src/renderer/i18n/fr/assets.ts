@@ -9,6 +9,7 @@ export const assets = {
     music: "Musique",
   },
   generators: {
+    community: "Communauté",
     local: "Préréglage local",
     chatgpt: "GPT Image · Abonnement ChatGPT",
     openai: "GPT Image · Clé API",
@@ -16,6 +17,56 @@ export const assets = {
     blender: "Blender",
     meshy: "Meshy",
     elevenlabs: "ElevenLabs",
+  },
+  community: {
+    collections: {
+      community: "Communauté",
+      favorites: "Favoris",
+      mine: "Mes contributions",
+      review: "Modération",
+    },
+    status: {
+      pending: "En attente",
+      approved: "Approuvé",
+      rejected: "Refusé",
+      withdrawn: "Retiré",
+    },
+    empty: {
+      community: "Aucune ressource de la communauté n’a encore été approuvée.",
+      favorites: "Ajoutez une ressource de la communauté à vos favoris pour la retrouver ici.",
+      mine: "Vous n’avez encore partagé aucune ressource.",
+      review: "Aucune contribution ni aucun signalement à examiner.",
+    },
+    search: "Rechercher par nom ou mot-clé",
+    sort: "Trier par",
+    recent: "Plus récents",
+    popular: "Plus populaires",
+    previous: "Page précédente",
+    next: "Page suivante",
+    page: (number: number) => `Page ${number}`,
+    uses: (count: number, tag: string) =>
+      `${count.toLocaleString(tag)} ${count > 1 ? "importations" : "importation"}`,
+    add: "Ajouter au projet",
+    open: "Ouvrir dans le projet",
+    destination: (name: string) =>
+      `Ajoute un brouillon à « ${name} ». L’envoi à Roblox se fait séparément.`,
+    report: "Signaler",
+    reported: "Signalé",
+    withdraw: "Retirer",
+    confirm: {
+      report: "Envoyer cette ressource à l’équipe de modération pour examen ?",
+      withdraw:
+        "Retirer cette contribution ? Les personnes qui l’ont déjà importée conserveront leur copie.",
+      reject: "Refuser cette ressource et l’exclure de la bibliothèque de la communauté ?",
+    },
+    publicName: "Nom public",
+    tags: "Mots-clés",
+    rights:
+      "J’ai examiné le contenu et vérifié que les créateurs ont le droit de réutiliser cette ressource.",
+    approve: "Approuver",
+    resolve: "Classer les signalements",
+    reject: "Refuser",
+    own: "Un autre membre de l’équipe de modération doit examiner votre contribution.",
   },
   filters: {
     all: "Tout",
@@ -79,12 +130,20 @@ export const assets = {
   latest: "Dernière version",
   upload: "Importer sur Roblox",
   previousRevision: "Vous consultez une version antérieure.",
+  contributeNote:
+    "Accepter envoie aussi ce fichier à Rofoundry pour que la communauté puisse le réutiliser. Désactivez les contributions automatiques dans Paramètres → Général → Confidentialité. L’importation sur Roblox reste séparée.",
   acceptNote:
     "La version acceptée reste dans la bibliothèque locale. L’importation sur Roblox se fait séparément.",
   revisions: "Versions",
   operationFailed: "L’opération sur la ressource a échoué.",
   userId: "Identifiant de l’utilisateur Roblox",
   groupId: "Identifiant du groupe Roblox",
+  vfxPreset: "Préréglage",
+  vfxWarning:
+    "Ce modèle Roblox peut contenir des scripts. Examinez-les avant utilisation. Rofoundry conserve le fichier RBXM dans la bibliothèque du projet sans l’exécuter.",
+  inspectVfx: "Télécharger le RBXM pour examen",
+  vfxReview:
+    "J’ai examiné le modèle et ses scripts et vérifié que les créateurs ont le droit de le réutiliser.",
   requireModel: "Roblox exige un modèle au format FBX.",
   requireAudio: "Roblox exige un fichier MP3.",
   favorite: (name: string, favorite: boolean) =>

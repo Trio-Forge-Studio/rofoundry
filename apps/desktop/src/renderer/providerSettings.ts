@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   AgentModels,
   type AgentModelSettings,
+  type AssetSourcing,
   type FollowUp,
   type Provider,
   type Model,
@@ -65,6 +66,9 @@ export function setTextModel(textModel: TextModel | undefined) {
 export function setCleanupModel(cleanupModel: TextModel | undefined) {
   save({ ...prefs, cleanupModel });
 }
+export function setAssetSourcing(assetSourcing: AssetSourcing) {
+  save({ ...prefs, assetSourcing });
+}
 export function setScriptModel(scriptModel: TextModel | undefined, models?: readonly Model[]) {
   const provider = scriptModel?.provider;
   save({
@@ -93,6 +97,7 @@ export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
   const update = Effect.suspend(() =>
     sync({
       continueAfterRestart: prefs.continueAfterRestart ?? true,
+      assetSourcing: prefs.assetSourcing ?? "hybrid",
       providers: access(prefs),
       textModel: availableTextModel(prefs),
       scriptModel: availableScriptModel(prefs),

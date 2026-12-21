@@ -33,9 +33,25 @@ export function PrivacyEn() {
       <h2>What stays on your computer</h2>
       <p>
         Rofoundry runs on your computer. Your projects, game code, prompts, agent conversations and
-        generated assets are stored there and are not sent to us. Your settings, your sign-in
-        session, your license and the API keys you enter are stored there too, and the session,
-        license and keys are encrypted with your operating system’s protected storage.
+        generated assets are stored there. Your settings, your sign-in session, your license and the
+        API keys you enter are stored there too, and the session, license and keys are encrypted
+        with your operating system’s protected storage.
+      </p>
+      <p>
+        <strong>Community assets.</strong> By default, when you accept a generated icon, image,
+        model or sound effect, the app sends us a copy to consider for the community library. We
+        store the file, its type and its checksum under your account in Cloudflare R2. The upload
+        excludes the generation prompt and project details. We exclude thumbnails, music and assets
+        made with a reference file. To stop future contributions from this desktop profile, turn on
+        “Disable automatic asset contributions” in Settings → General → Privacy. This does not
+        remove earlier contributions. We associate favorites, reports and import requests with your
+        account. Other licensed users can preview and download approved files. You can withdraw a
+        pending or approved file under My contributions. Withdrawal stops new community downloads
+        and leaves existing project copies in place.
+      </p>
+      <p>
+        <strong>Reference searches.</strong> When an agent searches our catalog, we receive the
+        search terms and category. We search our own index without forwarding the query to Intelfy.
       </p>
       <p>
         When you use a feature that needs another service, the app sends the data that feature needs
@@ -149,9 +165,8 @@ export function PrivacyEn() {
       </p>
       <h3>No AI training</h3>
       <p>
-        We do not receive your prompts, code or game content, and we do not use your personal
-        information to train AI models. The providers you connect have their own policies on how
-        they use what you send them.
+        We do not use your personal information to train AI models. The providers you connect have
+        their own policies on how they use what you send them.
       </p>
 
       <h2>Who we share it with</h2>

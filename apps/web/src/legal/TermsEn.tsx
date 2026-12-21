@@ -60,8 +60,11 @@ export function TermsEn() {
 
       <h2>Your games and content</h2>
       <p>
-        You own the games, code, prompts, assets and other content you make with Rofoundry. We do
-        not receive them and claim no rights in them.
+        You own the games, code, prompts, assets and other content you make with Rofoundry. We
+        receive copies of eligible assets you accept for community review unless you disable
+        automatic asset contributions in Settings. Other licensed users can download approved
+        contributions into their projects. Withdrawing a contribution leaves existing copies in
+        those projects. We claim no ownership of your contributions.
       </p>
       <p>
         Rofoundry works with services you connect under your own accounts and keys, such as coding

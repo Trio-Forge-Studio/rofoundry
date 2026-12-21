@@ -10,6 +10,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Select } from "../ui/select.tsx";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
+import { Community } from "./Community.tsx";
 import { Creator } from "./Creator.tsx";
 import { emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
 import { useAssets } from "./useAssets.ts";
@@ -21,7 +22,11 @@ const StoryViewer = lazy(() => import("./StoryViewer.tsx"));
 type CatalogView = {
   filters: CatalogFilters;
   layout: "grid" | "list";
-  selection: { id: string; version: number | null } | { threadId: ThreadId; story: string } | null;
+  selection:
+    | { id: string; version: number | null }
+    | { threadId: ThreadId; story: string }
+    | { community: true }
+    | null;
   worktree: ThreadId | null;
   start: CreatorStart | null;
   nonce: number;
@@ -63,7 +68,8 @@ export function ProjectAssets({
   const api = useAssets(project.id);
   const [catalog, setCatalog] = useAtom(catalogView(project.id));
   const { filters, layout, selection, start, notice } = catalog;
-  const ui = filters.kind === "ui";
+  const community = selection && "community" in selection;
+  const ui = !community && filters.kind === "ui";
   const matching = ui ? [] : filterAssets(api.assets, filters);
   const awaitingReview = api.assets.filter(
     (asset) => asset.revisions[0].status === "review",
@@ -119,7 +125,7 @@ export function ProjectAssets({
       <header className="m5-project-toolbar">
         <div className="m5-project-toolbar-start">
           {view === "assets" &&
-            (creating || selected || preview ? (
+            (creating || selected || preview || community ? (
               <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>
                 <ArrowLeft size={15} /> {t.projects.catalog}
               </button>
@@ -187,7 +193,7 @@ export function ProjectAssets({
               />
             </>
           )}
-          {view === "assets" && !creating && !ui && (
+          {view === "assets" && !creating && !ui && !community && (
             <button
               type="button"
               className="primary"
@@ -203,7 +209,21 @@ export function ProjectAssets({
       <Tabs.Panel value="assets" keepMounted className="m5-assets-panel">
         {view === "assets" &&
           !creating &&
-          (preview ? (
+          (community ? (
+            <Community
+              key={project.id}
+              api={api}
+              projectName={project.name}
+              onImported={(id) =>
+                setCatalog((state) => ({
+                  ...state,
+                  filters: emptyFilters,
+                  notice: "",
+                  selection: { id, version: null },
+                }))
+              }
+            />
+          ) : preview ? (
             <Suspense
               fallback={
                 <p className="m5-catalog-empty" role="status">
@@ -242,6 +262,9 @@ export function ProjectAssets({
               onLayout={(next) => setCatalog((state) => ({ ...state, layout: next }))}
               onOpen={(id) =>
                 setCatalog((state) => ({ ...state, selection: { id, version: null } }))
+              }
+              onCommunity={() =>
+                setCatalog((state) => ({ ...state, selection: { community: true } }))
               }
               notice={
                 typeof notice === "number"

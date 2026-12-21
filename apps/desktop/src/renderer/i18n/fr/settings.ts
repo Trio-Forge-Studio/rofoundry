@@ -21,6 +21,9 @@ export const settings = {
   noResults: "Aucun paramètre trouvé.",
   notifications: "Notifications",
   privacyTitle: "Confidentialité",
+  disableContributions: "Désactiver les contributions automatiques de ressources",
+  contributionsHint:
+    "Par défaut, quand vous acceptez une icône, une image, un modèle ou un effet sonore généré, Rofoundry reçoit le fichier pour examiner son ajout à la bibliothèque communautaire. Les créations issues d’une référence restent privées. Activez cette option pour arrêter les prochains envois depuis ce profil de l’application.",
   general: { language: "Langue", system: "Langue du système" },
   title: "Paramètres",
   close: "Fermer",
@@ -44,6 +47,20 @@ export const settings = {
   textHint: "Nomme les discussions et les arbres de travail.",
   scriptModel: "Modèle 3D",
   scriptHint: "Laissez vide pour utiliser les préréglages hors ligne de Blender.",
+  assetSourcing: "Comment les agents obtiennent les ressources",
+  sourcingOptions: {
+    catalog: "Recherche uniquement",
+    hybrid: "Hybride",
+    generate: "Génération uniquement",
+  },
+  sourcingHints: {
+    catalog:
+      "Les agents peuvent consulter le catalogue communautaire mais ne peuvent rien générer, pas même des miniatures ou de la musique.",
+    hybrid:
+      "Les agents recherchent d’abord les icônes, images, modèles et effets sonores dans le catalogue communautaire, puis génèrent des ressources si nécessaire.",
+    generate: "Les agents génèrent les ressources sans consulter le catalogue communautaire.",
+  },
+  manualCreation: "Vous pouvez toujours créer des ressources manuellement.",
   suggest: "Suggérer la prochaine instruction",
   suggestHint:
     "Chaque suggestion utilise une requête supplémentaire. Appuyez sur Tab pour l’accepter.",

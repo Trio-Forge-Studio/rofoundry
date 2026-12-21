@@ -1,14 +1,9 @@
 import { useMessages } from "../i18n/runtime.ts";
 import { Menu } from "@base-ui/react/menu";
-import { RegistryContext } from "@effect/atom-react";
-import type {
-  Asset,
-  AssetFile,
-  AssetRevision,
-  Project,
-  ProjectId,
-  ThreadId,
-} from "@rofoundry/contracts";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { canContribute, rbxmMime } from "@rofoundry/contracts";
+import { contributionsDisabled } from "./contributions.ts";
+import type { Asset, AssetRevision, Project, ProjectId, ThreadId } from "@rofoundry/contracts";
 import { TargetId } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
@@ -18,6 +13,7 @@ import {
   ChevronRight,
   CircleCheck,
   Download,
+  Globe,
   LayoutGrid,
   List,
   MessagesSquare,
@@ -32,6 +28,7 @@ import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "r
 import { Modal } from "../Dialogs.tsx";
 import {
   downloadName,
+  downloadFile,
   emptyFilters,
   filterAssets,
   formats,
@@ -44,6 +41,7 @@ import {
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import type { AssetsApi } from "./useAssets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
+import { NativeVfxInfo } from "./NativeVfxInfo.tsx";
 import { ModelPreview } from "./ModelPreview.tsx";
 import { Select } from "../ui/select.tsx";
 import { OriginalImage } from "./OriginalImage.tsx";
@@ -161,6 +159,7 @@ export function Catalog({
   onFilters,
   onLayout,
   onOpen,
+  onCommunity,
   notice,
   onDismissNotice,
 }: {
@@ -173,6 +172,7 @@ export function Catalog({
   onFilters: (filters: CatalogFilters) => void;
   onLayout: (layout: "grid" | "list") => void;
   onOpen: (id: string) => void;
+  onCommunity: () => void;
   notice: string;
   onDismissNotice: () => void;
 }) {
@@ -213,6 +213,14 @@ export function Catalog({
         ))}
       </div>
       <div className="m5-catalog-controls">
+        <button
+          type="button"
+          className="m5-catalog-button community-entry"
+          aria-label={t.assets.community.collections.community}
+          onClick={onCommunity}
+        >
+          <Globe size={15} /> {t.assets.community.collections.community}
+        </button>
         <label className="m5-catalog-search">
           <Search size={14} />
           <input
@@ -363,11 +371,8 @@ export function Catalog({
   );
 }
 
-function assetBlob(file: AssetFile) {
-  return new Blob([Uint8Array.fromBase64(file.data)], { type: file.mime });
-}
-
 function RevisionPreview({ revision, api }: { revision: AssetRevision; api: AssetsApi }) {
+  if (revision.mime === rbxmMime) return <NativeVfxInfo asset={revision} />;
   if (revision.kind === "model") return <ModelPreview sample={revision} file={api.file} />;
   if (revision.kind === "music" || revision.kind === "sound") {
     return <AudioPlayer sample={revision} file={api.file} label={`v${revision.version}`} />;
@@ -516,13 +521,19 @@ function RevisionInfo({
   const [error, setError] = useState("");
   const { status, threadId } = revision;
   const canAccept = current && (status === "review" || status === "draft");
+  const contribute = !useAtomValue(contributionsDisabled) && canContribute(revision);
   const supported = robloxFormatSupported(revision.mime);
   const date = new Date(revision.createdAt);
   const created = Number.isNaN(date.valueOf()) ? revision.createdAt : date.toLocaleString(t.tag);
   const generator = t.assets.generators[revision.generator];
-  const source = revision.model.toLowerCase().startsWith(generator.toLowerCase())
-    ? revision.model
-    : [generator, revision.model].filter(Boolean).join(" · ");
+  const imported = revision.generator === "community";
+  const source = imported
+    ? revision.sourceUrl
+      ? "Intelfy"
+      : generator
+    : revision.model.toLowerCase().startsWith(generator.toLowerCase())
+      ? revision.model
+      : [generator, revision.model].filter(Boolean).join(" · ");
 
   async function run(action: () => Promise<void>) {
     setError("");
@@ -538,12 +549,7 @@ function RevisionInfo({
 
   async function download() {
     const file = await api.file(revision.id);
-    const url = URL.createObjectURL(assetBlob(file));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = downloadName(revision, file.mime);
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    downloadFile(file, downloadName(revision, file.mime));
   }
 
   return (
@@ -567,10 +573,12 @@ function RevisionInfo({
           <dt>{t.assets.created}</dt>
           <dd>{created}</dd>
         </div>
-        <div>
-          <dt>{t.assets.seed}</dt>
-          <dd>{revision.seed}</dd>
-        </div>
+        {!imported && (
+          <div>
+            <dt>{t.assets.seed}</dt>
+            <dd>{revision.seed}</dd>
+          </div>
+        )}
         {revision.robloxId && (
           <div>
             <dt>{t.assets.robloxId}</dt>
@@ -578,10 +586,12 @@ function RevisionInfo({
           </div>
         )}
       </dl>
-      <div className="m5-revision-prompt">
-        <h4>{t.assets.prompt}</h4>
-        <p>{revision.prompt}</p>
-      </div>
+      {!imported && (
+        <div className="m5-revision-prompt">
+          <h4>{t.assets.prompt}</h4>
+          <p>{revision.prompt}</p>
+        </div>
+      )}
       {threadId ? (
         <button
           type="button"
@@ -591,7 +601,7 @@ function RevisionInfo({
           <MessagesSquare size={15} /> {t.assets.sourceThread} <ArrowUpRight size={13} />
         </button>
       ) : (
-        <div className="m5-revision-author">{t.assets.createdByYou}</div>
+        !imported && <div className="m5-revision-author">{t.assets.createdByYou}</div>
       )}
       <div className="m5-revision-actions">
         <button
@@ -602,7 +612,7 @@ function RevisionInfo({
         >
           <Download size={15} /> {t.assets.download}
         </button>
-        {current && (
+        {current && !imported && (
           <button type="button" className="secondary" onClick={onRevise}>
             <RotateCcw size={15} /> {t.assets.revise}
           </button>
@@ -618,7 +628,9 @@ function RevisionInfo({
             className="primary"
             disabled={busy}
             onClick={() =>
-              void run(() => api.accept({ assetId: asset.id, version: revision.version }))
+              void run(() =>
+                api.accept({ assetId: asset.id, version: revision.version }, contribute),
+              )
             }
           >
             <Check size={15} /> {t.assets.accept(revision.version)}
@@ -630,13 +642,17 @@ function RevisionInfo({
           </button>
         )}
       </div>
-      {current && status === "accepted" && !supported && (
+      {current && status === "accepted" && !supported && revision.mime !== rbxmMime && (
         <p className="m5-revision-note">
           {revision.kind === "model" ? t.assets.requireModel : t.assets.requireAudio}
         </p>
       )}
       {!current && <p className="m5-revision-note">{t.assets.previousRevision}</p>}
-      {canAccept && <p className="m5-revision-note">{t.assets.acceptNote}</p>}
+      {canAccept && revision.mime !== rbxmMime && (
+        <p className="m5-revision-note">
+          {contribute ? t.assets.contributeNote : t.assets.acceptNote}
+        </p>
+      )}
       {error && (
         <p className="m5-catalog-error" role="alert">
           {error}

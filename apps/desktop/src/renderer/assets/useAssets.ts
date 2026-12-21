@@ -1,6 +1,14 @@
 import { registry, messagesAtom } from "../i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { Asset, AssetRef, AssetRequest, AssetSave, ProjectId } from "@rofoundry/contracts";
+import type {
+  Asset,
+  AssetRef,
+  AssetRequest,
+  AssetSave,
+  CommunityAction,
+  CommunityQuery,
+  ProjectId,
+} from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -22,8 +30,8 @@ function failure(cause: Cause.Cause<unknown>) {
     : new Error(registry.get(messagesAtom).assets.serviceUnavailable);
 }
 
-async function run<A, E>(request: Effect.Effect<A, E>) {
-  const exit = await Effect.runPromiseExit(request);
+async function run<A, E>(request: Effect.Effect<A, E>, signal?: AbortSignal) {
+  const exit = await Effect.runPromiseExit(request, signal ? { signal } : undefined);
   if (Exit.isFailure(exit)) throw failure(exit.cause);
   return exit.value;
 }
@@ -43,7 +51,15 @@ export function useAssets(projectId: ProjectId) {
       save: async (items: readonly AssetSave[]) => run(rpc().saveAssets({ projectId, items })),
       favorite: async (assetId: string, value: boolean) =>
         run(rpc().favoriteAsset({ projectId, assetId, value })),
-      accept: async (ref: AssetRef) => run(rpc().acceptAsset({ projectId, ...ref })),
+      accept: async (ref: AssetRef, contribute: boolean) =>
+        run(rpc().acceptAsset({ projectId, ...ref, contribute })),
+      community: {
+        browse: async (query: CommunityQuery, signal: AbortSignal) =>
+          run(rpc().communityBrowse(query), signal),
+        file: async (id: string, signal?: AbortSignal) => run(rpc().communityFile({ id }), signal),
+        action: async (input: CommunityAction) => run(rpc().communityAction({ input })),
+        add: async (id: string) => run(rpc().communityImport({ projectId, id })),
+      },
       file: async (sampleId: string) => run(rpc().assetFile({ projectId, sampleId })),
       upload: async (
         asset: Asset,

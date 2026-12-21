@@ -179,6 +179,26 @@ Reading the current state on every event means order does not matter. In a sandb
 
 Better Auth's Stripe plugin documents subscriptions only. Do not use it for the lifetime purchase. It supports subscriptions owned by an organisation with a seat count, which may fit the addons.
 
+## Reference catalog and community contributions
+
+A separate production Worker runs every five minutes with access to the catalog D1 database and the private R2 bucket. It discovers one page of VFX and samples up to 100 thumbnail links for one genre. Each source has its own checkpoint. After a pass finishes, discovery pauses for a week while downloads continue. The Worker respects HTTP retry dates across runs.
+
+Each run processes up to three effects and two thumbnail PNGs. One search and three sets of detail, model and flipbook requests fit within [Intelfy's VFX request budget](https://github.com/Intelfy-Co/virality-skills/blob/main/skills/intelfy-vfx/references/api.md). The Worker checks both VFX file digests against Intelfy's published SHA-256 values and checks the [RBXM container structure](https://dom.rojo.space/binary.html) without executing scripts. It stores a shared model once per digest while keeping separate entries for each preset.
+
+D1 tracks the image and model independently. The native VFX migration requeues previously indexed effects to fetch missing models. If a download fails, a retry skips the completed file. Each new file enters the review queue with its source URL. Rediscovery preserves the moderator’s decision.
+
+From `apps/cloud`, run `vp exec node local.ts --seed-only` for one live batch into local Miniflare storage. Leave at least a minute between batches. Run `vp exec node local.ts --community` to serve that same storage without fetching again. Both commands use the ignored `.rofoundry/community-cloud` directory. Standard tests use separate, disposable storage.
+
+The API Worker requires a desktop bearer session and an active license for all [community and reference operations](community.md).
+
+- `GET /v1/assets/references?kind=vfx&q=ice` returns up to 24 matches from the local index. The supported kinds are `thumbnail` and `vfx`. The server's `reference_search` MCP tool forwards only the category and query.
+- `POST /v1/assets/contributions` checks the declared kind, MIME type, length and SHA-256. It stores files up to 32 MiB under `pending/<account>/<digest>` in a private R2 bucket. D1 records one submission per account and digest. Resubmitting a file preserves its review status.
+- `POST /v1/assets/community/browse` returns up to 12 items per page. Community and favorites include approved items only. Owners see their submissions in My contributions. Administrators can review pending and reported items.
+- `POST /v1/assets/community/action` records favorites, reports and withdrawals. Only an administrator other than the contributor can approve or reject an item. Approval sets the searchable name and tags.
+- `GET /v1/assets/community/<id>` returns file bytes and metadata for authorized previews. Owners may preview their submissions and administrators may preview pending files. Adding `?intent=import` requires approval for everyone. Popularity counts distinct accounts requesting imports, including transfers that fail locally. Previews do not count.
+
+Local development and PR previews have isolated storage and no cron triggers. Run `vp test run license.test.ts` in `apps/cloud` to exercise the catalog with fixtures in Miniflare.
+
 ## Remote features (sketch)
 
 ### Multi-machine environments

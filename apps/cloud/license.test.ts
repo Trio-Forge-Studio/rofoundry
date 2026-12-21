@@ -1,10 +1,18 @@
 import {
+  contributionPath,
+  referencePath,
   LicenseIssued,
   LicenseRefused,
   licensePath,
   sessionDigest,
   verifyLicense,
 } from "@rofoundry/contracts/cloud";
+import {
+  type CommunityAction,
+  CommunityPage,
+  type CommunityQuery,
+  communityPath,
+} from "@rofoundry/contracts/community";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
 import {
@@ -19,6 +27,7 @@ import {
 import { localSite, startLocal } from "./local.ts";
 import { licenseKeyPair } from "./runtime.ts";
 import { grantStatement } from "./scripts/grant.ts";
+import { refresh } from "./src/virality.ts";
 
 async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
   const mail: string[] = [];
@@ -30,20 +39,27 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
   onTestFinished(() => worker.dispose());
   const { origin } = await worker.ready;
   const db = await worker.getD1Database("DB");
+  async function signUp(email: string) {
+    const password = crypto.randomUUID();
+    await post(origin, "sign-up/email", { email, name: "Owner", password }, testCaptcha);
+    await fetch(throughSite(origin, emailLink(localSite, mail.at(-1) ?? "")), {
+      redirect: "manual",
+    });
+    return sessionCookie(await post(origin, "sign-in/email", { email, password }));
+  }
   const email = "owner@example.com";
-  const password = crypto.randomUUID();
-  await post(origin, "sign-up/email", { email, name: "Owner", password }, testCaptcha);
-  await fetch(throughSite(origin, emailLink(localSite, mail.at(-1) ?? "")), { redirect: "manual" });
-  const cookie = sessionCookie(await post(origin, "sign-in/email", { email, password }));
+  const cookie = await signUp(email);
   const license = (headers: Record<string, string>) =>
     fetch(origin + licensePath, { method: "POST", headers });
   const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
   return {
     origin,
+    worker,
     email,
     cookie,
     publicKey: worker.licenseKey,
-    desktop: () => deviceSession(origin, localSite, cookie),
+    desktop: async (account?: string) =>
+      deviceSession(origin, localSite, account ? await signUp(account) : cookie),
     license: (token: string) => license(bearer(token)),
     anonymous: license,
     signedIn: async (token: string) =>
@@ -59,6 +75,469 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
       ).meta.changes,
   };
 }
+
+test(
+  "the reference crawl resumes independently and contributions stay in private storage",
+  { timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const cloud = await start(onTestFinished);
+    const db = await cloud.worker.getD1Database("CATALOG");
+    const bucket = await cloud.worker.getR2Bucket("CONTRIBUTIONS");
+    const files = {
+      thumbnail: Buffer.from("89504e470d0a1a0a11", "hex"),
+      flipbook: Buffer.from("89504e470d0a1a0a22", "hex"),
+    };
+    const hash = async (data: Uint8Array<ArrayBuffer>) =>
+      Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
+    const calls: string[] = [];
+    const request = async (input: string) => {
+      const url = new URL(input);
+      calls.push(url.pathname + url.search);
+      if (url.pathname === "/library/images/test.png") return new Response(files.thumbnail);
+      if (url.pathname === "/api/vfx/v1/effects/12")
+        return Response.json({
+          id: 12,
+          assets: {
+            flipbook: { url: url.pathname + "/files/flipbook", sha256: await hash(files.flipbook) },
+          },
+        });
+      if (url.pathname === "/api/vfx/v1/effects/12/files/flipbook")
+        return new Response(files.flipbook);
+      if (url.pathname.endsWith("/genres")) return Response.json({ genres: [{ genre: "Action" }] });
+      if (url.pathname.endsWith("/thumbnails"))
+        return Response.json({
+          images: [{ title: "Chase", url: "https://intelfy.co/library/images/test.png" }],
+        });
+      if (!url.pathname.endsWith("/search")) throw new Error("Unexpected request");
+      if (url.searchParams.get("offset") === "1")
+        return new Response(null, { status: 429, headers: { "retry-after": "600" } });
+      return Response.json({
+        total: 2,
+        results: [
+          { name: "Spark", id: 12, pack: "Ice", hue: "blue", family: "Magic", usage: "Hit" },
+        ],
+      });
+    };
+    await refresh(db, bucket, 1000, request);
+    expect(calls).toEqual([
+      "/api/public/roblox/genres",
+      "/api/public/roblox/thumbnails?limit=100&genre=Action",
+      "/library/images/test.png",
+      "/api/vfx/v1/search?limit=50&offset=0",
+      "/api/vfx/v1/effects/12",
+      "/api/vfx/v1/effects/12/files/flipbook",
+    ]);
+    const imported = await db
+      .prepare(
+        "SELECT c.id,c.mime,c.sourceUrl,c.status FROM contribution c JOIN reference r ON r.contributionId=c.id ORDER BY r.kind",
+      )
+      .all();
+    expect(imported.results).toMatchObject([
+      {
+        mime: "image/png",
+        status: "pending",
+        sourceUrl: "https://intelfy.co/library/images/test.png",
+      },
+      {
+        mime: "image/png",
+        status: "pending",
+        sourceUrl: "https://intelfy.co/api/vfx/v1/effects/12/files/flipbook",
+      },
+    ]);
+    await db
+      .prepare("UPDATE contribution SET status='rejected' WHERE id=?")
+      .bind(imported.results[0]!.id)
+      .run();
+    await expect(refresh(db, bucket, 301000, request)).rejects.toThrow("Reference refresh failed");
+    expect(calls.at(-1)).toContain("offset=1");
+    const before = calls.length;
+    await refresh(db, bucket, 601000, request);
+    expect(calls).toHaveLength(before);
+    await expect(refresh(db, bucket, 8 * 86400000, request)).rejects.toThrow(
+      "Reference refresh failed",
+    );
+    expect(calls.filter((path) => path === "/library/images/test.png")).toHaveLength(1);
+    expect(
+      await db
+        .prepare("SELECT status FROM contribution WHERE id=?")
+        .bind(imported.results[0]!.id)
+        .first("status"),
+    ).toBe("rejected");
+    expect(await db.prepare("SELECT count(*) FROM reference").first("count(*)")).toBe(2);
+    const url = cloud.origin + referencePath + "?kind=thumbnail&q=Chase";
+    expect((await fetch(url)).status).toBe(401);
+    const token = await cloud.desktop();
+    const headers = { authorization: "Bearer " + token };
+    expect((await fetch(url, { headers })).status).toBe(403);
+    await cloud.run(grantStatement(cloud.email));
+    expect((await fetch(cloud.origin + referencePath + "?kind=ui&q=Pet", { headers })).status).toBe(
+      400,
+    );
+    expect(await (await fetch(url, { headers })).json()).toMatchObject({
+      results: [{ kind: "thumbnail", title: "Chase", tags: "Action" }],
+    });
+    const seededUrl = cloud.origin + communityPath + "/" + String(imported.results[1]!.id);
+    expect((await fetch(seededUrl, { headers })).status).toBe(404);
+    await cloud.run({ sql: "UPDATE user SET role='admin' WHERE email=?", params: [cloud.email] });
+    const pending = await fetch(seededUrl, { headers });
+    expect(pending.status).toBe(200);
+    expect(Buffer.from(await pending.arrayBuffer())).toEqual(files.flipbook);
+    expect((await fetch(seededUrl + "?intent=import", { headers })).status).toBe(404);
+    const approved = await fetch(cloud.origin + communityPath + "/action", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({
+        action: "approve",
+        id: imported.results[1]!.id,
+        name: "Spark",
+        tags: "VFX flipbook",
+      }),
+    });
+    expect(approved.status).toBe(204);
+    const download = await fetch(seededUrl + "?intent=import", { headers });
+    expect(download.status).toBe(200);
+    expect(Buffer.from(await download.arrayBuffer())).toEqual(files.flipbook);
+    const body = Buffer.from("asset");
+    const digest = Buffer.from(await crypto.subtle.digest("SHA-256", body)).toString("hex");
+    const postAsset = (checksum: string) =>
+      fetch(cloud.origin + contributionPath, {
+        method: "POST",
+        body,
+        headers: {
+          ...headers,
+          "content-type": "image/png",
+          "x-asset-kind": "icon",
+          "x-asset-sha256": checksum,
+        },
+      });
+    expect((await postAsset("0".repeat(64))).status).toBe(400);
+    expect((await postAsset(digest)).status).toBe(202);
+    expect((await postAsset(digest)).status).toBe(202);
+    const { objects } = await bucket.list();
+    expect(objects).toHaveLength(3);
+    const uploaded = objects.find((obj) => obj.key.endsWith("/" + digest))!;
+    expect(uploaded.key).toMatch(/^pending\//);
+    expect(await (await bucket.get(uploaded.key))?.text()).toBe("asset");
+  },
+);
+
+test(
+  "native VFX keep distinct presets, share verified RBXM bytes, and retry a failed companion independently",
+  { timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const cloud = await start(onTestFinished);
+    const db = await cloud.worker.getD1Database("CATALOG");
+    const bucket = await cloud.worker.getR2Bucket("CONTRIBUTIONS");
+    await db.prepare("INSERT INTO crawl(kind,position,due) VALUES('thumbnail',0,99999999)").run();
+    const header = Buffer.alloc(32);
+    header.write("3c726f626c6f782189ff0d0a1a0a", "hex");
+    header.writeUInt32LE(1, 16);
+    header.writeUInt32LE(1, 20);
+    function chunk(name: string, body: Buffer) {
+      const prefix = Buffer.alloc(16);
+      prefix.write(name);
+      prefix.writeUInt32LE(body.length, 8);
+      return Buffer.concat([prefix, body]);
+    }
+    const model = Buffer.concat([
+      header,
+      chunk("INST", Buffer.from("0000000006000000466f6c646572000100000000000000", "hex")),
+      chunk("PRNT", Buffer.from("00010000000000000000000001", "hex")),
+      chunk("END", Buffer.from("</roblox>")),
+    ]);
+    const sheet = Buffer.from("89504e470d0a1a0a11", "hex");
+    const hash = async (data: Uint8Array<ArrayBuffer>) =>
+      Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
+    let downloads = 0;
+    let damaged = true;
+    const request = async (input: string) => {
+      const { pathname } = new URL(input);
+      if (pathname.endsWith("/search"))
+        return Response.json({
+          total: 2,
+          results: [12, 7051].map((id) => ({
+            name: "Rain " + id,
+            id,
+            pack: "Weather",
+            hue: "blue",
+            family: "Storm",
+            usage: "Rain",
+          })),
+        });
+      if (pathname.endsWith("/files/model")) {
+        downloads++;
+        return new Response(model);
+      }
+      if (pathname.endsWith("/files/flipbook"))
+        return new Response(damaged ? Buffer.concat([sheet, sheet]) : sheet);
+      const id = Number(pathname.split("/").at(-1));
+      const native = { module: "RainFX", preset: id === 12 ? 12 : "P001" };
+      return Response.json({
+        id,
+        ...(id === 12 ? { native3d: native } : { roblox: native }),
+        assets: {
+          model: {
+            url: pathname + "/files/model",
+            filename: "RainFX.rbxm",
+            sha256: await hash(model),
+          },
+          ...(id === 12 && {
+            flipbook: { url: pathname + "/files/flipbook", sha256: await hash(sheet) },
+          }),
+        },
+      });
+    };
+    await expect(refresh(db, bucket, 1000, request)).rejects.toThrow("Reference refresh failed");
+    expect((await bucket.list()).objects).toHaveLength(1);
+    damaged = false;
+    await refresh(db, bucket, 301000, request);
+    await refresh(db, bucket, 3601001, request);
+    expect(downloads).toBe(1);
+    expect((await bucket.list()).objects).toHaveLength(2);
+    const token = await cloud.desktop();
+    await cloud.run(grantStatement(cloud.email));
+    await cloud.run({ sql: "UPDATE user SET role='admin' WHERE email=?", params: [cloud.email] });
+    const headers = { authorization: "Bearer " + token, "content-type": "application/json" };
+    const route = cloud.origin + communityPath + "/";
+    const browse = async (collection: string) => {
+      const response = await fetch(route + "browse", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          collection,
+          query: "rain",
+          kind: "model",
+          offset: 0,
+          sort: "recent",
+        }),
+      });
+      return Schema.decodeUnknownSync(CommunityPage)(await response.json());
+    };
+    expect((await browse("community")).items).toHaveLength(0);
+    const review = await browse("review");
+    expect(review.items).toMatchObject([
+      {
+        kind: "model",
+        mime: "application/x-roblox-model",
+        nativeVfx: { module: "RainFX", preset: "P001" },
+      },
+      {
+        kind: "model",
+        mime: "application/x-roblox-model",
+        nativeVfx: { module: "RainFX", preset: 12 },
+      },
+    ]);
+    const { id } = review.items[0]!;
+    expect((await fetch(route + id + "?intent=import", { headers })).status).toBe(404);
+    const decision = await fetch(route + "action", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "approve", id, name: "Rain", tags: "VFX model" }),
+    });
+    expect(decision.status).toBe(204);
+    expect((await browse("community")).items).toHaveLength(1);
+    const file = await fetch(route + id + "?intent=import", { headers });
+    expect(file.headers.get("content-type")).toBe("application/x-roblox-model");
+    expect(Buffer.from(await file.arrayBuffer())).toEqual(model);
+    expect(
+      await db
+        .prepare(
+          "SELECT count(*) FROM reference WHERE contributionId IS NOT NULL AND modelId IS NOT NULL",
+        )
+        .first("count(*)"),
+    ).toBe(1);
+  },
+);
+
+test(
+  "community reads, moderation, favorites and imports enforce visibility for every desktop",
+  { timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const cloud = await start(onTestFinished);
+    const url = cloud.origin + communityPath + "/";
+    function desktop(token: string) {
+      const headers = { authorization: "Bearer " + token };
+      const send = (route: string, input: unknown) =>
+        fetch(url + route, {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(input),
+        });
+      const browse = (
+        collection: CommunityQuery["collection"],
+        filters: Partial<CommunityQuery> = {},
+      ) =>
+        send("browse", {
+          collection,
+          query: "",
+          kind: "all",
+          offset: 0,
+          sort: "recent",
+          ...filters,
+        });
+      return {
+        browse,
+        page: async (...args: Parameters<typeof browse>) => {
+          const response = await browse(...args);
+          expect(response.status).toBe(200);
+          return Schema.decodeUnknownSync(CommunityPage)(await response.json(), {
+            onExcessProperty: "error",
+          });
+        },
+        act: async (input: CommunityAction) => (await send("action", input)).status,
+        file: (id: string, importing = false) =>
+          fetch(url + id + (importing ? "?intent=import" : ""), { headers }),
+        upload: async (body: string) => {
+          const digest = Buffer.from(
+            await crypto.subtle.digest("SHA-256", Buffer.from(body)),
+          ).toString("hex");
+          const response = await fetch(cloud.origin + contributionPath, {
+            method: "POST",
+            body,
+            headers: {
+              ...headers,
+              "content-type": "image/png",
+              "x-asset-kind": "icon",
+              "x-asset-sha256": digest,
+              "x-asset-name": "Private name",
+              "x-asset-prompt": "Private prompt",
+            },
+          });
+          expect(response.status).toBe(202);
+        },
+      };
+    }
+    const owner = desktop(await cloud.desktop());
+    const admin = desktop(await cloud.desktop("admin@example.com"));
+    const viewer = desktop(await cloud.desktop("viewer@example.com"));
+    await cloud.run({
+      sql: "UPDATE user SET role='admin' WHERE email=?",
+      params: ["admin@example.com"],
+    });
+    await cloud.run(grantStatement(cloud.email));
+    await cloud.run(grantStatement("admin@example.com"));
+    expect(
+      (await fetch(url + "browse", { method: "POST", headers: { cookie: cloud.cookie } })).status,
+    ).toBe(401);
+    expect((await viewer.browse("community")).status).toBe(403);
+    await owner.upload("asset");
+    const mine = await owner.page("mine");
+    expect(mine).toMatchObject({
+      canReview: false,
+      items: [
+        {
+          name: expect.stringMatching(/^Icon [a-f0-9]{8}$/),
+          mine: true,
+          status: "pending",
+          uses: 0,
+        },
+      ],
+    });
+    const pending = mine.items[0]!;
+    const { id } = pending;
+    await owner.upload("asset");
+    expect(await owner.page("mine")).toEqual(mine);
+    expect((await viewer.file(id)).status).toBe(403);
+    await cloud.run(grantStatement("viewer@example.com"));
+    expect((await viewer.browse("review")).status).toBe(403);
+    expect((await viewer.browse("community", { offset: -1 })).status).toBe(400);
+    expect((await viewer.page("community")).items).toEqual([]);
+    expect((await viewer.page("mine")).items).toEqual([]);
+    expect((await viewer.file(id)).status).toBe(404);
+    expect((await owner.file(id)).status).toBe(200);
+    expect((await owner.file(id, true)).status).toBe(404);
+    expect((await admin.file(id, true)).status).toBe(404);
+    expect(await admin.page("review")).toMatchObject({
+      canReview: true,
+      items: [{ id, mine: false }],
+    });
+    const preview = await admin.file(id);
+    expect(preview.headers.get("content-type")).toBe("image/png");
+    expect(preview.headers.get("content-length")).toBe("5");
+    expect(JSON.parse(decodeURIComponent(preview.headers.get("x-community-item")!))).toEqual({
+      ...pending,
+      mine: false,
+    });
+    expect(await preview.text()).toBe("asset");
+    const approve = { action: "approve", id, name: "Moon", tags: "nuit Étoiles" } as const;
+    const favorite = { action: "favorite", id, value: true } as const;
+    expect(await viewer.act(favorite)).toBe(403);
+    expect(await viewer.act({ action: "withdraw", id })).toBe(403);
+    expect(await viewer.act(approve)).toBe(403);
+    expect(await admin.act(approve)).toBe(204);
+    expect((await admin.page("review")).items).toEqual([]);
+    expect((await viewer.page("community", { query: "étoi", kind: "icon" })).items).toMatchObject([
+      { id, name: "Moon", status: "approved", uses: 0 },
+    ]);
+    expect((await viewer.page("community", { kind: "sound" })).items).toEqual([]);
+    expect((await viewer.page("community", { query: "%" })).items).toEqual([]);
+    expect(await viewer.act(favorite)).toBe(204);
+    expect((await owner.page("favorites")).items).toEqual([]);
+    expect(await (await viewer.file(id, true)).text()).toBe("asset");
+    expect(await (await viewer.file(id, true)).text()).toBe("asset");
+    expect((await viewer.page("favorites")).items).toMatchObject([{ id, favorite: true, uses: 1 }]);
+    expect((await admin.file(id, true)).status).toBe(200);
+    expect(await viewer.act({ action: "report", id })).toBe(204);
+    expect((await viewer.page("favorites")).items).toMatchObject([{ reported: true, uses: 2 }]);
+    expect((await owner.page("mine")).items).toMatchObject([{ reported: false }]);
+    expect((await admin.page("review")).items).toMatchObject([{ id, reported: true }]);
+    expect(await admin.act(approve)).toBe(204);
+    expect((await viewer.page("favorites")).items).toMatchObject([{ reported: false }]);
+    expect(await viewer.act({ ...favorite, value: false })).toBe(204);
+    expect((await viewer.page("favorites")).items).toEqual([]);
+    expect(await viewer.act(favorite)).toBe(204);
+    expect(await owner.act({ action: "withdraw", id })).toBe(204);
+    await owner.upload("asset");
+    expect((await owner.page("mine")).items).toMatchObject([{ id, status: "withdrawn" }]);
+    expect((await viewer.page("favorites")).items).toEqual([]);
+    expect((await viewer.file(id)).status).toBe(404);
+    expect((await viewer.file(id, true)).status).toBe(404);
+    expect(await admin.act(approve)).toBe(403);
+    await admin.upload("asset");
+    const own = (await admin.page("mine")).items[0]!;
+    expect(own.id).not.toBe(id);
+    expect(await admin.act({ ...approve, id: own.id })).toBe(403);
+    expect(await admin.act({ action: "withdraw", id: own.id })).toBe(204);
+    await owner.upload("another");
+    const other = (await admin.page("review")).items[0]!;
+    expect(await admin.act({ action: "reject", id: other.id })).toBe(204);
+    expect((await viewer.file(other.id)).status).toBe(404);
+    expect((await owner.page("mine")).items[0]).toMatchObject({ status: "rejected" });
+
+    await Promise.all(Array.from({ length: 13 }, (_, i) => owner.upload("icon " + i)));
+    const first = await admin.page("review");
+    expect(first.items).toHaveLength(12);
+    expect(first.nextOffset).toBe(12);
+    const last = await admin.page("review", { offset: 12 });
+    expect(last.items).toHaveLength(1);
+    expect(last.nextOffset).toBeNull();
+    const oldest = last.items[0]!;
+    await Promise.all(
+      [...first.items, oldest].map(async (entry) => {
+        expect(await admin.act({ ...approve, id: entry.id })).toBe(204);
+      }),
+    );
+    expect((await viewer.page("community")).items.map((entry) => entry.id)).toEqual(
+      first.items.map((entry) => entry.id),
+    );
+    const previews = [...first.items, ...first.items, ...first.items];
+    await Promise.all(
+      previews.map(async (entry) => {
+        const response = await viewer.file(entry.id);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toMatch(/^icon /);
+      }),
+    );
+    expect((await viewer.file(oldest.id, true)).status).toBe(200);
+    expect((await viewer.page("community", { sort: "popular" })).items[0]).toMatchObject({
+      id: oldest.id,
+      uses: 1,
+    });
+    expect(await viewer.act({ action: "report", id: oldest.id })).toBe(204);
+    expect(await admin.act({ action: "reject", id: oldest.id })).toBe(204);
+    expect((await viewer.file(oldest.id)).status).toBe(404);
+  },
+);
 
 test(
   "a licensed account gets a token for its desktop session and a revoked one is refused",

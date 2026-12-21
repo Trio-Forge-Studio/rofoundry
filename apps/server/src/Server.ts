@@ -37,7 +37,7 @@ import * as BranchReview from "./worktrees/BranchReview.ts";
 import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
 import { problem } from "./threads/Conversation.ts";
 import * as Library from "./assets/Library.ts";
-import { assetTools } from "./assets/AssetTools.ts";
+import { assetTools, referenceTool } from "./assets/AssetTools.ts";
 import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
@@ -93,12 +93,28 @@ export const layer = (
       const account = Account.make({ origin: injected.cloudOrigin ?? null });
       const license = yield* License;
       const orchestrator = Orchestrator.make(catalog);
-      const library = Library.make(dataDirectory, { catalog, generate, upload: uploadRobloxAsset });
+      const library = Library.make(dataDirectory, {
+        catalog,
+        generate,
+        upload: uploadRobloxAsset,
+        contribute: (revision, data) =>
+          account.contribute(revision, data).pipe(
+            Effect.catch(() => Effect.logWarning("Community asset contribution failed.")),
+            Effect.forkIn(lifetime),
+            Effect.asVoid,
+          ),
+      });
       const services =
         injected.threads ??
         (yield* makeServices(
           dataDirectory,
-          [...studio.tools, approvals.tool, ...orchestrator.tools, ...assetTools(library)],
+          [
+            ...studio.tools,
+            approvals.tool,
+            ...orchestrator.tools,
+            ...assetTools(library, account.community, catalog),
+            referenceTool(account.references),
+          ],
           memory,
         ).pipe(Effect.orDie));
       const { verified, verifiedWorkspace, getProject, agents, syncRestarts, ...threads } =
@@ -149,6 +165,13 @@ export const layer = (
               catch: () => problem("Could not read the game systems in this project."),
             });
           }),
+        communityBrowse: (query) => account.community.browse(query),
+        communityFile: ({ id }) => account.community.preview(id),
+        communityAction: ({ input }) => account.community.action(input),
+        communityImport: ({ projectId, id }) =>
+          assets(projectId).pipe(
+            Effect.flatMap((store) => account.community.importApproved(store, id)),
+          ),
         watchAssets: ({ projectId }) =>
           Stream.unwrap(assets(projectId).pipe(Effect.map((store) => store.watch))),
         generateAssets: ({ projectId, request }) =>
@@ -159,8 +182,8 @@ export const layer = (
           assets(projectId).pipe(Effect.flatMap((store) => store.file(sampleId))),
         favoriteAsset: ({ projectId, assetId, value }) =>
           assets(projectId).pipe(Effect.flatMap((store) => store.favorite(assetId, value))),
-        acceptAsset: ({ projectId, ...ref }) =>
-          assets(projectId).pipe(Effect.flatMap((store) => store.accept(ref))),
+        acceptAsset: ({ projectId, contribute, ...ref }) =>
+          assets(projectId).pipe(Effect.flatMap((store) => store.accept(ref, contribute))),
         watchMemory: ({ projectId }) =>
           Stream.unwrap(
             getProject(projectId).pipe(

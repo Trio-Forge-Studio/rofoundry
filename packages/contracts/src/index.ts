@@ -13,6 +13,8 @@ import {
 import { accountCalls, Licensed } from "./account.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
+import { CommunityAction, CommunityQuery, CommunityPage } from "./community.ts";
+export * from "./community.ts";
 import { StoryBundle } from "./stories.ts";
 import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
@@ -521,6 +523,18 @@ export const Hub = RpcGroup.make(
     success: Schema.Array(Asset),
     error: ThreadError,
   }),
+  Rpc.make("communityBrowse", {
+    payload: CommunityQuery.fields,
+    success: CommunityPage,
+    error: ThreadError,
+  }),
+  Rpc.make("communityFile", { payload: { id: AssetId }, success: AssetFile, error: ThreadError }),
+  Rpc.make("communityAction", { payload: { input: CommunityAction }, error: ThreadError }),
+  Rpc.make("communityImport", {
+    payload: { ...project, id: AssetId },
+    success: Asset,
+    error: ThreadError,
+  }),
   Rpc.make("generateAssets", {
     payload: { ...project, request: AssetRequest },
     success: Schema.Array(AssetSample),
@@ -538,7 +552,10 @@ export const Hub = RpcGroup.make(
     payload: { ...project, assetId: AssetId, value: Schema.Boolean },
     error: ThreadError,
   }),
-  Rpc.make("acceptAsset", { payload: { ...project, ...AssetRef.fields }, error: ThreadError }),
+  Rpc.make("acceptAsset", {
+    payload: { ...project, ...AssetRef.fields, contribute: Schema.Boolean },
+    error: ThreadError,
+  }),
   Rpc.make("assetFile", {
     payload: { ...project, sampleId: AssetId },
     success: AssetFile,

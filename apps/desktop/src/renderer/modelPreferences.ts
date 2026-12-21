@@ -1,5 +1,6 @@
 import { registry, messagesAtom } from "./i18n/runtime.ts";
 import {
+  AssetSourcing,
   availableModels,
   FollowUp,
   modelEffort,
@@ -28,6 +29,7 @@ export const ProviderSettings = Schema.Struct({
   claude: Preference,
   textModel: Schema.optional(TextModel),
   scriptModel: Schema.optional(TextModel),
+  assetSourcing: Schema.optional(AssetSourcing),
   cleanupModel: Schema.optional(TextModel),
   suggestNextPrompt: Schema.optional(Schema.Boolean),
   followUp: Schema.optional(FollowUp),

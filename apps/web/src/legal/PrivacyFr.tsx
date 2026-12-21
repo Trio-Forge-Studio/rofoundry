@@ -36,10 +36,30 @@ export function PrivacyFr() {
       <h2>Ce qui reste sur votre ordinateur</h2>
       <p>
         Rofoundry fonctionne sur votre ordinateur. Vos projets, le code de vos jeux, vos prompts,
-        vos conversations avec les agents et les ressources générées y sont stockés et ne nous sont
-        pas envoyés. Vos paramètres, votre session de connexion, votre licence et les clés d’API que
-        vous saisissez y sont également stockés, et la session, la licence et les clés sont
-        chiffrées à l’aide du stockage protégé de votre système d’exploitation.
+        vos conversations avec les agents et les ressources générées y sont stockés. Vos paramètres,
+        votre session de connexion, votre licence et les clés d’API que vous saisissez y sont
+        également stockés, et la session, la licence et les clés sont chiffrées à l’aide du stockage
+        protégé de votre système d’exploitation.
+      </p>
+      <p>
+        <strong>Ressources communautaires.</strong> Par défaut, quand vous acceptez une icône, une
+        image, un modèle ou un effet sonore généré, l’application nous envoie une copie pour examen
+        en vue de son ajout à la bibliothèque communautaire. Nous conservons le fichier, son type et
+        son empreinte sur Cloudflare R2 en les associant à votre compte. L’envoi exclut le prompt de
+        génération et les informations du projet. Les miniatures, les musiques et les ressources
+        créées à partir d’un fichier de référence sont exclues. Pour arrêter les prochains envois
+        depuis ce profil de l’application, activez « Désactiver les contributions automatiques de
+        ressources » dans Paramètres → Général → Confidentialité. Les contributions précédentes ne
+        sont pas supprimées. Nous associons vos favoris, signalements et demandes d’importation à
+        votre compte. Les autres titulaires d’une licence peuvent consulter et télécharger les
+        fichiers approuvés. Vous pouvez retirer un fichier en attente ou approuvé dans Mes
+        contributions. Le retrait empêche les nouveaux téléchargements depuis la bibliothèque et
+        laisse les copies déjà importées dans les projets.
+      </p>
+      <p>
+        <strong>Recherche de références.</strong> Lorsqu’un agent consulte notre catalogue, nous
+        recevons les termes de recherche et la catégorie. Nous interrogeons notre propre index sans
+        transmettre la requête à Intelfy.
       </p>
       <p>
         Lorsque vous utilisez une fonctionnalité qui fait appel à un autre service, l’application
@@ -181,10 +201,9 @@ export function PrivacyFr() {
       </p>
       <h3>Aucun entraînement d’IA</h3>
       <p>
-        Nous ne recevons ni vos prompts, ni votre code, ni le contenu de vos jeux, et nous
-        n’utilisons pas vos données personnelles pour entraîner des modèles d’IA. Les fournisseurs
-        que vous connectez ont leurs propres politiques quant à l’utilisation de ce que vous leur
-        envoyez.
+        Nous n’utilisons pas vos données personnelles pour entraîner des modèles d’IA. Les
+        fournisseurs que vous connectez ont leurs propres politiques quant à l’utilisation de ce que
+        vous leur envoyez.
       </p>
 
       <h2>Avec qui nous les partageons</h2>

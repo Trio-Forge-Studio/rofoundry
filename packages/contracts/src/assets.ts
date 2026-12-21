@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { TextModel } from "./providers.ts";
 import { ThreadId } from "./ipc.ts";
+import { NativeVfx, rbxmMime } from "./rbxm.ts";
 
 export const AssetKind = Schema.Literals(["thumbnail", "icon", "image", "model", "sound", "music"]);
 export type AssetKind = typeof AssetKind.Type;
@@ -13,6 +14,7 @@ export const AssetMime = Schema.Literals([
   "audio/mpeg",
   "model/gltf-binary",
   "model/fbx",
+  rbxmMime,
 ]);
 export type AssetMime = typeof AssetMime.Type;
 export const AssetId = Schema.String.check(Schema.isUUID());
@@ -59,7 +61,10 @@ export const AssetSample = Schema.Struct({
   kind: AssetKind,
   name: AssetName,
   prompt: AssetPrompt,
-  generator: Schema.Union([AssetGenerator, Schema.Literal("meshy")]),
+  generator: Schema.Union([AssetGenerator, Schema.Literals(["meshy", "community"])]),
+  communityId: Schema.optionalKey(AssetId),
+  nativeVfx: Schema.optionalKey(NativeVfx),
+  sourceUrl: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
   model: Schema.String,
   seed: Schema.Int,
   mime: AssetMime,
@@ -78,6 +83,19 @@ export const AssetRevision = Schema.Struct({
   robloxId: Schema.optionalKey(Schema.String),
 });
 export type AssetRevision = typeof AssetRevision.Type;
+
+export function canContribute(revision: AssetRevision) {
+  return (
+    revision.reference === undefined &&
+    revision.communityId === undefined &&
+    revision.generator !== "community" &&
+    revision.generator !== "meshy" &&
+    (revision.kind === "icon" ||
+      revision.kind === "image" ||
+      revision.kind === "model" ||
+      revision.kind === "sound")
+  );
+}
 export const Asset = Schema.Struct({
   id: AssetId,
   name: AssetName,

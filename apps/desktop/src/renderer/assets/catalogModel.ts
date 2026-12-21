@@ -1,4 +1,10 @@
-import type { Asset, AssetMime, AssetRevision } from "@rofoundry/contracts";
+import {
+  rbxmMime,
+  type Asset,
+  type AssetFile,
+  type AssetMime,
+  type AssetRevision,
+} from "@rofoundry/contracts";
 import {
   Box,
   Image,
@@ -61,13 +67,25 @@ export const formats = {
   "audio/mpeg": "MP3",
   "model/gltf-binary": "GLB",
   "model/fbx": "FBX",
+  [rbxmMime]: "RBXM",
 } satisfies Record<AssetMime, string>;
 
 export function robloxFormatSupported(mime: AssetMime) {
   return mime === "image/png" || mime === "audio/mpeg" || mime === "model/fbx";
 }
 
+export function downloadFile(file: AssetFile, name: string) {
+  const blob = new Blob([Uint8Array.fromBase64(file.data)], { type: file.mime });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
 export function downloadName(revision: AssetRevision, mime: AssetMime) {
+  if (mime === rbxmMime && revision.nativeVfx) return revision.nativeVfx.module + ".rbxm";
   const name = revision.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_");
   return `${name} - v${revision.version}.${formats[mime].toLowerCase()}`;
 }

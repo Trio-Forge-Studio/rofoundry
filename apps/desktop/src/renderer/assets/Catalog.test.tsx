@@ -3,12 +3,14 @@ import {
   ThreadId,
   type Asset,
   type AssetRevision,
+  type CommunityItem,
   type Project,
 } from "@rofoundry/contracts";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
+import { Community, CommunityDetail } from "./Community.tsx";
 import { ProjectAssets } from "./ProjectAssets.tsx";
 import { downloadName, emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
 import { useAssets, type AssetsApi } from "./useAssets.ts";
@@ -73,6 +75,7 @@ function api(assets: readonly Asset[] = []): AssetsApi {
     save: vi.fn(),
     favorite: vi.fn(),
     accept: vi.fn(),
+    community: { browse: vi.fn(), file: vi.fn(), action: vi.fn(), add: vi.fn() },
     file: vi.fn(),
     upload: vi.fn(),
   };
@@ -91,6 +94,7 @@ function emptyCatalog(filters: CatalogFilters) {
       onFilters={vi.fn()}
       onLayout={vi.fn()}
       onOpen={vi.fn()}
+      onCommunity={vi.fn()}
       notice=""
       onDismissNotice={vi.fn()}
     />,
@@ -161,8 +165,121 @@ it("renders the project tabs without a generation prompt before the first creati
   expect(agents).not.toContain('aria-label="Search catalog"');
   expect(assets).toContain('aria-label="Create asset"');
   expect(assets).toContain('aria-label="Search catalog"');
+  expect(assets).toContain('aria-label="Community"');
   expect(assets).toMatch(/aria-label="Asset type".*Thumbnails.*UI<\/button>.*Icons<\/button>/s);
   expect(assets).toContain("Needs review");
+});
+
+it("keeps a community draft local without offering to regenerate it", () => {
+  const html = detail(asset(revision({ generator: "community", model: "" })), null);
+  expect(html).toContain("Community");
+  expect(html).toContain("Accept v1");
+  expect(html).not.toContain("community reuse");
+  expect(html).not.toContain("Revise");
+  expect(html).not.toContain("Created by you");
+});
+
+it("offers community collections without exposing review or loading media up front", () => {
+  const service = api();
+  const html = renderToStaticMarkup(
+    <Community api={service} projectName={project.name} onImported={vi.fn()} />,
+  );
+  expect(html).toContain("My contributions");
+  expect(html).toContain("Favorites");
+  expect(html).toContain("Search names and tags");
+  expect(html).toContain("Loading assets");
+  expect(html).not.toContain("Review");
+  expect(service.community.file).not.toHaveBeenCalled();
+});
+
+function communityDetail(fields: Partial<CommunityItem>, review = false, service = api()) {
+  const item: CommunityItem = {
+    id: crypto.randomUUID(),
+    kind: "icon",
+    name: "Jade gem",
+    tags: "green",
+    mime: "image/png",
+    bytes: 42,
+    sha256: "a".repeat(64),
+    createdAt: project.createdAt,
+    status: "approved",
+    mine: false,
+    favorite: false,
+    reported: false,
+    uses: 1,
+    ...fields,
+  };
+  return renderToStaticMarkup(
+    <CommunityDetail
+      api={service}
+      projectName={project.name}
+      item={item}
+      review={review}
+      onImported={vi.fn()}
+      close={vi.fn()}
+      refresh={vi.fn()}
+      preview={null}
+    />,
+  );
+}
+
+it("shows native VFX metadata, warns about scripts and downloads the original RBXM", () => {
+  const fields = {
+    kind: "model",
+    mime: "application/x-roblox-model",
+    nativeVfx: { module: "RainFX", preset: "P001" },
+  } as const;
+  const admin = communityDetail({ ...fields, status: "pending" }, true);
+  expect(admin).toContain("Download RBXM for inspection");
+  expect(admin).toContain("model and its scripts");
+  expect(admin).not.toContain("Add to project");
+  const publicItem = communityDetail(fields);
+  expect(publicItem).not.toContain("Download RBXM for inspection");
+  expect(publicItem).toContain("Add to project");
+  const saved = revision({ ...fields, generator: "community", status: "accepted" });
+  const html = detail(asset(saved), null);
+  expect(html).toContain("RainFX.rbxm");
+  expect(html).toContain("P001");
+  expect(html).toContain("can contain scripts");
+  expect(html).not.toContain("FBX");
+  expect(html).not.toContain("<canvas");
+  expect(downloadName(saved, saved.mime)).toBe("RainFX.rbxm");
+});
+
+it("shows import and reporting for public assets and withdrawal for active contributions", () => {
+  const publicItem = communityDetail({});
+  expect(publicItem).toContain("Add to project");
+  expect(publicItem).toContain("Report");
+  expect(publicItem).toContain("Add favorite");
+  expect(publicItem).not.toContain("Withdraw");
+  expect(communityDetail({ reported: true })).toContain("Reported");
+  expect(communityDetail({ mine: true })).toContain("Withdraw");
+  expect(communityDetail({ mine: true, status: "pending" })).not.toContain("Add to project");
+  expect(communityDetail({ mine: true, status: "withdrawn" })).not.toContain(">Withdraw<");
+  const id = crypto.randomUUID();
+  expect(
+    communityDetail(
+      { id },
+      false,
+      api([asset(revision({ generator: "community", communityId: id }))]),
+    ),
+  ).toContain("Open in project");
+});
+
+it("requires a rights check to approve or clear reports and prevents self-review", () => {
+  const pending = communityDetail({ status: "pending" }, true);
+  expect(pending).toContain("Public name");
+  expect(pending).toContain("Tags");
+  expect(pending).toContain("right to reuse");
+  expect(pending).toMatch(/disabled="">Approve<\/button>/);
+  expect(pending).toContain("Reject");
+  const reported = communityDetail({ reported: true }, true);
+  expect(reported).toContain("Clear reports");
+  expect(reported).toContain("Reject");
+  const own = communityDetail({ status: "pending", mine: true }, true);
+  expect(own).not.toContain("Approve");
+  expect(own).not.toContain("Reject");
+  expect(own).toContain("Another reviewer");
 });
 
 function detail(item: Asset, version: number | null, service = api()) {
@@ -186,6 +303,8 @@ it("inspects historical provenance and only offers acceptance on the current rev
   const latest = detail(item, null);
   const history = detail(item, 1);
   expect(latest).toContain("Accept v2");
+  expect(latest).toContain("community reuse");
+  expect(detail(asset(revision({ kind: "thumbnail" })), null)).not.toContain("community reuse");
   expect(latest).not.toContain("Upload to Roblox");
   expect(history).toContain("Old prompt");
   expect(history).toContain("Open source thread");
