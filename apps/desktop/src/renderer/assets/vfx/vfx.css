@@ -235,7 +235,22 @@ canvas:not([data-limited]) ~ .vfx-limit {
   text-align: start;
 }
 
-.vfx-file > span,
+.vfx-file > .asset-thumbnail {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  aspect-ratio: 4 / 3;
+  flex: none;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--color-panel);
+}
+
+.vfx-file .asset-thumbnail img {
+  width: 100%;
+}
+
+.vfx-file > span:last-child,
 .vfx-layer > span:nth-child(2) {
   flex: 1;
   min-width: 0;

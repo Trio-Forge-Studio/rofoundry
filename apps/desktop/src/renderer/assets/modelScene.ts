@@ -92,11 +92,29 @@ function release(scene: Scene) {
   });
 }
 
+let thumbnail: HTMLCanvasElement | undefined;
+export async function snapshotModel(
+  file: AssetFile,
+  generator: AssetSample["generator"],
+  signal: AbortSignal,
+) {
+  const canvas = (thumbnail ??= document.createElement("canvas"));
+  const viewer = await mountModel(canvas, file, generator, signal, true);
+  try {
+    signal.throwIfAborted();
+    viewer.draw();
+    return canvas.toDataURL("image/webp");
+  } finally {
+    viewer.dispose();
+  }
+}
+
 export async function mountModel(
   canvas: HTMLCanvasElement,
   file: AssetFile,
   generator: AssetSample["generator"],
   signal: AbortSignal,
+  snapshot = false,
 ) {
   const manager = new LoadingManager();
   const blobs = new Set<string>();
@@ -117,13 +135,23 @@ export async function mountModel(
     controls?.dispose();
     release(scene);
     renderer?.dispose();
-    renderer?.forceContextLoss();
+    if (!snapshot) renderer?.forceContextLoss();
     for (const url of blobs) URL.revokeObjectURL(url);
   }
 
   try {
+    // FBX parsing returns before its embedded textures finish decoding.
+    const textures = Promise.withResolvers<void>();
+    if (snapshot) {
+      manager.onLoad = textures.resolve;
+      manager.itemStart("thumbnail");
+    }
     const model = await parseModel(file.mime, Uint8Array.fromBase64(file.data).buffer, manager);
     scene.add(model);
+    if (snapshot) {
+      manager.itemEnd("thumbnail");
+      await textures.promise;
+    }
     signal.throwIfAborted();
     const { root, triangles, floor } = frameModel(model, generator);
     scene.add(root);
@@ -149,7 +177,7 @@ export async function mountModel(
     const view = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer = view;
     view.shadowMap.enabled = true;
-    view.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    if (!snapshot) view.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 30);
     camera.position.set(3, 2, 5);
     const orbit = new OrbitControls(camera, canvas);
@@ -165,7 +193,8 @@ export async function mountModel(
       view.render(scene, camera);
     }
     function resize() {
-      const { clientWidth: w, clientHeight: h } = canvas;
+      const w = snapshot ? 320 : canvas.clientWidth;
+      const h = snapshot ? 320 : canvas.clientHeight;
       if (!w || !h) return;
       const unit = 1.15 / Math.min(w, h);
       camera.left = -w * unit;
@@ -177,12 +206,14 @@ export async function mountModel(
       draw();
     }
     resize();
-    observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    orbit.addEventListener("change", draw);
-    manager.onLoad = draw;
-    signal.addEventListener("abort", dispose, { once: true });
-    return { triangles, orbit };
+    if (!snapshot) {
+      observer = new ResizeObserver(resize);
+      observer.observe(canvas);
+      orbit.addEventListener("change", draw);
+      manager.onLoad = draw;
+      signal.addEventListener("abort", dispose, { once: true });
+    }
+    return { triangles, orbit, draw, dispose };
   } catch (error) {
     dispose();
     throw error;

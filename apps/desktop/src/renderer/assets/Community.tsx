@@ -31,6 +31,7 @@ import { Select } from "../ui/select.tsx";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { formats, kindIcons } from "./catalogModel.ts";
 import { ModelPreview } from "./ModelPreview.tsx";
+import { AssetThumbnail } from "./AssetThumbnail.tsx";
 import type { AssetsApi } from "./useAssets.ts";
 
 const CommunityMotion = lazy(() => import("./animation/CommunityMotion.tsx"));
@@ -66,8 +67,8 @@ interface CommunityProps {
 export function Community({ api, projectName, onImported, worktreeTarget }: CommunityProps) {
   const { assets: t } = useMessages();
   const c = t.community;
-  const [query, setQuery] = useState(initial);
   const thumbnail = useRef<HTMLCanvasElement>(null);
+  const [query, setQuery] = useState(initial);
   const [result, setResult] = useState<{
     query: CommunityQuery;
     page?: CommunityPage;
@@ -239,14 +240,16 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
 
 interface CardProps extends CommunityProps {
   item: CommunityItem;
-  thumbnail?: React.RefObject<HTMLCanvasElement | null>;
   review: boolean;
   refresh: () => void;
 }
 
-function CommunityCard(props: CardProps) {
+function CommunityCard({
+  thumbnail,
+  ...props
+}: CardProps & { thumbnail: React.RefObject<HTMLCanvasElement | null> }) {
   const { assets: t, tag } = useMessages();
-  const { item, api, thumbnail } = props;
+  const { item, api } = props;
   const { file } = api.community;
   const [open, setOpen] = useState(false);
   const [image, setImage] = useState<string>();
@@ -255,24 +258,15 @@ function CommunityCard(props: CardProps) {
   const motion = item.mime === rigMime || item.mime === animationMime;
   useEffect(() => {
     const target = cover.current;
-    if (!target || (!motion && item.mime !== "image/png" && item.mime !== vfxMime))
-      return undefined;
+    if (!target || item.mime !== "image/png") return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
       void file(item.id, signal)
-        .then(async ({ data }) => {
-          if (signal.aborted) return;
-          if (item.mime === "image/png") setImage("data:image/png;base64," + data);
-          else {
-            const { snapshot } = motion
-              ? await import("./animation/CommunityMotion.tsx")
-              : await import("./vfx/CommunityVfx.tsx");
-            if (!signal.aborted && thumbnail?.current)
-              setImage(snapshot(thumbnail.current, data, item.mime));
-          }
+        .then(({ data }) => {
+          if (!signal.aborted) setImage("data:image/png;base64," + data);
         })
         .catch(() => {
           if (!signal.aborted) setImage("");
@@ -283,10 +277,22 @@ function CommunityCard(props: CardProps) {
       observer.disconnect();
       controller.abort();
     };
-  }, [item.id, item.mime, file, thumbnail, motion]);
+  }, [item.id, item.mime, file]);
+  const fallback = <Icon className="m5-preview-placeholder" aria-hidden="true" />;
   const preview =
-    item.mime !== "image/png" && ((!motion && item.mime !== vfxMime) || image === "") ? (
-      <Icon className="m5-preview-placeholder" aria-hidden="true" />
+    motion ||
+    item.mime === vfxMime ||
+    item.mime === "model/fbx" ||
+    item.mime === "model/gltf-binary" ? (
+      <AssetThumbnail
+        key={item.sha256}
+        asset={item}
+        file={file}
+        motionCanvas={thumbnail}
+        fallback={fallback}
+      />
+    ) : item.mime !== "image/png" ? (
+      fallback
     ) : image === undefined ? (
       <LoaderCircle size={16} className="animate-spin" aria-label={t.loading} />
     ) : image ? (

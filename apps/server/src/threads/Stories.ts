@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -25,24 +25,25 @@ import * as Stream from "effect/Stream";
 import { build } from "../mcp/Build.ts";
 import { Archive, runtimePackage, RuntimeError } from "../toolchain/Runtime.ts";
 import { problem } from "./Conversation.ts";
+import { storyThumbnails } from "./StoryThumbnails.ts";
 
+// Stories can require shared modules anywhere in the Rojo tree. Check their metadata
+// once per catalog scan, without reading the whole project for every visible card.
 export const list = (folder: string) =>
   Effect.tryPromise({
     try: async () => {
       const stories = new Set<string>();
       const sources = new Map<string, string>();
+      const inputs: string[] = [];
       const visit = async (dir: string): Promise<void> => {
         const dirs: string[] = [];
         for (const entry of await readdir(join(folder, dir), { withFileTypes: true })) {
-          if (
-            entry.name.startsWith(".") ||
-            entry.name === "node_modules" ||
-            entry.name === "include"
-          )
-            continue;
+          if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
           const path = dir + entry.name;
           if (entry.isDirectory()) dirs.push(path + "/");
           if (!entry.isFile()) continue;
+          if (/\.(?:luau?|tsx?|json|lock|rbxmx?|png|jpe?g)$/i.test(path)) inputs.push(path);
+          if (/(^|\/)include\//.test(dir)) continue;
           if (/\.story\.luau?$/.test(entry.name)) stories.add(path);
           if (/^src\/.*\.story\.tsx?$/.test(path)) sources.set(compiledStory(path), path);
         }
@@ -53,7 +54,15 @@ export const list = (folder: string) =>
         stories.delete(compiled);
         stories.add(source);
       }
-      return [...stories].toSorted();
+      const hash = createHash("sha256").update(folder);
+      const metadata = await Promise.all(
+        inputs.toSorted().map(async (path) => {
+          const { size, mtimeNs, ctimeNs } = await stat(join(folder, path), { bigint: true });
+          return [path, String(size), String(mtimeNs), String(ctimeNs)];
+        }),
+      );
+      hash.update(JSON.stringify(metadata));
+      return { stories: [...stories].toSorted(), revision: hash.digest("hex") };
     },
     catch: () => problem("Could not read the stories in this worktree."),
   });
@@ -110,6 +119,9 @@ export async function studioContent(versions: string) {
 }
 
 const bundleFile = /^(?:bundle\.json|(?:rur-web|bundle\.\d+)\.gz\.wasm)$/;
+const viewport = "960x540";
+const thumbnailScale = "0.5";
+const dataUrl = (image: Buffer) => "data:image/png;base64," + image.toString("base64");
 const failureText = (error: unknown) =>
   error instanceof Error && "stderr" in error && typeof error.stderr === "string"
     ? error.stderr
@@ -119,6 +131,10 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
   const linux = process.platform === "linux";
   const manifest = join(tool, "download.json");
   const fs = yield* FileSystem.FileSystem;
+  const thumbnails = yield* Effect.promise(async () => {
+    const archive = await readFile(join(tool, "archive.sha256"), "utf8").catch(() => undefined);
+    return storyThumbnails(dataDirectory, JSON.stringify([archive, viewport, thumbnailScale]));
+  }).pipe(Effect.cached);
   const download = yield* fs.readFileString(manifest).pipe(
     Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(Archive))),
     Effect.map((archive) => runtimePackage(dataDirectory, "rur", archive)),
@@ -155,20 +171,41 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
       RUR_STATE_DIR: join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "rur"),
     };
   });
+  let latest: { folder: string; revision: string; stories: Set<string> } | undefined;
+  const catalog = Effect.fn("Stories.catalog")(function* (folder: string) {
+    const result = yield* list(folder);
+    latest = { folder, revision: result.revision, stories: new Set(result.stories) };
+    return result;
+  });
+  const validate = Effect.fn("Stories.validate")(function* (
+    thread: Thread,
+    story: string,
+    catalogRevision?: string,
+  ) {
+    if (thread.paused) return yield* problem("Resume this thread to preview stories.");
+    if (
+      latest &&
+      latest.folder === thread.folder &&
+      latest.revision === catalogRevision &&
+      latest.stories.has(story)
+    )
+      return latest.revision;
+    const current = yield* catalog(thread.folder);
+    if (!current.stories.includes(story))
+      return yield* problem("This story is no longer in the worktree.");
+    return current.revision;
+  });
   const prepare = Effect.fn("Stories.prepare")(function* (
     thread: Thread,
     story: string,
     rebuild: boolean,
   ) {
-    if (thread.paused) return yield* problem("Resume this thread to preview stories.");
     const { folder } = thread;
-    if (!(yield* list(folder)).includes(story))
-      return yield* problem("This story is no longer in the worktree.");
     const engine = linux ? join(tool, "rur-native") : join(yield* renderer, "rur-native.exe");
     if (!existsSync(engine))
       return yield* problem("The story renderer is missing. Reinstall Rofoundry.");
     const gate = yield* RcMap.get(gates, thread.id);
-    yield* gate.withPermits(1)(
+    const built = yield* gate.withPermits(1)(
       Effect.gen(function* () {
         if (
           rebuild ||
@@ -184,24 +221,37 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
             const message = result.structuredContent.errors[0]?.message;
             return yield* problem(typeof message === "string" ? message : "The game build failed.");
           }
+          return true;
         }
-        return undefined;
+        return false;
       }),
     );
     const entry = yield* storyEntry(fs, folder, story).pipe(
       Effect.mapError(() => problem("Could not prepare the compiled story.")),
     );
-    return { entry, engine, env: yield* environment };
+    return { entry, engine, env: yield* environment, built };
   });
   const directory = () =>
     fs
       .makeTempDirectoryScoped({ prefix: "rofoundry-story-" + randomUUID() + "-" })
       .pipe(Effect.mapError(() => problem("Could not create a temporary story directory.")));
   const renders = Semaphore.makeUnsafe(2);
-  const thumbnail = Effect.fn("Stories.thumbnail")(function* (thread: Thread, story: string) {
-    const { entry, engine, env } = yield* prepare(thread, story, false);
+  const thumbnail = Effect.fn("Stories.thumbnail")(function* (
+    thread: Thread,
+    story: string,
+    catalogRevision?: string,
+    force = false,
+  ) {
+    const current = yield* validate(thread, story, force ? undefined : catalogRevision);
+    const cache = yield* thumbnails;
+    if (!force) {
+      const saved = yield* Effect.promise(() => cache(thread.id, story, current).read());
+      if (saved) return dataUrl(saved);
+    }
+    const { entry, engine, env, built } = yield* prepare(thread, story, false);
+    const revision = built ? (yield* catalog(thread.folder)).revision : current;
     const dir = yield* directory();
-    return yield* renders.withPermits(1)(
+    const image = yield* renders.withPermits(1)(
       Effect.tryPromise({
         try: async (signal) => {
           const { stdout } = await run(
@@ -213,9 +263,9 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
               "--story",
               entry,
               "--viewport",
-              "960x540",
+              viewport,
               "--scale",
-              "0.5",
+              thumbnailScale,
               "--dir",
               dir,
               "--offline",
@@ -224,9 +274,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
             { cwd: thread.folder, env, windowsHide: true, signal, timeout: linux ? 120000 : 45000 },
           );
           if (JSON.parse(stdout).status !== "ok") throw problem("Could not render the story.");
-          return (
-            "data:image/png;base64," + (await readFile(join(dir, "render.png"))).toString("base64")
-          );
+          return readFile(join(dir, "render.png"));
         },
         catch: (error) =>
           problem(
@@ -236,13 +284,20 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
           ),
       }),
     );
+    yield* Effect.promise(() => cache(thread.id, story, revision).save(image));
+    return dataUrl(image);
   }, Effect.scoped);
   const open = Effect.fn("Stories.open")(function* (
     thread: Thread,
     story: string,
     rebuild: boolean,
+    cachedRevision?: string,
   ) {
-    const { entry, engine, env } = yield* prepare(thread, story, rebuild);
+    const current = yield* validate(thread, story);
+    if (!rebuild && current === cachedRevision)
+      return Stream.succeed({ id: null, revision: current });
+    const { entry, engine, env, built } = yield* prepare(thread, story, rebuild);
+    const revision = built ? (yield* catalog(thread.folder)).revision : current;
     const web = join(linux ? yield* renderer : dirname(engine), "native/web");
     const dir = yield* directory();
     const script = join(tool, "tools/web/bundle.mjs");
@@ -263,7 +318,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
             "--out",
             dir,
             "--viewport",
-            "960x540",
+            viewport,
             "--scale",
             "1",
           ],
@@ -285,9 +340,10 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
       Effect.sync(() => bundles.set(id, dir)),
       () => Effect.sync(() => bundles.delete(id)),
     );
-    return Stream.concat(Stream.succeed({ id }), Stream.never);
+    return Stream.concat(Stream.succeed({ id, revision }), Stream.never);
   });
   return {
+    catalog,
     open,
     thumbnail,
     read: (id: string, file: string) => {
@@ -302,13 +358,20 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
 export class Stories extends Context.Service<
   Stories,
   {
+    readonly catalog: typeof list;
     /** The bundle stays on disk and served until the scope closes. */
     readonly open: (
       thread: Thread,
       story: string,
       rebuild: boolean,
+      cachedRevision?: string,
     ) => Effect.Effect<Stream.Stream<StoryBundle>, ThreadError, Scope.Scope>;
-    readonly thumbnail: (thread: Thread, story: string) => Effect.Effect<string, ThreadError>;
+    readonly thumbnail: (
+      thread: Thread,
+      story: string,
+      catalogRevision?: string,
+      force?: boolean,
+    ) => Effect.Effect<string, ThreadError>;
     /** One part of an open bundle. */
     readonly read: (id: string, file: string) => Effect.Effect<Option.Option<Uint8Array>>;
   }

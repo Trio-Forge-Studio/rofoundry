@@ -1,5 +1,5 @@
 import { messagesAtom, registry } from "./i18n/runtime.ts";
-import { StoryControl, StoryNode, type StoryBundle } from "@rofoundry/contracts";
+import { StoryControl, StoryNode, type StoryBundle, type ThreadId } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 
 type Host = {
@@ -62,6 +62,28 @@ function controlValues(controls: readonly StoryControl[]) {
 
 const hosts = new WeakMap<HTMLCanvasElement, Promise<Host>>();
 
+type Surface = { threadId: ThreadId; story: string; canvas: HTMLCanvasElement; revision: string };
+// Keep only the most recent WebAssembly heap. No animation loop, input handlers
+// or server bundle stays alive while its canvas is detached.
+let idle: Surface | undefined;
+let expiry: ReturnType<typeof setTimeout> | undefined;
+
+export function takeSurface(threadId: ThreadId, story: string) {
+  if (!idle || idle.threadId !== threadId || idle.story !== story) return undefined;
+  const surface = idle;
+  idle = undefined;
+  clearTimeout(expiry);
+  return surface.canvas.getContext("webgl2")?.isContextLost() === false ? surface : undefined;
+}
+
+export function keepSurface(surface: Surface) {
+  clearTimeout(expiry);
+  idle = surface;
+  expiry = setTimeout(() => {
+    idle = undefined;
+  }, 5 * 60_000);
+}
+
 export async function mountStory(
   canvas: HTMLCanvasElement,
   bundle: StoryBundle,
@@ -82,6 +104,7 @@ export async function mountStory(
   signal.throwIfAborted();
   let loading = hosts.get(canvas);
   if (!loading) {
+    if (!bundle.id) throw new Error(registry.get(messagesAtom).projects.runtimeError);
     loading = runtime.load({ base: "story://local/" + bundle.id + "/", canvas });
     hosts.set(canvas, loading);
   }

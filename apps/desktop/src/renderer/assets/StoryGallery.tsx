@@ -3,36 +3,58 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { LoaderCircle, PanelsTopLeft, RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { CircleAlert, LoaderCircle, PanelsTopLeft, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
-import { runtime, Session } from "../atoms.ts";
+import { storyCatalog, storyThumbnail, type Story } from "./storyCache.ts";
 import { Hint } from "../ui/tooltip.tsx";
 
-type Story = { threadId: ThreadId; story: string };
+type Cover = Story & { refreshCount: number };
 
-function Thumbnail({ threadId, story }: Story) {
+function Thumbnail({ threadId, story, refreshCount }: Cover) {
   const t = useMessages();
-  const source = useMemo(
-    () => runtime.atom(Session.use(({ client }) => client.storyThumbnail({ threadId, story }))),
-    [threadId, story],
-  );
+  const source = storyThumbnail(threadId, story);
   const preview = useAtomValue(source);
+  const refresh = useAtomRefresh(source);
+  const previous = useRef(refreshCount);
+  useEffect(() => {
+    if (previous.current !== refreshCount) refresh();
+    previous.current = refreshCount;
+  }, [refreshCount, refresh]);
+  const image = AsyncResult.getOrElse(preview, () => undefined);
+
   if (AsyncResult.isFailure(preview)) {
     const reason = Cause.squash(preview.cause);
-    const label = <span className="text-xs text-muted">{t.projects.previewUnavailable}</span>;
-    return reason instanceof Error && reason.message ? (
-      <Hint label={reason.message}>{label}</Hint>
+    const label = image ? (
+      <span
+        className="absolute bottom-1 right-1 rounded bg-panel p-1 text-danger"
+        aria-label={t.projects.previewUnavailable}
+      >
+        <CircleAlert size={14} />
+      </span>
     ) : (
-      label
+      <span className="text-xs text-muted">{t.projects.previewUnavailable}</span>
+    );
+    return (
+      <>
+        {image && <img alt="" src={image} decoding="async" />}
+        <Hint
+          label={
+            reason instanceof Error && reason.message
+              ? reason.message
+              : t.projects.previewUnavailable
+          }
+        >
+          {label}
+        </Hint>
+      </>
     );
   }
-  if (!AsyncResult.isSuccess(preview))
-    return <LoaderCircle size={16} className="animate-spin" aria-hidden />;
-  return <img alt="" src={preview.value} decoding="async" />;
+  if (image) return <img alt="" src={image} decoding="async" />;
+  return <LoaderCircle size={16} className="animate-spin" aria-hidden />;
 }
 
-function StoryCover(props: Story) {
+function StoryCover(props: Cover) {
   const cover = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -65,14 +87,23 @@ export default function StoryGallery({
   onOpen: (story: string) => void;
 }) {
   const t = useMessages();
-  const source = useMemo(
-    () => runtime.atom(Session.use(({ client }) => client.listStories({ threadId }))),
-    [threadId],
-  );
+  const source = storyCatalog(threadId);
   const result = useAtomValue(source);
   const refresh = useAtomRefresh(source);
-  const [revision, setRevision] = useState(0);
-  const stories = AsyncResult.getOrElse(result, () => []);
+  const [refreshCount, setRefreshCount] = useState(0);
+  useEffect(() => {
+    if (result.waiting) return undefined;
+    const check = () => {
+      if (!document.hidden) refresh();
+    };
+    const timer = window.setInterval(check, 10_000);
+    window.addEventListener("focus", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, [refresh, result.waiting]);
+  const stories = AsyncResult.getOrElse(result, () => undefined)?.stories ?? [];
   const term = query.trim().toLowerCase();
   const matching = stories.filter((story) => story.toLowerCase().includes(term));
   const error = AsyncResult.isFailure(result) && Cause.squash(result.cause);
@@ -85,7 +116,7 @@ export default function StoryGallery({
           className="m5-catalog-button"
           disabled={result.waiting}
           onClick={() => {
-            setRevision(revision + 1);
+            setRefreshCount(refreshCount + 1);
             refresh();
           }}
         >
@@ -107,7 +138,7 @@ export default function StoryGallery({
                 aria-label={t.projects.openStory(story)}
                 onClick={() => onOpen(story)}
               >
-                <StoryCover key={revision} threadId={threadId} story={story} />
+                <StoryCover refreshCount={refreshCount} threadId={threadId} story={story} />
                 <span className="m5-catalog-card-title">
                   <PanelsTopLeft size={13} className="shrink-0" />
                   <span className="m5-catalog-truncate">

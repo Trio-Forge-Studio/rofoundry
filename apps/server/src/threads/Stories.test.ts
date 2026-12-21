@@ -85,6 +85,7 @@ writeFileSync(join(value("--out"), "bundle-summary.json"), "{}");`,
       const bundle = yield* stories
         .open(thread, "tests/hud.story.luau", false)
         .pipe(Effect.flatMap(Stream.runHead), Effect.map(Option.getOrThrow), Scope.provide(open));
+      if (!bundle.id) throw new Error("Missing first bundle");
       expect(bundle.id).toMatch(/^rofoundry-story-[a-f0-9-]{36}-[a-zA-Z0-9]{6}$/);
       const manifest = yield* stories.read(bundle.id, "bundle.json");
       expect(JSON.parse(new TextDecoder().decode(Option.getOrThrow(manifest)))).toEqual({
@@ -95,6 +96,16 @@ writeFileSync(join(value("--out"), "bundle-summary.json"), "{}");`,
       expect(Option.isNone(yield* stories.read("other", "bundle.json"))).toBe(true);
       yield* Scope.close(open, Exit.void);
       expect(Option.isNone(yield* stories.read(bundle.id, "bundle.json"))).toBe(true);
+      const reopen = () =>
+        stories
+          .open(thread, "tests/hud.story.luau", false, bundle.revision)
+          .pipe(Effect.flatMap(Stream.runHead), Effect.map(Option.getOrThrow), Effect.scoped);
+      expect(yield* reopen()).toEqual({ id: null, revision: bundle.revision });
+      yield* Effect.promise(() => writeFile(join(worktree, "out/shared.luau"), "return 1"));
+      const updated = yield* reopen();
+      expect(updated.id).toBeTruthy();
+      expect(updated.revision).not.toBe(bundle.revision);
+      expect(updated.revision).toBe((yield* list(worktree)).revision);
     }).pipe(
       Effect.provide(Layer.provide(Stories.layer(folder, tool), NodeFileSystem.layer)),
       Effect.runPromise,
@@ -124,7 +135,7 @@ it("discovers uncompiled and compiled stories once, excluding dependencies", asy
         ".git/Hidden.story.luau",
       ].map((path) => writeFile(join(folder, path), "")),
     );
-    expect(await Effect.runPromise(list(folder))).toEqual([
+    expect((await Effect.runPromise(list(folder))).stories).toEqual([
       "src/Button.story.ts",
       "src/Counter.story.tsx",
       "tests/Hud.story.luau",

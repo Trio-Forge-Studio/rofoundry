@@ -15,7 +15,7 @@ import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./
 import { GameMap } from "./gameMap.ts";
 import { CommunityAction, CommunityQuery, CommunityPage, WorktreeKind } from "./community.ts";
 export * from "./community.ts";
-import { StoryBundle } from "./stories.ts";
+import { StoryBundle, StoryCatalog } from "./stories.ts";
 import { VfxEntry } from "./vfx.ts";
 import { AnimationEntry } from "./animation.ts";
 export * from "./animation.ts";
@@ -535,17 +535,27 @@ export const Hub = RpcGroup.make(
   }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" }),
   Rpc.make("listStories", {
     payload: thread,
-    success: Schema.Array(Schema.String),
+    success: StoryCatalog,
     error: ThreadError,
   }),
   Rpc.make("storyBundle", {
-    payload: { ...thread, story: Schema.NonEmptyString, rebuild: Schema.Boolean },
+    payload: {
+      ...thread,
+      story: Schema.NonEmptyString,
+      rebuild: Schema.Boolean,
+      cachedRevision: Schema.optionalKey(Schema.String),
+    },
     stream: true,
     success: StoryBundle,
     error: ThreadError,
   }),
   Rpc.make("storyThumbnail", {
-    payload: { ...thread, story: Schema.NonEmptyString },
+    payload: {
+      ...thread,
+      story: Schema.NonEmptyString,
+      catalogRevision: Schema.optionalKey(Schema.String),
+      force: Schema.optionalKey(Schema.Boolean),
+    },
     success: Schema.String,
     error: ThreadError,
   }),

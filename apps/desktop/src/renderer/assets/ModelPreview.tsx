@@ -4,6 +4,7 @@ import { Box, LoaderCircle, Minus, Plus, RotateCcw, Rotate3D } from "lucide-reac
 import { useEffect, useRef, useState } from "react";
 import type { mountModel } from "./modelScene.ts";
 import type { AssetsApi } from "./useAssets.ts";
+import { modelThumbnailKey, readThumbnail } from "./thumbnailCache.ts";
 import "./model.css";
 
 const loadScene = () => import("./modelScene.ts");
@@ -14,12 +15,25 @@ export function ModelPreview({
   sample,
   file,
 }: {
-  sample: Pick<AssetSample, "id" | "name" | "generator" | "preview">;
+  sample: Pick<AssetSample, "id" | "name" | "generator" | "preview" | "mime" | "sha256">;
   file: AssetsApi["file"];
 }) {
   const t = useMessages();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [viewer, setViewer] = useState<Viewer>();
+  const [cached, setCached] = useState<{ key: string; image: string }>();
+  const key = modelThumbnailKey(sample);
+  const poster = sample.preview || (cached?.key === key && cached.image);
+  useEffect(() => {
+    if (sample.preview) return undefined;
+    let active = true;
+    void readThumbnail(key).then((image) => {
+      if (active && image) setCached({ key, image });
+    });
+    return () => {
+      active = false;
+    };
+  }, [key, sample.preview]);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const orbit = viewer?.orbit;
@@ -38,7 +52,7 @@ export function ModelPreview({
     target.addEventListener("webglcontextlost", fail, { signal });
     async function load(element: HTMLCanvasElement) {
       try {
-        const [scene, asset] = await Promise.all([loadScene(), file(sample.id)]);
+        const [scene, asset] = await Promise.all([loadScene(), file(sample.id, signal)]);
         if (signal.aborted) return;
         const result = await scene.mountModel(element, asset, sample.generator, signal);
         if (!signal.aborted) setViewer(result);
@@ -131,11 +145,11 @@ export function ModelPreview({
         </>
       ) : (
         <>
-          {sample.preview && <img src={sample.preview} alt={sample.name} draggable={false} />}
+          {poster && <img src={poster} alt={sample.name} draggable={false} />}
           <div className="model-status" role="status">
             {failed ? (
               <>
-                {sample.preview ? t.assets.staticOnly : t.assets.unavailable}
+                {poster ? t.assets.staticOnly : t.assets.unavailable}
                 <button
                   type="button"
                   onClick={() => {

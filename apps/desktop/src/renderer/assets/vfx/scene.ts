@@ -33,9 +33,73 @@ export function effectBounds(effect: Vfx) {
   return box;
 }
 
-export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx) {
+// Sample inside each layer's active interval. A fixed timestamp can miss a short burst entirely.
+export function thumbnailFrame(effect: Vfx, sample = simulate(effect)) {
+  const times = new Set([effect.duration / 3]);
+  for (const layer of effect.layers) {
+    times.add((layer.start + layer.end) / 2);
+    if (layer.kind === "particles" && layer.burst) {
+      times.add(layer.start + Math.min(layer.lifetime[0], effect.duration - layer.start) / 3);
+    }
+  }
+  let best = sample(0);
+  let score = 0;
+  for (const time of times) {
+    const frame = sample(time);
+    let visible = 0;
+    for (const [index, points] of frame.entries()) {
+      if (effect.layers[index]?.kind === "particles") {
+        for (const point of points) visible += point.size ** 2 * point.opacity;
+        continue;
+      }
+      // Score ribbons by their visible area, independent of how many keys define the path.
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1]!;
+        const b = points[i]!;
+        const length = Math.hypot(
+          a.position[0] - b.position[0],
+          a.position[1] - b.position[1],
+          a.position[2] - b.position[2],
+        );
+        visible += (length * (a.size * a.opacity + b.size * b.opacity)) / 2;
+      }
+    }
+    if (visible > score) {
+      best = frame;
+      score = visible;
+    }
+  }
+  return best;
+}
+
+function frameBounds(effect: Vfx, frame: ReturnType<typeof thumbnailFrame>) {
+  const box = new Box3();
+  const p = new Vector3();
+  for (const [index, points] of frame.entries()) {
+    for (const { position, size, opacity } of points) {
+      // Transparent endpoints still determine the shape of the beam or trail.
+      if (effect.layers[index]?.kind === "particles" && (!opacity || !size)) continue;
+      box.expandByPoint(p.fromArray(position).addScalar(size / 2));
+      box.expandByPoint(p.fromArray(position).subScalar(size / 2));
+    }
+  }
+  return box;
+}
+
+let thumbnail: HTMLCanvasElement | undefined;
+export function snapshotVfx(effect: Vfx) {
+  const canvas = (thumbnail ??= document.createElement("canvas"));
+  const scene = mountVfx(canvas, effect, true);
+  try {
+    return canvas.toDataURL("image/webp");
+  } finally {
+    scene.dispose();
+  }
+}
+
+export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx, snapshot = false) {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  if (!snapshot) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, 1, 0.01, 10000);
   const orbit = new OrbitControls(camera, canvas);
@@ -52,10 +116,10 @@ export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx) {
 
   let current = effect;
   let sample = simulate(effect);
-  let frame = sample(0);
+  let frame = snapshot ? thumbnailFrame(effect, sample) : sample(0);
   let hidden: ReadonlySet<string> = new Set();
   let layers = effect.layers.map(layerMesh);
-  let bounds = effectBounds(effect);
+  let bounds = snapshot ? frameBounds(effect, frame) : effectBounds(effect);
   let initialized = false;
   for (const { mesh } of layers) scene.add(mesh);
 
@@ -97,7 +161,8 @@ export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx) {
   }
 
   function resize() {
-    const { clientWidth: w, clientHeight: h } = canvas;
+    const w = snapshot ? 360 : canvas.clientWidth;
+    const h = snapshot ? 270 : canvas.clientHeight;
     if (!w || !h) return;
     camera.aspect = w / h;
     renderer.setSize(w, h, false);

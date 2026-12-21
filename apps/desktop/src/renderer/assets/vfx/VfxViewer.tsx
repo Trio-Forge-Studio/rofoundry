@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { runtime, Session } from "../../atoms.ts";
 import { useMessages } from "../../i18n/runtime.ts";
 import { VfxStage } from "./VfxStage.tsx";
+import { AssetThumbnail } from "../AssetThumbnail.tsx";
 import "./vfx.css";
 
 type File = {
@@ -139,10 +140,15 @@ export default function VfxViewer({
             {files.length ? (
               <ul className="vfx-file-list">
                 {files.map((file) => {
-                  const Icon = file.error ? AlertTriangle : FileCode;
                   const label = (
                     <>
-                      <Icon size={16} className={file.error ? "vfx-warning" : undefined} />
+                      {file.error ? (
+                        <AlertTriangle size={16} className="vfx-warning" />
+                      ) : (
+                        file.effect && (
+                          <AssetThumbnail effect={file.effect} fallback={<FileCode size={16} />} />
+                        )
+                      )}
                       <span>
                         <strong title={file.effect?.name ?? file.file}>
                           {file.effect?.name ?? file.file}

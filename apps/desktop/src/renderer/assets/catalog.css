@@ -301,6 +301,13 @@
   height: 270px;
 }
 
+.m5-catalog-cover .asset-thumbnail {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
 .community-detail .vfx-viewport {
   min-height: clamp(210px, 36vh, 360px);
 }
