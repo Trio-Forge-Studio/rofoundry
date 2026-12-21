@@ -1,4 +1,5 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
 import { SendIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -6,7 +7,6 @@ import {
   addNote,
   banUser,
   deleteNote,
-  getAdminUser,
   impersonate,
   revokeLicense,
   sendInvite,
@@ -22,29 +22,72 @@ import {
   ConfirmButton,
   LicenseBadge,
   LoadFailed,
+  Loading,
   PageHeader,
   Panel,
+  RowsPending,
   textAction,
+  useRefreshAdmin,
 } from "@/components/admin/parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { day } from "@/day";
 import { describe, lastActive } from "@/devices";
 import { useLocalePath, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { money } from "@/price";
+import { adminUserQuery } from "@/queries";
 
 export const Route = createFileRoute("/{-$locale}/_auth/admin/users/$userId")({
-  loader: ({ params }) => getAdminUser({ data: params.userId }),
+  loader: ({ context, params }) =>
+    context.queryClient.ensureQueryData(adminUserQuery(params.userId)),
   component: UserPage,
+  pendingComponent: UserPending,
 });
 
 const row =
   "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-white/8 py-3 first:border-t-0 first:pt-0 last:pb-0";
 
+function UserPending() {
+  const t = useMessages().admin.user;
+  return (
+    <Loading>
+      <PageHeader
+        back={<BackLink to="/{-$locale}/admin/users">{t.back}</BackLink>}
+        title={<Skeleton className="h-9 w-56 max-w-full" />}
+        detail={
+          <div className="grid gap-2 pt-1">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-5 w-72 max-w-full" />
+          </div>
+        }
+      />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="grid gap-4">
+          <Panel title={t.licenses}>
+            <RowsPending rows={1} flush={false} />
+          </Panel>
+          <Panel title={t.devices}>
+            <RowsPending rows={3} flush={false} />
+          </Panel>
+        </div>
+        <div className="grid gap-4">
+          <Panel title={t.access}>
+            <RowsPending rows={2} flush={false} />
+          </Panel>
+          <Panel title={t.notes}>
+            <Skeleton className="h-20 w-full" />
+          </Panel>
+        </div>
+      </div>
+    </Loading>
+  );
+}
+
 function UserPage() {
-  const result = Route.useLoaderData();
+  const { data: result } = useSuspenseQuery(adminUserQuery(Route.useParams().userId));
   const t = useMessages().admin.user;
   const back = <BackLink to="/{-$locale}/admin/users">{t.back}</BackLink>;
   if (result === 404)
@@ -108,7 +151,7 @@ function Profile({ detail, back }: { detail: AdminUser; back: React.ReactNode })
 function Access({ user }: { user: AdminUser["user"] }) {
   const messages = useMessages();
   const t = messages.admin.user;
-  const router = useRouter();
+  const refresh = useRefreshAdmin();
   const localePath = useLocalePath();
   const self = Route.useRouteContext().session.user.id === user.id;
   const [busy, setBusy] = useState<string>();
@@ -130,7 +173,7 @@ function Access({ user }: { user: AdminUser["user"] }) {
     setBusy(undefined);
     if (error) return setLine({ ok: false, text: errorMessage(error, messages) });
     if (done) setLine({ ok: true, text: done });
-    await router.invalidate();
+    await refresh();
   };
   const action = (key: string, label: string, run: () => void, danger = false) => (
     <Button
@@ -239,7 +282,7 @@ function Access({ user }: { user: AdminUser["user"] }) {
 function SendLicense({ email }: { email: string }) {
   const messages = useMessages();
   const t = messages.admin.user;
-  const router = useRouter();
+  const refresh = useRefreshAdmin();
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<{ ok: boolean; text: string }>();
   return (
@@ -253,7 +296,7 @@ function SendLicense({ email }: { email: string }) {
           setBusy(false);
           if (status === 201) {
             setLine({ ok: true, text: t.licenseSent });
-            await router.invalidate();
+            await refresh();
           } else {
             setLine({
               ok: false,
@@ -287,7 +330,7 @@ function SendLicense({ email }: { email: string }) {
 function Licenses({ licenses }: { licenses: AdminUser["licenses"] }) {
   const messages = useMessages();
   const t = messages.admin.user;
-  const router = useRouter();
+  const refresh = useRefreshAdmin();
   const [failure, setFailure] = useState<string>();
   return (
     <Panel title={t.licenses}>
@@ -343,7 +386,7 @@ function Licenses({ licenses }: { licenses: AdminUser["licenses"] }) {
                           ? messages.common.connectionError
                           : messages.common.unknownError,
                       );
-                    await router.invalidate();
+                    await refresh();
                   }}
                 />
               )}
@@ -432,7 +475,7 @@ function Invitations({ invites }: { invites: AdminUser["invites"] }) {
 function Notes({ userId, notes }: { userId: string; notes: AdminUser["notes"] }) {
   const messages = useMessages();
   const t = messages.admin.user;
-  const router = useRouter();
+  const refresh = useRefreshAdmin();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -451,7 +494,7 @@ function Notes({ userId, notes }: { userId: string; notes: AdminUser["notes"] })
           setBusy(false);
           if (status !== 201) return fail(status);
           setDraft("");
-          await router.invalidate();
+          await refresh();
         }}
       >
         <textarea
@@ -494,7 +537,7 @@ function Notes({ userId, notes }: { userId: string; notes: AdminUser["notes"] })
                   setFailure(undefined);
                   const status = await deleteNote(note.id);
                   if (status !== 204 && status !== 404) fail(status);
-                  await router.invalidate();
+                  await refresh();
                 }}
               >
                 {t.deleteNote}

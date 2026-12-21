@@ -1,4 +1,10 @@
-import { HeadContent, Scripts, createRootRoute, useLocation } from "@tanstack/react-router";
+import type { QueryClient } from "@tanstack/react-query";
+import {
+  HeadContent,
+  Scripts,
+  createRootRouteWithContext,
+  useLocation,
+} from "@tanstack/react-router";
 import { useState } from "react";
 
 import { stopImpersonating } from "@/admin";
@@ -12,14 +18,16 @@ import {
   useMessages,
   type Locale,
 } from "@/i18n";
-import { getSession } from "@/session";
+import { sessionQuery } from "@/queries";
 import { HOME } from "@/seo";
 import styles from "@/styles.css?url";
 
-export const Route = createRootRoute({
-  // Every route reads `context.session`. Each load reads it again, so a session that ended on
-  // the server shows as ended; hovering a link preloads the next one.
-  beforeLoad: async () => ({ session: await getSession() }),
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  // Every route reads `context.session`. A navigation reuses an answer younger than 30 seconds:
+  // the Worker checks the session again on every request, so a stale one shows no data.
+  beforeLoad: async ({ context }) => ({
+    session: await context.queryClient.fetchQuery(sessionQuery),
+  }),
   head: () => ({
     meta: [
       { charSet: "UTF-8" },

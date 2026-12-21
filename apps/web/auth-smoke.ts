@@ -551,6 +551,43 @@ await nav("Overview");
 await heading("Overview");
 await page.getByText(/^1 purchased · 1 granted/).waitFor();
 await shot("admin-overview", "desktop");
+// A page read in the last 30 seconds opens from the cache, without a server function call.
+{
+  const calls: string[] = [];
+  const record = (request: { url: () => string }) => {
+    if (new URL(request.url()).pathname.startsWith("/_serverFn/")) calls.push(request.url());
+  };
+  page.on("request", record);
+  await nav("Sales");
+  await heading("Sales");
+  await visible("€119.99");
+  page.off("request", record);
+  assert.deepEqual(calls, [], "Sales read the server again within 30 seconds");
+}
+// A filter keeps the list on screen, dimmed, until the filtered one comes. A page that is not
+// cached shows grey blocks until its data comes.
+{
+  const slow = "**/_serverFn/**";
+  await page.route(slow, async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  await nav("Invitations");
+  await heading("Invitations");
+  await click("Revoked");
+  await page.locator('[aria-busy="true"]', { hasText: friend }).waitFor();
+  await visible("No invitations.");
+  await nav("Users");
+  await heading("Users");
+  await link("Builder");
+  const loading = page.locator('[role="status"]', { hasText: "Loading…" });
+  await loading.waitFor();
+  assert(await page.locator('[data-slot="skeleton"]').count(), "No grey blocks while loading");
+  await shot("admin-pending", "desktop");
+  await loading.waitFor({ state: "detached" });
+  await heading("Builder");
+  await page.unroute(slow);
+}
 await page.setViewportSize({ width: 360, height: 800 });
 await shot("admin-overview");
 
