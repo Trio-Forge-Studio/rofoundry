@@ -4,19 +4,19 @@ A creator looking for a crate can preview a community model and import it as a p
 
 ## First implementation
 
-Open **Assets > Community** in a project. Browsing requires a signed-in, licensed account. The desktop and agent tools share the [community contract](../packages/contracts/src/community.ts). Deploying the catalog leaves new files private. Before publishing a file, an administrator must verify its reuse license and review its contents.
+Open **Assets > Community** in a project. Browsing requires a signed-in, licensed account. The desktop and agent tools share the [community contract](../packages/contracts/src/community.ts).
 
 ### Sources
 
-The [cloud catalog](cloud.md#reference-catalog-and-community-contributions) indexes references and downloads supported Intelfy files for review. Reviewers see the source URL and verify content and reuse rights before approval. A source link alone does not establish those rights.
+The [cloud catalog](cloud.md#reference-catalog-and-community-contributions) starts with verified thumbnail and VFX imports from Virality. Those imports receive automatic approval. Creators and agents search, rank and import them alongside approved community submissions. Moderators can see the original source URL when investigating reports.
 
-### Using Intelfy files
+### Using thumbnails and effects
 
-The Virality worker imports thumbnails and two kinds of VFX. Find approved thumbnail PNGs and VFX flipbooks under **Images**. A flipbook is a texture sheet that needs a particle emitter configured in the game. Importing a thumbnail leaves the Roblox game listing unchanged.
+Find thumbnail PNGs and VFX flipbooks under **Images**. A flipbook is a texture sheet that needs a particle emitter configured in the game. Importing a thumbnail leaves the Roblox game listing unchanged.
 
 For native effects, search **3D models** for `VFX model`. The library keeps the original `.rbxm` file, module name and preset. Different effects can use the same module. Agents use `community_search` with `kind=model` and receive `nativeVfx.module` and `nativeVfx.preset`. The preset may be a number or a string.
 
-RBXM files can contain scripts. The desktop shows the module and preset without executing the file. Moderators can download the model for inspection before approval. After importing an approved model into a project, use **Download** to save the RBXM for Roblox Studio. Inspect the scripts before running them. Importing into Rofoundry leaves Studio and Roblox unchanged.
+RBXM files can contain scripts. The desktop shows the module and preset without executing the file. After importing a model into a project, use **Download** to save the RBXM for Roblox Studio. Inspect the scripts before running them. Importing into Rofoundry leaves Studio and Roblox unchanged.
 
 ### Contributions and reference searches
 
@@ -37,7 +37,7 @@ Search by text, filter by kind, and sort by recency or popularity. Use `nextOffs
 
 The server enforces ownership and administrator permissions even when a caller sends an action directly. The desktop uses `canReview` to show moderation controls. Each item includes its status, use count, and the viewer's ownership, favorite, and report flags.
 
-A new submission starts as `pending`. A different account with administrator access must approve it. A report sends an approved item back to the review queue while it remains available. Rejection or withdrawal stops discovery and new community imports, including through an old search result. It leaves previously imported copies in their projects.
+A creator submission starts as `pending`. A different account with administrator access must approve it. A report sends any approved item to the review queue while it remains available. Rejection or withdrawal stops discovery and new community imports, including through an old search result. It leaves previously imported copies in their projects.
 
 ### Preview and import
 

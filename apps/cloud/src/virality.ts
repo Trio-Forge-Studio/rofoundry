@@ -1,6 +1,6 @@
 import { referenceKinds } from "@rofoundry/contracts/cloud";
 import { Schema } from "effect";
-import { contributionKey, modelKey } from "./community.ts";
+import { libraryKey } from "./assetKeys.ts";
 import { NativeVfx, rbxmMime, isRbxmContainer } from "@rofoundry/contracts/community";
 
 const origin = "https://intelfy.co";
@@ -107,7 +107,11 @@ type Bucket = {
   put: (
     key: string,
     data: Uint8Array<ArrayBuffer>,
-    options: { onlyIf: { etagDoesNotMatch: string }; customMetadata: Record<string, string> },
+    options: {
+      onlyIf: { etagDoesNotMatch: string };
+      customMetadata: Record<string, string>;
+      httpMetadata: { contentType: string };
+    },
   ) => Promise<unknown>;
 };
 type Source = {
@@ -132,7 +136,12 @@ const vfxDetail = Schema.Struct({
   native3d: Schema.optionalKey(Schema.NullOr(NativeVfx)),
   roblox: Schema.optionalKey(Schema.Unknown),
 });
-type File = { url: string; label: string; hash?: string; nativeVfx?: NativeVfx };
+type File = {
+  url: string;
+  label: "Thumbnail" | "VFX model" | "VFX flipbook";
+  hash?: string;
+  nativeVfx?: NativeVfx;
+};
 
 async function resolveFiles(
   kind: Kind,
@@ -167,7 +176,7 @@ async function resolveFiles(
   return files;
 }
 
-async function download(response: Response, model: boolean) {
+async function download(response: Response, model: boolean): Promise<Uint8Array<ArrayBuffer>> {
   const limit = 32 * 1024 * 1024;
   if (!response.body || Number(response.headers.get("content-length")) > limit)
     throw new Error("Invalid asset length");
@@ -188,22 +197,54 @@ async function download(response: Response, model: boolean) {
   return data;
 }
 
-async function storeFile(bucket: Bucket, file: File, get: (url: string) => Promise<Response>) {
+async function storeFile(
+  db: Catalog,
+  bucket: Bucket,
+  file: File,
+  name: string,
+  get: (url: string) => Promise<Response>,
+) {
   const model = !!file.nativeVfx;
   const kind = model ? "model" : "image";
   const mime = model ? rbxmMime : "image/png";
-  if (model && file.hash) {
-    const cached = await bucket.head(modelKey(file.hash));
-    if (cached) return { digest: file.hash, bytes: cached.size, kind, mime };
+  const load = () => get(file.url).then((response) => download(response, model));
+  const hash = async (data: Uint8Array<ArrayBuffer>) =>
+    Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
+  let digest: string;
+  let data: Uint8Array<ArrayBuffer> | undefined;
+  if (file.hash) {
+    digest = file.hash;
+  } else {
+    data = await load();
+    digest = await hash(data);
   }
-  const data = await download(await get(file.url), model);
-  const digest = Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
-  if (file.hash && file.hash !== digest) throw new Error("Intelfy file checksum mismatch");
-  await bucket.put(model ? modelKey(digest) : contributionKey("intelfy:public", digest), data, {
+  const existing = await db
+    .prepare(
+      "SELECT objectKey FROM contribution WHERE sha256=? AND sourceUrl IS NOT NULL AND objectKey IS NOT NULL LIMIT 1",
+    )
+    .bind(digest)
+    .first<string>("objectKey");
+  const key =
+    existing ??
+    libraryKey(
+      model ? "model" : file.label === "Thumbnail" ? "thumbnail" : "flipbook",
+      file.nativeVfx?.module ?? name,
+      digest,
+    );
+  if (existing) {
+    const cached = await bucket.head(key);
+    if (cached) return { digest, bytes: cached.size, kind, mime, key };
+  }
+  if (!data) {
+    data = await load();
+    if (digest !== (await hash(data))) throw new Error("Intelfy file checksum mismatch");
+  }
+  await bucket.put(key, data, {
     onlyIf: { etagDoesNotMatch: "*" },
     customMetadata: { kind, mime },
+    httpMetadata: { contentType: mime },
   });
-  return { digest, bytes: data.length, kind, mime };
+  return { digest, bytes: data.length, kind, mime, key };
 }
 
 async function ingest(
@@ -216,23 +257,18 @@ async function ingest(
 ) {
   const files = await resolveFiles(kind, source, get);
   await Array.fromAsync(files, async (file) => {
-    const stored = await storeFile(bucket, file, get);
     const name = source.title.replace(/\s+/g, " ").trim().slice(0, 96).trim() || file.label;
+    const stored = await storeFile(db, bucket, file, name, get);
     const native = file.nativeVfx;
     const owner = native ? "intelfy:effect:" + source.url.split("/").at(-1) : "intelfy:public";
-    const tags = [
-      "Intelfy",
-      file.label,
-      ...(native ? [native.module, native.preset] : []),
-      source.tags,
-    ]
+    const tags = [file.label, ...(native ? [native.module, native.preset] : []), source.tags]
       .join(" ")
       .slice(0, 240);
     const column = native ? "modelId" : "contributionId";
     await db.batch([
       db
         .prepare(
-          "INSERT INTO contribution (id,owner,sha256,kind,mime,bytes,createdAt,name,tags,searchable,sourceUrl,nativeVfx) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,sha256) DO NOTHING",
+          "INSERT INTO contribution (id,owner,sha256,kind,mime,bytes,createdAt,name,tags,searchable,sourceUrl,nativeVfx,objectKey,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'approved') ON CONFLICT(owner,sha256) DO NOTHING",
         )
         .bind(
           crypto.randomUUID(),
@@ -247,6 +283,7 @@ async function ingest(
           (name + " " + tags).toLowerCase(),
           file.url,
           native ? JSON.stringify(native) : null,
+          stored.key,
         ),
       db
         .prepare(
