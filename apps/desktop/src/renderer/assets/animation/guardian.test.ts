@@ -1,8 +1,8 @@
 import { decodeRig } from "@rofoundry/contracts";
 import { expect, it } from "vitest";
 import { guardian } from "./guardian.ts";
-import { rigPlayback } from "./playback.ts";
-import { createSampler, partFrame, type SampledBone } from "./skeleton.ts";
+import { rigPlayback } from "@rofoundry/contracts/motion";
+import { createSampler, partFrame, type SampledBone } from "@rofoundry/contracts/motion";
 
 const feet = ["LeftFoot", "RightFoot"] as const;
 const fists = ["LeftFist", "RightFist"] as const;

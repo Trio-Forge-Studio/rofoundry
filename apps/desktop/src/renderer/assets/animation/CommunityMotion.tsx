@@ -10,7 +10,7 @@ import { useMessages } from "../../i18n/runtime.ts";
 import type { AssetsApi } from "../useAssets.ts";
 import { AnimationPlayer } from "./AnimationPlayer.tsx";
 import { RigPreview } from "./RigViewer.tsx";
-import { rigPlayback } from "./playback.ts";
+import { rigPlayback } from "@rofoundry/contracts/motion";
 import { mountAnimation } from "./scene.ts";
 
 function decode(data: string, mime: string) {

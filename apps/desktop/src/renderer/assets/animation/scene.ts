@@ -24,9 +24,9 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMannequin } from "./mannequin.ts";
-import type { PlaybackClip } from "./playback.ts";
+import type { PlaybackClip } from "@rofoundry/contracts/motion";
 import { createRigGeometry, partBounds, type PartVolume } from "./rigGeometry.ts";
-import { createSampler, skeleton } from "./skeleton.ts";
+import { createSampler, skeleton } from "@rofoundry/contracts/motion";
 
 const darkStage = {
   horizon: 0x141c29,

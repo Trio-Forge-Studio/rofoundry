@@ -2,8 +2,8 @@ import { decodeRig } from "@rofoundry/contracts";
 import { Quaternion, Vector3 } from "three";
 import { expect, it } from "vitest";
 import { moth } from "./moth.ts";
-import { rigPlayback } from "./playback.ts";
-import { createSampler, partFrame, type SampledBone } from "./skeleton.ts";
+import { rigPlayback } from "@rofoundry/contracts/motion";
+import { createSampler, partFrame, type SampledBone } from "@rofoundry/contracts/motion";
 
 const wingNames = ["LeftForewing", "RightForewing", "LeftHindwing", "RightHindwing"] as const;
 const drift = moth.clips[0]!;

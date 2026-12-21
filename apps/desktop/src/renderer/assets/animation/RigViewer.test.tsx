@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import RigViewer from "./RigViewer.tsx";
 import { guardian } from "./guardian.ts";
 import { moth } from "./moth.ts";
-import { rigPlayback, type PlaybackClip } from "./playback.ts";
+import { rigPlayback, type PlaybackClip } from "@rofoundry/contracts/motion";
 
 const rpc = await vi.hoisted(async () => {
   const Atom = await import("effect/reactivity/Atom");

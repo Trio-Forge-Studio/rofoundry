@@ -1,7 +1,7 @@
 import * as NodePath from "node:path";
 import * as NodeFS from "node:fs/promises";
 import {
-  AssetUploadInput,
+  UploadInput,
   ApiKeySettings,
   ElevenLabsConnection,
   ProjectId,
@@ -212,7 +212,7 @@ const run = (
             if (!mainWindow.isTrustedSender(event))
               return { ok: false, message: "Open the asset library to approve an upload." };
             const owner = Electron.BrowserWindow.fromWebContents(event.sender);
-            const request = Schema.decodeUnknownOption(AssetUploadInput)(input);
+            const request = Schema.decodeUnknownOption(UploadInput)(input);
             if (!owner || Option.isNone(request)) {
               return {
                 ok: false,

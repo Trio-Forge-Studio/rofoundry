@@ -235,7 +235,7 @@ it("advertises animation authoring and validates the basename against the creden
         return project === projectId && folder
           ? Effect.succeed({ folder })
           : Effect.fail(problem("Worktree verification failed."));
-      }),
+      }, template),
     ],
     async (gateway, home) => {
       const file = "greeting.animation.json";
@@ -254,6 +254,13 @@ it("advertises animation authoring and validates the basename against the creden
           ]),
         },
       });
+      for (const [id, folder] of [
+        [first, firstFolder],
+        [second, secondFolder],
+      ] as const) {
+        folders.set(id, folder);
+        mkdirSync(join(folder, "animations"), { recursive: true });
+      }
       const guide = await send(a, call("animation_validate"));
       expect(guide).toMatchObject({
         result: {
@@ -261,9 +268,20 @@ it("advertises animation authoring and validates the basename against the creden
           structuredContent: {
             instructions: expect.stringContaining("Assets → Animations"),
             joints: animationParts,
+            setup: {
+              file: "src/shared/animation.ts",
+              source: expect.stringContaining("export function playAnimation"),
+              project: expect.stringContaining('"Animations"'),
+            },
           },
         },
       });
+      mkdirSync(join(firstFolder, "src/shared"), { recursive: true });
+      for (const path of ["src/shared/animation.ts", "default.project.json"])
+        copyFileSync(join(template, path), join(firstFolder, path));
+      expect(await send(a, call("animation_validate"))).not.toHaveProperty(
+        "result.structuredContent.setup",
+      );
       const {
         result: {
           structuredContent: { example },
@@ -273,18 +291,22 @@ it("advertises animation authoring and validates the basename against the creden
           result: Schema.Struct({ structuredContent: Schema.Struct({ example: AnimationClip }) }),
         }),
       )(guide);
-      for (const [id, folder, name] of [
-        [first, firstFolder, "First"],
-        [second, secondFolder, "Second"],
-      ] as const) {
-        folders.set(id, folder);
-        mkdirSync(join(folder, "animations"), { recursive: true });
+      for (const [folder, name] of [
+        [firstFolder, "First"],
+        [secondFolder, "Second"],
+      ] as const)
         writeFileSync(join(folder, "animations", file), JSON.stringify({ ...example, name }));
-      }
       expect(await send(a, call("animation_validate", { file }))).toMatchObject({
         result: {
           isError: false,
-          structuredContent: { file, name: "First", rig: example.rig, duration: example.duration },
+          structuredContent: {
+            file,
+            name: "First",
+            rig: example.rig,
+            duration: example.duration,
+            accepted: false,
+          },
+          content: [{ type: "text" }, { type: "image", mimeType: "image/png" }],
         },
       });
       expect(await send(b, call("animation_validate", { file }))).toMatchObject({

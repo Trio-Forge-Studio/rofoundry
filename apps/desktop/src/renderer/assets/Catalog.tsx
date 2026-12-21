@@ -4,8 +4,6 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { canContribute, rbxmMime } from "@rofoundry/contracts";
 import { contributionsDisabled } from "./contributions.ts";
 import type { Asset, AssetRevision, Project, ProjectId, ThreadId } from "@rofoundry/contracts";
-import { TargetId, type AssetCreator } from "@rofoundry/contracts/ipc";
-import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import {
   ArrowUpRight,
@@ -19,14 +17,12 @@ import {
   MessagesSquare,
   RotateCcw,
   Search,
-  Send,
   SlidersHorizontal,
   Star,
   Upload,
   X,
 } from "lucide-react";
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Modal } from "../Dialogs.tsx";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   downloadName,
   downloadFile,
@@ -46,15 +42,10 @@ import { AudioPlayer } from "./AudioPlayer.tsx";
 import { NativeVfxInfo } from "./NativeVfxInfo.tsx";
 import { ModelPreview } from "./ModelPreview.tsx";
 import { AssetThumbnail } from "./AssetThumbnail.tsx";
-import { Select } from "../ui/select.tsx";
 import { OriginalImage } from "./OriginalImage.tsx";
+import { CommentForm, Destination, message, UploadDialog, useCreator } from "./Review.tsx";
 
 const catalogScroll = Atom.family((_id: ProjectId) => Atom.make(0).pipe(Atom.keepAlive));
-const validCreatorId = Schema.is(TargetId);
-
-function message(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback;
-}
 
 function RevisionStatus({ status }: { status: AssetRevision["status"] }) {
   const t = useMessages();
@@ -395,175 +386,6 @@ function RevisionPreview({ revision, api }: { revision: AssetRevision; api: Asse
   );
 }
 
-function UploadDialog({
-  asset,
-  project,
-  api,
-  creator,
-  contribute,
-  close,
-}: {
-  asset: Asset;
-  project: Project;
-  api: AssetsApi;
-  creator: AssetCreator | null;
-  contribute: boolean;
-  close: () => void;
-}) {
-  const t = useMessages();
-  const revision = asset.revisions[0];
-  const [creatorType, setCreatorType] = useState<"user" | "group">(creator?.type ?? "user");
-  const [creatorId, setCreatorId] = useState(creator?.id ?? "");
-  const [apiKey, setApiKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const id = creatorId.trim();
-  const valid = validCreatorId(id);
-  async function upload() {
-    setError("");
-    setBusy(true);
-    try {
-      await api.upload(asset, { type: creatorType, id }, apiKey.trim(), contribute);
-      close();
-    } catch (cause) {
-      setError(message(cause, t.assets.operationFailed));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal
-      open
-      busy={busy}
-      dismiss={close}
-      title={t.assets.uploadTitle}
-      icon={<Upload size={17} />}
-    >
-      <form
-        className="m5-upload-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (valid && !busy) void upload();
-        }}
-      >
-        <div className="m5-upload-preview">
-          <span className="m5-catalog-cover" data-kind={asset.kind}>
-            <Preview revision={revision} file={api.file} />
-          </span>
-          <div>
-            <strong>
-              {asset.name} · v{revision.version}
-            </strong>
-            <p>{project.name}</p>
-          </div>
-        </div>
-        <fieldset disabled={busy}>
-          <label>
-            {t.assets.creatorType}
-            <Select<"user" | "group">
-              label={t.assets.creatorType}
-              value={creatorType}
-              items={[
-                { value: "user", label: t.assets.user },
-                { value: "group", label: t.assets.group },
-              ]}
-              disabled={busy}
-              onValueChange={setCreatorType}
-            />
-          </label>
-          <label>
-            {creatorType === "user" ? t.assets.userId : t.assets.groupId}
-            <input
-              required
-              inputMode="numeric"
-              aria-invalid={Boolean(id && !valid)}
-              value={creatorId}
-              onChange={(event) => setCreatorId(event.target.value)}
-            />
-          </label>
-          <label>
-            {t.assets.apiKey}
-            <input
-              type="password"
-              autoComplete="off"
-              placeholder={t.assets.savedKey}
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-            />
-          </label>
-        </fieldset>
-        {error && (
-          <p className="m5-catalog-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="m5-upload-actions">
-          <button type="button" className="secondary" disabled={busy} onClick={close}>
-            {t.assets.cancel}
-          </button>
-          <button type="submit" className="primary" disabled={!valid || busy}>
-            {busy
-              ? t.assets.uploading
-              : revision.status === "accepted"
-                ? t.assets.upload
-                : t.assets.acceptUpload}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-function CommentForm({ asset, api }: { asset: Asset; api: AssetsApi }) {
-  const t = useMessages();
-  const [comment, setComment] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
-  const [error, setError] = useState("");
-  async function send() {
-    setState("sending");
-    setError("");
-    try {
-      const { version } = asset.revisions[0];
-      await api.comment({ assetId: asset.id, version }, comment.trim());
-      setComment("");
-      setState("sent");
-    } catch (cause) {
-      setError(message(cause, t.assets.operationFailed));
-      setState("idle");
-    }
-  }
-  return (
-    <form
-      className="m5-revision-comment"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (comment.trim() && state !== "sending") void send();
-      }}
-    >
-      <textarea
-        aria-label={t.assets.comment}
-        placeholder={t.assets.comment}
-        maxLength={2000}
-        rows={2}
-        value={comment}
-        onChange={(event) => {
-          setComment(event.target.value);
-          setState("idle");
-        }}
-      />
-      <button type="submit" className="secondary" disabled={!comment.trim() || state === "sending"}>
-        <Send size={15} /> {t.assets.sendComment}
-      </button>
-      {state === "sent" && <span role="status">{t.assets.commentSent}</span>}
-      {error && (
-        <p className="m5-catalog-error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
-  );
-}
-
 function RevisionInfo({
   asset,
   revision,
@@ -585,8 +407,6 @@ function RevisionInfo({
 }) {
   const t = useMessages();
   const [upload, showUpload] = useState(false);
-  // Undefined until the desktop answers, and null until a first upload succeeds.
-  const [creator, setCreator] = useState<AssetCreator | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { status, threadId } = revision;
@@ -594,17 +414,7 @@ function RevisionInfo({
   const contribute = !useAtomValue(contributionsDisabled) && canContribute(revision);
   const supported = robloxFormatSupported(revision.mime);
   const canUpload = current && supported && (canAccept || status === "accepted");
-  useEffect(() => {
-    if (!canUpload) return undefined;
-    let open = true;
-    const show = (saved: AssetCreator | null) => {
-      if (open) setCreator(saved);
-    };
-    api.creator().then(show, () => show(null));
-    return () => {
-      open = false;
-    };
-  }, [api, canUpload]);
+  const creator = useCreator(api, canUpload);
   const date = new Date(revision.createdAt);
   const created = Number.isNaN(date.valueOf()) ? revision.createdAt : date.toLocaleString(t.tag);
   const generator = t.assets.generators[revision.generator];
@@ -741,17 +551,7 @@ function RevisionInfo({
         )}
       </div>
       {canUpload && creator && (
-        <p className="m5-revision-note">
-          {t.assets.uploadsTo(creator.type, creator.id)}{" "}
-          <button
-            type="button"
-            className="m5-revision-change"
-            disabled={busy}
-            onClick={() => showUpload(true)}
-          >
-            {t.assets.changeCreator}
-          </button>
-        </p>
+        <Destination creator={creator} disabled={busy} onChange={() => showUpload(true)} />
       )}
       {current && status === "accepted" && !supported && revision.mime !== rbxmMime && (
         <p className="m5-revision-note">
@@ -765,14 +565,20 @@ function RevisionInfo({
           {error}
         </p>
       )}
-      {current && threadId && <CommentForm asset={asset} api={api} />}
+      {current && threadId && (
+        <CommentForm
+          send={(comment) => api.comment({ assetId: asset.id, version: revision.version }, comment)}
+        />
+      )}
       {upload && canUpload && (
         <UploadDialog
-          asset={asset}
-          project={project}
-          api={api}
+          name={`${asset.name} · v${revision.version}`}
+          project={project.name}
+          kind={asset.kind}
+          preview={<Preview revision={revision} file={api.file} />}
+          submit={status === "accepted" ? t.assets.upload : t.assets.acceptUpload}
           creator={creator ?? null}
-          contribute={contribute}
+          upload={(target, apiKey) => api.upload(asset, target, apiKey, contribute)}
           close={() => showUpload(false)}
         />
       )}

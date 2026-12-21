@@ -2,8 +2,8 @@ import process from "node:process";
 import type { ThreadError } from "@rofoundry/contracts";
 import {
   AssetUploadCommand,
-  type AssetUploadInput,
   type AssetUploadResult,
+  type UploadInput,
 } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 const failed = (message: string): AssetUploadResult => ({ ok: false, message });
 
 export const listenAssetUploads = Effect.fn("AssetApprovals.listen")(function* (
-  upload: (input: AssetUploadInput) => Effect.Effect<string, ThreadError>,
+  upload: (input: UploadInput) => Effect.Effect<string, ThreadError>,
 ) {
   if (!process.send) return;
   const commands = yield* Queue.unbounded<typeof AssetUploadCommand.Type>();

@@ -39,7 +39,7 @@ try {
   run("git", ["worktree", "add", "--detach", "thread"]);
   assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
   const instructions = read("thread/AGENTS.md");
-  assert.match(instructions, /^# Rofoundry game pack 1\.5\.0\r?\n/);
+  assert.match(instructions, /^# Rofoundry game pack 1\.6\.0\r?\n/);
   assert.match(instructions, /`animation_validate` with `\{\}`/);
   assert.match(instructions, /`animations\/<slug>\.animation\.json`/);
   assert.match(instructions, /`animation_validate` using the basename/);
@@ -108,6 +108,14 @@ try {
     join(cwd, "vfx/arc-flare.vfx.json"),
     JSON.stringify({ version: 1, name: "Arc flare", duration: 1, seed: 1, layers: [] }),
   );
+  writeFileSync(
+    join(cwd, "animations/greeting.animation.json"),
+    JSON.stringify({ version: 1, name: "Greeting", rig: "R15", duration: 1, loop: false }),
+  );
+  writeFileSync(
+    join(cwd, "animations/greeting.roblox.json"),
+    JSON.stringify({ animationId: "123456789" }),
+  );
   run("rojo", ["build", "default.project.json", "-o", "game.rbxlx"]);
   const place = read("game.rbxlx");
   for (const fragment of [
@@ -118,6 +126,9 @@ try {
     "ProfileStore.New",
     "ProcessReceipt",
     '<string name="Name">arc-flare.vfx</string>',
+    '<string name="Name">greeting.animation</string>',
+    '<string name="Name">greeting.roblox</string>',
+    'animationId = "123456789"',
   ])
     assert.ok(place.includes(fragment), fragment);
   assert.ok(!place.includes("counter-syncs"));

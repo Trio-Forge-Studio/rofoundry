@@ -32,6 +32,9 @@
       },
       "Vfx": {
         "$path": "vfx"
+      },
+      "Animations": {
+        "$path": "animations"
       }
     },
     "StarterPlayer": {

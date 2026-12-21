@@ -1,4 +1,4 @@
-import type { AnimationClip, RigModel, RigMotion } from "@rofoundry/contracts";
+import type { AnimationClip, RigModel, RigMotion } from "../index.ts";
 
 export type RigPlayback = RigMotion & {
   readonly rig: "Custom";

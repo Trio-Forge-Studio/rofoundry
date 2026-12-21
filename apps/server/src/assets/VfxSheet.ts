@@ -2,39 +2,31 @@ import type { Vfx, VfxParticles } from "@rofoundry/contracts";
 import { simulate, type FramePoint } from "@rofoundry/contracts/vfx";
 import { encodeRgbaPng } from "../Png.ts";
 import { tile } from "./ImagePng.ts";
+import {
+  background,
+  emptyBounds,
+  gridSpacing,
+  groundGrid,
+  include,
+  round,
+  sheetCamera,
+  type Vector,
+} from "./SheetCamera.ts";
 
-type Vector = readonly [number, number, number];
 type Frame = ReturnType<ReturnType<typeof simulate>>;
 
 const cell = { width: 256, height: 192 };
 const columns = 4;
-const fieldOfView = 38;
-const slope = Math.tan((fieldOfView * Math.PI) / 360);
-const background = [16, 21, 33] as const;
 const maskSize = 128;
 
-const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const unit = (v: Vector): Vector => {
-  const length = Math.hypot(...v);
-  return [v[0] / length, v[1] / length, v[2] / length];
-};
-const cross = (a: Vector, b: Vector): Vector => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-
 // The same three-quarter view that the desktop opens on.
-const back = unit([0.45, 0.33, 1]);
-const right = unit(cross([0, 1, 0], back));
-const up = cross(back, right);
+const direction: Vector = [0.45, 0.33, 1];
 
 const fract = (x: number) => x - Math.floor(x);
 const smoothstep = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
-const round = (value: number) => Math.round(value * 100) / 100;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 function hash(x: number, y: number) {
@@ -106,38 +98,10 @@ function moments(effect: Vfx, sample: (time: number) => Frame) {
 }
 
 function camera(frames: readonly Frame[]) {
-  const low = [Infinity, Infinity, Infinity];
-  const high = [-Infinity, -Infinity, -Infinity];
-  for (const { position, size, opacity } of frames.flat(2)) {
-    if (opacity < 0.05) continue;
-    for (const axis of [0, 1, 2] as const) {
-      low[axis] = Math.min(low[axis]!, position[axis] - size / 2);
-      high[axis] = Math.max(high[axis]!, position[axis] + size / 2);
-    }
-  }
-  const middle = (axis: 0 | 1 | 2) =>
-    Number.isFinite(low[axis]) ? (low[axis]! + high[axis]!) / 2 : 0;
-  const target: Vector = [middle(0), middle(1), middle(2)];
-  const radius = Math.max(0.5, ...low.map((from, axis) => (high[axis]! - from) / 2 || 0));
-  const distance = (radius * 1.14) / slope;
-  const project = (position: Vector) => {
-    const offset: Vector = [
-      position[0] - target[0],
-      position[1] - target[1],
-      position[2] - target[2],
-    ];
-    const depth = distance - dot(offset, back);
-    // Pixels per stud at this depth.
-    const scale = cell.height / (2 * slope * depth);
-    return {
-      depth,
-      scale,
-      x: cell.width / 2 + dot(offset, right) * scale,
-      y: cell.height / 2 - dot(offset, up) * scale,
-    };
-  };
-  const from = back.map((axis, i) => round(target[i]! + axis * distance));
-  return { target, radius, project, pose: { from, at: target.map(round), fieldOfView } };
+  const bounds = emptyBounds();
+  for (const { position, size, opacity } of frames.flat(2))
+    if (opacity >= 0.05) include(bounds, position, size / 2);
+  return sheetCamera(bounds, direction, cell);
 }
 
 function drawCell(
@@ -241,23 +205,16 @@ function drawCell(
     }
   }
 
-  const spacing = gridSpacing(radius);
-  const line = (from: Vector, to: Vector) =>
-    [from, to].map((position) => ({
-      position,
-      color: "#75859e",
-      opacity: 0.35,
-      size: radius / 60,
-      rotation: 0,
-    }));
-  const count = Math.ceil((radius * 1.5) / spacing);
-  const [x, z] = [target[0], target[2]].map((value) => Math.round(value / spacing) * spacing);
-  const extent = count * spacing;
   ribbons(
-    Array.from({ length: 2 * count + 1 }, (_, i) => (i - count) * spacing).flatMap((offset) => [
-      line([x! + offset, 0, z! - extent], [x! + offset, 0, z! + extent]),
-      line([x! - extent, 0, z! + offset], [x! + extent, 0, z! + offset]),
-    ]),
+    groundGrid({ target, radius }).map((line) =>
+      line.map((position) => ({
+        position,
+        color: "#75859e",
+        opacity: 0.35,
+        size: radius / 60,
+        rotation: 0,
+      })),
+    ),
     0,
   );
   const budget = { screens: 12 };
@@ -269,12 +226,6 @@ function drawCell(
   const rgba = new Uint8Array(width * height * 4).fill(255);
   for (let i = 0; i < pixels.length; i++) rgba[Math.floor(i / 3) * 4 + (i % 3)] = pixels[i]!;
   return { width, height, pixels: rgba };
-}
-
-/** The smallest of 1, 2, 5, 10, 20... that keeps the ground readable. */
-function gridSpacing(radius: number) {
-  const power = 10 ** Math.floor(Math.log10(radius / 4));
-  return [1, 2, 5, 10].map((step) => step * power).find((step) => step >= radius / 4)!;
 }
 
 /** Draws moments of an effect from one camera, left to right then top to bottom. */

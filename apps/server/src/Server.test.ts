@@ -189,7 +189,8 @@ it.live(
         tracks: [{ joint: "Head", keys: [{ time: 0.5, rotation: [20, 0, 0] }] }],
       };
       yield* fs.writeFileString(Path.join(folder, file), JSON.stringify(clip));
-      assert.deepEqual(yield* client.listAnimations(input), [{ file, clip }]);
+      const [listed] = yield* client.listAnimations(input);
+      assert.deepInclude(listed, { file, clip });
       assert.deepEqual(yield* client.listAnimations({ threadId: second.id }), []);
       yield* fs.writeFileString(Path.join(folder, file), '{"version":');
       const [invalid] = yield* client.listAnimations(input);

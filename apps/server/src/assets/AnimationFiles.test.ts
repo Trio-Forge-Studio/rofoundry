@@ -1,10 +1,12 @@
-import { link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { animationParts, decodeAnimation, type AnimationClip } from "@rofoundry/contracts";
+import { ProjectId, ThreadId } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
-import { expect, it, onTestFinished } from "vitest";
-import { list } from "./AnimationFiles.ts";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { problem } from "../threads/Conversation.ts";
+import { accept, list } from "./AnimationFiles.ts";
 
 const r6: AnimationClip = {
   version: 1,
@@ -59,15 +61,19 @@ it("lists both rigs in filename order, including errors, repairs and removals", 
       error: expect.stringContaining("lowercase hyphenated"),
     },
     { file: "invalid-utf8.animation.json", error: expect.stringMatching(/utf-8/i) },
-    { file: "lean.animation.json", clip: r15 },
-    { file: "nod.animation.json", clip: r6 },
+    { file: "lean.animation.json", clip: r15, sha256: expect.any(String) },
+    { file: "nod.animation.json", clip: r6, sha256: expect.any(String) },
     { file: "partial.animation.json", error: expect.any(String) },
     { file: "too-big.animation.json", error: "File exceeds 256 KiB." },
   ]);
   await Promise.all([rm(nod), writeFile(partial, JSON.stringify(r6))]);
   const entries = await scan();
   expect(entries.map(({ file }) => file)).not.toContain("nod.animation.json");
-  expect(entries).toContainEqual({ file: "partial.animation.json", clip: r6 });
+  expect(entries).toContainEqual({
+    file: "partial.animation.json",
+    clip: r6,
+    sha256: expect.any(String),
+  });
 });
 
 it("rejects malformed or out-of-range fields and keys", () => {
@@ -154,4 +160,67 @@ it("caps the entry count even with no clips", async () => {
   await expect(scan()).rejects.toMatchObject({
     reason: "The animations directory exceeds 1024 entries.",
   });
+});
+
+it("uploads the clip the creator saw once, and records it until the clip changes", async () => {
+  const { folder, directory, scan } = await workspace();
+  await mkdir(directory);
+  const file = "nod.animation.json";
+  const name = "  A very  long nod that goes on for more than fifty characters  ";
+  await writeFile(join(directory, file), JSON.stringify({ ...r6, name }));
+  const upload = vi.fn(async (_input: { name: string; mime: string; bytes: Buffer }) => "456");
+  const current = async () => {
+    const [entry] = await scan();
+    if (!entry || "error" in entry) throw new Error("The clip is missing.");
+    return entry;
+  };
+  const run = async (sha256: string) =>
+    Effect.runPromise(
+      accept(
+        folder,
+        {
+          projectId: ProjectId.make("project"),
+          threadId: ThreadId.make(crypto.randomUUID()),
+          file,
+          sha256,
+          creatorType: "user",
+          creatorId: "123",
+          apiKey: "fixture-key",
+        },
+        upload,
+      ),
+    );
+  const seen = await current();
+  expect(seen.roblox).toBeUndefined();
+  await expect(run("0".repeat(64))).rejects.toMatchObject({
+    reason: expect.stringContaining("changed"),
+  });
+  expect(upload).not.toHaveBeenCalled();
+
+  expect(await run(seen.sha256)).toBe("456");
+  expect(await run(seen.sha256)).toBe("456");
+  expect(upload).toHaveBeenCalledOnce();
+  const [sent] = upload.mock.calls[0]!;
+  expect(sent.name).toBe("A very long nod that goes on for more than fifty c");
+  expect(sent.mime).toBe("model/x-rbxm");
+  expect(sent.bytes.toString()).toContain('class="KeyframeSequence"');
+  expect(JSON.parse(await readFile(join(directory, "nod.roblox.json"), "utf8"))).toEqual({
+    animationId: "456",
+    sha256: seen.sha256,
+  });
+
+  await writeFile(join(directory, file), JSON.stringify({ ...r6, name }, null, 2) + "\r\n");
+  expect((await current()).roblox).toEqual({ animationId: "456", current: true });
+  await writeFile(join(directory, file), JSON.stringify({ ...r6, name, loop: true }));
+  const edited = await current();
+  expect(edited.roblox).toEqual({ animationId: "456", current: false });
+
+  upload.mockRejectedValueOnce(problem("Roblox denied the asset upload."));
+  await expect(run(edited.sha256)).rejects.toMatchObject({
+    reason: "Roblox denied the asset upload.",
+  });
+  expect((await current()).roblox).toEqual({ animationId: "456", current: false });
+  upload.mockResolvedValueOnce("789");
+  expect(await run(edited.sha256)).toBe("789");
+  expect((await current()).roblox).toEqual({ animationId: "789", current: true });
 });

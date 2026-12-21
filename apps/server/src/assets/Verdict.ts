@@ -13,6 +13,14 @@ export function acceptedMessage(assetId: typeof AssetId.Type, revision: AssetRev
   }`;
 }
 
+export const acceptedAnimation = (file: string, animationId: string) => {
+  const slug = file.slice(0, -".animation.json".length);
+  return `I accepted animations/${file}. It is on Roblox as Animation asset ${animationId}, and the hub wrote that ID to animations/${slug}.roblox.json. Commit both files, and playAnimation(${JSON.stringify(slug)}, character) will also work in the next published build.`;
+};
+
+export const animationComment = (file: string, comment: string) =>
+  `My feedback on animations/${file}:\n\n${comment}`;
+
 export function commentMessage(
   assetId: typeof AssetId.Type,
   revision: AssetRevision,

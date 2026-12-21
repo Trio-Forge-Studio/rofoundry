@@ -188,7 +188,7 @@ export const assets = {
   comment: "Commentaire pour l’agent",
   sendComment: "Envoyer",
   commentSent: "Envoyé",
-  accept: (version: number) => `Accepter la v${version}`,
+  accept: (version?: number) => (version ? `Accepter la v${version}` : "Accepter"),
   audioPreview: "Aperçu audio",
   loop: "Lecture en boucle",
   unmute: "Réactiver le son",

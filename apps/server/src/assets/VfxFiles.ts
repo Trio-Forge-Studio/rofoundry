@@ -1,4 +1,4 @@
-import { mkdir, opendir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, opendir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   decodeVfx,
@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Tool, ToolResult } from "../mcp/Gateway.ts";
 import { problem } from "../threads/Conversation.ts";
+import { playerSetup } from "./GamePlayer.ts";
 import { vfxSheet } from "./VfxSheet.ts";
 import {
   fileChanged,
@@ -142,28 +143,12 @@ A beam tapers from width0 at from to width1 at to. Its color and transparency fo
 
 The file is also what the game plays. Rojo syncs vfx/ to ReplicatedStorage.Vfx, and playVfx("impact-ring", position) from src/shared/vfx.ts builds the Roblox emitters, beams and trails from it. Pass a Vector3, or a CFrame to turn the effect. Call it on the client from the game code that should trigger the effect, and never copy the numbers into game code. Then prove it in the game: write a scenario whose arrange step places the client camera and calls playVfx after a short task.delay, follow it with a film step as long as the effect, and run playtest. The camera in the validation result gives the preview's view as offsets from the effect. Compare the frames that playtest returns with the preview. Filming slows Studio to about 15 frames per second, so fast trails look more angular there than in play.`;
 
-const playerFile = "src/shared/vfx.ts";
-
-/** A game made before effects synced gets the player and its Rojo mapping with the guide. */
-async function setup(folder: string, template: string) {
-  const [player, project] = await Promise.all(
-    [playerFile, "default.project.json"].map((file) =>
-      readFile(join(folder, file), "utf8").catch(() => ""),
-    ),
-  );
-  const mapped = /"\$path"\s*:\s*"vfx"/.test(project!);
-  if (player && mapped) return undefined;
-  return {
-    note: "This game cannot play effects yet. Make these changes first. Keep an empty vfx/.gitkeep so the folder always exists.",
-    ...(!player && {
-      file: playerFile,
-      source: await readFile(join(template, playerFile), "utf8"),
-    }),
-    ...(!mapped && {
-      project: 'In default.project.json, add "Vfx": { "$path": "vfx" } under ReplicatedStorage.',
-    }),
-  };
-}
+const player = {
+  what: "effects",
+  player: "src/shared/vfx.ts",
+  directory: "vfx",
+  service: "Vfx",
+};
 
 export function validationTool(
   verified: (id: ThreadId, projectId: ProjectId) => Effect.Effect<{ folder: string }, ThreadError>,
@@ -182,7 +167,7 @@ export function validationTool(
         const { folder } = yield* verified(threadId, projectId);
         if (file === undefined) {
           const missing = yield* Effect.tryPromise({
-            try: () => setup(folder, template),
+            try: () => playerSetup(folder, template, player),
             catch: () => problem("Could not read the game's effect player."),
           });
           return {

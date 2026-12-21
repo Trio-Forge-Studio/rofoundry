@@ -6,8 +6,8 @@ import {
   AssetUploadReply,
   Connection,
   PublishReply,
-  type AssetUploadInput,
   type AssetUploadResult,
+  type UploadInput,
   type PublishInput,
   type PublishResult,
 } from "@rofoundry/contracts/ipc";
@@ -33,7 +33,7 @@ export type Server = {
   readonly pid: number;
   readonly connection: Connection;
   readonly publish: (input: PublishInput) => Effect.Effect<PublishResult>;
-  readonly uploadAsset: (input: AssetUploadInput) => Effect.Effect<AssetUploadResult>;
+  readonly uploadAsset: (input: UploadInput) => Effect.Effect<AssetUploadResult>;
 };
 
 const forward =
@@ -141,7 +141,7 @@ const launch = Effect.fn("Backend.launch")(function* (distro: string | null) {
         ok: false,
         message: "The server disconnected. Check " + input.target + " before retrying.",
       })),
-      uploadAsset: forward<AssetUploadInput, AssetUploadResult>(
+      uploadAsset: forward<UploadInput, AssetUploadResult>(
         server,
         "upload-asset",
         Schema.is(AssetUploadReply),

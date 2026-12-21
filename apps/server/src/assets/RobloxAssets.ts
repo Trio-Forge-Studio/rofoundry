@@ -9,10 +9,14 @@ const assetsApi = "https://apis.roblox.com/assets/v1";
 const maxBytes = 20_000_000;
 const uploadTimeoutMs = 120_000;
 const pollIntervalMs = 1000;
-const formats: Partial<Record<AssetMime, { type: string; filename: string }>> = {
+export const animationMime = "model/x-rbxm";
+type UploadMime = AssetMime | typeof animationMime;
+const formats: Partial<Record<UploadMime, { type: string; filename: string }>> = {
   "image/png": { type: "Image", filename: "asset.png" },
   "audio/mpeg": { type: "Audio", filename: "asset.mp3" },
   "model/fbx": { type: "Model", filename: "asset.fbx" },
+  // Roblox reads the XML form of a model file too.
+  [animationMime]: { type: "Animation", filename: "animation.rbxmx" },
 };
 const robloxId = TargetId.check(
   Schema.makeFilter((id) => id.length < 19 || id <= "9223372036854775807"),
@@ -40,7 +44,7 @@ const isOperation = Schema.is(
 
 interface UploadInput {
   readonly name: string;
-  readonly mime: AssetMime;
+  readonly mime: UploadMime;
   readonly bytes: Buffer;
   readonly creatorType: "user" | "group";
   readonly creatorId: string;

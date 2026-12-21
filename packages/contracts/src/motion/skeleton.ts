@@ -1,4 +1,4 @@
-import type { AnimationClip, AnimationJoint, AnimationRig, RigPart } from "@rofoundry/contracts";
+import type { AnimationClip, AnimationJoint, AnimationRig, RigPart } from "../index.ts";
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 import type { PlaybackClip } from "./playback.ts";
 
@@ -74,6 +74,9 @@ const rigs = {
   R6: { bones: r6, rootHeight: 3 },
   R15: { bones: r15, rootHeight: 3.1925 },
 };
+
+/** How far the root part's center stands above the ground. */
+export const rootHeight = (rig: AnimationRig) => rigs[rig].rootHeight;
 
 export function skeleton(rig: AnimationRig): readonly Bone[] {
   return rigs[rig].bones.map(([joint, parent, size, parentPivot, childPivot, frame]) => ({
@@ -165,8 +168,8 @@ export function createSampler(clip: PlaybackClip): Sampler {
             inverseBindRotation: bindRotation.clone().transpose(),
           },
         }));
-  const rootHeight = clip.rig === "Custom" ? clip.model.rootHeight : rigs[clip.rig].rootHeight;
-  const rootWorld = new Matrix4().makeTranslation(0, rootHeight, 0);
+  const height = clip.rig === "Custom" ? clip.model.rootHeight : rootHeight(clip.rig);
+  const rootWorld = new Matrix4().makeTranslation(0, height, 0);
 
   return (time) => {
     const poses = new Map<string, SampledBone>();

@@ -1,4 +1,4 @@
-import type { AssetUploadInput, AssetUploadResult, PublishInput } from "@rofoundry/contracts/ipc";
+import type { AssetUploadResult, PublishInput, UploadInput } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import { app, type Event, type MessageBoxOptions } from "electron";
 import { readKey, writeCreator, writeKey } from "./Keys.ts";
@@ -80,10 +80,10 @@ export const uploadWithProjectKey = Effect.fnUntraced(
 );
 
 /** Uploads an accepted asset, then remembers its creator for the project's next Accept. */
-export const uploadAssetWithProjectKey = Effect.fnUntraced(function* (
+export const uploadAssetWithProjectKey = Effect.fnUntraced(function* <Input extends UploadInput>(
   dataDirectory: string,
-  input: AssetUploadInput,
-  upload: (input: AssetUploadInput) => Effect.Effect<AssetUploadResult>,
+  input: Input,
+  upload: (input: Input) => Effect.Effect<AssetUploadResult>,
   storageWarning: Effect.Effect<void>,
 ) {
   const result = yield* uploadWithProjectKey(dataDirectory, input, upload, storageWarning);
