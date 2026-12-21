@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import {
   type AgentModelSettings,
+  type AssetSourcing,
   availableModels,
   ModelId,
   ReasoningEffort,
@@ -36,6 +37,9 @@ export function agentCatalog(discover = info) {
     models,
     get textModel() {
       return settings?.textModel;
+    },
+    get assetSourcing(): AssetSourcing {
+      return settings?.assetSourcing ?? "hybrid";
     },
     get scriptModel() {
       return settings?.scriptModel;

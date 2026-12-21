@@ -2,6 +2,19 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { agentCatalog, codexPage } from "./Providers.ts";
 
+it.effect("asset sourcing defaults to hybrid before sync and with older settings", () =>
+  Effect.gen(function* () {
+    const catalog = agentCatalog();
+    const enabled = { enabled: true, hidden: [], custom: [] };
+    const providers = { claude: enabled, codex: enabled };
+    assert.strictEqual(catalog.assetSourcing, "hybrid");
+    yield* catalog.setAgentModels({ providers, assetSourcing: "catalog" });
+    assert.strictEqual(catalog.assetSourcing, "catalog");
+    yield* catalog.setAgentModels({ providers });
+    assert.strictEqual(catalog.assetSourcing, "hybrid");
+  }),
+);
+
 it.effect(
   "agents see connected models and custom IDs allowed by the current desktop settings",
   () =>

@@ -8,6 +8,7 @@ export const assets = {
     music: "Music",
   },
   generators: {
+    community: "Community",
     local: "Local preset",
     chatgpt: "GPT Image · ChatGPT plan",
     openai: "GPT Image · API key",
@@ -15,6 +16,55 @@ export const assets = {
     blender: "Blender",
     meshy: "Meshy",
     elevenlabs: "ElevenLabs",
+  },
+  community: {
+    collections: {
+      community: "Community",
+      favorites: "Favorites",
+      mine: "My contributions",
+      review: "Review",
+    },
+    status: {
+      pending: "Pending",
+      approved: "Approved",
+      rejected: "Rejected",
+      withdrawn: "Withdrawn",
+    },
+    empty: {
+      community: "No community assets have been approved yet.",
+      favorites: "Star a community asset to find it here.",
+      mine: "You haven’t contributed any assets yet.",
+      review: "No submissions or reports to review.",
+    },
+    search: "Search names and tags",
+    sort: "Sort by",
+    recent: "Most recent",
+    popular: "Most popular",
+    previous: "Previous page",
+    next: "Next page",
+    page: (number: number) => `Page ${number}`,
+    uses: (count: number, tag: string) =>
+      `${count.toLocaleString(tag)} ${count === 1 ? "import" : "imports"}`,
+    add: "Add to project",
+    open: "Open in project",
+    destination: (name: string) =>
+      `Adds a draft to ${name}. Uploading to Roblox is a separate step.`,
+    report: "Report",
+    reported: "Reported",
+    withdraw: "Withdraw",
+    confirm: {
+      report: "Send this asset to the moderation team for review?",
+      withdraw:
+        "Withdraw this contribution? People who already imported it will keep their copies.",
+      reject: "Reject this asset and keep it out of the community library?",
+    },
+    publicName: "Public name",
+    tags: "Tags",
+    rights: "I reviewed the content and verified that creators have the right to reuse this asset.",
+    approve: "Approve",
+    resolve: "Clear reports",
+    reject: "Reject",
+    own: "Another reviewer must review your contribution.",
   },
   filters: {
     all: "All",
@@ -79,10 +129,18 @@ export const assets = {
   upload: "Upload to Roblox",
   previousRevision: "Viewing a previous revision.",
   acceptNote: "Accepting this revision keeps it in the local library. Upload is a separate step.",
+  contributeNote:
+    "Accepting also sends this file to Rofoundry for community reuse. You can disable automatic contributions in Settings → General → Privacy. Roblox upload is separate.",
   revisions: "Revisions",
   operationFailed: "The asset operation failed.",
   userId: "Roblox user ID",
   groupId: "Roblox group ID",
+  vfxPreset: "Preset",
+  vfxWarning:
+    "This Roblox model can contain scripts. Inspect them before use. Rofoundry keeps the RBXM file in your project library without running it.",
+  inspectVfx: "Download RBXM for inspection",
+  vfxReview:
+    "I reviewed the model and its scripts and verified that creators have the right to reuse it.",
   requireModel: "Roblox uploads require an FBX model.",
   requireAudio: "Roblox uploads require an MP3 file.",
   favorite: (name: string, favorite: boolean) =>

@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
     "./cloud": "./src/cloud.ts",
+    "./community": "./src/community.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./ipc": "./src/ipc.ts",
     "./release": "./src/release.ts",

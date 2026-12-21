@@ -6,7 +6,14 @@ import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { ProjectPreferences } from "./ProjectPreferences.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
-import { type FollowUp, type Project, type ProjectId, type Provider } from "@rofoundry/contracts";
+import {
+  type AssetSourcing,
+  type FollowUp,
+  type Project,
+  type ProjectId,
+  type Provider,
+} from "@rofoundry/contracts";
+import { setAssetSourcing } from "./providerSettings.ts";
 import { defaultFollowUp } from "./followUp.ts";
 import { type Preference, availableScriptModel, availableTextModel } from "./modelPreferences.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
@@ -63,6 +70,7 @@ import { VoiceSettings } from "./VoiceSettings.tsx";
 import { AccountAvatar, AccountSettings, useAccountUser } from "./Account.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 import { clearBadge, defaultNotifications, notificationSettings } from "./alerts.ts";
+import { contributionsDisabled } from "./assets/contributions.ts";
 
 type Page = keyof Messages["settings"]["pages"];
 type SettingsPage = Exclude<Page, "Usage">;
@@ -94,6 +102,7 @@ function settingsGroups(
           t.desktop,
           t.general.language,
           t.privacyTitle,
+          t.disableContributions,
           t.diagnostics,
           t.share,
         ),
@@ -139,6 +148,8 @@ function settingsGroups(
           Boxes,
           t.textModel,
           t.scriptModel,
+          t.assetSourcing,
+          ...Object.values(t.sourcingOptions),
           t.models,
           t.suggest,
           t.followUp,
@@ -472,6 +483,7 @@ function NotificationSettings() {
 
 function Privacy() {
   const t = useMessages().settings;
+  const [disabled = false, setDisabled] = useAtom(contributionsDisabled);
   const setting = useAtomValue(telemetrySettingAtom);
   const refresh = useAtomRefresh(telemetrySettingAtom);
   const save = useAtomSet(setTelemetryAtom, { mode: "promiseExit" });
@@ -489,6 +501,13 @@ function Privacy() {
     <section>
       <h2 className="mb-3 px-4">{t.privacyTitle}</h2>
       <div className="setting-group">
+        <div className="pref-line">
+          <div>
+            <strong>{t.disableContributions}</strong>
+            <p>{t.contributionsHint}</p>
+          </div>
+          <Toggle label={t.disableContributions} checked={disabled} set={setDisabled} />
+        </div>
         <div className="pref-line">
           <div>
             <strong>{t.share}</strong>
@@ -524,6 +543,7 @@ function Privacy() {
 function Providers({ selected, select }: { selected: Provider; select: (id: Provider) => void }) {
   const t = useMessages().settings;
   const prefs = usePreferences();
+  const sourcing = prefs.assetSourcing ?? "hybrid";
   return (
     <div className="pref-content flex h-full flex-col !py-5">
       <div className="pref-line mb-3 flex-wrap rounded-xl border border-line bg-panel/40">
@@ -542,6 +562,24 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
           scope="script"
           value={availableScriptModel(prefs)}
           onChange={setScriptModel}
+        />
+      </div>
+      <div className="pref-line mb-3 flex-wrap rounded-xl border border-line bg-panel/40">
+        <div className="min-w-0 flex-1 basis-52">
+          <strong>{t.assetSourcing}</strong>
+          <p aria-live="polite">
+            {t.sourcingHints[sourcing]} {t.manualCreation}
+          </p>
+        </div>
+        <Select<AssetSourcing>
+          label={t.assetSourcing}
+          value={sourcing}
+          items={[
+            { value: "catalog", label: t.sourcingOptions.catalog },
+            { value: "hybrid", label: t.sourcingOptions.hybrid },
+            { value: "generate", label: t.sourcingOptions.generate },
+          ]}
+          onValueChange={setAssetSourcing}
         />
       </div>
       <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
@@ -578,7 +616,7 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
           set={setContinueAfterRestart}
         />
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(202px,32%)_minmax(0,1fr)] grid-rows-1 overflow-hidden rounded-xl border border-line bg-panel/40">
+      <div className="grid min-h-80 flex-1 grid-cols-[minmax(202px,32%)_minmax(0,1fr)] grid-rows-1 overflow-hidden rounded-xl border border-line bg-panel/40">
         <div className="overflow-y-auto border-r border-line">
           {ids.map((id) => (
             <div key={id} className={"provider-tab " + (selected === id ? "chosen" : "")}>

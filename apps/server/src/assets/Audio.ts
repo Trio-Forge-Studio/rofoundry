@@ -27,7 +27,7 @@ function mp3FrameLength(data: Buffer, offset: number) {
   return bitrate ? Math.floor((144_000 * bitrate) / sampleRate) + ((format >> 1) & 1) : 0;
 }
 
-function isMp3(data: Buffer) {
+export function isMp3(data: Buffer) {
   let offset = 0;
   if (data.length >= 10 && data.toString("ascii", 0, 3) === "ID3") {
     offset = 10;

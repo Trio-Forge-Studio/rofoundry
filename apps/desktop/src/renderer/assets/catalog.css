@@ -153,6 +153,55 @@
   border-color: var(--color-ember);
 }
 
+.community-entry {
+  margin-right: 4px;
+  background: color-mix(in srgb, var(--color-ember) 12%, transparent);
+  color: var(--color-ink);
+}
+
+.community-pages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-panel);
+  color: var(--color-panel-muted);
+  font-size: 12px;
+}
+
+.community-pages button:disabled {
+  opacity: 0.4;
+}
+
+.modal:has(.community-detail) {
+  overflow-wrap: anywhere;
+}
+
+.community-detail {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.community-detail :is(.model-view, .m5-revision-preview) {
+  height: clamp(200px, 38vh, 360px);
+  width: 100%;
+  aspect-ratio: auto;
+}
+
+.community-detail .community-rights {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.community-detail .community-rights input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--color-ember);
+}
+
 .m5-catalog-search input {
   width: 100%;
   margin: 0;

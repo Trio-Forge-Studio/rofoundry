@@ -3,11 +3,14 @@ import {
   CloudApi,
   CloudUserId,
   CurrentUser,
+  contributionPath,
+  referencePath,
   licensePath,
   purchasePath,
   Unauthorized,
 } from "@rofoundry/contracts/cloud";
 import { telemetryPath } from "@rofoundry/contracts/telemetry";
+import { communityPath } from "@rofoundry/contracts/community";
 import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins/admin";
@@ -26,11 +29,12 @@ import { inviteApi, invitePath } from "./invites.ts";
 import { issueLicense, type LicenseEnv } from "./license.ts";
 import { withTracing } from "./observability.ts";
 import * as schema from "./schema.ts";
-import { ac, adminRole, roles } from "./roles.ts";
+import { ac, adminRole, isAdmin, roles } from "./roles.ts";
 import { resetPassword, verifyEmail } from "./templates.ts";
 import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
+import { catalogApi, type CatalogEnv } from "./catalog.ts";
 
-interface Env extends EmailEnv, TelemetryEnv, BillingEnv, LicenseEnv {
+interface Env extends EmailEnv, TelemetryEnv, BillingEnv, LicenseEnv, CatalogEnv {
   BASE_URL: string;
   SITE_URL: string;
   TURNSTILE_SITE_KEY: string;
@@ -183,6 +187,16 @@ export default {
     if (pathname === stripeWebhookPath && request.method === "POST")
       return stripeWebhook(request, env);
     auth ??= makeAuth(env);
+    if (
+      pathname === contributionPath ||
+      pathname === referencePath ||
+      pathname.startsWith(communityPath + "/")
+    ) {
+      const authorization = request.headers.get("authorization") ?? "";
+      const session = await auth.api.getSession({ headers: new Headers({ authorization }) });
+      if (!session) return new Response(null, { status: 401 });
+      return catalogApi(request, env, session.user.id, isAdmin(session.user.role));
+    }
     if (pathname === licensePath && request.method === "POST") return license(request, env, auth);
     router ??= api(auth, env.TURNSTILE_SITE_KEY);
     if (pathname === purchasePath) return purchase(request, env, auth);

@@ -13,6 +13,7 @@ import {
   ensureElectron,
   repositoryRoot,
   requireBundles,
+  serverBundle,
 } from "./electron.ts";
 
 const sessionDirectory = NodePath.join(repositoryRoot, ".headless");
@@ -27,6 +28,8 @@ const usage = `Usage: vp run headless <command>
                          Start the built app offscreen. --profile copies a data folder, such as the
                          home of a smoke run. --keep-profile reuses the last profile.
                          --fake-mic makes the WAV file the only microphone.
+                         --community seeds a fresh project and signs in to the local catalog fixture.
+                         Build with ROFOUNDRY_CLOUD_URL=http://127.0.0.1:41739 first.
   stop                   Stop the app.
   eval <expression>      Evaluate JavaScript in the page and print the result as JSON.
   wait <expression> [--timeout 10000]
@@ -357,6 +360,14 @@ const launch = (commandLine: ReadonlyArray<string>, environment: NodeJS.ProcessE
 
 const start = async () => {
   requireBundles();
+  const community = options.has("--community") ? await import("./communityFixture.ts") : undefined;
+  if (community) {
+    if (options.has("--profile") || options.has("--keep-profile"))
+      fail("--community requires a fresh profile");
+    const bundle = NodeFS.readFileSync(serverBundle);
+    if (!['"', "'", "`"].some((quote) => bundle.includes(quote + community.fixtureOrigin + quote)))
+      fail(`rebuild the server with ROFOUNDRY_CLOUD_URL=${community.fixtureOrigin}`);
+  }
   const size = options.get("--size") ?? "1280x800";
   if (!/^\d+x\d+$/.test(size)) fail("--size must be <width>x<height>");
   const source = options.get("--profile");
@@ -379,8 +390,11 @@ const start = async () => {
   NodeFS.mkdirSync(profileDirectory, { recursive: true });
 
   const port = await freePort();
+  const launcher = community
+    ? [process.execPath, NodePath.join(import.meta.dirname, "communityFixture.ts")]
+    : [ensureElectron(), desktopDirectory];
   const pid = launch(
-    [ensureElectron(), desktopDirectory, `--remote-debugging-port=${port}`, ...microphone],
+    [...launcher, `--remote-debugging-port=${port}`, ...microphone],
     electronEnvironment({ ROFOUNDRY_HOME: profileDirectory, ROFOUNDRY_HEADLESS: size }),
   );
   NodeFS.writeFileSync(sessionFile, JSON.stringify({ pid, port, size }));
@@ -400,6 +414,31 @@ const start = async () => {
     return poll();
   };
   await poll();
+  if (community) {
+    const page = await connect(port);
+    try {
+      await page.waitFor('document.querySelector(".m5-project-tabs")', 20_000);
+      await page.evaluate(
+        'window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true }))',
+      );
+      const account = 'document.querySelector("[data-page=Account]")';
+      await page.waitFor(account, 10_000);
+      await page.evaluate(account + ".click()");
+      const signIn = 'document.querySelector(".pref-content .pref-line button.primary")';
+      await page.waitFor(signIn, 10_000);
+      await page.evaluate(signIn + ".click()");
+      await page.waitFor(
+        `document.body.innerText.includes(${JSON.stringify(community.fixtureEmail)})`,
+        15_000,
+      );
+      await page.evaluate(
+        'document.querySelector("[role=dialog] button[data-action=close]").click()',
+      );
+      await page.waitFor('!document.querySelector("[role=dialog]")', 10_000);
+    } finally {
+      page.close();
+    }
+  }
   process.stdout.write(
     `headless: ready, ${size} offscreen, DevTools port ${port}, profile ${profileDirectory}\n`,
   );

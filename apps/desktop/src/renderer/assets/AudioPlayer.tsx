@@ -7,7 +7,7 @@ import type { AssetsApi } from "./useAssets.ts";
 import "./audio.css";
 
 type PlayerProps = {
-  sample: AssetSample;
+  sample: Pick<AssetSample, "id" | "name" | "kind" | "generator" | "mime">;
   file: AssetsApi["file"];
   label: string;
   actions?: ReactNode;

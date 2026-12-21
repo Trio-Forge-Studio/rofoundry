@@ -72,6 +72,7 @@ function setup() {
     save: vi.fn(),
     favorite: vi.fn(),
     accept: vi.fn(),
+    community: { browse: vi.fn(), file: vi.fn(), action: vi.fn(), add: vi.fn() },
     file: vi.fn(),
     upload: vi.fn(),
     refresh: vi.fn(),

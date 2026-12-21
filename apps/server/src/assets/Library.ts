@@ -6,9 +6,11 @@ import {
   AssetId,
   AssetSample,
   type AssetRevision,
+  canContribute,
   type AssetRequest,
   type AssetSave,
   type AssetRef,
+  type CommunityItem,
   type ProjectId,
   type ThreadId,
   ThreadError,
@@ -20,6 +22,7 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { problem } from "../threads/Conversation.ts";
+import { communityPreview } from "./CommunityFile.ts";
 import type { agentCatalog } from "../providers/Providers.ts";
 import type { generate } from "./Providers.ts";
 import type { uploadRobloxAsset } from "./RobloxAssets.ts";
@@ -28,6 +31,7 @@ type Providers = {
   generate: typeof generate;
   catalog: Pick<ReturnType<typeof agentCatalog>, "resolveScriptModel" | "scriptModel">;
   upload: typeof uploadRobloxAsset;
+  contribute?: (revision: AssetRevision, data: Buffer) => Effect.Effect<void>;
 };
 const decodeCatalog = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Asset)));
 const decodeSample = Schema.decodeUnknownSync(Schema.fromJsonString(AssetSample));
@@ -253,27 +257,80 @@ function open(
       return saved;
     });
 
+  const importCommunity = (item: CommunityItem, data: Buffer, threadId?: ThreadId) =>
+    change(async (assets) => {
+      if (item.status !== "approved")
+        throw problem("Only approved community assets can be imported.");
+      const preview = communityPreview(item, data);
+      for (const asset of assets) {
+        const existing = asset.revisions.find((revision) => revision.communityId === item.id);
+        if (!existing) continue;
+        if (existing.sha256 !== item.sha256) throw problem("The community file changed.");
+        return bytes(existing).then(() => asset);
+      }
+      const id = randomUUID();
+      const sample = AssetSample.make({
+        id,
+        name: item.name,
+        kind: item.kind,
+        prompt: "Imported from the community library",
+        seed: 0,
+        generator: "community",
+        communityId: item.id,
+        ...(item.sourceUrl && { sourceUrl: item.sourceUrl }),
+        ...(item.nativeVfx && { nativeVfx: item.nativeVfx }),
+        mime: item.mime,
+        model: "Community",
+        preview,
+        sha256: item.sha256,
+        bytes: item.bytes,
+        createdAt: new Date().toISOString(),
+        ...(threadId ? { threadId } : {}),
+      });
+      await writeFile(path(id, "bin"), data, { flag: "wx", mode: 0o600 });
+      await writeFile(path(id, "json"), JSON.stringify(sample), { flag: "wx", mode: 0o600 });
+      const asset: Asset = {
+        id: randomUUID(),
+        name: sample.name,
+        kind: sample.kind,
+        favorite: false,
+        revisions: [{ ...sample, version: 1, status: threadId ? "review" : "draft" }],
+      };
+      assets.unshift(asset);
+      return asset;
+    });
+
   const favorite = (id: string, value: boolean) =>
     change(async (assets) => {
       const index = assets.findIndex((a) => a.id === id);
       if (index < 0) throw problem("Asset not found.");
       assets[index] = { ...assets[index]!, favorite: value };
     });
-  const update = (ref: AssetRef, run: (revision: AssetRevision) => Promise<AssetRevision>) =>
+  const update = <T>(
+    ref: AssetRef,
+    run: (revision: AssetRevision) => Promise<{ revision: AssetRevision; result: T }>,
+  ) =>
     change(async (assets) => {
       const asset = current(assets, ref);
       const [head, ...history] = asset.revisions;
-      const next = await run(head);
-      assets[assets.indexOf(asset)] = { ...asset, revisions: [next, ...history] };
-      return next;
+      const { revision, result } = await run(head);
+      assets[assets.indexOf(asset)] = { ...asset, revisions: [revision, ...history] };
+      return result;
     });
-  const accept = (ref: AssetRef) =>
+  const accept = (ref: AssetRef, contribute = false) =>
     update(ref, async (head) => {
       if (head.status !== "draft" && head.status !== "review")
         throw problem("This revision was already accepted.");
-      await bytes(head);
-      return { ...head, status: "accepted" };
-    }).pipe(Effect.asVoid);
+      const data = await bytes(head);
+      const revision: AssetRevision = { ...head, status: "accepted" };
+      return { revision, result: { revision, data } };
+    }).pipe(
+      Effect.flatMap(({ revision, data }) =>
+        contribute && canContribute(revision) && providers.contribute
+          ? providers.contribute(revision, data)
+          : Effect.void,
+      ),
+    );
   const upload = (input: AssetUploadInput) =>
     update(input, async (head) => {
       if (
@@ -292,14 +349,14 @@ function open(
         creatorId: input.creatorId,
         apiKey: input.apiKey,
       });
-      return { ...head, status: "uploaded", robloxId };
-    }).pipe(Effect.map((head) => head.robloxId!));
+      return { revision: { ...head, status: "uploaded", robloxId }, result: robloxId };
+    });
   const file = (id: string) =>
     attempt(async () => {
       const sample = await metadata(id);
       return { mime: sample.mime, data: (await bytes(sample)).toString("base64") };
     });
-  return { watch, list, generate, save, favorite, accept, upload, file };
+  return { watch, list, generate, save, importCommunity, favorite, accept, upload, file };
 }
 
 export function make(home: string, providers: Providers) {

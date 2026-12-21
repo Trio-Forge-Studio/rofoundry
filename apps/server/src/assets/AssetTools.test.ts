@@ -1,8 +1,15 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, ThreadId, type AssetRequest } from "@rofoundry/contracts";
+import {
+  ProjectId,
+  ThreadId,
+  type AssetRequest,
+  type AssetSourcing,
+  type CommunityItem,
+  communityPath,
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import * as Gateway from "../mcp/Gateway.ts";
@@ -10,13 +17,15 @@ import { assetTools } from "./AssetTools.ts";
 import type { Input, Output } from "./Generate.ts";
 import { agentCatalog } from "../providers/Providers.ts";
 import { make } from "./Library.ts";
+import * as Account from "../account/Account.ts";
+import { encodePng } from "./ImagePng.ts";
 
 const preview = "data:image/png;base64,cHJldmlldw==";
 const assetName = "Wooden sign";
 const model = "local fixture";
 const robloxId = "12345";
 
-async function fixture() {
+async function fixture(request?: typeof fetch) {
   const folder = await mkdtemp(join(tmpdir(), "rofoundry asset tools "));
   onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 3 }));
   const generate = vi.fn((_generator: AssetRequest["generator"], input: Input) =>
@@ -48,6 +57,12 @@ async function fixture() {
     }),
   );
   const library = make(folder, { catalog, generate, upload });
+  const community = Account.make({
+    origin: "https://cloud.example",
+    store: { read: Effect.succeed("session"), write: () => Effect.void, remove: Effect.void },
+    request: request ?? (async () => new Response(null, { status: 503 })),
+  }).community;
+  const settings: { assetSourcing: AssetSourcing } = { assetSourcing: "generate" };
   const projectId = ProjectId.make(randomUUID());
   const threadId = ThreadId.make(randomUUID());
   const check = (
@@ -55,13 +70,15 @@ async function fixture() {
   ) =>
     Effect.runPromise(
       Effect.scoped(
-        Effect.flatMap(Gateway.make(folder, assetTools(library)), (gateway) =>
+        Effect.flatMap(Gateway.make(folder, assetTools(library, community, settings)), (gateway) =>
           Effect.promise(() => run(gateway)),
         ),
       ),
     );
   return {
     check,
+    community,
+    settings,
     catalog,
     generate,
     upload,
@@ -71,6 +88,135 @@ async function fixture() {
     folder,
   };
 }
+
+it("shares the verified preview and import flow and keeps moderation out of agent tools", async () => {
+  const data = encodePng({ width: 1, height: 1, pixels: Uint8Array.of(12, 150, 30, 255) });
+  const item: CommunityItem = {
+    id: randomUUID(),
+    name: "Green crystal",
+    tags: "gem",
+    kind: "icon",
+    mime: "image/png",
+    bytes: data.length,
+    sha256: createHash("sha256").update(data).digest("hex"),
+    createdAt: new Date().toISOString(),
+    status: "approved",
+    favorite: true,
+    reported: false,
+    mine: true,
+    uses: 1,
+  };
+  let approved = true;
+  const { check, settings, generate, projectId, threadId, folder, community, store } =
+    await fixture(async (input, init) => {
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer session");
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname === communityPath + "/browse") {
+        if (typeof init?.body !== "string") throw new Error("Missing browse query");
+        expect(JSON.parse(init.body)).toEqual({
+          kind: "icon",
+          query: "gem",
+          collection: "community",
+          sort: "popular",
+          offset: 0,
+        });
+        return Response.json({
+          items: [item, { ...item, id: randomUUID(), status: "pending" }],
+          canReview: true,
+          nextOffset: null,
+        });
+      }
+      expect(url.pathname).toBe(communityPath + "/" + item.id);
+      if (!approved) return new Response(null, { status: 404 });
+      return new Response(new Uint8Array(data), {
+        headers: {
+          "x-community-item": encodeURIComponent(JSON.stringify(item)),
+          "content-length": String(item.bytes),
+          "content-type": item.mime,
+        },
+      });
+    });
+  expect(await Effect.runPromise(community.preview(item.id))).toEqual({
+    data: data.toString("base64"),
+    mime: item.mime,
+  });
+  expect(await Effect.runPromise(store.list)).toEqual([]);
+  await check(async (gateway) => {
+    const turn = gateway.issue({ projectId, threadId, folder });
+    const search = () => call(turn, "community_search", { kind: "icon", query: "gem" });
+    const propose = () => call(turn, "community_import", { id: item.id });
+    const stage = (extra = {}) =>
+      call(turn, "asset_generate", { kind: "icon", prompt: "purple gem", ...extra });
+    const denied = { result: { isError: true } };
+    expect(await search()).toMatchObject(denied);
+    settings.assetSourcing = "hybrid";
+    expect(await stage()).toMatchObject(denied);
+    expect(await propose()).toMatchObject(denied);
+    expect(await call(turn, "community_preview", { id: item.id })).toMatchObject(denied);
+    const page = await search();
+    expect(page).toMatchObject({ result: { structuredContent: { items: [{ id: item.id }] } } });
+    expect(JSON.stringify(page)).not.toContain("favorite");
+    expect(await call(turn, "community_preview", { id: item.id })).toMatchObject({
+      result: {
+        content: [
+          { type: "text" },
+          { type: "image", mimeType: "image/png", data: expect.any(String) },
+        ],
+      },
+    });
+    expect(await Effect.runPromise(store.list)).toEqual([]);
+    expect(await stage()).toMatchObject(denied);
+    expect(
+      await call(gateway.issue({ projectId, threadId, folder }), "community_import", {
+        id: item.id,
+      }),
+    ).toMatchObject(denied);
+    const proposals = await Promise.all([propose(), propose()]);
+    expect(proposals).toContainEqual(
+      expect.objectContaining({ result: expect.objectContaining({ isError: true }) }),
+    );
+    expect(proposals).toContainEqual(
+      expect.objectContaining({
+        result: expect.objectContaining({
+          structuredContent: {
+            asset: expect.objectContaining({
+              status: "review",
+              provenance: expect.objectContaining({ communityId: item.id, threadId }),
+            }),
+          },
+        }),
+      }),
+    );
+    expect(await stage()).toMatchObject(denied);
+    await search();
+    expect(await stage({ rejection: "Wrong color" })).toMatchObject({ result: { isError: false } });
+    expect(await stage({ rejection: "Replay" })).toMatchObject(denied);
+    settings.assetSourcing = "catalog";
+    expect(await stage()).toMatchObject(denied);
+    await search();
+    approved = false;
+    expect(await propose()).toMatchObject(denied);
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("permits one explicit hybrid generation after a failed lookup and skips unsupported kinds", async () => {
+  const { check, settings, projectId, threadId, folder, generate } = await fixture();
+  settings.assetSourcing = "hybrid";
+  await check(async (gateway) => {
+    const turn = gateway.issue({ projectId, threadId, folder });
+    expect(await call(turn, "community_search", { kind: "icon", query: "gem" })).toMatchObject({
+      result: { isError: true },
+    });
+    expect(generate).not.toHaveBeenCalled();
+    const stage = (kind: string) => call(turn, "asset_generate", { kind, prompt: "Blue gem" });
+    expect(await stage("icon")).toMatchObject({ result: { isError: false } });
+    expect(await stage("icon")).toMatchObject({ result: { isError: true } });
+    expect(await stage("thumbnail")).toMatchObject({ result: { isError: false } });
+    settings.assetSourcing = "catalog";
+    expect(await stage("thumbnail")).toMatchObject({ result: { isError: true } });
+  });
+});
 
 async function call({ url, token }: { url: string; token: string }, name: string, args = {}) {
   const response = await fetch(url, {

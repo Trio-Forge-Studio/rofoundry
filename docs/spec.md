@@ -269,25 +269,28 @@ Each project has a memory that both agents read and write. It uses the same shap
 
 The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread a credential scoped to that thread and revoke it when the thread ends. Derive the project and thread from the credential on each call. The gateway resolves the workspace and Studio from the server's ownership records.
 
-| Tool                             | What it does                                                                         | Needs Studio |
-| -------------------------------- | ------------------------------------------------------------------------------------ | ------------ |
-| `build`                          | Compiles and lints the game. Returns structured errors with file and line.           | No           |
-| `studio_query`                   | Reads the instance tree and properties of the edit place.                            | Yes          |
-| `studio_run`                     | Runs Luau in the edit place.                                                         | Yes          |
-| `studio_logs`                    | Reads the output of Studio.                                                          | Yes          |
-| `studio_screenshot`              | Captures the viewport.                                                               | Yes          |
-| `studio_audit`                   | Inspects a map, rig, asset or UI, or samples Edit-mode performance.                  | Yes          |
-| `playtest`                       | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
-| `memory_*`                       | Reads, searches and writes the project memory.                                       | No           |
-| `asset_list`, `asset_generate`   | Lists project revisions or proposes an asset for human review.                       | No           |
-| `orchestrator_capabilities`      | Lists available providers and models for the caller.                                 | No           |
-| `thread_launch`, `delegate_task` | Starts an independent thread or a subagent.                                          | No           |
-| `thread_list`, `thread_read`     | Finds threads and reads their transcripts within the project.                        | No           |
-| `thread_send`                    | Sends a message to a thread within the project.                                      | No           |
-| `task_status`                    | Returns the status and result of a task to its parent.                               | No           |
-| `html_preview`                   | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
-| `html_render`                    | Attaches an interactive HTML page to the current thread for inline display.          | No           |
-| `publish_request`                | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
+| Tool                                    | What it does                                                                         | Needs Studio |
+| --------------------------------------- | ------------------------------------------------------------------------------------ | ------------ |
+| `build`                                 | Compiles and lints the game. Returns structured errors with file and line.           | No           |
+| `studio_query`                          | Reads the instance tree and properties of the edit place.                            | Yes          |
+| `studio_run`                            | Runs Luau in the edit place.                                                         | Yes          |
+| `studio_logs`                           | Reads the output of Studio.                                                          | Yes          |
+| `studio_screenshot`                     | Captures the viewport.                                                               | Yes          |
+| `studio_audit`                          | Inspects a map, rig, asset or UI, or samples Edit-mode performance.                  | Yes          |
+| `playtest`                              | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
+| `memory_*`                              | Reads, searches and writes the project memory.                                       | No           |
+| `asset_list`, `asset_generate`          | Lists project revisions or proposes an asset for human review.                       | No           |
+| `reference_search`                      | Searches indexed thumbnail and VFX references by title or tag.                       | No           |
+| `community_search`, `community_preview` | Finds approved community assets and previews matching icons and images.              | No           |
+| `community_import`                      | Stages a verified search result in the current project for review.                   | No           |
+| `orchestrator_capabilities`             | Lists available providers and models for the caller.                                 | No           |
+| `thread_launch`, `delegate_task`        | Starts an independent thread or a subagent.                                          | No           |
+| `thread_list`, `thread_read`            | Finds threads and reads their transcripts within the project.                        | No           |
+| `thread_send`                           | Sends a message to a thread within the project.                                      | No           |
+| `task_status`                           | Returns the status and result of a task to its parent.                               | No           |
+| `html_preview`                          | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
+| `html_render`                           | Attaches an interactive HTML page to the current thread for inline display.          | No           |
+| `publish_request`                       | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
 
 - **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The server's TypeScript service carries over the four facts behind a PASS, the named INCONCLUSIVE reasons, and their precedence. Run the same acceptance cases.
 - **Scenarios keep the format of [Lessons](lessons.md#the-scenario-format).** The tool owns the control flow, and the file owns the Luau reads. They live in `scenarios/` in the game repository, outside `src/`.
@@ -493,6 +496,10 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 | Game map      | Show the game, groups, and features in a graph for the project or a verified thread. Search, zoom, and follow a link. Flag incomplete scans and missing links.                                                                                       | Starter scan and map tests                           |
 
 Asset files live in the hub profile under `projects/<projectId>/assets`. The catalog is shared across worktrees. A new generation session reclaims unkept samples while retaining sources of saved revisions. The board and its shortlist are session state. Uploading creates an inventory asset. Applying thumbnails to the game page belongs to M6.
+
+Open **Assets → Community** to browse the [community library](community.md), preview files, save favorites and import drafts. **Settings → Providers → How agents get assets** defaults to Hybrid. Agents search first for supported kinds and can propose a match for review. Search only disables agent generation. Generate only skips the community library.
+
+On a licensed account, accepting a generated icon, image, model or sound effect also submits the verified file for community review. This excludes community imports, revisions with a reference file and legacy Meshy models. **Settings → General → Privacy → Disable automatic asset contributions** stops future submissions from that desktop profile. The server only attempts the upload after saving the acceptance. A failed transfer leaves the revision accepted locally. Roblox upload still requires a separate action.
 
 Blender 5.3.0 exports an FBX and renders a PNG preview for both 3D generators. **Blender presets** selects a crate, pine, mushroom, crystal, barrel, or boulder from the prompt. With a model selected, the hub sends the prompt and seed to a tool-free Claude or Codex call. In WSL2 the call runs in Linux. Only the preset or script job crosses to Windows.
 

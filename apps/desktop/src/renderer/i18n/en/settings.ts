@@ -20,6 +20,9 @@ export const settings = {
   noResults: "No matching settings.",
   notifications: "Notifications",
   privacyTitle: "Privacy",
+  disableContributions: "Disable automatic asset contributions",
+  contributionsHint:
+    "By default, accepting generated icons, images, models and sound effects sends the files to Rofoundry for community review. Reference-based assets stay private. Turning this on stops future contributions from this desktop profile.",
   general: { language: "Language", system: "System default" },
   title: "Settings",
   close: "Close",
@@ -43,6 +46,16 @@ export const settings = {
   textHint: "Names threads and worktrees.",
   scriptModel: "3D model",
   scriptHint: "Leave unset to use offline Blender presets.",
+  assetSourcing: "How agents get assets",
+  sourcingOptions: { catalog: "Search only", hybrid: "Hybrid", generate: "Generate only" },
+  sourcingHints: {
+    catalog:
+      "Agents can search the community catalog but can’t generate any assets, including thumbnails and music.",
+    hybrid:
+      "Agents search the community catalog first for icons, images, models and sound effects, then generate assets as needed.",
+    generate: "Agents generate assets without searching the community catalog.",
+  },
+  manualCreation: "You can still create assets manually.",
   suggest: "Suggest next prompt",
   suggestHint: "Each suggestion uses one extra request. Press Tab to accept.",
   followUp: "Message during a turn",

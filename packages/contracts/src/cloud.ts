@@ -57,6 +57,26 @@ export const lifetimePrice = { eur: 11999 } as const;
 
 /** The product key of the hub itself. A license token must list it. */
 export const hubProduct = "lifetime";
+export const contributionPath = "/v1/assets/contributions";
+export const referencePath = "/v1/assets/references";
+export const referenceKinds = ["thumbnail", "vfx"] as const;
+export const ReferenceKind = Schema.Literals(referenceKinds);
+export const ReferenceQuery = Schema.Struct({
+  kind: ReferenceKind,
+  query: Schema.String.check(Schema.isMaxLength(120)),
+});
+export const References = Schema.Struct({
+  source: Schema.Literal("Intelfy"),
+  results: Schema.Array(
+    Schema.Struct({
+      kind: ReferenceKind,
+      title: Schema.String,
+      url: Schema.String,
+      tags: Schema.String,
+      observed: Schema.Int,
+    }),
+  ),
+});
 
 // The hub posts here with its bearer session. 200 carries a token, and 403 means the account owns no license.
 export const licensePath = "/v1/license";
