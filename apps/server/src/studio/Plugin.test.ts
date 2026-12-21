@@ -104,7 +104,7 @@ test("development and production share the installation but keep separate panel 
   expect((await production()).status).toBe("update");
 });
 
-test("an older hub reports a newer plugin without replacing it", async () => {
+test("an older hub keeps a newer plugin until it launches Studio", async () => {
   const { home, env, source, path, install } = await setup();
   await install();
   const body = 'local version = "1.100.0"\nreturn';
@@ -117,6 +117,8 @@ test("an older hub reports a newer plugin without replacing it", async () => {
   });
   await expect(install()).rejects.toThrow("newer");
   expect(await readFile(path, "utf8")).toBe(installed);
+  await installPlugin(source, env, true);
+  expect(await studioPlugin(home, source, env)).toMatchObject({ status: "current" });
 });
 
 test("Rofoundry's Rojo plugin installs once and never replaces an unfamiliar file", async () => {

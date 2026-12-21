@@ -129,12 +129,18 @@ export async function studioPlugin(
   };
 }
 
-export async function installPlugin(pluginSource: string, env: NodeJS.ProcessEnv) {
+// The companion pairs only with a hub of its own version, so a hub that launches Studio
+// replaces a newer one instead of leaving that Studio unable to connect.
+export async function installPlugin(
+  pluginSource: string,
+  env: NodeJS.ProcessEnv,
+  replaceNewer = false,
+) {
   const { status, path, bytes, icons, current } = await inspect(pluginSource, env);
   if (status === "current") return;
   if (status === "conflict")
     throw new StudioError({ message: "Refusing to overwrite an unfamiliar or edited " + path });
-  if (status === "newer")
+  if (status === "newer" && !replaceNewer)
     throw new StudioError({
       message: "A newer Studio plugin is installed. Update Rofoundry to connect.",
     });
@@ -153,7 +159,7 @@ export async function installPlugin(pluginSource: string, env: NodeJS.ProcessEnv
         message: "The Studio plugin changed during installation. Check again.",
       });
   }
-  await publish(path, bytes, status === "update");
+  await publish(path, bytes, current !== undefined);
 }
 
 export const rojoPlugin = {
