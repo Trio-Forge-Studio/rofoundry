@@ -1,5 +1,6 @@
 import {
   rbxmMime,
+  vfxMime,
   type Asset,
   type AssetFile,
   type AssetMime,
@@ -13,6 +14,7 @@ import {
   Music2,
   PanelsTopLeft,
   Shapes,
+  Sparkles,
   Waves,
 } from "lucide-react";
 
@@ -23,12 +25,14 @@ export const kindIcons = {
   model: Box,
   sound: Waves,
   music: Music2,
+  vfx: Sparkles,
 };
 
 export const typeFilters = [
   { value: "all", Icon: LayoutGrid },
   { value: "thumbnail", Icon: kindIcons.thumbnail },
   { value: "ui", Icon: PanelsTopLeft },
+  { value: "vfx", Icon: Sparkles },
   { value: "icon", Icon: kindIcons.icon },
   { value: "image", Icon: kindIcons.image },
   { value: "model", Icon: kindIcons.model },
@@ -68,6 +72,7 @@ export const formats = {
   "model/gltf-binary": "GLB",
   "model/fbx": "FBX",
   [rbxmMime]: "RBXM",
+  [vfxMime]: "VFX JSON",
 } satisfies Record<AssetMime, string>;
 
 export function robloxFormatSupported(mime: AssetMime) {

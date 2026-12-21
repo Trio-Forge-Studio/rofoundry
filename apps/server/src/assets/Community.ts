@@ -14,6 +14,7 @@ import * as Semaphore from "effect/Semaphore";
 import { problem } from "../threads/Conversation.ts";
 import { communityPreview, validateCommunityFile } from "./CommunityFile.ts";
 import type { make } from "./Library.ts";
+import { saveVfx } from "./VfxFiles.ts";
 
 type Request = (
   path: string,
@@ -67,6 +68,7 @@ export function communityLibrary(request: Request) {
           !response.body
         )
           throw invalid();
+        if (item.kind === "vfx" && item.bytes > 128 * 1024) throw invalid();
         const data = Buffer.alloc(item.bytes);
         let offset = 0;
         for await (const chunk of response.body) {
@@ -106,6 +108,20 @@ export function communityLibrary(request: Request) {
         validateCommunityFile(item, data);
         return { mime: item.mime, data: data.toString("base64") };
       }),
+    importVfx: (folder: string, id: string) =>
+      download(id, "import").pipe(
+        Effect.flatMap(({ item, data }) =>
+          Effect.try({
+            try: () => {
+              if (item.status !== "approved" || item.kind !== "vfx") throw invalid();
+              validateCommunityFile(item, data);
+              return data.toString("utf8");
+            },
+            catch: invalid,
+          }),
+        ),
+        Effect.flatMap((source) => saveVfx(folder, source)),
+      ),
     importApproved: (store: Store, id: string, threadId?: ThreadId) =>
       download(id, "import").pipe(
         Effect.flatMap(({ item, data }) => store.importCommunity(item, data, threadId)),

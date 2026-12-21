@@ -12,6 +12,10 @@ The [cloud catalog](cloud.md#reference-catalog-and-community-contributions) star
 
 ### Using thumbnails and effects
 
+Select **VFX** to browse the seven original playground effects. Open a card to orbit, zoom and scrub the effect before importing it. Choose a worktree and click **Add to worktree** to open the editable file in [Assets → VFX](vfx.md). Reimporting an unchanged effect opens it again. A different file with the same name stays untouched.
+
+Agents can use `community_search` with `kind=vfx` and `community_import` to place the same JSON in their thread’s `vfx/` directory. This step adds no scripts or Roblox instances. The cloud catalog stores these small documents in the seed migration alongside their digests. Older desktops receive only the asset types they support.
+
 Find thumbnail PNGs and VFX flipbooks under **Images**. A flipbook is a texture sheet that needs a particle emitter configured in the game. Importing a thumbnail leaves the Roblox game listing unchanged.
 
 For native effects, search **3D models** for `VFX model`. The library keeps the original `.rbxm` file, module name and preset. Different effects can use the same module. Agents use `community_search` with `kind=model` and receive `nativeVfx.module` and `nativeVfx.preset`. The preset may be a number or a string.

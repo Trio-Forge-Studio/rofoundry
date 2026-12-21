@@ -1,16 +1,6 @@
 import { useMessages } from "../i18n/runtime.ts";
-import { LayoutGrid, PanelsTopLeft, Search } from "lucide-react";
-import { kindIcons, type TypeFilter } from "./catalogModel.ts";
-
-const categories = {
-  all: LayoutGrid,
-  thumbnail: kindIcons.thumbnail,
-  ui: PanelsTopLeft,
-  icon: kindIcons.icon,
-  image: kindIcons.image,
-  model: kindIcons.model,
-  audio: kindIcons.sound,
-} as const;
+import { Search } from "lucide-react";
+import { typeFilters, type TypeFilter } from "./catalogModel.ts";
 
 export function CatalogEmpty({
   kind,
@@ -20,7 +10,7 @@ export function CatalogEmpty({
   onClear?: (() => void) | undefined;
 }) {
   const t = useMessages();
-  const Icon = onClear ? Search : categories[kind];
+  const Icon = (onClear ? Search : typeFilters.find(({ value }) => value === kind)?.Icon) ?? Search;
   return (
     <div className="m5-catalog-empty">
       <Icon size={32} strokeWidth={1.5} aria-hidden />

@@ -261,6 +261,7 @@ function open(
     change(async (assets) => {
       if (item.status !== "approved")
         throw problem("Only approved community assets can be imported.");
+      if (item.kind === "vfx") throw problem("Choose a worktree to import VFX.");
       const preview = communityPreview(item, data);
       for (const asset of assets) {
         const existing = asset.revisions.find((revision) => revision.communityId === item.id);

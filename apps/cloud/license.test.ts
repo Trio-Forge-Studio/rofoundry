@@ -1,3 +1,4 @@
+import { decodeVfx } from "@rofoundry/contracts";
 import {
   contributionPath,
   referencePath,
@@ -455,6 +456,33 @@ test(
     expect((await viewer.browse("review")).status).toBe(403);
     expect((await viewer.browse("community", { offset: -1 })).status).toBe(400);
     expect((await viewer.page("community")).items).toEqual([]);
+    const gallery = await viewer.page("community", { includeVfx: true });
+    expect(gallery.items.map((entry) => entry.name).toSorted()).toEqual([
+      "Astral eclipse",
+      "Binary star",
+      "Cinder fountain",
+      "Crimson cleave",
+      "Jade lotus",
+      "Sakura finale",
+      "Tempest strike",
+    ]);
+    const results = await viewer.page("community", { kind: "vfx", query: "lightning" });
+    expect(results.items).toMatchObject([{ name: "Tempest strike", kind: "vfx" }]);
+    await Promise.all(
+      gallery.items.map(async (effect) => {
+        const response = await viewer.file(effect.id, true);
+        expect(response.headers.get("content-type")).toBe(effect.mime);
+        expect(decodeURIComponent(response.headers.get("x-community-item")!)).not.toContain(
+          "vfxDocument",
+        );
+        const data = await response.arrayBuffer();
+        expect(data.byteLength).toBe(effect.bytes);
+        expect(Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex")).toBe(
+          effect.sha256,
+        );
+        expect(decodeVfx(new TextDecoder().decode(data)).name).toBe(effect.name);
+      }),
+    );
     expect((await viewer.page("mine")).items).toEqual([]);
     expect((await viewer.file(id)).status).toBe(404);
     expect((await owner.file(id)).status).toBe(200);

@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
 import {
+  vfxGuideExample,
   LicenseRequired,
   ProjectId,
   ProjectArtwork,
@@ -122,6 +123,43 @@ const startAt = (
   });
 
 const start = startAt();
+
+it.live(
+  "lists VFX from the verified worktree of the requested thread",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const client = yield* connect(yield* startAt(home, true));
+      const project = yield* client.createProject({ name: "VFX", parentFolder: home });
+      const first = yield* client.createThread({ projectId: project.id, title: "First" });
+      const second = yield* client.createThread({ projectId: project.id, title: "Second" });
+      const input = { threadId: first.id };
+      assert.deepEqual(yield* client.listVfx(input), []);
+      const folder = Path.join(first.folder, "vfx");
+      yield* fs.makeDirectory(folder);
+      const file = Path.join(folder, "impact.vfx.json");
+      yield* fs.writeFileString(file, JSON.stringify(vfxGuideExample));
+      assert.deepEqual(yield* client.listVfx(input), [
+        { file: "impact.vfx.json", effect: vfxGuideExample },
+      ]);
+      assert.deepEqual(yield* client.listVfx({ threadId: second.id }), []);
+      yield* fs.writeFileString(file, '{"version":');
+      const entries = yield* client.listVfx(input);
+      assert.equal(entries[0]?.file, "impact.vfx.json");
+      assert.property(entries[0], "error");
+      execFileSync("git", ["switch", "--detach"], {
+        cwd: first.folder,
+        windowsHide: true,
+        stdio: "pipe",
+      });
+      assert.include(
+        (yield* Effect.flip(client.listVfx(input))).message,
+        "registration or branch changed",
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+  30_000,
+);
 
 it.live("keeps the diagnostics opt-out across server restarts", () =>
   Effect.gen(function* () {

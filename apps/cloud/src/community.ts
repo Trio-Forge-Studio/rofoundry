@@ -56,6 +56,7 @@ async function browse(db: D1Database, user: string, canReview: boolean, query: C
     .prepare(
       `${selectItem} ${fromItem}
      WHERE ${where} AND (?3='all' OR c.kind=?3) AND instr(c.searchable,?4)>0
+       AND (?7 OR c.kind <> 'vfx')
      ORDER BY ${popular} c.createdAt DESC, c.id LIMIT ?5 OFFSET ?6`,
     )
     .bind(
@@ -65,6 +66,7 @@ async function browse(db: D1Database, user: string, canReview: boolean, query: C
       query.query.trim().toLowerCase(),
       pageSize + 1,
       query.offset,
+      Number(query.includeVfx || query.kind === "vfx"),
     )
     .all<Row>();
   return Response.json({
@@ -141,17 +143,27 @@ async function file(
   importing: boolean,
 ) {
   const row = await env.CATALOG.prepare(
-    `${selectItem}, c.owner, c.objectKey, a.used ${fromItem} WHERE c.id=?3
+    `${selectItem}, c.owner, c.objectKey, c.vfxDocument, a.used ${fromItem} WHERE c.id=?3
      AND (c.status='approved' OR (?4 AND (c.owner=?1 OR (?2 AND c.status='pending'))))`,
   )
     .bind(user, Number(canReview), id, Number(!importing))
-    .first<Row & { owner: string; objectKey: string | null; used: number | null }>();
+    .first<
+      Row & {
+        owner: string;
+        objectKey: string | null;
+        vfxDocument: string | null;
+        used: number | null;
+      }
+    >();
   if (!row) return new Response(null, { status: 404 });
-  const { owner, objectKey, used, ...metadata } = row;
+  const { owner, objectKey, vfxDocument, used, ...metadata } = row;
   const legacyOwner = metadata.mime === rbxmMime ? "intelfy:models" : owner;
-  const data = await env.CONTRIBUTIONS.get(
-    objectKey ?? `pending/${encodeURIComponent(legacyOwner)}/${metadata.sha256}`,
-  );
+  const data =
+    vfxDocument !== null
+      ? { body: vfxDocument, size: new TextEncoder().encode(vfxDocument).byteLength }
+      : await env.CONTRIBUTIONS.get(
+          objectKey ?? `pending/${encodeURIComponent(legacyOwner)}/${metadata.sha256}`,
+        );
   if (!data || data.size !== metadata.bytes) return new Response(null, { status: 404 });
   if (importing) {
     const result = await activity(env.CATALOG, user, id, "used", true);

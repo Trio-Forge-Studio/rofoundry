@@ -42,6 +42,7 @@ import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
+import * as VfxFiles from "./assets/VfxFiles.ts";
 import { DictationCleanup } from "./speech/Cleanup.ts";
 import { SpeechEngine } from "./speech/Engine.ts";
 import { ModelStore } from "./speech/ModelStore.ts";
@@ -104,7 +105,7 @@ export const layer = (
             Effect.asVoid,
           ),
       });
-      const services =
+      const services: Threads.Services =
         injected.threads ??
         (yield* makeServices(
           dataDirectory,
@@ -114,6 +115,7 @@ export const layer = (
             ...orchestrator.tools,
             ...assetTools(library, account.community, catalog),
             referenceTool(account.references),
+            VfxFiles.validationTool((id, projectId) => verified(id, projectId)),
           ],
           memory,
         ).pipe(Effect.orDie));
@@ -128,6 +130,8 @@ export const layer = (
       );
       return {
         ...threads,
+        listVfx: ({ threadId }) =>
+          verified(threadId).pipe(Effect.flatMap(({ folder }) => VfxFiles.list(folder))),
         listStories: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => Stories.list(folder))),
         storyBundle: ({ threadId, story, rebuild }) =>
@@ -165,7 +169,11 @@ export const layer = (
               catch: () => problem("Could not read the game systems in this project."),
             });
           }),
-        communityBrowse: (query) => account.community.browse(query),
+        communityBrowse: (query) => account.community.browse({ ...query, includeVfx: true }),
+        communityImportVfx: ({ projectId, threadId, id }) =>
+          verified(threadId, projectId).pipe(
+            Effect.flatMap(({ folder }) => account.community.importVfx(folder, id)),
+          ),
         communityFile: ({ id }) => account.community.preview(id),
         communityAction: ({ input }) => account.community.action(input),
         communityImport: ({ projectId, id }) =>

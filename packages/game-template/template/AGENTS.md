@@ -1,4 +1,4 @@
-# Rofoundry game pack 1.3.0
+# Rofoundry game pack 1.3.1
 
 Work in this thread's Git worktree. Keep these instructions and the project skills at their committed version unless the user asks for an update. Keep credentials, private notes and Studio screenshots out of Git.
 
@@ -21,6 +21,8 @@ Run `film` to record a camera move. Add one standalone `film = { seconds = 3 }` 
 Run the relevant scenarios again on the clean commit intended for review. The hub attaches verdicts, screenshots and films only to the matching thread, commit and device or player count.
 
 Use `asset_list` to find project assets and their uploaded Roblox IDs. Filter by asset kind, status, name or prompt. When the user asks for an asset, use `asset_generate` with its kind and prompt to stage one asset for review. Images use local presets. Only `kind: "model"` accepts `model: { provider, model, effort? }` to write a Blender script. Omit it to use the default 3D model or offline Blender presets if unset. If a model is unavailable, retry with one of the returned provider and model IDs. Sound and music require a saved ElevenLabs key. A human accepts and uploads assets from the library. Use an uploaded revision's Roblox ID when referencing it in the game.
+
+When creating visual effects, call `vfx_validate` with no arguments for the format and an example. Write the effect to `vfx/<slug>.vfx.json` in this worktree. Validate it with `vfx_validate` using the basename, fix errors, then tell the creator to open **Assets → VFX** for this thread. Revise the same file for feedback. The viewer simulates the effect locally. Implement gameplay effects in the game source and verify them in Studio separately.
 
 Keep the **Map** tab current when you add, change or remove a game feature. Declare each feature once in a file header under `src/`, before any code. Use `//` in TypeScript or `--` in Luau.
 
