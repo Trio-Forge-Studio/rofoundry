@@ -30,7 +30,13 @@ import {
 import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import { Effect, Schema } from "effect";
-import { fetch as outboundFetch, Miniflare, type Request, Response } from "miniflare";
+import {
+  fetch as outboundFetch,
+  Miniflare,
+  type MiniflareOptions,
+  type Request,
+  Response,
+} from "miniflare";
 import type { TraceEnv } from "./src/observability.ts";
 
 const Mail = Schema.Struct({
@@ -126,12 +132,11 @@ export async function startLocal(
         },
       ]),
   );
-  const host = "127.0.0.1";
-  const port = await localPort();
-  const worker = new Miniflare({
+  const baseUrl = { type: "text" as const, value: site };
+  const options = {
     ...(resourcePersistencePath && { resourcePersistencePath }),
-    host,
-    port,
+    host: "127.0.0.1",
+    port: 0,
     workers: [
       {
         dev: provider === "resend" || stripe ? { outboundService } : {},
@@ -154,7 +159,7 @@ export async function startLocal(
             SITE_URL: { type: "text", value: site },
             TURNSTILE_SITE_KEY: { type: "text", value: testTurnstile.sitekey },
             TURNSTILE_SECRET_KEY: { type: "text", value: testTurnstile.secret },
-            BASE_URL: { type: "text", value: `http://${host}:${port}` },
+            BASE_URL: baseUrl,
             EMAIL_FROM: { type: "text", value: from },
             EMAIL_PROVIDER: { type: "text", value: provider },
             LICENSE_SIGNING_KEY: { type: "text", value: license.signingKey },
@@ -208,8 +213,12 @@ export async function startLocal(
         },
       },
     ],
-  });
+  } satisfies MiniflareOptions;
+  const worker = new Miniflare(options);
   try {
+    // Miniflare keeps its assigned port across updates when both configs request port 0.
+    baseUrl.value = (await worker.ready).origin;
+    await worker.setOptions(options);
     const migrate = async (binding: string, directory: string) => {
       const db = await worker.getD1Database(binding);
       const executor = makeD1MigrationExecutor((sql) =>

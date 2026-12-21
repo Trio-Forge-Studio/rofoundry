@@ -1,6 +1,8 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { contributionPath, referencePath } from "@rofoundry/contracts/cloud";
+import { communityPath } from "@rofoundry/contracts/community";
 import * as Alchemist from "alchemy/Alchemist";
 import { Effect } from "effect";
 import { expect, test, vi } from "vitest";
@@ -59,6 +61,15 @@ test("the stack rejects unknown stages and a personal deployment serves health l
       );
       expect(response.status).toBe(200);
       expect(yield* Effect.promise(() => response.json())).toEqual({ status: "ok" });
+      for (const path of [referencePath, contributionPath, communityPath + "/browse"]) {
+        const assetResponse = yield* Effect.promise(() =>
+          fetch(new URL(path, url), {
+            method: path === referencePath ? "GET" : "POST",
+            signal: AbortSignal.timeout(10000),
+          }),
+        );
+        expect(assetResponse.status).toBe(404);
+      }
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );
   expect(await readFile(file, "utf8")).toBe("changed=true\nchanged=true\n");
