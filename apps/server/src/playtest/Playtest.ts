@@ -4,14 +4,14 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { build } from "../mcp/Build.ts";
-import type { Tool, Workspace } from "../mcp/Gateway.ts";
+import type { Tool, ToolResult, Workspace } from "../mcp/Gateway.ts";
 import type { PlayReport } from "../studio/Companion.ts";
 import { encodePng } from "../studio/Screenshot.ts";
 import type { createStudio } from "../studio/Studio.ts";
 import { provision } from "../toolchain/Toolchain.ts";
 import { Device, withDevice } from "./Device.ts";
 import { archive, reviewCommit } from "./Evidence.ts";
-import { encodeFilm } from "./Film.ts";
+import { encodeFilm, filmSheet } from "./Film.ts";
 import { fingerprint, mismatches, type ScriptHash } from "./Fingerprint.ts";
 import { isSlug, readScenario, type Scenario } from "./Scenario.ts";
 import { decide, type Reason } from "./Verdict.ts";
@@ -323,6 +323,7 @@ export function playtestTool<S extends Session>(
             message: "Select phone or tablet, or omit device.",
           }),
         );
+      let sheet: { data: string; mimeType: "image/png" } | undefined;
       const run = Effect.gen(function* () {
         const scenario = yield* io("scenario-invalid", () =>
           readScenario(workspace.folder, scenarioName),
@@ -384,6 +385,7 @@ export function playtestTool<S extends Session>(
         const { images } = report;
         const step = scenario.step.find((item) => item.film);
         let film;
+        let filmSheetMs: readonly number[] = [];
         if (
           step?.film &&
           report.steps.some((item) => item.id === step.id && item.outcome === "passed")
@@ -404,7 +406,14 @@ export function playtestTool<S extends Session>(
               encodeFilm(home, round, report.frames, durationMs),
             ).pipe(Effect.result);
             if (Result.isFailure(encoded)) reasons.push({ ...encoded.failure, step: step.id });
-            else film = { ...encoded.success, player: step.player ?? 1 };
+            else {
+              const { data, atMs } = yield* io("studio-tool-failed", () =>
+                filmSheet(report.frames),
+              );
+              sheet = { data, mimeType: "image/png" };
+              film = { ...encoded.success, player: step.player ?? 1 };
+              filmSheetMs = atMs;
+            }
           }
         }
         const result = {
@@ -427,7 +436,7 @@ export function playtestTool<S extends Session>(
           server: report.server,
           client: report.client,
           ...(scenario.players === 2 ? { clients: report.clients ?? [] } : {}),
-          ...(film ? { film } : {}),
+          ...(film ? { film, filmSheetMs } : {}),
           arrangements: report.arrangements,
           screenshots: images.map(({ name, width, height }) => ({ name, width, height })),
         };
@@ -445,9 +454,11 @@ export function playtestTool<S extends Session>(
         const start = yield* reviewCommit(workspace);
         const result = yield* run;
         if (!isSlug(scenarioName)) return result;
-        return yield* archive(home, workspace, start, result).pipe(
+        const saved: ToolResult = yield* archive(home, workspace, start, result).pipe(
           Effect.catch((error) => Effect.succeed(incomplete(issue("studio-tool-failed")(error)))),
         );
+        // Only the agent needs the sheet. The review keeps the film itself.
+        return sheet ? { ...saved, images: [...(saved.images ?? []), sheet] } : saved;
       });
     },
   };

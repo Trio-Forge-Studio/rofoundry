@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import {
   AnimationClip,
   animationParts,
@@ -21,6 +21,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished } from "vitest";
@@ -143,6 +144,10 @@ it("delivers the playtest verdict with its image", () =>
     },
   ));
 
+const template = fileURLToPath(
+  new URL("../../../../packages/game-template/template", import.meta.url),
+);
+
 it("teaches VFX authoring and validates only the caller's verified files", () => {
   const projectId = ProjectId.make(randomUUID());
   const first = ThreadId.make(randomUUID());
@@ -155,7 +160,7 @@ it("teaches VFX authoring and validates only the caller's verified files", () =>
         return project === projectId && folder
           ? Effect.succeed({ folder })
           : Effect.fail(problem("Worktree verification failed."));
-      }),
+      }, template),
     ],
     async (gateway, home) => {
       const file = "impact.vfx.json";
@@ -171,10 +176,31 @@ it("teaches VFX authoring and validates only the caller's verified files", () =>
       const a = gateway.issue({ projectId, threadId: first, folder: folders.get(second)! });
       const b = gateway.issue({ projectId, threadId: second, folder: folders.get(second)! });
       expect(await send(a, call("vfx_validate"))).toMatchObject({
-        result: { isError: false, structuredContent: { example: vfxGuideExample } },
+        result: {
+          isError: false,
+          structuredContent: {
+            example: vfxGuideExample,
+            setup: {
+              file: "src/shared/vfx.ts",
+              source: expect.stringContaining("export function playVfx"),
+              project: expect.stringContaining("ReplicatedStorage"),
+            },
+          },
+        },
       });
+      const game = folders.get(first)!;
+      mkdirSync(join(game, "src/shared"), { recursive: true });
+      for (const path of ["src/shared/vfx.ts", "default.project.json"])
+        copyFileSync(join(template, path), join(game, path));
+      expect(await send(a, call("vfx_validate"))).not.toHaveProperty(
+        "result.structuredContent.setup",
+      );
       expect(await send(a, call("vfx_validate", { file }))).toMatchObject({
-        result: { isError: false, structuredContent: { file, name: "First" } },
+        result: {
+          isError: false,
+          structuredContent: { file, name: "First" },
+          content: [{ type: "text" }, { type: "image", mimeType: "image/png" }],
+        },
       });
       expect(await send(b, call("vfx_validate", { file }))).toMatchObject({
         result: { isError: false, structuredContent: { file, name: "Second" } },

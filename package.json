@@ -26,7 +26,8 @@
     "smoke:web": "vp run build:web && vp run @rofoundry/web#smoke",
     "verify:playtest": "node apps/server/src/playtest/verify.ts",
     "verify:depth": "node apps/server/src/studio/verifyDepth.ts",
-    "verify:media": "node apps/server/src/studio/verifyDepth.ts --media"
+    "verify:media": "node apps/server/src/studio/verifyDepth.ts --media",
+    "verify:vfx": "node apps/server/src/studio/verifyVfx.ts"
   },
   "devDependencies": {
     "@commitlint/cli": "catalog:",

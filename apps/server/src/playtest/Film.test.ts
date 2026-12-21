@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { encodePng } from "../studio/Screenshot.ts";
-import { encodeFilm } from "./Film.ts";
+import { decodePng } from "../assets/ImagePng.ts";
+import { encodeFilm, filmSheet } from "./Film.ts";
 
 function available(tool: string) {
   try {
@@ -113,6 +114,26 @@ it.runIf(tools)(
     expect(await readdir(folder)).toEqual(["take.mp4"]);
   },
 );
+
+it("samples a long film across its whole length into one image", async () => {
+  const frames = await Promise.all(
+    Array.from({ length: 24 }, async (_, i) => {
+      const rgba = Buffer.alloc(4 * 4 * 2, 255);
+      for (let pixel = 0; pixel < 8; pixel++) rgba[pixel * 4] = i * 10;
+      const png = await encodePng({ width: 4, height: 2, rgba: rgba.toString("base64") });
+      return { data: png!.data, atMs: i * 200 };
+    }),
+  );
+  const { data, atMs } = await filmSheet(frames);
+  expect(atMs).toHaveLength(12);
+  expect(atMs[0]).toBeLessThan(400);
+  expect(atMs.at(-1)).toBeGreaterThan(4200);
+  const sheet = decodePng(Buffer.from(data, "base64"))!;
+  expect([sheet.width, sheet.height]).toEqual([4 * 6 - 2, 3 * 4 - 2]);
+  // The top-left cell is the first moment and the last cell the final one.
+  expect(sheet.pixels[0]).toBe(atMs[0]! / 20);
+  expect(sheet.pixels[sheet.pixels.length - 4]).toBe(atMs.at(-1)! / 20);
+});
 
 it("rejects unsafe round names, excess frames and invalid durations before staging", async () => {
   const { home, round, frames } = await fixture();

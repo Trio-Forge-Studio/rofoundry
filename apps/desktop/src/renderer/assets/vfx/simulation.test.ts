@@ -1,6 +1,6 @@
 import type { Vfx, VfxBeam, VfxLayer, VfxParticles, VfxTrail } from "@rofoundry/contracts";
 import { expect, it } from "vitest";
-import { simulate, visitParticleBounds } from "./simulation.ts";
+import { simulate, visitParticleBounds } from "@rofoundry/contracts/vfx";
 
 const style = {
   name: "Glow",

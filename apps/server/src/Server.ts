@@ -125,7 +125,7 @@ export const layer = (
             ...orchestrator.tools,
             ...assetTools(library, account.community, catalog),
             referenceTool(account.references),
-            VfxFiles.validationTool((id, projectId) => verified(id, projectId)),
+            VfxFiles.validationTool((id, projectId) => verified(id, projectId), starter.template),
             AnimationFiles.validationTool((id, projectId) => verified(id, projectId)),
             RigFiles.validationTool((id, projectId) => verified(id, projectId)),
           ],

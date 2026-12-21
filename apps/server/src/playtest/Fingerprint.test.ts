@@ -51,6 +51,35 @@ it("hashes nested modules and scripts with LF endings and intact path segments",
   ]);
 });
 
+it("hashes a JSON module by the Luau source that Rojo generates for it", async () => {
+  const { run, folder } = fixture([
+    script,
+    {
+      name: "arc.vfx",
+      className: "ModuleScript",
+      filePaths: ["arc.vfx.json", "arc.vfx.meta.json"],
+    },
+  ]);
+  writeFileSync(join(folder, "arc.vfx.json"), '{"name":"<A & B>"}');
+  // Stands in for `rojo build`, which gets a project file and an output path.
+  writeFileSync(
+    join(folder, "build"),
+    `const fs = require("node:fs");
+const { tree } = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const source = 'return ' + JSON.stringify(JSON.parse(fs.readFileSync(tree.m0.$path, "utf8")).name);
+fs.writeFileSync(process.argv.at(-1), '<Item class="ModuleScript" referent="1">\\n<Properties>' +
+  '<string name="Name">m0</string><string name="Source">' +
+  source.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replaceAll('"', "&#34;") +
+  '</string></Properties></Item>');`,
+  );
+  const sha256 = createHash("sha256").update('return "<A & B>"').digest("hex");
+  expect(await run()).toContainEqual({
+    path: ["arc.vfx"],
+    className: "ModuleScript",
+    sha256,
+  });
+});
+
 it.each([
   { children: [], reason: /no scripts/ },
   { children: [script, script], reason: /Duplicate/ },

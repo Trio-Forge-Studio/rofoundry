@@ -7,14 +7,14 @@ description: Pick and run the check that proves a Rofoundry change, from `vp run
 
 Run the cheapest check that proves the change, then name the command and what it printed. The smoke runs take minutes, so run them only for the areas below.
 
-| What changed                                                | Run                                                                                   |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Anything                                                    | `vp run check`. It must pass before a commit                                          |
-| Logic covered by unit tests                                 | `vp run test`, or `vp test run <file>` in the package for one file                    |
-| The desktop, the server, the contracts or a migration       | `vp run build`, then `vp run smoke`                                                   |
-| `apps/server/src/wsl`, or a server feature that edits files | Add `--wsl=Debian` to the smoke you run                                               |
-| Accounts, sign-in or device approval                        | `vp run smoke:auth`                                                                   |
-| The game template                                           | `node packages/game-template/verify.mjs` and the template's `game-verification` skill |
+| What changed                                                | Run                                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Anything                                                    | `vp run check`. It must pass before a commit                                         |
+| Logic covered by unit tests                                 | `vp run test`, or `vp test run <file>` in the package for one file                   |
+| The desktop, the server, the contracts or a migration       | `vp run build`, then `vp run smoke`                                                  |
+| `apps/server/src/wsl`, or a server feature that edits files | Add `--wsl=Debian` to the smoke you run                                              |
+| Accounts, sign-in or device approval                        | `vp run smoke:auth`                                                                  |
+| The game template                                           | `bun packages/game-template/verify.mjs` and the template's `game-verification` skill |
 
 - `vp run smoke` starts on `apps/desktop/scripts/fixtures/smoke.sqlite`, a database left by an older build. The app must migrate it and open its seeded thread.
 - A `--wsl` run seeds the Linux database and removes its Linux profile on exit.

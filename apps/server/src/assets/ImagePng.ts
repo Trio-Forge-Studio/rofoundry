@@ -242,7 +242,7 @@ export function decodePng(bytes: Buffer): Raster | undefined {
   return { width, height, pixels };
 }
 
-function downsample(source: Raster, width: number, height: number): Raster {
+export function downsample(source: Raster, width: number, height: number): Raster {
   const pixels = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     const top = Math.floor((y * source.height) / height);
@@ -271,6 +271,25 @@ function downsample(source: Raster, width: number, height: number): Raster {
         pixels[index + 2] = Math.round(blue / alpha);
       }
       pixels[index + 3] = Math.round(alpha / ((bottom - top) * (right - left)));
+    }
+  }
+  return { width, height, pixels };
+}
+
+/** Lays equal images out left to right, then top to bottom, with a white line between them. */
+export function tile(images: readonly Raster[], columns: number): Raster {
+  const [first] = images;
+  if (!first) return { width: 0, height: 0, pixels: new Uint8Array() };
+  const gap = 2;
+  const width = Math.min(columns, images.length) * (first.width + gap) - gap;
+  const height = Math.ceil(images.length / columns) * (first.height + gap) - gap;
+  const pixels = new Uint8Array(width * height * 4).fill(255);
+  for (const [index, image] of images.entries()) {
+    const left = (index % columns) * (first.width + gap);
+    const top = Math.floor(index / columns) * (first.height + gap);
+    for (let y = 0; y < image.height; y++) {
+      const row = y * image.width * 4;
+      pixels.set(image.pixels.subarray(row, row + image.width * 4), ((top + y) * width + left) * 4);
     }
   }
   return { width, height, pixels };

@@ -9,7 +9,7 @@ import {
   Vector3,
   type PerspectiveCamera,
 } from "three";
-import type { LayerFrame, FramePoint } from "./simulation.ts";
+import type { LayerFrame, FramePoint } from "@rofoundry/contracts/vfx";
 
 const vertexShader = `
   attribute vec4 tint;

@@ -1,10 +1,4 @@
-import {
-  particleBirths,
-  type Vfx,
-  type VfxBeam,
-  type VfxParticles,
-  type VfxTrail,
-} from "@rofoundry/contracts";
+import { particleBirths, type Vfx, type VfxBeam, type VfxParticles, type VfxTrail } from "./vfx.ts";
 
 type Vector = readonly [number, number, number];
 type Sequence<T> = readonly (readonly [number, T])[];
