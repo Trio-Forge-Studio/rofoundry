@@ -6,7 +6,6 @@ import { communityPath } from "@rofoundry/contracts/community";
 import * as Alchemist from "alchemy/Alchemist";
 import { Effect } from "effect";
 import { expect, test, vi } from "vitest";
-import { preview } from "./alchemy.run.ts";
 import { deploy } from "./scripts/deploy.ts";
 
 test("the stack rejects unknown stages and a personal deployment serves health locally", async ({
@@ -30,9 +29,10 @@ test("the stack rejects unknown stages and a personal deployment serves health l
   await Effect.runPromise(
     Effect.gen(function* () {
       expect(String(yield* Effect.flip(deploy("plan")))).toContain("ALCHEMY_STAGE");
-      vi.stubEnv("ALCHEMY_STAGE", "live_user");
-      const refused = yield* Effect.flip(deploy("plan"));
-      expect(String(refused)).toContain("ALCHEMY_STAGE");
+      for (const stage of ["live_user", "staging", "pr-1"]) {
+        vi.stubEnv("ALCHEMY_STAGE", stage);
+        expect(String(yield* Effect.flip(deploy("plan")))).toContain("ALCHEMY_STAGE");
+      }
       vi.stubEnv("ALCHEMY_STAGE", "dev_" + crypto.randomUUID());
       for (const key of [
         "BASE_URL",
@@ -74,10 +74,3 @@ test("the stack rejects unknown stages and a personal deployment serves health l
   );
   expect(await readFile(file, "utf8")).toBe("changed=true\nchanged=true\n");
 }, 90000);
-
-test("only pr-<number> names a pull request preview", () => {
-  expect(["pr-1", "pr-206"].every(preview)).toBe(true);
-  expect(["pr-0", "pr-", "pr-1a", "pr-01", "staging", "prod", "dev_pr-1"].some(preview)).toBe(
-    false,
-  );
-});
