@@ -174,7 +174,7 @@ The new app drops the one-Studio limit and gives each thread its own Studio, bec
 
 ## Licences
 
-- **ree, rur and ror are GPL.** The LICENSE files are GPL-2.0. The READMEs say the source is GPL-2.0-or-later and the binaries GPL-3.0-or-later. The old repository started their binaries and held none of their code. Keep it that way.
+- **ree, rur and ror are GPL.** Since 0.26.0 upstream names them r-engine, r-interface and r-object. The LICENSE files are GPL-2.0. The READMEs say the source is GPL-2.0-or-later and the binaries GPL-3.0-or-later. The old repository started their binaries and held none of their code. Keep it that way.
 - **ProfileStore is Apache-2.0.** The licence text stays next to the copy.
 - **Rojo's plugin is MPL-2.0.** The changed sources of the plugin that Rofoundry ships, and the licence text, stay in `apps/studio-plugin/rojo`.
 

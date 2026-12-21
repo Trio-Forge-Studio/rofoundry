@@ -3,7 +3,7 @@ import type { StoryNode, StoryControl } from "@rofoundry/contracts";
 export function hits(nodes: readonly StoryNode[], x: number, y: number) {
   return nodes
     .filter((node) => {
-      if (!node.visible || node.path === "CoreGui.RURStory.StoryTarget") return false;
+      if (!node.visible || node.path === "CoreGui.RInterfaceStory.StoryTarget") return false;
       if (node.clip) {
         const [left, top, w, h] = node.clip;
         if (x < left || y < top || x >= left + w || y >= top + h) return false;
@@ -44,7 +44,7 @@ export type StoryComment = {
 };
 
 export function pathOf(node: StoryNode) {
-  return node.path.replace(/^CoreGui\.RURStory\.StoryTarget\./, "");
+  return node.path.replace(/^CoreGui\.RInterfaceStory\.StoryTarget\./, "");
 }
 
 function describe({ selection: { target }, message, viewport, controls }: StoryComment) {

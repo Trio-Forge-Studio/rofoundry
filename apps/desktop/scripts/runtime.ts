@@ -91,9 +91,11 @@ export async function writeRuntimeManifests(app: string, sdk: string, transcribe
     sha512: createHash("sha512").update(archive).digest("base64"),
     root: ".",
     files: await Promise.all(
-      ["rur-native.exe", "native/web/rur-web.gz.wasm", "native/web/rur-web.js"].map((file) =>
-        fingerprint(source, join(source, file)),
-      ),
+      [
+        "r-interface.exe",
+        "native/web/r-interface-web.gz.wasm",
+        "native/web/r-interface-web.js",
+      ].map((file) => fingerprint(source, join(source, file))),
     ),
   });
   writeFileSync(join(app, "apps/desktop", folder, "download.json"), JSON.stringify(stories));

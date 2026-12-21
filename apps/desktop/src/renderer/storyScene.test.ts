@@ -22,7 +22,7 @@ const button: StoryNode = {
 
 it("offers the visible layers at the pointer in front-to-back order", () => {
   const scene = [
-    { ...panel, path: "CoreGui.RURStory.StoryTarget" },
+    { ...panel, path: "CoreGui.RInterfaceStory.StoryTarget" },
     panel,
     button,
     { ...button, visible: false },
@@ -48,7 +48,7 @@ it("keeps the existing draft and the original selection, device and controls of 
     layers: [button, panel],
     target: {
       ...button,
-      path: "CoreGui.RURStory.StoryTarget.Counter.Panel.Press",
+      path: "CoreGui.RInterfaceStory.StoryTarget.Counter.Panel.Press",
       props: { text: "Add" },
     },
   };

@@ -100,7 +100,7 @@ return if type(story) == "table" and story.default then story.default else story
 
 const run = promisify(execFile);
 
-/** The newest Studio under a Windows `Roblox/Versions` folder, as RUR finds it on Windows. */
+/** The newest Studio under a Windows `Roblox/Versions` folder, as r-interface finds it on Windows. */
 export async function studioContent(versions: string) {
   const installs = await Promise.all(
     (await readdir(versions).catch(() => [])).map(async (name) => {
@@ -118,7 +118,7 @@ export async function studioContent(versions: string) {
   return installs.flat().toSorted((a, b) => b.modified - a.modified)[0]?.content;
 }
 
-const bundleFile = /^(?:bundle\.json|(?:rur-web|bundle\.\d+)\.gz\.wasm)$/;
+const bundleFile = /^(?:bundle\.json|(?:r-interface-web|bundle\.\d+)\.gz\.wasm)$/;
 const viewport = "960x540";
 const thumbnailScale = "0.5";
 const dataUrl = (image: Buffer) => "data:image/png;base64," + image.toString("base64");
@@ -158,7 +158,11 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
   const bundles = new Map<string, string>();
   // Studio is a Windows program. The Linux engine reads its fonts through the Windows drive mount.
   const environment = Effect.gen(function* () {
-    if (!linux) return { ...process.env, RUR_STATE_DIR: join(homedir(), "AppData/Local/rur") };
+    if (!linux)
+      return {
+        ...process.env,
+        R_INTERFACE_STATE_DIR: join(homedir(), "AppData/Local/r-interface"),
+      };
     const versions = process.env.ROFOUNDRY_STUDIO_VERSIONS;
     const content = versions ? yield* Effect.promise(() => studioContent(versions)) : undefined;
     if (!content)
@@ -167,8 +171,11 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
       );
     return {
       ...process.env,
-      RUR_ROBLOX_CONTENT: content,
-      RUR_STATE_DIR: join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "rur"),
+      R_INTERFACE_ROBLOX_CONTENT: content,
+      R_INTERFACE_STATE_DIR: join(
+        process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
+        "r-interface",
+      ),
     };
   });
   let latest: { folder: string; revision: string; stories: Set<string> } | undefined;
@@ -201,7 +208,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
     rebuild: boolean,
   ) {
     const { folder } = thread;
-    const engine = linux ? join(tool, "rur-native") : join(yield* renderer, "rur-native.exe");
+    const engine = linux ? join(tool, "r-interface") : join(yield* renderer, "r-interface.exe");
     if (!existsSync(engine))
       return yield* problem("The story renderer is missing. Reinstall Rofoundry.");
     const gate = yield* RcMap.get(gates, thread.id);

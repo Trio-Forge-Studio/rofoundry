@@ -56,7 +56,7 @@ it("serves the parts of a bundle only while the story stays open", async () => {
       ),
     );
     await Promise.all([
-      writeFile(join(tool, process.platform === "linux" ? "rur-native" : "rur-native.exe"), ""),
+      writeFile(join(tool, process.platform === "linux" ? "r-interface" : "r-interface.exe"), ""),
       writeFile(
         join(tool, "tools/web/bundle.mjs"),
         `import { writeFileSync } from "node:fs";

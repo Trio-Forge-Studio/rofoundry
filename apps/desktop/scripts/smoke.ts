@@ -55,7 +55,7 @@ if (packaged) {
   const rur = NodePath.join(app, "apps/desktop/dist-electron/rur");
   for (const file of [
     "archive.sha256",
-    "native/web/rur-web.js",
+    "native/web/r-interface-web.js",
     "native/web/host.js",
     "tools/web/bundle.mjs",
   ]) {
@@ -79,8 +79,8 @@ if (packaged) {
     NodeFS.readFileSync(NodePath.join(rur, "download.json"), "utf8"),
   );
   for (const file of [
-    NodePath.join(rur, "rur-native.exe"),
-    NodePath.join(rur, "native/web/rur-web.gz.wasm"),
+    NodePath.join(rur, "r-interface.exe"),
+    NodePath.join(rur, "native/web/r-interface-web.gz.wasm"),
     NodePath.join(modules, "@openai/codex-win32-x64"),
     NodePath.join(modules, "@anthropic-ai/claude-agent-sdk-win32-x64"),
     NodePath.join(modules, "@transcribe-cpp/win32-x64-cpu-vulkan"),

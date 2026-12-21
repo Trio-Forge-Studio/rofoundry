@@ -70,7 +70,7 @@ async function copyRuntime(app: string) {
   const renderer = "apps/desktop/dist-electron/rur";
   cpSync(join(repositoryRoot, renderer), join(app, renderer), {
     recursive: true,
-    filter: (file) => !["rur-native.exe", "rur-web.gz.wasm"].includes(basename(file)),
+    filter: (file) => !["r-interface.exe", "r-interface-web.gz.wasm"].includes(basename(file)),
   });
 
   const elevenLabs = createRequire(import.meta.url).resolve("@elevenlabs/cli-win32-x64");

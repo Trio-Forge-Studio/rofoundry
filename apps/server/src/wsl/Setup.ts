@@ -16,7 +16,7 @@ export const profileId = (home: string) =>
 
 /** The story renderer of the Windows install. Linux keeps one copy for each archive digest. */
 const renderer = "apps/desktop/dist-electron/rur";
-const rendererHome = (digest: string) => "rur-0.20.0-" + digest;
+const rendererHome = (digest: string) => "rur-0.32.0-" + digest;
 
 export const runtimeHome = "runtime-24.23.0-0.177.1-0.3.341-0.6.0-3.5.0";
 export const setup = `set -eu
@@ -72,10 +72,10 @@ if [ -n "$3" ]; then
   sent="$stage/app/${renderer}"
   if [ ! -d "$rur" ]; then
     [ -d "$sent" ] || fail "Could not transfer the story renderer to Linux."
-    download https://github.com/Anime-Vanguards/r-interface/releases/download/v0.20.0/rur-native-0.20.0-linux-x86_64.zip
-    echo "3d442b477845d09e71173eb4563bf5100f2f85dd90a7eec46b7c9344303e1d75  $stage/archive" | sha256sum -c --status || fail "Story renderer archive checksum mismatch."
-    unzip -q -o "$stage/archive" rur-native -d "$sent"
-    [ "$("$sent/rur-native" --version)" = "rur-native 0.20.0" ] || fail "The story renderer did not start. Install libudev1 in the distribution."
+    download https://github.com/Anime-Vanguards/r-interface/releases/download/v0.32.0/r-interface-0.32.0-linux-x86_64.zip
+    echo "4a2bb933de6ec4fac0f801da79c388af6ef7167acacf7b3ac0ecea40375e655b  $stage/archive" | sha256sum -c --status || fail "Story renderer archive checksum mismatch."
+    unzip -q -o "$stage/archive" r-interface -d "$sent"
+    [ "$("$sent/r-interface" --version)" = "r-interface 0.32.0" ] || fail "The story renderer did not start. Install libudev1 in the distribution."
     mv -T "$sent" "$rur" || [ -d "$rur" ]
   fi
   rm -rf -- "$sent"
@@ -154,7 +154,7 @@ export async function prepareLinux(
       "--exclude=.forge",
       "--exclude=out",
       "--exclude=include",
-      "--exclude=rur-native.exe",
+      "--exclude=r-interface.exe",
       "apps/server/dist/server.cjs",
       "apps/server/dist/speechWorker.cjs",
       "apps/server/drizzle",

@@ -26,7 +26,7 @@ These personal builds are unsigned. The updater verifies the download against th
 
 ## Preview a Vide story
 
-Rofoundry downloads [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-renderer/tree/v0.20.0) when the story gallery first needs a thumbnail or you open a preview. Install Roblox Studio for its local fonts.
+Rofoundry downloads [r-interface 0.32.0](https://github.com/Anime-Vanguards/r-interface/tree/v0.32.0) when the story gallery first needs a thumbnail or you open a preview. Install Roblox Studio for its local fonts.
 
 1. Open **Assets → UI**, choose a thread's worktree and open a story. New games include a [UI Labs counter](packages/game-template/template/tests/hud.story.luau).
 2. Click **Add**, turn on **Double** and click again. The count goes from 1 to 3. Changing device restarts the story.
@@ -36,7 +36,7 @@ Rofoundry downloads [RUR 0.20.0](https://github.com/Anime-Vanguards/roblox-ui-re
 
 Stories can be `.story.luau` or `.story.lua` files. The starter also supports `.story.ts` and `.story.tsx` modules under `src`. Use a UI Labs Vide table or a function that mounts the story on its target. The preview supports boolean, number and string controls.
 
-RUR runs the story locally and draws it with WebGL2. Temporary bundles include project code and local fonts. Keep them private. With the [WSL2 engine](#run-agents-in-wsl2), the Linux build of RUR 0.20.0 prepares the bundle and reads Studio's fonts from the Windows drive mount. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
+r-interface runs the story locally and draws it with WebGL2. Temporary bundles include project code and the fonts and built-in images of your Studio install. Keep them private. With the [WSL2 engine](#run-agents-in-wsl2), the Linux build of r-interface 0.32.0 prepares the bundle and reads Studio's fonts from the Windows drive mount. Comments identify rendered instances, which can share a source component. Verify the final result in Studio.
 
 <details>
 <summary>Maintainers only · Rebuild the story renderer</summary>
@@ -44,19 +44,19 @@ RUR runs the story locally and draws it with WebGL2. Temporary bundles include p
 Normal builds and development use the prebuilt Windows x64 archive. To refresh it, install Rust 1.99.1, activate Emscripten 6.0.10 and set `EMSDK` to the SDK directory. From the repository root, run
 
 ```sh
-rokit add --global Anime-Vanguards/roblox-ui-renderer@0.20.0 rur-native
+rokit add --global Anime-Vanguards/r-interface@0.32.0 r-interface
 rustup target add wasm32-unknown-emscripten
 vp run prebuild:stories
 ```
 
-Commit the regenerated archive and make it available in the public repository. Update the commit URL and SHA-256 in [the installer manifest generator](apps/desktop/scripts/runtime.ts) to match that archive, then run
+Commit the regenerated archive. Update its SHA-256 and download key in [the download list](apps/desktop/scripts/downloads.ts) to match, so the next release uploads it under that key, then run
 
 ```sh
 vp run installer
 vp run smoke:packaged
 ```
 
-The prebuild pins the RUR checkout, adds Rojo support and UI Labs controls to the web build, and replaces Emscripten's dynamic time-zone lookup with a direct call. It packages the renderer, tools, data and notices. Never add a generated story bundle or Studio fonts to the archive.
+The prebuild pins the r-interface checkout, adds Rojo support and UI Labs controls to the web build, and replaces Emscripten's dynamic time-zone lookup with a direct call. It also makes the bundler pack Studio's fonts and built-in images from the local install, which upstream stopped doing in 0.29.0. It packages the renderer, tools, data and notices. Never add a generated story bundle or Studio fonts to the archive.
 
 </details>
 

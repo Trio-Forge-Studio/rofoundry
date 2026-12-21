@@ -17,7 +17,7 @@ interface Runtime {
 }
 declare global {
   interface Window {
-    RurHost?: Runtime;
+    RInterfaceHost?: Runtime;
   }
 }
 
@@ -92,14 +92,14 @@ export async function mountStory(
   onError: (message: string) => void,
   signal: AbortSignal,
 ) {
-  scripts ??= Promise.all([loadScript("host.js"), loadScript("rur-web.js")]).catch(
+  scripts ??= Promise.all([loadScript("host.js"), loadScript("r-interface-web.js")]).catch(
     (error: unknown) => {
       scripts = undefined;
       throw error;
     },
   );
   await scripts;
-  const runtime = window.RurHost;
+  const runtime = window.RInterfaceHost;
   if (!runtime) throw new Error(registry.get(messagesAtom).projects.runtimeError);
   signal.throwIfAborted();
   let loading = hosts.get(canvas);
@@ -208,7 +208,7 @@ export async function mountStory(
         .flatMap((layer) => layer.draw)
         .flatMap((id) => {
           const node = nodes.get(id);
-          return node?.visible && node.path !== "CoreGui.RURStory.StoryTarget" ? [node] : [];
+          return node?.visible && node.path !== "CoreGui.RInterfaceStory.StoryTarget" ? [node] : [];
         });
     },
     dispose() {
