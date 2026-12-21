@@ -72,6 +72,7 @@ export const assets = {
     own: "Un autre membre de l’équipe de modération doit examiner votre contribution.",
   },
   filters: {
+    rig: "Rigs",
     animation: "Animations",
     all: "Tout",
     thumbnail: "Miniatures",
@@ -91,6 +92,7 @@ export const assets = {
     favorites: "Favoris",
   },
   empty: {
+    rig: "Aucun rig à prévisualiser",
     all: "Aucune ressource pour le moment",
     thumbnail: "Aucune miniature pour le moment",
     ui: "Aucune interface à prévisualiser",

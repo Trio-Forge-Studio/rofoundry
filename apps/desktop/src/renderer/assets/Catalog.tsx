@@ -32,6 +32,7 @@ import {
   emptyFilters,
   filterAssets,
   formats,
+  isPlayback,
   kindIcons,
   robloxFormatSupported,
   typeFilters,
@@ -194,7 +195,7 @@ export function Catalog({
     onFilters(next);
   }
 
-  const playback = filters.kind === "vfx" || filters.kind === "animation";
+  const playback = isPlayback(filters.kind);
   const category = { ...emptyFilters, kind: filters.kind };
   const filteredOut =
     matching.length === 0 &&

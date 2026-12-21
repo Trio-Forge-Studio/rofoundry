@@ -33,21 +33,26 @@ const key = Schema.Struct({
   rotation: vector(3600),
   position: Schema.optionalKey(vector(100)),
 });
+export const animationKeys = Schema.Array(key).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(256),
+);
+export const animationName = Schema.String.check(
+  Schema.isPattern(/\S/, { expected: "a nonblank animation name" }),
+  Schema.isMaxLength(80),
+  Schema.isPattern(/^[\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]+$/u, {
+    expected: "an animation name containing only XML 1.0 characters",
+  }),
+);
 const track = Schema.Struct({
   joint: Schema.Literals([...new Set([...animationParts.R6, ...animationParts.R15])]),
-  keys: Schema.Array(key).check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+  keys: animationKeys,
 });
 export type AnimationKey = typeof key.Type;
 export type AnimationTrack = typeof track.Type;
 export const AnimationClip = Schema.Struct({
   version: Schema.Literal(1),
-  name: Schema.String.check(
-    Schema.isPattern(/\S/, { expected: "a nonblank animation name" }),
-    Schema.isMaxLength(80),
-    Schema.isPattern(/^[\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]+$/u, {
-      expected: "an animation name containing only XML 1.0 characters",
-    }),
-  ),
+  name: animationName,
   rig: Schema.Literals(["R6", "R15"]),
   duration: bounded(0.1, 30),
   loop: Schema.Boolean,

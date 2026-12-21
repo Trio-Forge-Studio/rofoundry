@@ -55,7 +55,7 @@ Use a perspective camera, floor grid, contact shadow and studio lighting. Drag t
 
 Export the authored sequence with its name, loop flag and exact duration. Include the union of key times plus both endpoints, sampling the full pose hierarchy at each instant. Keep the HumanoidRootPart pose at identity. Use linear easing and nested Pose instances named after their driven parts. Write data only, escape XML and exclude scripts, external references and credentials. Follow the [KeyframeSequence](https://create.roblox.com/docs/reference/engine/classes/KeyframeSequence) and [Pose](https://create.roblox.com/docs/reference/engine/classes/Pose) hierarchy.
 
-The viewer approximates standard block rigs. Avatar scaling, custom joints, physics, IK, animation blending, custom easing, retargeting, marketplace imports and a manual pose editor are separate concerns. Verify timing and contacts on the target avatar in Studio.
+The viewer approximates standard block rigs. For models with their own geometry and joints, use [Assets → Rigs](custom-rigs.md). Avatar scaling, physics, IK, animation blending, custom easing, retargeting, marketplace imports and a manual pose editor are separate concerns. Verify timing and contacts on the target avatar in Studio.
 
 ## Acceptance
 

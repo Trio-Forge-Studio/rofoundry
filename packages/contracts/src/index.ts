@@ -19,6 +19,8 @@ import { StoryBundle } from "./stories.ts";
 import { VfxEntry } from "./vfx.ts";
 import { AnimationEntry } from "./animation.ts";
 export * from "./animation.ts";
+import { RigEntry } from "./rig.ts";
+export * from "./rig.ts";
 export * from "./vfx.ts";
 import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
@@ -526,6 +528,11 @@ export const Hub = RpcGroup.make(
     success: Schema.Array(AnimationEntry),
     error: ThreadError,
   }),
+  Rpc.make("listRigs", {
+    payload: thread,
+    success: Schema.Array(RigEntry).check(Schema.isMaxLength(32)),
+    error: ThreadError,
+  }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" }),
   Rpc.make("listStories", {
     payload: thread,
     success: Schema.Array(Schema.String),

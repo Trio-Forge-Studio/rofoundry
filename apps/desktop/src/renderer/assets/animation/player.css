@@ -67,7 +67,7 @@
   flex: none;
 }
 
-.animation-heading :is(h2, p span),
+.animation-heading :is(h2, p span, .animation-motion),
 .animation-track > span,
 .animation-timeline-label > span:first-of-type {
   overflow: hidden;
@@ -83,6 +83,12 @@
   font-size: 10px;
   font-weight: 650;
   line-height: 1.4;
+}
+
+.animation-motion {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
 }
 
 .animation-export,
@@ -175,6 +181,10 @@
   --animation-stage-ink: #223047;
 }
 
+.animation-viewport:last-child {
+  border-block-end: 0;
+}
+
 .animation-viewport canvas {
   position: absolute;
   inset: 0;
@@ -255,6 +265,10 @@
 .animation-timeline-label > svg {
   flex: none;
   color: var(--color-ember);
+}
+
+.animation-timeline-label > .animation-untracked {
+  color: var(--color-panel-muted);
 }
 
 .animation-key-controls {
@@ -402,6 +416,27 @@
 .animation-track svg,
 .animation-track small {
   color: var(--color-panel-muted);
+}
+
+.animation-hierarchy li > ul {
+  margin-block-start: 3px;
+}
+
+.animation-hierarchy .animation-track {
+  position: relative;
+  padding-inline-start: calc(8px + var(--animation-joint-indent));
+}
+
+.animation-hierarchy li li > .animation-track::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: calc(var(--animation-joint-indent) - 7px);
+  width: 10px;
+  height: 50%;
+  border-block-end: 1px solid var(--color-edge);
+  border-inline-start: 1px solid var(--color-edge);
+  border-end-start-radius: 4px;
+  content: "";
 }
 
 .animation-track[aria-pressed="true"] svg {

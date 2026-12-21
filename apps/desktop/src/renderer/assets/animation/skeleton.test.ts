@@ -1,7 +1,16 @@
-import { animationParts, type AnimationClip, type AnimationTrack } from "@rofoundry/contracts";
+import {
+  animationParts,
+  type AnimationClip,
+  type AnimationJoint,
+  type AnimationTrack,
+  type RigModel,
+  type RigMotion,
+  type RigPart,
+} from "@rofoundry/contracts";
 import { Matrix4, Vector3 } from "three";
-import { expect, it } from "vitest";
-import { createSampler, skeleton } from "./skeleton.ts";
+import { expect, expectTypeOf, it } from "vitest";
+import { rigPlayback } from "./playback.ts";
+import { createSampler, partFrame, skeleton, type SampledBone } from "./skeleton.ts";
 
 const clip = (rig: AnimationClip["rig"], ...tracks: AnimationTrack[]): AnimationClip => ({
   version: 1,
@@ -31,6 +40,7 @@ it.each(["R6", "R15"] as const)(
     const frame = createSampler(
       clip(rig, { joint: "Head", keys: [{ time: 0, rotation: [0, 0, 0] }] }),
     )(0);
+    expectTypeOf(frame).toEqualTypeOf<ReadonlyMap<AnimationJoint, SampledBone>>();
     expect(bones.map(({ joint }) => joint)).toEqual(animationParts[rig]);
     expect([...frame.keys()]).toEqual(animationParts[rig]);
     const seen = new Set<string>(["HumanoidRootPart"]);
@@ -170,3 +180,129 @@ it.each([
     );
   },
 );
+
+const jaw: RigPart = {
+  shape: "Block",
+  size: [1, 2, 3],
+  position: [1, 2, -1],
+  rotation: [90, 90, 0],
+  color: "#123456",
+};
+const sensor: RigPart = {
+  shape: "Ball",
+  size: [1, 1, 1],
+  position: [-1, 0, 1],
+  color: "#CDEFAB",
+};
+const extend: RigMotion = {
+  name: "Extend",
+  duration: 3,
+  loop: true,
+  tracks: [
+    {
+      joint: "Gripper",
+      keys: [
+        { time: 0.5, rotation: [90, 90, 90] },
+        { time: 2.5, position: [0, 4, 0], rotation: [90, 90, 90] },
+      ],
+    },
+    {
+      joint: "Chassis",
+      keys: [
+        { time: 0, rotation: [0, 0, 0] },
+        { time: 2, position: [2, 0, 0], rotation: [0, 0, 180] },
+      ],
+    },
+  ],
+};
+const crane: RigModel = {
+  version: 1,
+  name: "Crane",
+  rootHeight: 5,
+  joints: [
+    { name: "Chassis", parent: "HumanoidRootPart", offset: [1, 2, -1], parts: [] },
+    { name: "Boom", parent: "Chassis", offset: [2, 0, 0], parts: [] },
+    { name: "Gripper", parent: "Boom", offset: [0, 2, 1], parts: [jaw, sensor] },
+    { name: "Counterweight", parent: "HumanoidRootPart", offset: [-2, 1, 3], parts: [] },
+  ],
+  clips: [extend],
+};
+
+it("places every custom joint at its bind pivot with an identity motor", () => {
+  const bindClip = rigPlayback(crane);
+  const bind = createSampler(bindClip)(0);
+  expectTypeOf(bind).toEqualTypeOf<ReadonlyMap<string, SampledBone>>();
+  expect([...bind.keys()]).toEqual(["Chassis", "Boom", "Gripper", "Counterweight"]);
+  const positions = [
+    ["Chassis", 1, 7, -1],
+    ["Boom", 3, 7, -1],
+    ["Gripper", 3, 9, 0],
+    ["Counterweight", -2, 6, 3],
+  ] as const;
+  for (const [name, x, y, z] of positions) {
+    const { world, motor, pivot } = bind.get(name)!;
+    expectVector(pivot, x, y, z);
+    expectMatrix(world, new Matrix4().makeTranslation(x, y, z));
+    expectMatrix(motor, new Matrix4());
+  }
+  expect(createSampler({ ...bindClip, tracks: extend.tracks })(1)).toEqual(bind);
+});
+
+it("samples independent custom tracks through an untracked hinge and preserves local motors", () => {
+  const sample = createSampler(rigPlayback(crane, extend));
+  const middle = sample(1);
+  const chassis = middle.get("Chassis")!;
+  const boom = middle.get("Boom")!;
+  const gripper = middle.get("Gripper")!;
+
+  expectMatrix(chassis.motor, new Matrix4().makeRotationZ(Math.PI / 2).setPosition(1, 0, 0));
+  expectVector(chassis.pivot, 2, 7, -1);
+  expectMatrix(boom.motor, new Matrix4());
+  expectVector(boom.pivot, 2, 9, -1);
+  expectMatrix(
+    gripper.motor,
+    new Matrix4()
+      .makeBasis(new Vector3(0, 0, 1), new Vector3(0, -1, 0), new Vector3(1, 0, 0))
+      .setPosition(0, 1, 0),
+  );
+  expectVector(gripper.pivot, -1, 9, 0);
+  expectMatrix(
+    gripper.world,
+    new Matrix4()
+      .makeBasis(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0))
+      .setPosition(-1, 9, 0),
+  );
+  expectVector(middle.get("Counterweight")!.pivot, -2, 6, 3);
+
+  const first = sample(0);
+  expectVector(first.get("Gripper")!.pivot, 3, 9, 0);
+  expectVector(new Vector3(1, 0, 0).transformDirection(first.get("Gripper")!.motor), 0, 0, 1);
+  expect(sample(-1)).toEqual(first);
+  const last = sample(3);
+  expectVector(last.get("Gripper")!.pivot, 1, 1, 0);
+  expect(sample(4)).toEqual(last);
+  expect(sample(1)).toEqual(middle);
+});
+
+it("keeps offset parts rigid while composing their local and animated frames", () => {
+  const jawLocal = partFrame(jaw);
+  const sensorLocal = partFrame(sensor);
+  expectMatrix(
+    jawLocal,
+    new Matrix4()
+      .makeBasis(new Vector3(0, 1, 0), new Vector3(0, 0, 1), new Vector3(1, 0, 0))
+      .setPosition(1, 2, -1),
+  );
+  expectMatrix(sensorLocal, new Matrix4().makeTranslation(-1, 0, 1));
+
+  const gripper = createSampler(rigPlayback(crane, extend))(1).get("Gripper")!;
+  const jawWorld = gripper.world.clone().multiply(jawLocal);
+  const sensorWorld = gripper.world.clone().multiply(sensorLocal);
+  expectMatrix(jawWorld, new Matrix4().makeTranslation(1, 8, 1));
+  expectVector(new Vector3().setFromMatrixPosition(sensorWorld), -1, 10, -1);
+  expect(
+    new Vector3()
+      .setFromMatrixPosition(jawWorld)
+      .distanceTo(new Vector3().setFromMatrixPosition(sensorWorld)),
+  ).toBeCloseTo(Math.sqrt(12), 10);
+});

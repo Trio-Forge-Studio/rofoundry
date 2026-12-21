@@ -7,8 +7,10 @@ export const animation = {
   emptyWorktree: "Add a .animation.json file to animations/ in this worktree.",
   noWorktree: "Create a thread to preview your own clips.",
   preview: "Animation preview",
+  rigPreview: "Rig preview",
   playback: "Playback",
   tracks: "Joint tracks",
+  hierarchy: "Joint hierarchy",
   joints: "Joint overlay",
   keyCount: (count: number, tag: string) =>
     `${count.toLocaleString(tag)} ${count === 1 ? "key" : "keys"}`,
@@ -18,7 +20,10 @@ export const animation = {
   previousFrame: "Previous frame at 30 fps",
   nextFrame: "Next frame at 30 fps",
   stale: "Showing the last valid clip. Export requires a valid current file.",
+  staleRig: "Showing the last valid rig. Export requires a valid current file.",
   export: "Download .rbxmx",
   webgl: "The animation preview could not start or lost its WebGL context.",
   keys: "Space plays or pauses. Comma and period step one frame. Use the arrows to pan, Ctrl and the arrows to orbit, and plus and minus to zoom. Home resets the camera.",
+  cameraKeys:
+    "Use the arrows to pan, Ctrl and the arrows to orbit, and plus and minus to zoom. Home resets the camera.",
 };

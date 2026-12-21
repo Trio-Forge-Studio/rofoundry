@@ -13,6 +13,7 @@ import {
   ProjectArtwork,
   ProjectIcon,
   ProjectSettings,
+  type RigModel,
   rpcUrl,
 } from "@rofoundry/contracts";
 import { storyUrl } from "@rofoundry/contracts/ipc";
@@ -27,8 +28,10 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as FileSystem from "effect/FileSystem";
+import { vi } from "vitest";
 
 import * as Server from "./Server.ts";
+import { providers } from "./agents/Adapters.ts";
 import * as Worktrees from "./worktrees/Worktrees.ts";
 import * as TurnImages from "./threads/TurnImages.ts";
 import { archive } from "./playtest/Evidence.ts";
@@ -199,6 +202,109 @@ it.live(
       });
       assert.include(
         (yield* Effect.flip(client.listAnimations(input))).message,
+        "registration or branch changed",
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+  30_000,
+);
+
+it.live(
+  "registers rig authoring and lists revisions from the verified worktree",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const template = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(Path.join(template, "starter.txt"), "game");
+      const createWorktree = Worktrees.create;
+      using spies = new DisposableStack();
+      spies
+        .use(vi.spyOn(Worktrees, "create"))
+        .mockImplementation((input) => createWorktree({ ...input, prepare: () => Effect.void }));
+      const discovered = yield* Deferred.make<unknown>();
+      spies.use(vi.spyOn(providers.codex, "run")).mockImplementation(({ mcp }) =>
+        Effect.promise(async () => {
+          const response = await fetch(mcp.url, {
+            method: "POST",
+            headers: { authorization: `Bearer ${mcp.token}`, "content-type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+          });
+          return response.json();
+        }).pipe(
+          Effect.flatMap((result) => Deferred.succeed(discovered, result)),
+          Effect.asVoid,
+        ),
+      );
+      const connection = yield* Server.listen.pipe(
+        Effect.provide(
+          yield* Layer.build(
+            Server.layer(
+              home,
+              Path.resolve(import.meta.dirname, "../drizzle"),
+              { template, prepare: () => Effect.void },
+              Path.resolve(import.meta.dirname, "speech/engineWorker.ts"),
+            ),
+          ),
+        ),
+      );
+      const client = yield* connect(connection);
+      const project = yield* client.createProject({ name: "Custom rigs", parentFolder: home });
+      const first = yield* client.createThread({
+        projectId: project.id,
+        title: "First",
+        provider: "codex",
+      });
+      const second = yield* client.createThread({ projectId: project.id, title: "Second" });
+      yield* client.sendMessage({ threadId: first.id, prompt: "List tools" });
+      const {
+        result: { tools },
+      } = yield* Schema.decodeUnknownEffect(
+        Schema.Struct({
+          result: Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) }),
+        }),
+      )(yield* Deferred.await(discovered).pipe(Effect.timeout("5 seconds")));
+      assert.include(
+        tools.map(({ name }) => name),
+        "rig_validate",
+      );
+      const input = { threadId: first.id };
+      assert.deepEqual(yield* client.listRigs(input), []);
+      const folder = Path.join(first.folder, "rigs");
+      yield* fs.makeDirectory(folder);
+      const file = "beacon.rig.json";
+      const path = Path.join(folder, file);
+      const model: RigModel = {
+        version: 1,
+        name: "Beacon",
+        rootHeight: 0,
+        joints: [
+          {
+            name: "Base",
+            parent: "HumanoidRootPart",
+            offset: [0, 0, 0],
+            parts: [{ shape: "Block", size: [1, 1, 1], position: [0, 0, 0], color: "#ffffff" }],
+          },
+        ],
+        clips: [],
+      };
+      yield* fs.writeFileString(path, JSON.stringify(model));
+      assert.deepEqual(yield* client.listRigs(input), [{ file, model }]);
+      assert.deepEqual(yield* client.listRigs({ threadId: second.id }), []);
+      yield* fs.writeFileString(path, JSON.stringify({ ...model, rootHeight: -1 }));
+      const [invalid] = yield* client.listRigs(input);
+      assert.equal(invalid?.file, file);
+      assert.property(invalid, "error");
+      yield* fs.writeFileString(path, JSON.stringify(model));
+      assert.deepEqual(yield* client.listRigs(input), [{ file, model }]);
+      yield* fs.remove(path);
+      assert.deepEqual(yield* client.listRigs(input), []);
+      execFileSync("git", ["switch", "--detach"], {
+        cwd: first.folder,
+        windowsHide: true,
+        stdio: "pipe",
+      });
+      assert.include(
+        (yield* Effect.flip(client.listRigs(input))).message,
         "registration or branch changed",
       );
     }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),

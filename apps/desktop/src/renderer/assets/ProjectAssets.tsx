@@ -13,7 +13,7 @@ import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import { Community } from "./Community.tsx";
 import { Creator } from "./Creator.tsx";
-import { emptyFilters, filterAssets } from "./catalogModel.ts";
+import { emptyFilters, filterAssets, isPlayback } from "./catalogModel.ts";
 import { useAssets } from "./useAssets.ts";
 import "./catalog.css";
 
@@ -21,6 +21,7 @@ const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
 const StoryViewer = lazy(() => import("./StoryViewer.tsx"));
 const VfxViewer = lazy(() => import("./vfx/VfxViewer.tsx"));
 const AnimationViewer = lazy(() => import("./animation/AnimationViewer.tsx"));
+const RigViewer = lazy(() => import("./animation/RigViewer.tsx"));
 
 export function ProjectAssets({
   project,
@@ -52,9 +53,9 @@ export function ProjectAssets({
   const { filters, layout, selection, start, notice } = catalog;
   const community = selection && "community" in selection;
   const ui = !community && filters.kind === "ui";
-  const vfx = !community && filters.kind === "vfx";
-  const animation = !community && filters.kind === "animation";
-  const worktreeView = ui || vfx || animation;
+  const playback = !community && isPlayback(filters.kind) ? filters.kind : null;
+  const labels = playback && { vfx: t.assets.vfx, animation: t.animation, rig: t.rigs }[playback];
+  const worktreeView = ui || playback !== null;
   const matching = worktreeView ? [] : filterAssets(api.assets, filters);
   const awaitingReview = api.assets.filter(
     (asset) => asset.revisions[0].status === "review",
@@ -86,10 +87,7 @@ export function ProjectAssets({
     const kind =
       resumeKind ??
       asset?.kind ??
-      (filters.kind === "all" ||
-      filters.kind === "ui" ||
-      filters.kind === "vfx" ||
-      filters.kind === "animation"
+      (filters.kind === "all" || filters.kind === "ui" || isPlayback(filters.kind)
         ? "thumbnail"
         : filters.kind === "audio"
           ? "sound"
@@ -122,10 +120,8 @@ export function ProjectAssets({
               <span className="m5-catalog-heading">
                 {ui ? (
                   t.projects.uiPreviews
-                ) : vfx ? (
-                  t.assets.vfx.preview
-                ) : animation ? (
-                  t.animation.preview
+                ) : labels ? (
+                  labels.preview
                 ) : (
                   <>
                     {t.projects.catalog}{" "}
@@ -179,13 +175,7 @@ export function ProjectAssets({
               <GitBranch size={14} className="shrink-0 text-muted" />
               <Select<ThreadId>
                 variant="ghost"
-                label={
-                  animation
-                    ? t.animation.worktree
-                    : vfx
-                      ? t.assets.vfx.worktree
-                      : t.projects.storyWorktree
-                }
+                label={labels?.worktree ?? t.projects.storyWorktree}
                 value={checkout.id}
                 items={available.map(({ id, title }) => ({ value: id, label: title }))}
                 onValueChange={(worktree) => setCatalog((state) => ({ ...state, worktree }))}
@@ -362,11 +352,13 @@ export function ProjectAssets({
                 <Suspense
                   fallback={
                     <p className="m5-catalog-empty" role="status">
-                      {animation ? t.animation.loading : t.assets.vfx.loading}
+                      {labels?.loading}
                     </p>
                   }
                 >
-                  {animation ? (
+                  {playback === "rig" ? (
+                    <RigViewer key={checkout?.id ?? project.id} threadId={checkout?.id} />
+                  ) : playback === "animation" ? (
                     <AnimationViewer key={checkout?.id ?? project.id} threadId={checkout?.id} />
                   ) : (
                     <VfxViewer

@@ -1,4 +1,3 @@
-import type { AnimationClip, AnimationJoint } from "@rofoundry/contracts";
 import {
   ACESFilmicToneMapping,
   Box3,
@@ -12,6 +11,7 @@ import {
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   PerspectiveCamera,
@@ -24,6 +24,8 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMannequin } from "./mannequin.ts";
+import type { PlaybackClip } from "./playback.ts";
+import { createRigGeometry, partBounds, type PartVolume } from "./rigGeometry.ts";
 import { createSampler, skeleton } from "./skeleton.ts";
 
 const darkStage = {
@@ -59,7 +61,7 @@ function createFloor(background: Color) {
       vertexShader: `
         varying vec2 level;
         void main() {
-          level = (modelMatrix * vec4(position, 1.0)).xz;
+          level = position.xy;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -131,7 +133,7 @@ function contactShadow(geometry: PlaneGeometry, color: Color) {
   return { mesh, strength };
 }
 
-export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
+export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackClip) {
   const gpu = new WebGLRenderer({ canvas, antialias: true });
   gpu.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   gpu.toneMapping = ACESFilmicToneMapping;
@@ -187,28 +189,55 @@ export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
   outline.renderOrder = 2;
   scene.add(shadows, outline);
 
-  function createRig(rig: AnimationClip["rig"]) {
+  function createAvatar(rig: "R6" | "R15") {
     const mannequin = createMannequin();
+    const joints = skeleton(rig).map(({ joint, parent, size }) => {
+      const half = size.clone().multiplyScalar(0.5);
+      const volumes: readonly PartVolume[] = [{ shape: "Block", frame: new Matrix4().scale(size) }];
+      return {
+        joint,
+        parent,
+        body: mannequin.part(joint, size),
+        bounds: new Box3(half.clone().negate(), half),
+        volumes,
+      };
+    });
+    return { ...mannequin, joints, bindBounds: undefined };
+  }
+
+  function createRig(clip: PlaybackClip) {
+    const model = clip.rig === "Custom" ? createRigGeometry(clip.model) : createAvatar(clip.rig);
+    const { bindBounds } = model;
+    const center = bindBounds?.getCenter(new Vector3()) ?? new Vector3();
+    const size = bindBounds?.getSize(new Vector3());
+    const scale = size ? Math.max(size.x, size.y, size.z) / 5 : 1;
+    const ground = Math.min(0, bindBounds?.min.y ?? 0);
+    surface.position.set(center.x, ground - 0.015 * scale, center.z);
+    surface.scale.setScalar(scale);
+    // Keep an animated rig visible if it dips beneath its bind-pose floor.
+    surface.material.depthWrite = clip.rig !== "Custom";
+    surface.renderOrder = clip.rig === "Custom" ? -1 : 0;
+
     const markers = new Group();
-    const parts = skeleton(rig).map(({ joint, parent, size }) => {
+    const parts = model.joints.map((part) => {
       const marker = new Group();
       const ring = new Mesh(markerRing, markerMaterial);
       const dot = new Mesh(markerDot, markerMaterial);
       const disc = new Mesh(markerDisc, discMaterial);
       marker.add(disc, ring, dot);
       markers.add(marker);
-      const shadow = contactShadow(shadowGeometry, shadowColor);
-      shadows.add(shadow.mesh);
+      const volumes = part.volumes.map((volume) => {
+        const shadow = contactShadow(shadowGeometry, shadowColor);
+        shadows.add(shadow.mesh);
+        return { ...volume, shadow };
+      });
       return {
-        joint,
-        parent,
-        size,
-        body: mannequin.part(joint, size),
+        ...part,
         marker,
         ring,
         dot,
         disc,
-        shadow,
+        volumes,
       };
     });
     const links = new LineSegments(undefined, linksMaterial);
@@ -217,39 +246,46 @@ export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
     links.frustumCulled = false;
     links.renderOrder = 3;
     markers.add(links);
-    scene.add(mannequin.root, markers);
+    scene.add(model.root, markers);
     return {
-      mannequin,
+      root: model.root,
       markers,
       parts,
       links,
       positions,
+      ground,
+      scale,
       dispose() {
-        mannequin.dispose();
+        model.dispose();
         markers.removeFromParent();
         links.geometry.dispose();
-        for (const { shadow } of parts) {
-          shadow.mesh.removeFromParent();
-          shadow.mesh.material.dispose();
+        for (const { volumes } of parts) {
+          for (const { shadow } of volumes) {
+            shadow.mesh.removeFromParent();
+            shadow.mesh.material.dispose();
+          }
         }
       },
     };
   }
 
-  let current = clip;
-  let rig = createRig(clip.rig);
-  let sample = createSampler(clip);
+  let current = initialClip;
+  let rig = createRig(initialClip);
+  let sample = createSampler(initialClip);
   let time = 0;
   let joints = false;
-  let selected: AnimationJoint | null = null;
+  let selected: string | null = null;
   let fitted = false;
   let hasSize = false;
   const world = new Vector3();
   const forward = new Vector3();
+  const volumeWorld = new Matrix4();
+  const volumeBounds = new Box3();
+  const posedBounds = new Box3();
 
   function render() {
     if (!hasSize) return;
-    surface.visible = shadows.visible = camera.position.y >= 0;
+    surface.visible = shadows.visible = camera.position.y >= rig.ground;
     const worldPerPixel =
       (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight);
     camera.getWorldDirection(forward);
@@ -267,8 +303,10 @@ export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
     rig.markers.visible = joints || selected !== null;
     rig.links.visible = joints;
     outline.visible = false;
+    posedBounds.makeEmpty();
     let vertex = 0;
-    for (const { joint, parent, size, body, marker, ring, dot, disc, shadow } of rig.parts) {
+    for (const part of rig.parts) {
+      const { joint, parent, body, marker, ring, dot, disc, volumes } = part;
       const frame = samples.get(joint)!;
       const active = joint === selected;
       body.matrix.copy(frame.world);
@@ -281,9 +319,12 @@ export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
       dot.scale.setScalar(active ? 1.36 : 1);
       disc.renderOrder = active ? 6 : 4;
       ring.renderOrder = dot.renderOrder = disc.renderOrder + 1;
-      if (active) {
+      if (active && !part.bounds.isEmpty()) {
         outline.visible = true;
-        outline.matrix.copy(frame.world).scale(size);
+        outline.matrix
+          .makeTranslation(part.bounds.getCenter(world))
+          .scale(part.bounds.getSize(world))
+          .premultiply(frame.world);
         outline.matrixWorldNeedsUpdate = true;
       }
 
@@ -298,20 +339,28 @@ export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
         rig.positions.setXYZ(vertex++, frame.pivot.x, frame.pivot.y, frame.pivot.z);
       }
 
-      const { elements: e } = frame.world;
-      world.setFromMatrixPosition(frame.world);
-      const extentX =
-        0.5 * (Math.abs(e[0]) * size.x + Math.abs(e[4]) * size.y + Math.abs(e[8]) * size.z);
-      const extentY =
-        0.5 * (Math.abs(e[1]) * size.x + Math.abs(e[5]) * size.y + Math.abs(e[9]) * size.z);
-      const extentZ =
-        0.5 * (Math.abs(e[2]) * size.x + Math.abs(e[6]) * size.y + Math.abs(e[10]) * size.z);
-      const lift = Math.max(0, world.y - extentY);
-      const spread = 0.32 + 0.2 * lift;
-      shadow.mesh.visible = world.y + extentY > 0;
-      shadow.mesh.position.set(world.x + 0.13 * lift, -0.01, world.z + 0.19 * lift);
-      shadow.mesh.scale.set(extentX + spread, extentZ + spread, 1);
-      shadow.strength.value = 0.19 * Math.exp(-lift * 0.49) + 0.25 * Math.exp(-lift * 5);
+      for (const { shape, frame: local, shadow } of volumes) {
+        volumeWorld.multiplyMatrices(frame.world, local);
+        partBounds(volumeBounds, shape, volumeWorld);
+        posedBounds.union(volumeBounds);
+        volumeBounds.getCenter(world);
+        const lift = Math.max(0, volumeBounds.min.y - rig.ground);
+        const spread = 0.32 * rig.scale + 0.2 * lift;
+        shadow.mesh.visible = volumeBounds.max.y > rig.ground;
+        shadow.mesh.position.set(
+          world.x + 0.13 * lift,
+          rig.ground - 0.01 * rig.scale,
+          world.z + 0.19 * lift,
+        );
+        shadow.mesh.scale.set(
+          (volumeBounds.max.x - volumeBounds.min.x) / 2 + spread,
+          (volumeBounds.max.z - volumeBounds.min.z) / 2 + spread,
+          1,
+        );
+        const height = lift / rig.scale;
+        const opacity = 0.19 * Math.exp(-height * 0.49) + 0.25 * Math.exp(-height * 5);
+        shadow.strength.value = opacity / Math.sqrt(volumes.length);
+      }
     }
     rig.links.geometry.setDrawRange(0, vertex);
     rig.positions.needsUpdate = joints;
@@ -334,7 +383,8 @@ export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
   function reset() {
     if (!hasSize) return;
     fitted = true;
-    const bounds = new Box3().setFromObject(rig.mannequin.root);
+    const custom = current.rig === "Custom";
+    const bounds = custom ? posedBounds : new Box3().setFromObject(rig.root);
     bounds.getCenter(orbit.target);
     const direction = new Vector3(0.43, 0.26, -1).normalize();
     camera.position.copy(orbit.target).add(direction);
@@ -342,13 +392,15 @@ export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
     const toView = camera.quaternion.clone().invert();
     const slope = Math.tan((camera.fov * Math.PI) / 360);
     const point = new Vector3();
-    let distance = 2;
+    orbit.minDistance = custom ? Math.min(0.65, 0.65 * rig.scale) : 0.65;
+    camera.near = custom ? Math.min(0.05, 0.05 * rig.scale) : 0.05;
+    let distance = custom ? orbit.minDistance : 2;
     for (const x of [bounds.min.x, bounds.max.x]) {
       for (const y of [bounds.min.y, bounds.max.y]) {
         for (const z of [bounds.min.z, bounds.max.z]) {
           point.set(x, y, z).sub(orbit.target).applyQuaternion(toView);
           const fit = Math.max(Math.abs(point.x) / camera.aspect, Math.abs(point.y)) / slope;
-          distance = Math.max(distance, point.z + fit * 1.16);
+          distance = Math.max(distance, point.z + Math.max(fit * 1.16, camera.near));
         }
       }
     }
@@ -387,18 +439,21 @@ export function mountAnimation(canvas: HTMLCanvasElement, clip: AnimationClip) {
   resize();
 
   return {
-    draw(next: number, joint: AnimationJoint | null, showJoints: boolean) {
+    draw(next: number, joint: string | null, showJoints: boolean) {
       time = next;
       selected = joint;
       joints = showJoints;
       pose();
       render();
     },
-    setClip(next: AnimationClip) {
+    setClip(next: PlaybackClip) {
       if (next === current) return;
-      if (next.rig !== current.rig) {
+      if (
+        next.rig !== current.rig ||
+        (next.rig === "Custom" && current.rig === "Custom" && next.model !== current.model)
+      ) {
         rig.dispose();
-        rig = createRig(next.rig);
+        rig = createRig(next);
       }
       current = next;
       sample = createSampler(next);

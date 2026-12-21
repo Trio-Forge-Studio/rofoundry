@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { RegistryContext } from "@effect/atom-react";
-import type { AnimationClip } from "@rofoundry/contracts";
+import type { AnimationClip, RigModel, RigMotion } from "@rofoundry/contracts";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AnimationPlayer } from "./AnimationPlayer.tsx";
+import { rigPlayback, type PlaybackClip } from "./playback.ts";
 
 const gl = vi.hoisted(() => {
   const scene = {
@@ -19,8 +20,9 @@ const gl = vi.hoisted(() => {
 });
 
 const download = vi.hoisted(() => vi.fn());
+const downloadRig = vi.hoisted(() => vi.fn());
 vi.mock("./scene.ts", () => ({ mountAnimation: gl.mount }));
-vi.mock("./export.ts", () => ({ downloadAnimation: download }));
+vi.mock("./export.ts", () => ({ downloadAnimation: download, downloadRig }));
 
 const clip = {
   version: 1,
@@ -39,6 +41,44 @@ const clip = {
     },
   ],
 } as const satisfies AnimationClip;
+
+const sweep = {
+  name: "Sweep",
+  duration: 2,
+  loop: true,
+  tracks: [
+    {
+      joint: "Boom",
+      keys: [
+        { time: 0, rotation: [0, 0, 15] },
+        { time: 0.5, rotation: [0, 0, 35] },
+      ],
+    },
+  ],
+} as const satisfies RigMotion;
+const signal = {
+  name: "Signal",
+  duration: 1,
+  loop: true,
+  tracks: [{ joint: "Lens", keys: [{ time: 0, rotation: [0, 0, 10] }] }],
+} as const satisfies RigMotion;
+const model = {
+  version: 1,
+  name: "Beacon",
+  rootHeight: 0,
+  joints: [
+    { name: "Base", parent: "HumanoidRootPart", offset: [0, 0, 0], parts: [] },
+    { name: "Antenna", parent: "HumanoidRootPart", offset: [0, 0, 0], parts: [] },
+    { name: "Boom", parent: "Base", offset: [0, 1, 0], parts: [] },
+    {
+      name: "Lens",
+      parent: "Boom",
+      offset: [0, 1, 0],
+      parts: [{ shape: "Ball", size: [1, 1, 1], position: [0, 0, 0], color: "#39ECCD" }],
+    },
+  ],
+  clips: [sweep, signal],
+} as const satisfies RigModel;
 
 let registry: AtomRegistry.AtomRegistry;
 let root: Root;
@@ -73,13 +113,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open(animation: AnimationClip = clip, stale = false) {
+function open(animation: PlaybackClip = clip, stale = false) {
   act(() =>
     root.render(
       <RegistryContext value={registry}>
         <AnimationPlayer
           clip={animation}
-          source="animations/wave.animation.json"
+          source={
+            animation.rig === "Custom" ? "rigs/beacon.rig.json" : "animations/wave.animation.json"
+          }
           stale={stale}
           library={<h3>Project clips</h3>}
         />
@@ -267,4 +309,98 @@ it("retries failed WebGL initialization on a fresh canvas", () => {
   expect(gl.mount).toHaveBeenCalledTimes(2);
   expect(document.querySelector('[role="alert"]')).toBeNull();
   expect(button("Pause").disabled).toBe(false);
+});
+
+it("shows the full rig hierarchy and selects an untracked pivot independently of the timeline", () => {
+  open(rigPlayback(model, sweep));
+  expect(document.querySelector("h2")?.textContent).toBe("Beacon");
+  expect(document.querySelector(".animation-motion")?.textContent).toBe("Sweep");
+  const hierarchy = document.querySelector('[aria-label="Joint hierarchy"]')!;
+  expect(
+    Array.from(hierarchy.querySelectorAll(".animation-track > span"), (label) => label.textContent),
+  ).toEqual(["Base", "Boom", "Lens", "Antenna"]);
+  const lens = button("Lens");
+  expect(lens.closest("ul")?.previousElementSibling?.querySelector("span")?.textContent).toBe(
+    "Boom",
+  );
+  expect(document.querySelectorAll(".animation-key")).toHaveLength(2);
+  scrub(0.25);
+  click("Lens");
+  expect(lens.getAttribute("aria-pressed")).toBe("true");
+  expect(gl.draw).toHaveBeenLastCalledWith(0.25, "Lens", false);
+  click("Joint overlay");
+  expect(gl.draw).toHaveBeenLastCalledWith(0.25, "Lens", true);
+  expect(document.querySelectorAll(".animation-key")).toHaveLength(0);
+  expect(button("Next key").disabled).toBe(true);
+  expect(button("Previous key").disabled).toBe(true);
+  click("Lens");
+  expect(lens.getAttribute("aria-pressed")).toBe("false");
+  expect(gl.draw).toHaveBeenLastCalledWith(0.25, null, true);
+  expect(document.querySelectorAll(".animation-key")).toHaveLength(2);
+});
+
+it("resets the clock and loop override on motion changes and keeps the camera through bind pose", () => {
+  open(rigPlayback(model, sweep));
+  const canvas = document.querySelector("canvas")!;
+  frame(100);
+  frame(600);
+  expect(gl.draw).toHaveBeenLastCalledWith(0.5, null, false);
+  click("Loop");
+  expect(button("Loop").getAttribute("aria-pressed")).toBe("false");
+
+  const next = rigPlayback(model, signal);
+  open(next);
+  expect(gl.setClip).toHaveBeenLastCalledWith(next);
+  expect(gl.draw).toHaveBeenLastCalledWith(0, null, false);
+  expect(button("Loop").getAttribute("aria-pressed")).toBe("true");
+  frame(1_000);
+  frame(1_250);
+  expect(gl.draw).toHaveBeenLastCalledWith(0.25, null, false);
+
+  const rest = rigPlayback(model);
+  open(rest);
+  expect(gl.setClip).toHaveBeenLastCalledWith(rest);
+  expect(document.querySelector(".animation-motion")?.textContent).toBe("Bind pose");
+  expect(document.querySelector('[aria-label="Playback"]')).toBeNull();
+  expect(frames.size).toBe(0);
+  click("Antenna");
+  press(canvas, " ");
+  press(canvas, ".");
+  expect(gl.draw).toHaveBeenLastCalledWith(0, "Antenna", false);
+  expect(frames.size).toBe(0);
+
+  open(rigPlayback(model, sweep));
+  expect(gl.draw).toHaveBeenLastCalledWith(0, "Antenna", false);
+  expect(button("Loop").getAttribute("aria-pressed")).toBe("true");
+  expect(frames.size).toBe(1);
+  expect(document.querySelector("canvas")).toBe(canvas);
+  expect(gl.mount).toHaveBeenCalledOnce();
+  expect(gl.reset).not.toHaveBeenCalled();
+});
+
+it("keeps the selected motion and clamps the playhead through a repaired rig file", () => {
+  const playback = rigPlayback(model, sweep);
+  open(playback);
+  scrub(1.5);
+  click("Lens");
+  click("Loop");
+  open(playback, true);
+  expect(document.querySelector('[role="status"]')?.textContent).toContain("last valid rig");
+  expect(button("Download .rbxmx").disabled).toBe(true);
+  click("Download .rbxmx");
+  expect(downloadRig).not.toHaveBeenCalled();
+  expect(gl.setClip).not.toHaveBeenCalled();
+  expect(gl.draw).toHaveBeenLastCalledWith(1.5, "Lens", false);
+
+  const shortened = { ...sweep, duration: 0.75 };
+  const repaired = { ...model, rootHeight: 0.5, clips: [shortened, signal] };
+  open(rigPlayback(repaired, shortened));
+  expect(gl.draw).toHaveBeenLastCalledWith(0.75, "Lens", false);
+  expect(button("Loop").getAttribute("aria-pressed")).toBe("false");
+  expect(gl.mount).toHaveBeenCalledOnce();
+  expect(gl.reset).not.toHaveBeenCalled();
+  expect(document.querySelector('[role="status"]')).toBeNull();
+  click("Download .rbxmx");
+  expect(downloadRig).toHaveBeenCalledExactlyOnceWith(repaired);
+  expect(download).not.toHaveBeenCalled();
 });

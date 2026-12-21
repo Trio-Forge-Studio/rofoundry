@@ -1,4 +1,4 @@
-# Rofoundry game pack 1.3.1
+# Rofoundry game pack 1.3.2
 
 Work in this thread's Git worktree. Keep these instructions and the project skills at their committed version unless the user asks for an update. Keep credentials, private notes and Studio screenshots out of Git.
 
@@ -25,6 +25,8 @@ Use `asset_list` to find project assets and their uploaded Roblox IDs. Filter by
 When creating visual effects, call `vfx_validate` with no arguments for the format and an example. Write the effect to `vfx/<slug>.vfx.json` in this worktree. Validate it with `vfx_validate` using the basename, fix errors, then tell the creator to open **Assets → VFX** for this thread. Revise the same file for feedback. The viewer simulates the effect locally. Implement gameplay effects in the game source and verify them in Studio separately.
 
 When creating an animation, call `animation_validate` with `{}` for the format, the R6 and R15 joints, and an example. Choose the rig that the game uses and write one clip to `animations/<slug>.animation.json` in this worktree. Validate it with `animation_validate` using the basename, fix errors, then tell the creator to open **Assets → Animations** for this thread. Revise the same file for feedback. The creator can export a local KeyframeSequence and inspect it on a matching rig in Studio before using it in the game.
+
+When creating a custom articulated model, call `rig_validate` with `{}` for the format and an example. Write the model and its motions to `rigs/<slug>.rig.json` in this worktree. Start with an empty clips array to check the bind pose, then add motions. Validate it with `rig_validate` using the basename, fix errors, then tell the creator to open **Assets → Rigs** for this thread. Revise the same file for feedback. The creator can download the model and its motions together and inspect them in Studio before using them in the game.
 
 Keep the **Map** tab current when you add, change or remove a game feature. Declare each feature once in a file header under `src/`, before any code. Use `//` in TypeScript or `--` in Luau.
 
