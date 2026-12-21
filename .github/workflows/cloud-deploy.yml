@@ -20,18 +20,18 @@ jobs:
     if: github.repository == 'Trio-Forge-Studio/rofoundry' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
-  staging:
+  production-plan:
     needs: verify
     runs-on: ubuntu-24.04
     permissions: &deploy-permissions
       contents: read
       deployments: read
     environment:
-      name: staging
+      name: production-plan
       url: ${{ vars.BASE_URL }}
-    concurrency:
-      group: cloud-staging
-      cancel-in-progress: false
+    outputs:
+      changed: ${{ steps.deploy.outputs.changed }}
+      previous_failed: ${{ steps.guard.outputs.previous_failed }}
     steps:
       - &checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -48,14 +48,14 @@ jobs:
         run: vp install --frozen-lockfile
         working-directory: .
 
-      - id: guard
-        run: vp exec node scripts/guard.ts staging
-        env: &github-token
+      - &guard
+        id: guard
+        run: vp exec node scripts/guard.ts production
+        env:
           GITHUB_TOKEN: ${{ github.token }}
 
-      - &apply
-        id: deploy
-        run: vp exec node scripts/deploy.ts apply ${{ inputs.force && '--force' || '' }}
+      - id: deploy
+        run: vp exec node scripts/deploy.ts plan
         env: &cloud
           ALCHEMY_STAGE: ${{ vars.ALCHEMY_STAGE }}
           AXIOM_TOKEN: ${{ secrets.AXIOM_TOKEN }}
@@ -68,17 +68,8 @@ jobs:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
           LICENSE_SIGNING_KEY: ${{ secrets.LICENSE_SIGNING_KEY }}
-
-      - if: steps.deploy.outputs.changed == 'true' || steps.guard.outputs.previous_failed == 'true'
-        run: vp exec node scripts/smoke.ts
-        env: &smoke
-          BASE_URL: ${{ vars.BASE_URL }}
-          SITE_URL: ${{ vars.SITE_URL }}
-          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
-          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
 
       - &summary
         name: Summarize deployment
@@ -86,31 +77,6 @@ jobs:
         env:
           CHANGED: ${{ steps.deploy.outputs.changed || 'unknown' }}
         run: echo "### $GITHUB_JOB · $GITHUB_SHA · changed=$CHANGED" >> "$GITHUB_STEP_SUMMARY"
-
-  production-plan:
-    needs: staging
-    runs-on: ubuntu-24.04
-    permissions: *deploy-permissions
-    environment:
-      name: production-plan
-      url: ${{ vars.BASE_URL }}
-    outputs:
-      changed: ${{ steps.deploy.outputs.changed }}
-      previous_failed: ${{ steps.guard.outputs.previous_failed }}
-    steps:
-      - *checkout
-      - *setup
-      - *install
-      - &production-guard
-        id: guard
-        run: vp exec node scripts/guard.ts production
-        env: *github-token
-
-      - id: deploy
-        run: vp exec node scripts/deploy.ts plan
-        env: *cloud
-
-      - *summary
 
   production:
     needs: production-plan
@@ -127,10 +93,16 @@ jobs:
       - *checkout
       - *setup
       - *install
-      - *production-guard
+      - *guard
       - name: Record D1 restore point
         run: date -u '+D1 restore point %Y-%m-%dT%H:%M:%SZ'
-      - *apply
+      - id: deploy
+        run: vp exec node scripts/deploy.ts apply ${{ inputs.force && '--force' || '' }}
+        env: *cloud
       - run: vp exec node scripts/smoke.ts
-        env: *smoke
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
       - *summary

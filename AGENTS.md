@@ -12,7 +12,7 @@ Read the part that covers the area you change, not the whole file.
 | [docs/lessons.md](docs/lessons.md)           | What the first Hephaistos proved. Check it before you decide how to drive Studio, ree, the compiler or a playtest |
 | [docs/vibestarter.md](docs/vibestarter.md)   | What Vibestarter 4.6.0 does, the bar Rofoundry must clear                                                         |
 | [docs/cloud.md](docs/cloud.md)               | Pricing decisions, what the cloud Worker does, the backend sketch and addon ideas                                 |
-| [docs/cloud-deploy.md](docs/cloud-deploy.md) | How the Worker and the website deploy: staging, production and CI                                                 |
+| [docs/cloud-deploy.md](docs/cloud-deploy.md) | How the Worker and the website deploy to production, and CI                                                       |
 
 `apps/desktop` is the Electron shell and React UI, `apps/server` the local Effect RPC server, `apps/cloud` the Cloudflare Worker for accounts and sign-in, and `apps/web` the website, a Worker that renders its pages on the server. `packages/contracts` holds the schemas and RPC definitions, and `packages/game-template` the locked Roblox game starter.
 

@@ -1,9 +1,20 @@
-import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { getAdminInvites, revokeInvite, sendInvite, type AdminInvite } from "@/admin";
+import { revokeInvite, sendInvite, type AdminInvite } from "@/admin";
 import { Alert, AuthForm, Email } from "@/AuthForm";
-import { LoadFailed, PageHeader, Panel, Segments, textAction } from "@/components/admin/parts";
+import {
+  ListPending,
+  LoadFailed,
+  PageHeader,
+  Panel,
+  RowsPending,
+  Segments,
+  Updating,
+  textAction,
+  useRefreshAdmin,
+} from "@/components/admin/parts";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -16,25 +27,32 @@ import {
 import { day } from "@/day";
 import { useLocaleParams, useMessages, type Messages } from "@/i18n";
 import { inviteStates, type InviteState } from "@/invites";
+import { adminInvitesQuery, loadInPlace } from "@/queries";
 
 export const Route = createFileRoute("/{-$locale}/_auth/admin/invitations")({
   validateSearch: (search: Record<string, unknown>): { state?: InviteState | undefined } => ({
     state: inviteStates.find((state) => state === search.state),
   }),
   loaderDeps: ({ search }) => ({ state: search.state ?? "" }),
-  loader: ({ deps }) => getAdminInvites({ data: deps.state }),
+  loader: ({ context, deps, cause }) =>
+    loadInPlace(context.queryClient, adminInvitesQuery(deps.state), cause),
   component: Invitations,
+  pendingComponent: InvitationsPending,
 });
+
+function InvitationsPending() {
+  return <ListPending title={useMessages().admin.invitations.title} total={false} />;
+}
 
 /** Sends a license by email. Resolves to the line to show and whether it reports a failure. */
 function useSend() {
   const messages = useMessages();
   const t = messages.admin.invitations;
-  const router = useRouter();
+  const refresh = useRefreshAdmin();
   return async (email: string) => {
     const { status, kind } = await sendInvite(email);
     if (status === 201) {
-      await router.invalidate();
+      await refresh();
       return { ok: true, text: kind === "grant" ? t.sentGrant(email) : t.sentInvite(email) };
     }
     const failures: Record<number, string> = {
@@ -48,7 +66,10 @@ function useSend() {
 }
 
 function Invitations() {
-  const invites = Route.useLoaderData();
+  const { data: invites, isPlaceholderData } = useQuery({
+    ...adminInvitesQuery(Route.useLoaderDeps().state),
+    placeholderData: keepPreviousData,
+  });
   const t = useMessages().admin.invitations;
   const { state } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -90,10 +111,16 @@ function Invitations() {
           void navigate({ search: { state: value === "all" ? undefined : value } })
         }
       />
-      {typeof invites === "number" ? (
+      {invites === undefined ? (
+        <Panel flush>
+          <RowsPending />
+        </Panel>
+      ) : typeof invites === "number" ? (
         <LoadFailed />
       ) : (
-        <InviteTable invites={invites} send={send} t={t} />
+        <Updating active={isPlaceholderData}>
+          <InviteTable invites={invites} send={send} t={t} />
+        </Updating>
       )}
     </>
   );
@@ -110,7 +137,7 @@ function InviteTable({
 }) {
   const messages = useMessages();
   const params = useLocaleParams();
-  const router = useRouter();
+  const refresh = useRefreshAdmin();
   const [busy, setBusy] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const run = async (id: string, act: () => Promise<string | undefined>) => {
@@ -183,7 +210,7 @@ function InviteTable({
                       onClick={() =>
                         void run(invite.id, async () => {
                           const status = await revokeInvite(invite.id);
-                          await router.invalidate();
+                          await refresh();
                           return status === 204 || status === 409
                             ? undefined
                             : status === 0

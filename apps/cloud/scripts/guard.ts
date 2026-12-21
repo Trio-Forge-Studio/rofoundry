@@ -106,8 +106,7 @@ async function history(environment: string, run: Run) {
 }
 if (import.meta.main) {
   const environment = process.argv[2];
-  if (environment !== "staging" && environment !== "production")
-    throw new Error("Expected staging or production");
+  if (environment !== "production") throw new Error("Expected production");
   const run = {
     url: `https://github.com/${required("GITHUB_REPOSITORY")}/actions/runs/${required("GITHUB_RUN_ID")}`,
     sha: required("GITHUB_SHA"),

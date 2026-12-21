@@ -77,7 +77,7 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
 }
 
 test(
-  "the reference crawl resumes independently and contributions stay in private storage",
+  "verified imports are available to licensed accounts while user uploads await review",
   { timeout: 60000 },
   async ({ onTestFinished }) => {
     const cloud = await start(onTestFinished);
@@ -135,12 +135,12 @@ test(
     expect(imported.results).toMatchObject([
       {
         mime: "image/png",
-        status: "pending",
+        status: "approved",
         sourceUrl: "https://intelfy.co/library/images/test.png",
       },
       {
         mime: "image/png",
-        status: "pending",
+        status: "approved",
         sourceUrl: "https://intelfy.co/api/vfx/v1/effects/12/files/flipbook",
       },
     ]);
@@ -177,26 +177,15 @@ test(
       results: [{ kind: "thumbnail", title: "Chase", tags: "Action" }],
     });
     const seededUrl = cloud.origin + communityPath + "/" + String(imported.results[1]!.id);
-    expect((await fetch(seededUrl, { headers })).status).toBe(404);
-    await cloud.run({ sql: "UPDATE user SET role='admin' WHERE email=?", params: [cloud.email] });
-    const pending = await fetch(seededUrl, { headers });
-    expect(pending.status).toBe(200);
-    expect(Buffer.from(await pending.arrayBuffer())).toEqual(files.flipbook);
-    expect((await fetch(seededUrl + "?intent=import", { headers })).status).toBe(404);
-    const approved = await fetch(cloud.origin + communityPath + "/action", {
-      method: "POST",
-      headers: { ...headers, "content-type": "application/json" },
-      body: JSON.stringify({
-        action: "approve",
-        id: imported.results[1]!.id,
-        name: "Spark",
-        tags: "VFX flipbook",
-      }),
-    });
-    expect(approved.status).toBe(204);
+    const preview = await fetch(seededUrl, { headers });
+    expect(preview.status).toBe(200);
+    expect(Buffer.from(await preview.arrayBuffer())).toEqual(files.flipbook);
     const download = await fetch(seededUrl + "?intent=import", { headers });
     expect(download.status).toBe(200);
     expect(Buffer.from(await download.arrayBuffer())).toEqual(files.flipbook);
+    expect(decodeURIComponent(download.headers.get("x-community-item")!)).not.toMatch(
+      /intelfy|objectKey/i,
+    );
     const body = Buffer.from("asset");
     const digest = Buffer.from(await crypto.subtle.digest("SHA-256", body)).toString("hex");
     const postAsset = (checksum: string) =>
@@ -215,9 +204,18 @@ test(
     expect((await postAsset(digest)).status).toBe(202);
     const { objects } = await bucket.list();
     expect(objects).toHaveLength(3);
-    const uploaded = objects.find((obj) => obj.key.endsWith("/" + digest))!;
-    expect(uploaded.key).toMatch(/^pending\//);
-    expect(await (await bucket.get(uploaded.key))?.text()).toBe("asset");
+    expect(objects.map(({ key }) => key)).toEqual([
+      `icons/${digest}.png`,
+      `thumbnails/chase--${await hash(files.thumbnail)}.png`,
+      `vfx/flipbooks/spark--${await hash(files.flipbook)}.png`,
+    ]);
+    expect(await (await bucket.get(`icons/${digest}.png`))?.text()).toBe("asset");
+    expect(
+      await db
+        .prepare("SELECT status FROM contribution WHERE sha256=?")
+        .bind(digest)
+        .first("status"),
+    ).toBe("pending");
   },
 );
 
@@ -293,7 +291,10 @@ test(
     await refresh(db, bucket, 301000, request);
     await refresh(db, bucket, 3601001, request);
     expect(downloads).toBe(1);
-    expect((await bucket.list()).objects).toHaveLength(2);
+    expect((await bucket.list()).objects.map(({ key }) => key)).toEqual([
+      `vfx/flipbooks/rain-12--${await hash(sheet)}.png`,
+      `vfx/models/rainfx--${await hash(model)}.rbxm`,
+    ]);
     const token = await cloud.desktop();
     await cloud.run(grantStatement(cloud.email));
     await cloud.run({ sql: "UPDATE user SET role='admin' WHERE email=?", params: [cloud.email] });
@@ -313,9 +314,9 @@ test(
       });
       return Schema.decodeUnknownSync(CommunityPage)(await response.json());
     };
-    expect((await browse("community")).items).toHaveLength(0);
-    const review = await browse("review");
-    expect(review.items).toMatchObject([
+    expect((await browse("review")).items).toHaveLength(0);
+    const community = await browse("community");
+    expect(community.items).toMatchObject([
       {
         kind: "model",
         mime: "application/x-roblox-model",
@@ -327,18 +328,30 @@ test(
         nativeVfx: { module: "RainFX", preset: 12 },
       },
     ]);
-    const { id } = review.items[0]!;
-    expect((await fetch(route + id + "?intent=import", { headers })).status).toBe(404);
-    const decision = await fetch(route + "action", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ action: "approve", id, name: "Rain", tags: "VFX model" }),
-    });
-    expect(decision.status).toBe(204);
-    expect((await browse("community")).items).toHaveLength(1);
+    expect(JSON.stringify(community.items)).not.toMatch(/intelfy|objectKey/i);
+    const { id } = community.items[0]!;
     const file = await fetch(route + id + "?intent=import", { headers });
     expect(file.headers.get("content-type")).toBe("application/x-roblox-model");
     expect(Buffer.from(await file.arrayBuffer())).toEqual(model);
+    const act = (action: string) =>
+      fetch(route + "action", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action, id }),
+      });
+    expect((await act("report")).status).toBe(204);
+    expect((await browse("review")).items).toMatchObject([
+      { id, sourceUrl: expect.stringContaining("/files/model") },
+    ]);
+    expect((await act("reject")).status).toBe(204);
+    await db
+      .prepare("UPDATE reference SET downloadAfter=0,modelId=NULL WHERE modelId=?")
+      .bind(id)
+      .run();
+    await refresh(db, bucket, 3601002, request);
+    expect(downloads).toBe(1);
+    expect((await fetch(route + id + "?intent=import", { headers })).status).toBe(404);
+    expect((await browse("community")).items).toHaveLength(1);
     expect(
       await db
         .prepare(

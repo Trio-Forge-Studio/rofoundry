@@ -1,6 +1,7 @@
 export const common = {
   connectionError: "Could not reach Rofoundry. Check your connection and try again.",
   unknownError: "Something went wrong. Please try again.",
+  loading: "Loading…",
   // Answers of the cloud Worker that carry no code, by HTTP status.
   tooManyAttempts: "Too many attempts. Try again in a minute.",
   emailDeliveryFailed: "Email delivery failed. Please try again.",

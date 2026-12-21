@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { keySlot } from "./EncryptedKeys.ts";
 
-// One slot per cloud origin, so a staging build never sends its token to production.
+// One slot per cloud origin, so a build pointed at a local Worker never sends its token to production.
 const slot = (home: string, request: CloudSessionRequest) =>
   keySlot(
     join(home, request.slot === "license" ? "cloud-license" : "cloud-session"),

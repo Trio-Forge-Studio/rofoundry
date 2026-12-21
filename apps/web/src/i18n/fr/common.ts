@@ -3,6 +3,7 @@ import type { Messages } from "../en/index.ts";
 export const common = {
   connectionError: "Impossible de joindre Rofoundry. Vérifiez votre connexion et réessayez.",
   unknownError: "Une erreur s’est produite. Veuillez réessayer.",
+  loading: "Chargement…",
   tooManyAttempts: "Trop de tentatives. Réessayez dans une minute.",
   emailDeliveryFailed: "L’envoi de l’e-mail a échoué. Veuillez réessayer.",
   errors: {

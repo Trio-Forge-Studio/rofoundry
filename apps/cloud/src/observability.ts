@@ -54,8 +54,7 @@ const exportRequest = Effect.fnUntraced(function* (
   end: number,
 ) {
   const stage = env.ALCHEMY_STAGE;
-  const environment =
-    stage === "prod" ? "production" : stage === "staging" ? "staging" : "development";
+  const environment = stage === "prod" ? "production" : "development";
   const tracer = yield* OtlpTracer.make({
     url,
     headers: traceHeaders(env),

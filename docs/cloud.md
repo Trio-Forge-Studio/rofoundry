@@ -1,6 +1,6 @@
 # Cloud backend and paid features
 
-This document records the decisions of 13, 14 and 18 December 2026, what is built, a sketch of the rest of the backend, and feature ideas to return to. Each section says which of the four it is. Only [Built](#built) exists in code. Staging and production run it, and [Deploying the cloud Worker and the website](cloud-deploy.md) says what each stage has proven.
+This document records the decisions of 13, 14 and 18 December 2026, what is built, a sketch of the rest of the backend, and feature ideas to return to. Each section says which of the four it is. Only [Built](#built) exists in code. Production runs it, and [Deploying the cloud Worker and the website](cloud-deploy.md) says what has been proven.
 
 The local hub stays the product. The cloud holds the account, what the account bought, and the features that need a server.
 
@@ -13,12 +13,12 @@ The local hub stays the product. The cloud holds the account, what the account b
 - **Platform.** One Cloudflare Worker, deployed with [Alchemy](https://alchemy.run). TypeScript, D1, Drizzle ORM, Better Auth and Stripe.
 - **Tax.** Stripe Managed Payments is the merchant of record. Stripe collects and remits sales tax and VAT for a 3.5% fee on top of the processing fee.
 - **Sign-in.** The desktop and a headless host both use the OAuth device authorization flow. `apps/server` asks for a code, opens the browser and polls for a session token. The preload stays as it is.
-- **Sign-in method.** Email and password. Cloudflare Email Sending sends the verification and password reset emails in production, and [Resend](https://resend.com) sends them on staging. No Google.
+- **Sign-in method.** Email and password. Cloudflare Email Sending sends the verification and password reset emails. No Google.
 - **License.** The account owns the license, and there are no license keys. A license token lasts 7 days and a license covers three machines.
 
 ## Built
 
-The API Worker in `apps/cloud` runs locally, on staging and in production. The website in `apps/web` serves the account pages. It is a Worker that reads the session and renders each page on the server, and it forwards the API routes that the pages call. [The website](cloud-deploy.md#the-website) says how it deploys.
+The API Worker in `apps/cloud` runs locally and in production. The website in `apps/web` serves the account pages. It is a Worker that reads the session and renders each page on the server, and it forwards the API routes that the pages call. [The website](cloud-deploy.md#the-website) says how it deploys.
 
 The website speaks English and French, like the desktop app. English pages have no prefix and French pages start with `/fr-FR`, as in `/fr-FR/terms-of-service`. On a first visit the Worker picks the language from `Accept-Language` and saves it in a `locale` cookie for a year. After that the cookie decides, and the language switcher changes it. A `/fr-FR` address always renders French. The text lives in `apps/web/src/i18n`, one file per area and language. The emails the API Worker sends are still English only.
 
@@ -48,12 +48,12 @@ The website speaks English and French, like the desktop app. English pages have 
 
 - **Schema.** Drizzle owns every table, including the Better Auth tables, in `apps/cloud/src/schema.ts`. Drizzle Kit writes the migrations to `apps/cloud/drizzle`. Run `vp exec drizzle-kit generate --name <name>` in `apps/cloud` after a schema change.
 - **Turnstile.** Sign-up, password reset requests and verification resends require a fresh `x-captcha-response` token. Sign-in needs none. The site reads the public key from `GET /v1/config`. The Worker verifies each token with Cloudflare. Local runs use [Cloudflare's test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) and need access to `challenges.cloudflare.com`.
-- **Rate limits.** Sign-in, sign-up, password change, reset requests, resets and verification resends each allow 10 requests a minute per `CF-Connecting-IP`, counted by a Cloudflare rate limit binding. A request over the limit gets a 429 with `Retry-After: 60`. The counters are approximate and kept per Cloudflare location. Better Auth's own limiter stays off: it counts in one isolate's memory. On staging and previews every request forwarded by the site shares the site Worker's address, so the site's pages there share one counter per endpoint.
+- **Rate limits.** Sign-in, sign-up, password change, reset requests, resets and verification resends each allow 10 requests a minute per `CF-Connecting-IP`, counted by a Cloudflare rate limit binding. A request over the limit gets a 429 with `Retry-After: 60`. The counters are approximate and kept per Cloudflare location. Better Auth's own limiter stays off: it counts in one isolate's memory.
 - **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other. Codes expire after 10 minutes.
 - **Email.** `apps/cloud/src/email.ts` sends through the provider that `EMAIL_PROVIDER` names: `cloudflare` uses a `send_email` binding named `EMAIL`, and `resend` calls Resend's HTTP API with `RESEND_API_KEY`. A failed send fails the request with a 502. [Deploying the cloud Worker](cloud-deploy.md#email) says which stage uses which.
 - **Configuration.** The Worker reads `BASE_URL`, `SITE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Better Auth's base URL is `SITE_URL`, so email links open the site, which forwards them to the API. The API redirects to `SITE_URL` after verification or a password reset request. The site's pages call only their own host. The site's Worker forwards the API routes to the cloud Worker, so the session cookie belongs to the site's host and the API needs no CORS for the site. [The website](cloud-deploy.md#the-website) gives the routes and the origin. The forwarded request keeps the browser's `Origin`, which Better Auth and `/v1/purchase` check against `SITE_URL`. `www.rofoundry.com` answers with a 301 to `rofoundry.com`. The desktop calls the API directly with a bearer token.
 - **Tracing.** The Worker exports one `rofoundry-cloud` span per request, except for 4xx responses on the telemetry route. A valid W3C `traceparent` links it to the caller. Spans record the HTTP method, route and status. Auth routes share `/api/auth/*` and unknown paths use `/*` to keep tokens and identifiers out of traces. The Worker flushes through `waitUntil` after handling the request.
-- **Trace configuration.** [Alchemy binds a separate Axiom dataset per deployed stage](cloud-deploy.md#axiom). The resource attribute `deployment.environment.name` is `production` on `prod`, `staging` on `staging` and `development` elsewhere. Local export is off by default. To enable it, set `AXIOM_TRACES_URL` to an OTLP HTTP traces endpoint, `AXIOM_TRACES_DATASET` to the dataset name and `AXIOM_INGEST_TOKEN` to its ingest token. Leave the URL unset to disable export.
+- **Trace configuration.** [Alchemy binds an Axiom dataset to production](cloud-deploy.md#axiom). The resource attribute `deployment.environment.name` is `production` on `prod` and `development` elsewhere. Local export is off by default. To enable it, set `AXIOM_TRACES_URL` to an OTLP HTTP traces endpoint, `AXIOM_TRACES_DATASET` to the dataset name and `AXIOM_INGEST_TOKEN` to its ingest token. Leave the URL unset to disable export.
 
 To run it:
 
@@ -74,7 +74,7 @@ Install Chromium with `vp exec playwright-core install chromium --only-shell` in
 3. With the token, the server reads `GET /v1/me` and shows the name and email.
 4. **Sign out** posts to `/api/auth/sign-out` with the bearer token, then forgets the token, even when the Worker cannot be reached.
 
-The server never writes the token to disk. It asks desktop main over the private parent-child IPC, as it does for the image and audio API keys, and desktop main encrypts it with `safeStorage` under `cloud-session` in the data folder. Each cloud origin has its own slot, so a staging build never sends its token to production. The Linux engine asks through the same channel, and Windows opens the browser for it. On start, a token that `/v1/me` refuses with 401 is removed.
+The server never writes the token to disk. It asks desktop main over the private parent-child IPC, as it does for the image and audio API keys, and desktop main encrypts it with `safeStorage` under `cloud-session` in the data folder. Each cloud origin has its own slot, so a build pointed at a local Worker never sends its token to production. The Linux engine asks through the same channel, and Windows opens the browser for it. On start, a token that `/v1/me` refuses with 401 is removed.
 
 The server reads the cloud origin from `ROFOUNDRY_CLOUD_URL` at build time, like telemetry. A build without it shows that it cannot sign in. To try sign-in locally, start the Worker with `vp run @rofoundry/cloud#dev`, then build with `ROFOUNDRY_CLOUD_URL` set to the origin it prints.
 
@@ -130,9 +130,9 @@ The Worker builds OTLP JSON from the decoded fields and uses its own ingest toke
 
 ### Before launch
 
-These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) describes staging, production and CI, and the commands that plan, deploy and check a stage.
+These are known and not done. [Deploying the cloud Worker](cloud-deploy.md) describes production and CI, and the commands that plan, deploy and check it.
 
-- **Client IP.** The API reads the client's address only from `CF-Connecting-IP`, which Cloudflare sets and a caller cannot. Requests from the site's pages reach the API through the site's Worker, which sets `X-Real-IP` to its visitor's `CF-Connecting-IP`. In production both Workers are on the `rofoundry.com` zone, and Cloudflare's [HTTP headers reference](https://developers.cloudflare.com/fundamentals/reference/http-headers/) says that a same-zone subrequest then carries that `X-Real-IP` as `CF-Connecting-IP`. No deploy has confirmed it yet. On staging and previews the site fetches the API on workers.dev, so the API sees the site Worker's address for every forwarded call.
+- **Client IP.** The API reads the client's address only from `CF-Connecting-IP`, which Cloudflare sets and a caller cannot. Requests from the site's pages reach the API through the site's Worker, which sets `X-Real-IP` to its visitor's `CF-Connecting-IP`. In production both Workers are on the `rofoundry.com` zone, and Cloudflare's [HTTP headers reference](https://developers.cloudflare.com/fundamentals/reference/http-headers/) says that a same-zone subrequest then carries that `X-Real-IP` as `CF-Connecting-IP`. No deploy has confirmed it yet.
 - **Concurrent approve and deny.** Better Auth 1.7.30 lets both succeed, and the last write wins. The page disables its buttons during a request. The fix belongs upstream.
 - **Sending domain.** Onboard `rofoundry.com` for Email Sending in the production account and set `EMAIL_FROM` to an address on it.
 
@@ -142,7 +142,7 @@ t3code's relay is the reference. Its sources are at `infra/relay` in [pingdotgg/
 
 - **One Worker, one contract.** `/api/auth/*` goes to Better Auth. The hub and Worker share the `/v1` schemas in `packages/contracts`.
 - **The Worker is a control plane.** It links machines, issues credentials and stores records. Traffic between a client and a host goes direct. A lifetime buyer must not cost bandwidth for as long as they use the hub.
-- **Stages.** `staging` and `prod` deploy from `main`. Each developer has a personal `dev_` stage. A stage per pull request waits until two people work on the Worker at once.
+- **Stages.** Only `prod` deploys, from `main`. Each developer has a personal `dev_` stage that runs locally. Staging and pull request previews were removed on 20 December 2026. Bring a staging stage back when two people work on the Worker at once.
 
 t3code uses Clerk and PlanetScale Postgres. Rofoundry uses Better Auth and D1, so the Worker needs no region pin and no connection pool.
 
@@ -181,23 +181,27 @@ Better Auth's Stripe plugin documents subscriptions only. Do not use it for the 
 
 ## Reference catalog and community contributions
 
+Only production provisions the catalog database, private contributions bucket, asset rate limits and scheduled importer. Personal deployments return 404 for asset routes. The local test harness uses isolated Miniflare bindings to exercise those routes without a Cloudflare subscription.
+
 A separate production Worker runs every five minutes with access to the catalog D1 database and the private R2 bucket. It discovers one page of VFX and samples up to 100 thumbnail links for one genre. Each source has its own checkpoint. After a pass finishes, discovery pauses for a week while downloads continue. The Worker respects HTTP retry dates across runs.
 
 Each run processes up to three effects and two thumbnail PNGs. One search and three sets of detail, model and flipbook requests fit within [Intelfy's VFX request budget](https://github.com/Intelfy-Co/virality-skills/blob/main/skills/intelfy-vfx/references/api.md). The Worker checks both VFX file digests against Intelfy's published SHA-256 values and checks the [RBXM container structure](https://dom.rojo.space/binary.html) without executing scripts. It stores a shared model once per digest while keeping separate entries for each preset.
 
-D1 tracks the image and model independently. The native VFX migration requeues previously indexed effects to fetch missing models. If a download fails, a retry skips the completed file. Each new file enters the review queue with its source URL. Rediscovery preserves the moderator’s decision.
+D1 tracks the image and model independently. If a download fails, a retry skips the completed file. The importer approves verified thumbnails, flipbooks and models on insert. Rediscovery preserves moderation decisions. Only the review collection exposes the original file URL. The desktop and agents use the same search and ranking for all approved items.
+
+The private R2 bucket groups files by type. Thumbnails use `thumbnails/`, flipbooks use `vfx/flipbooks/` and native models use `vfx/models/`. Their filenames include the title or module, a SHA-256 digest and the extension. D1 stores the object key so renaming an item or changing its approval status leaves the file in place.
 
 From `apps/cloud`, run `vp exec node local.ts --seed-only` for one live batch into local Miniflare storage. Leave at least a minute between batches. Run `vp exec node local.ts --community` to serve that same storage without fetching again. Both commands use the ignored `.rofoundry/community-cloud` directory. Standard tests use separate, disposable storage.
 
 The API Worker requires a desktop bearer session and an active license for all [community and reference operations](community.md).
 
 - `GET /v1/assets/references?kind=vfx&q=ice` returns up to 24 matches from the local index. The supported kinds are `thumbnail` and `vfx`. The server's `reference_search` MCP tool forwards only the category and query.
-- `POST /v1/assets/contributions` checks the declared kind, MIME type, length and SHA-256. It stores files up to 32 MiB under `pending/<account>/<digest>` in a private R2 bucket. D1 records one submission per account and digest. Resubmitting a file preserves its review status.
+- `POST /v1/assets/contributions` checks the declared kind, MIME type, length and SHA-256. It stores files up to 32 MiB under `icons/`, `images/`, `models/` or `sounds/`. D1 records one submission per account and digest. Creator uploads still require review. Resubmitting a file preserves its review status.
 - `POST /v1/assets/community/browse` returns up to 12 items per page. Community and favorites include approved items only. Owners see their submissions in My contributions. Administrators can review pending and reported items.
 - `POST /v1/assets/community/action` records favorites, reports and withdrawals. Only an administrator other than the contributor can approve or reject an item. Approval sets the searchable name and tags.
 - `GET /v1/assets/community/<id>` returns file bytes and metadata for authorized previews. Owners may preview their submissions and administrators may preview pending files. Adding `?intent=import` requires approval for everyone. Popularity counts distinct accounts requesting imports, including transfers that fail locally. Previews do not count.
 
-Local development and PR previews have isolated storage and no cron triggers. Run `vp test run license.test.ts` in `apps/cloud` to exercise the catalog with fixtures in Miniflare.
+Run `vp test run license.test.ts` in `apps/cloud` to exercise the catalog with fixtures in Miniflare.
 
 ## Remote features (sketch)
 

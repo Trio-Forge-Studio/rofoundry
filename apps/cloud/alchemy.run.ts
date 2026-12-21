@@ -26,13 +26,10 @@ import StripeApi from "stripe";
 
 export const invalidStage = new Config.ConfigError(
   new ConfigProvider.SourceError({
-    message:
-      "ALCHEMY_STAGE must be staging, prod, a pull request's pr-<number> or a personal dev_ stage",
+    message: "ALCHEMY_STAGE must be prod or a personal dev_ stage",
   }),
 );
-export const deployed = (stage: string) => stage === "staging" || stage === "prod";
-// A pull request preview lives in the staging account with its own database, and is destroyed with the pull request.
-export const preview = (stage: string) => /^pr-[1-9]\d*$/.test(stage);
+export const deployed = (stage: string) => stage === "prod";
 const secret = (key: string) => Config.schema(Schema.Redacted(Schema.NonEmptyString), key);
 
 const traceBindings = Effect.fnUntraced(function* (stage: string) {
@@ -97,6 +94,31 @@ const billingBindings = Effect.fnUntraced(function* (stage: string, baseUrl: str
   return { STRIPE_SECRET_KEY: key, ...(yield* stripeCatalog(baseUrl)) };
 });
 
+const communityBindings = Effect.fnUntraced(function* (stage: string) {
+  if (stage !== "prod") return {};
+  const CATALOG = yield* Cloudflare.D1.Database("Catalog", {
+    name: `rofoundry-catalog-${stage}`,
+    migrations: "./catalog",
+  });
+  const CONTRIBUTIONS = yield* Cloudflare.R2.Bucket("Contributions", {
+    name: `rofoundry-contributions-${stage}`,
+  });
+  yield* Cloudflare.Worker("References", {
+    name: `rofoundry-references-${stage}`,
+    main: "./src/virality.ts",
+    compatibility,
+    workersDev: false,
+    crons: ["*/5 * * * *"],
+    env: { CATALOG, CONTRIBUTIONS },
+  });
+  return {
+    CATALOG,
+    CONTRIBUTIONS,
+    ASSET_RATE_LIMIT: Cloudflare.RateLimit("ASSET_RATE_LIMIT", assetRateLimit),
+    PREVIEW_RATE_LIMIT: Cloudflare.RateLimit("PREVIEW_RATE_LIMIT", previewRateLimit),
+  };
+});
+
 // Without LICENSE_SIGNING_KEY a stage issues no license, and a hub built to need one stays locked.
 const licenseBindings = Effect.gen(function* () {
   const key = yield* Config.Redacted("LICENSE_SIGNING_KEY").pipe(Config.withDefault(undefined));
@@ -112,14 +134,13 @@ export default Alchemy.Stack(
     ),
     state: Layer.unwrap(
       Effect.map(Alchemy.Stage, (stage) =>
-        deployed(stage) || preview(stage) ? Cloudflare.state() : Alchemy.inMemoryState(),
+        deployed(stage) ? Cloudflare.state() : Alchemy.inMemoryState(),
       ),
     ),
   },
   Effect.gen(function* () {
     const stage = yield* Alchemy.Stage;
-    if (!deployed(stage) && !preview(stage) && !stage.startsWith("dev_"))
-      return yield* Effect.fail(invalidStage);
+    if (!deployed(stage) && !stage.startsWith("dev_")) return yield* Effect.fail(invalidStage);
     const env = {
       BETTER_AUTH_SECRET: yield* secret("BETTER_AUTH_SECRET"),
       SITE_URL: yield* Config.NonEmptyString("SITE_URL"),
@@ -138,23 +159,6 @@ export default Alchemy.Stack(
       name: databaseName(stage),
       migrations,
     });
-    const CATALOG = yield* Cloudflare.D1.Database("Catalog", {
-      name: `rofoundry-catalog-${stage}`,
-      migrations: "./catalog",
-    });
-    const CONTRIBUTIONS = yield* Cloudflare.R2.Bucket("Contributions", {
-      name: `rofoundry-contributions-${stage}`,
-    });
-    if (stage === "prod") {
-      yield* Cloudflare.Worker("References", {
-        name: `rofoundry-references-${stage}`,
-        main: "./src/virality.ts",
-        compatibility,
-        workersDev: false,
-        crons: ["*/5 * * * *"],
-        env: { CATALOG, CONTRIBUTIONS },
-      });
-    }
     // The release workflow writes installers and update feeds here, and every build reads them
     // on the downloads host. The bucket outlives the stack so installed builds keep updating.
     if (stage === "prod") {
@@ -190,10 +194,7 @@ export default Alchemy.Stack(
         ...(yield* licenseBindings),
         EMAIL_PROVIDER: provider,
         DB,
-        CATALOG,
-        CONTRIBUTIONS,
-        ASSET_RATE_LIMIT: Cloudflare.RateLimit("ASSET_RATE_LIMIT", assetRateLimit),
-        PREVIEW_RATE_LIMIT: Cloudflare.RateLimit("PREVIEW_RATE_LIMIT", previewRateLimit),
+        ...(yield* communityBindings(stage)),
         TELEMETRY_RATE_LIMIT: Cloudflare.RateLimit("TELEMETRY_RATE_LIMIT", telemetryRateLimit),
         AUTH_RATE_LIMIT: Cloudflare.RateLimit("AUTH_RATE_LIMIT", authRateLimit),
       },
