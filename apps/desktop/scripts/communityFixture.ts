@@ -48,9 +48,9 @@ function seedCatalog() {
     .toSorted()) {
     db.exec(readFileSync(join(migrations, name), "utf8"));
   }
-  const effects = db
+  const documents = db
     .prepare(
-      "SELECT id,kind,name,tags,mime,bytes,sha256,createdAt,status,vfxDocument FROM contribution WHERE kind='vfx' AND status='approved'",
+      "SELECT id,kind,name,tags,mime,bytes,sha256,createdAt,status,COALESCE(motionDocument,vfxDocument) AS document FROM contribution WHERE kind IN ('vfx','animation','rig') AND status='approved'",
     )
     .all()
     .map((row) => ({
@@ -61,7 +61,7 @@ function seedCatalog() {
         reported: false,
         uses: 0,
       }),
-      data: Buffer.from(String(row.vfxDocument)),
+      data: Buffer.from(String(row.document)),
       imported: false,
     }));
   const images = samples.map(([kind, name, tags], index) => {
@@ -83,7 +83,7 @@ function seedCatalog() {
     });
     return { item, data, imported: false };
   });
-  return [...effects, ...images];
+  return [...documents, ...images];
 }
 
 const reviewable = (item: CommunityItem) =>
@@ -220,6 +220,11 @@ if (import.meta.main) {
   const db = new DatabaseSync(database);
   const project = join(home, "Seeded Game");
   mkdirSync(project);
+  for (const file of ["package.json", "default.project.json", "rbx-forge.config.ts"])
+    copyFileSync(
+      join(repositoryRoot, "packages/game-template/template", file),
+      join(project, file),
+    );
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: project, encoding: "utf8", windowsHide: true }).trim();
   git("init", "-q", "-b", "main");

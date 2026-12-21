@@ -11,6 +11,7 @@ import {
   type AssetSave,
   type AssetRef,
   type CommunityItem,
+  isWorktreeKind,
   type ProjectId,
   type ThreadId,
   ThreadError,
@@ -262,7 +263,7 @@ function open(
     change(async (assets) => {
       if (item.status !== "approved")
         throw problem("Only approved community assets can be imported.");
-      if (item.kind === "vfx") throw problem("Choose a worktree to import VFX.");
+      if (isWorktreeKind(item.kind)) throw problem("Choose a worktree to import this asset.");
       const preview = communityPreview(item, data);
       for (const asset of assets) {
         const existing = asset.revisions.find((revision) => revision.communityId === item.id);

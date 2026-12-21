@@ -1,4 +1,4 @@
-import { decodeVfx } from "@rofoundry/contracts";
+import { decodeAnimation, decodeRig, decodeVfx } from "@rofoundry/contracts";
 import {
   contributionPath,
   referencePath,
@@ -438,6 +438,44 @@ test(
     expect((await viewer.browse("review")).status).toBe(403);
     expect((await viewer.browse("community", { offset: -1 })).status).toBe(400);
     expect((await viewer.page("community")).items).toEqual([]);
+    const motion = await viewer.page("community", { includeMotion: true });
+    expect(motion.items.map((entry) => entry.name).toSorted()).toEqual([
+      "Aureole Moth",
+      "Cairn Warden",
+      "Crane Form",
+      "Hello, There!",
+      "Long Stride",
+      "Victory Hop",
+    ]);
+    expect(
+      (await viewer.page("community", { kind: "rig", query: "ground slam" })).items,
+    ).toMatchObject([{ name: "Cairn Warden" }]);
+    expect(
+      (await viewer.page("community", { kind: "animation", query: "r15" })).items,
+    ).toHaveLength(2);
+    await Promise.all(
+      motion.items.map(async (entry) => {
+        const response = await viewer.file(entry.id, true);
+        expect(response.headers.get("content-type")).toBe(entry.mime);
+        const bytes = await response.arrayBuffer();
+        expect(bytes.byteLength).toBe(entry.bytes);
+        expect(Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex")).toBe(
+          entry.sha256,
+        );
+        const source = new TextDecoder().decode(bytes);
+        if (entry.kind === "rig") {
+          const model = decodeRig(source);
+          expect(model.name).toBe(entry.name);
+          expect(model.clips.map((clip) => clip.name)).toEqual(
+            entry.name === "Cairn Warden"
+              ? ["Ember Drift", "Ground Slam"]
+              : ["Lantern Drift", "Lantern Salute"],
+          );
+        } else {
+          expect(decodeAnimation(source).name).toBe(entry.name);
+        }
+      }),
+    );
     const gallery = await viewer.page("community", { includeVfx: true });
     expect(gallery.items.map((entry) => entry.name).toSorted()).toEqual([
       "Astral eclipse",

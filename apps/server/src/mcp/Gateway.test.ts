@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   AnimationClip,
   animationParts,
+  decodeRig,
   vfxGuideExample,
   ProjectId,
   ThreadId,
@@ -25,6 +26,7 @@ import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished } from "vitest";
 import { validationTool } from "../assets/VfxFiles.ts";
 import { validationTool as animationValidationTool } from "../assets/AnimationFiles.ts";
+import { validationTool as rigValidationTool } from "../assets/RigFiles.ts";
 import { problem } from "../threads/Conversation.ts";
 import { make, type Tool } from "./Gateway.ts";
 
@@ -300,6 +302,114 @@ it("advertises animation authoring and validates the basename against the creden
       writeFileSync(join(firstFolder, "animations", file), '{"version":');
       expect(await send(a, call("animation_validate", { file }))).toMatchObject({
         result: { isError: true, structuredContent: { file, message: expect.any(String) } },
+      });
+    },
+  );
+});
+
+it("advertises rig authoring and validates each revision in the credential's worktree", () => {
+  const projectId = ProjectId.make(randomUUID());
+  const first = ThreadId.make(randomUUID());
+  const second = ThreadId.make(randomUUID());
+  const folders = new Map<ThreadId, string>();
+  return withGateway(
+    [
+      rigValidationTool((id, project) => {
+        const folder = folders.get(id);
+        return project === projectId && folder
+          ? Effect.succeed({ folder })
+          : Effect.fail(problem("Worktree verification failed."));
+      }),
+    ],
+    async (gateway, home) => {
+      const file = "beacon.rig.json";
+      const firstFolder = join(home, first);
+      const secondFolder = join(home, second);
+      const a = gateway.issue({ projectId, threadId: first, folder: secondFolder });
+      const b = gateway.issue({ projectId, threadId: second, folder: firstFolder });
+      expect(await send(a, rpc("tools/list"))).toMatchObject({
+        result: {
+          tools: expect.arrayContaining([
+            {
+              name: "rig_validate",
+              description: expect.stringContaining("working example"),
+              inputSchema: expect.objectContaining({
+                additionalProperties: false,
+                properties: { file: expect.objectContaining({ type: "string" }) },
+              }),
+            },
+          ]),
+        },
+      });
+      const guide = await send(a, call("rig_validate", {}));
+      const {
+        result: { isError, structuredContent },
+      } = Schema.decodeUnknownSync(
+        Schema.Struct({
+          result: Schema.Struct({
+            isError: Schema.Boolean,
+            structuredContent: Schema.Struct({
+              instructions: Schema.String,
+              example: Schema.Unknown,
+            }),
+          }),
+        }),
+      )(guide);
+      expect(isError).toBe(false);
+      expect(structuredContent.instructions).toContain("Assets → Rigs");
+      expect(structuredContent.instructions).toContain("256 KiB");
+      const example = decodeRig(JSON.stringify(structuredContent.example));
+      folders.set(first, firstFolder);
+      folders.set(second, secondFolder);
+      mkdirSync(join(firstFolder, "rigs"), { recursive: true });
+      mkdirSync(join(secondFolder, "rigs"), { recursive: true });
+      const firstFile = join(firstFolder, "rigs", file);
+      const secondFile = join(secondFolder, "rigs", file);
+      writeFileSync(firstFile, JSON.stringify(example));
+      writeFileSync(secondFile, '{"version":');
+      expect(await send(a, call("rig_validate", { file }))).toMatchObject({
+        result: {
+          isError: false,
+          structuredContent: { file, name: "Beacon", joints: 2, parts: 2, motions: ["Pulse"] },
+        },
+      });
+      expect(await send(b, call("rig_validate", { file }))).toMatchObject({
+        result: { isError: true, structuredContent: { file, message: expect.any(String) } },
+      });
+      writeFileSync(secondFile, JSON.stringify({ ...example, name: "Second", clips: [] }));
+      expect(await send(b, call("rig_validate", { file }))).toMatchObject({
+        result: { isError: false, structuredContent: { file, name: "Second", motions: [] } },
+      });
+      for (const result of await Promise.all(
+        [`../${file}`, `C:\\${file}`, "con.rig.json", "beacon--one.rig.json"].map((invalid) =>
+          send(a, call("rig_validate", { file: invalid })),
+        ),
+      )) {
+        expect(result).toMatchObject({
+          result: {
+            isError: true,
+            structuredContent: { message: expect.stringContaining("lowercase hyphenated") },
+          },
+        });
+      }
+      expect(await send(a, call("rig_validate", { file, threadId: second }))).toMatchObject({
+        error: { code: -32602 },
+      });
+      const foreign = gateway.issue({
+        projectId: ProjectId.make(randomUUID()),
+        threadId: first,
+        folder: firstFolder,
+      });
+      expect(await send(foreign, call("rig_validate", { file }))).toMatchObject({
+        result: { isError: true, structuredContent: { message: "Worktree verification failed." } },
+      });
+      const linked = "linked.rig.json";
+      linkSync(secondFile, join(firstFolder, "rigs", linked));
+      expect(await send(a, call("rig_validate", { file: linked }))).toMatchObject({
+        result: {
+          isError: true,
+          structuredContent: { message: expect.stringContaining("No regular rig file") },
+        },
       });
     },
   );

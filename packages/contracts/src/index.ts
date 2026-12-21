@@ -13,12 +13,14 @@ import {
 import { accountCalls, Licensed } from "./account.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
-import { CommunityAction, CommunityQuery, CommunityPage } from "./community.ts";
+import { CommunityAction, CommunityQuery, CommunityPage, WorktreeKind } from "./community.ts";
 export * from "./community.ts";
 import { StoryBundle } from "./stories.ts";
 import { VfxEntry } from "./vfx.ts";
 import { AnimationEntry } from "./animation.ts";
 export * from "./animation.ts";
+import { RigEntry } from "./rig.ts";
+export * from "./rig.ts";
 export * from "./vfx.ts";
 import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
@@ -526,6 +528,11 @@ export const Hub = RpcGroup.make(
     success: Schema.Array(AnimationEntry),
     error: ThreadError,
   }),
+  Rpc.make("listRigs", {
+    payload: thread,
+    success: Schema.Array(RigEntry).check(Schema.isMaxLength(32)),
+    error: ThreadError,
+  }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" }),
   Rpc.make("listStories", {
     payload: thread,
     success: Schema.Array(Schema.String),
@@ -561,8 +568,8 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("communityFile", { payload: { id: AssetId }, success: AssetFile, error: ThreadError }),
   Rpc.make("communityAction", { payload: { input: CommunityAction }, error: ThreadError }),
-  Rpc.make("communityImportVfx", {
-    payload: { ...project, threadId: ThreadId, id: AssetId },
+  Rpc.make("communityImportWorktree", {
+    payload: { ...project, threadId: ThreadId, id: AssetId, kind: WorktreeKind },
     success: Schema.String,
     error: ThreadError,
   }),

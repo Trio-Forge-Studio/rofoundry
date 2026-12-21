@@ -1,8 +1,9 @@
-import type { AnimationClip, AnimationJoint, AnimationTrack } from "@rofoundry/contracts";
+import type { RigJoint } from "@rofoundry/contracts";
 import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Diamond,
   Download,
   FileCode,
@@ -31,7 +32,8 @@ import {
 } from "react";
 import { useMessages } from "../../i18n/runtime.ts";
 import { Select } from "../../ui/select.tsx";
-import { downloadAnimation } from "./export.ts";
+import { downloadAnimation, downloadRig } from "./export.ts";
+import type { PlaybackClip, RigPlayback } from "./playback.ts";
 import { mountAnimation } from "./scene.ts";
 import "./player.css";
 
@@ -41,7 +43,7 @@ type Speed = (typeof speeds)[number];
 
 type MountedScene = {
   scene: ReturnType<typeof mountAnimation>;
-  clip: AnimationClip;
+  clip: PlaybackClip;
   light?: boolean;
 };
 
@@ -82,14 +84,14 @@ const TimelineKeys = memo(function TimelineKeys({
   disabled,
   onSeek,
 }: {
-  track: AnimationTrack | undefined;
+  track: PlaybackClip["tracks"][number] | undefined;
   duration: number;
   disabled: boolean;
   onSeek: (time: number) => void;
 }) {
   const t = useMessages();
   const precision = useMemo(
-    () => new Intl.NumberFormat(t.tag, { maximumSignificantDigits: 17 }),
+    () => new Intl.NumberFormat(t.tag, { maximumSignificantDigits: 10 }),
     [t.tag],
   );
   return (
@@ -114,32 +116,97 @@ const TimelineKeys = memo(function TimelineKeys({
   );
 });
 
+const RigHierarchy = memo(function RigHierarchy({
+  clip,
+  selected,
+  onSelect,
+}: {
+  clip: RigPlayback;
+  selected: string | null;
+  onSelect: (joint: string | null) => void;
+}) {
+  const t = useMessages();
+  const children = new Map<string, RigJoint[]>();
+  const keyCounts = new Map(clip.tracks.map(({ joint, keys }) => [joint, keys.length]));
+  for (const joint of clip.model.joints) {
+    const siblings = children.get(joint.parent);
+    if (siblings) siblings.push(joint);
+    else children.set(joint.parent, [joint]);
+  }
+
+  function branch(parent: string, depth: number): ReactNode {
+    const joints = children.get(parent);
+    if (!joints) return null;
+    const style: CSSProperties & { "--animation-joint-indent": string } = {
+      "--animation-joint-indent": Math.min(depth, 5) * 10 + "px",
+    };
+    return (
+      <ul>
+        {joints.map(({ name }) => {
+          const count = keyCounts.get(name);
+          const Marker = count ? Diamond : Circle;
+          return (
+            <li key={name}>
+              <button
+                type="button"
+                className="animation-track"
+                style={style}
+                aria-pressed={name === selected}
+                onClick={() => onSelect(name === selected ? null : name)}
+              >
+                <Marker size={12} aria-hidden />
+                <span title={name}>{name}</span>
+                {count ? <small>{t.animation.keyCount(count, t.tag)}</small> : null}
+              </button>
+              {branch(name, depth + 1)}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  return (
+    <section aria-label={t.animation.hierarchy} className="animation-tracks animation-hierarchy">
+      <h3>{t.animation.hierarchy}</h3>
+      {branch("HumanoidRootPart", 0)}
+    </section>
+  );
+});
+
 export function AnimationPlayer({
   clip,
   source,
   stale,
   library,
 }: {
-  clip: AnimationClip;
+  clip: PlaybackClip;
   source: string;
   stale: boolean;
   library: ReactNode;
 }) {
   const t = useMessages();
+  const custom = clip.rig === "Custom" ? clip : null;
+  const bindPose = custom?.bindPose ?? false;
+  const motion = bindPose ? null : custom?.name;
+  const activeMotion = useRef(motion);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const mounted = useRef<MountedScene | null>(null);
   const playhead = useRef(0);
   const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(!bindPose);
   const [loopOverride, setLoopOverride] = useState<boolean>();
   const [speed, setSpeed] = useState<Speed>("1");
-  const [selection, setSelection] = useState<AnimationJoint | null>(null);
+  const [selection, setSelection] = useState<string | null>(null);
   const [joints, setJoints] = useState(false);
   const [light, setLight] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const activeTrack = clip.tracks.find(({ joint }) => joint === selection) ?? clip.tracks[0];
-  const selected = activeTrack?.joint ?? null;
+  const selectedJoint = custom?.model.joints.find(({ name }) => name === selection);
+  const selectedTrack = clip.tracks.find(({ joint }) => joint === selection);
+  const activeTrack = selectedJoint ? selectedTrack : (selectedTrack ?? clip.tracks[0]);
+  const selected = (custom ? selectedJoint?.name : activeTrack?.joint) ?? null;
+  const timelineJoint = selected ?? activeTrack?.joint;
   const looping = loopOverride ?? clip.loop;
   const duration = clip.duration;
   const position = Math.min(time, duration);
@@ -155,6 +222,9 @@ export function AnimationPlayer({
   }, [t.tag]);
   const playLabel = playing ? t.assets.pause : t.assets.play;
   const lightLabel = light ? t.assets.vfx.dark : t.assets.vfx.light;
+  const previewLabel = custom ? t.animation.rigPreview : t.animation.preview;
+  const title = custom?.model.name ?? clip.name;
+  const motionLabel = bindPose ? t.rigs.bindPose : clip.name;
 
   const draw = useCallback(
     (next: number) => {
@@ -216,20 +286,27 @@ export function AnimationPlayer({
   }, [canvas]);
 
   useLayoutEffect(() => {
+    const motionChanged = activeMotion.current !== motion;
+    if (motionChanged) {
+      activeMotion.current = motion;
+      setLoopOverride(undefined);
+      setPlaying(!bindPose);
+    }
     const current = mounted.current;
-    if (!canvas || !current) return;
-    if (current.clip !== clip) {
-      current.scene.setClip(clip);
-      current.clip = clip;
+    if (canvas && current) {
+      if (current.clip !== clip) {
+        current.scene.setClip(clip);
+        current.clip = clip;
+      }
+      if (current.light !== light) {
+        current.scene.setLight(light);
+        current.light = light;
+      }
     }
-    if (current.light !== light) {
-      current.scene.setLight(light);
-      current.light = light;
-    }
-    const next = Math.min(playhead.current, clip.duration);
+    const next = motionChanged ? 0 : Math.min(playhead.current, duration);
     draw(next);
-    if (!looping && next === clip.duration) setPlaying(false);
-  }, [canvas, clip, draw, light, looping]);
+    if (!bindPose && !looping && next === duration) setPlaying(false);
+  }, [canvas, clip, draw, light, looping, motion, bindPose, duration]);
 
   const tick = useEffectEvent((delta: number) => {
     if (!mounted.current) return false;
@@ -247,11 +324,12 @@ export function AnimationPlayer({
   });
 
   useEffect(() => {
-    if (!canvas || !playing || failed) return undefined;
+    if (!canvas || !playing || bindPose || failed) return undefined;
     let frame = 0;
     let last: number | undefined;
     let inView = true;
     function animate(now: number) {
+      if (activeMotion.current !== motion) return;
       if (last !== undefined && !tick((now - last) / 1_000)) return;
       last = now;
       frame = requestAnimationFrame(animate);
@@ -273,7 +351,7 @@ export function AnimationPlayer({
       document.removeEventListener("visibilitychange", syncVisibility);
       cancelAnimationFrame(frame);
     };
-  }, [canvas, playing, failed]);
+  }, [canvas, playing, bindPose, failed, motion]);
 
   const atTime = timeFormat.format(position);
   const endTime = t.assets.vfx.seconds(timeFormat.format(duration));
@@ -284,12 +362,18 @@ export function AnimationPlayer({
   return (
     <div className="animation-player">
       <div className="animation-layout">
-        <section className="animation-stage" aria-label={t.animation.preview}>
+        <section className="animation-stage" aria-label={previewLabel}>
           <header className="animation-header">
             <div className="animation-heading">
               <div>
-                <h2 title={clip.name}>{clip.name}</h2>
-                <span className="animation-rig">{clip.rig}</span>
+                <h2 title={title}>{title}</h2>
+                {custom ? (
+                  <span className="animation-rig animation-motion" title={motionLabel}>
+                    {motionLabel}
+                  </span>
+                ) : (
+                  <span className="animation-rig">{clip.rig}</span>
+                )}
               </div>
               <p title={source}>
                 <FileCode size={13} aria-hidden />
@@ -302,7 +386,10 @@ export function AnimationPlayer({
               aria-label={t.animation.export}
               title={t.animation.export}
               disabled={stale}
-              onClick={() => downloadAnimation(clip)}
+              onClick={() => {
+                if (clip.rig === "Custom") downloadRig(clip.model);
+                else downloadAnimation(clip);
+              }}
             >
               <Download size={15} aria-hidden />
               <span>{t.animation.export}</span>
@@ -310,18 +397,20 @@ export function AnimationPlayer({
           </header>
           {stale && (
             <p className="animation-stale" role="status">
-              <AlertTriangle size={15} aria-hidden /> {t.animation.stale}
+              <AlertTriangle size={15} aria-hidden />
+              {custom ? t.animation.staleRig : t.animation.stale}
             </p>
           )}
           <div className="animation-viewport" data-light={light}>
             <canvas
               key={retry}
               ref={setCanvas}
-              aria-label={t.animation.preview}
-              aria-description={t.animation.keys}
+              aria-label={previewLabel}
+              aria-description={bindPose ? t.animation.cameraKeys : t.animation.keys}
               tabIndex={failed ? -1 : 0}
               onKeyDown={(event) => {
                 if (failed || event.ctrlKey || event.metaKey || event.altKey) return;
+                if (bindPose && event.key !== "Home") return;
                 switch (event.key) {
                   case " ":
                     if (!event.repeat) togglePlayback();
@@ -380,140 +469,150 @@ export function AnimationPlayer({
               </>
             )}
           </div>
-          <div className="animation-controls" role="group" aria-label={t.animation.playback}>
-            <div className="animation-timeline-label">
-              <Diamond size={12} aria-hidden />
-              <span title={selected ?? undefined}>{selected}</span>
-              <div className="animation-key-controls">
-                <IconButton
-                  label={t.animation.previousKey}
-                  disabled={failed || !previousKey}
-                  onClick={() => previousKey && seek(previousKey.time)}
-                >
-                  <ChevronLeft size={15} aria-hidden />
-                </IconButton>
-                <IconButton
-                  label={t.animation.nextKey}
-                  disabled={failed || !nextKey}
-                  onClick={() => nextKey && seek(nextKey.time)}
-                >
-                  <ChevronRight size={15} aria-hidden />
-                </IconButton>
+          {!bindPose && (
+            <div className="animation-controls" role="group" aria-label={t.animation.playback}>
+              <div className="animation-timeline-label">
+                {custom && !activeTrack ? (
+                  <Circle size={12} className="animation-untracked" aria-hidden />
+                ) : (
+                  <Diamond size={12} aria-hidden />
+                )}
+                <span title={timelineJoint}>{timelineJoint}</span>
+                <div className="animation-key-controls">
+                  <IconButton
+                    label={t.animation.previousKey}
+                    disabled={failed || !previousKey}
+                    onClick={() => previousKey && seek(previousKey.time)}
+                  >
+                    <ChevronLeft size={15} aria-hidden />
+                  </IconButton>
+                  <IconButton
+                    label={t.animation.nextKey}
+                    disabled={failed || !nextKey}
+                    onClick={() => nextKey && seek(nextKey.time)}
+                  >
+                    <ChevronRight size={15} aria-hidden />
+                  </IconButton>
+                </div>
+                <span className="animation-time" aria-hidden>
+                  <strong>{atTime}</strong> / {endTime}
+                </span>
               </div>
-              <span className="animation-time" aria-hidden>
-                <strong>{atTime}</strong> / {endTime}
-              </span>
-            </div>
-            <div className="animation-timeline" style={timelineStyle}>
-              <input
-                type="range"
-                min={0}
-                max={duration}
-                step="any"
-                value={position}
-                aria-label={t.assets.seek}
-                aria-valuetext={t.assets.position(t.assets.vfx.seconds(atTime), endTime)}
-                disabled={failed}
-                onPointerDown={() => setPlaying(false)}
-                onChange={(event) => seek(event.currentTarget.valueAsNumber)}
-                onKeyDown={(event) => {
-                  if (event.ctrlKey || event.metaKey || event.altKey) return;
-                  switch (event.key) {
-                    case "ArrowLeft":
-                    case "ArrowDown":
-                      stepFrame(-1);
-                      break;
-                    case "ArrowRight":
-                    case "ArrowUp":
-                      stepFrame(1);
-                      break;
-                    case "Home":
-                      seek(0);
-                      break;
-                    case "End":
-                      seek(duration);
-                      break;
-                    default:
-                      return;
-                  }
-                  event.preventDefault();
-                }}
-              />
-              <TimelineKeys
-                track={activeTrack}
-                duration={duration}
-                disabled={failed}
-                onSeek={seek}
-              />
-            </div>
-            <div className="animation-transport">
-              <div>
-                <IconButton
-                  label={t.animation.previousFrame}
+              <div className="animation-timeline" style={timelineStyle}>
+                <input
+                  type="range"
+                  min={0}
+                  max={duration}
+                  step="any"
+                  value={position}
+                  aria-label={t.assets.seek}
+                  aria-valuetext={t.assets.position(t.assets.vfx.seconds(atTime), endTime)}
                   disabled={failed}
-                  onClick={() => stepFrame(-1)}
-                >
-                  <SkipBack size={15} aria-hidden />
-                </IconButton>
-                <IconButton label={playLabel} disabled={failed} primary onClick={togglePlayback}>
-                  {playing ? (
-                    <Pause size={15} fill="currentColor" aria-hidden />
-                  ) : (
-                    <Play size={15} fill="currentColor" aria-hidden />
-                  )}
-                </IconButton>
-                <IconButton
-                  label={t.animation.nextFrame}
+                  onPointerDown={() => setPlaying(false)}
+                  onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+                  onKeyDown={(event) => {
+                    if (event.ctrlKey || event.metaKey || event.altKey) return;
+                    switch (event.key) {
+                      case "ArrowLeft":
+                      case "ArrowDown":
+                        stepFrame(-1);
+                        break;
+                      case "ArrowRight":
+                      case "ArrowUp":
+                        stepFrame(1);
+                        break;
+                      case "Home":
+                        seek(0);
+                        break;
+                      case "End":
+                        seek(duration);
+                        break;
+                      default:
+                        return;
+                    }
+                    event.preventDefault();
+                  }}
+                />
+                <TimelineKeys
+                  track={activeTrack}
+                  duration={duration}
                   disabled={failed}
-                  onClick={() => stepFrame(1)}
-                >
-                  <SkipForward size={15} aria-hidden />
-                </IconButton>
-                <IconButton label={t.assets.vfx.replay} disabled={failed} onClick={replay}>
-                  <RotateCcw size={15} aria-hidden />
-                </IconButton>
-              </div>
-              <div>
-                <IconButton
-                  label={t.assets.loop}
-                  pressed={looping}
-                  disabled={failed}
-                  onClick={() => setLoopOverride(!looping)}
-                >
-                  <Repeat size={16} aria-hidden />
-                </IconButton>
-                <Select<Speed>
-                  label={t.assets.vfx.speed}
-                  value={speed}
-                  items={speedItems}
-                  onValueChange={setSpeed}
-                  disabled={failed}
+                  onSeek={seek}
                 />
               </div>
+              <div className="animation-transport">
+                <div>
+                  <IconButton
+                    label={t.animation.previousFrame}
+                    disabled={failed}
+                    onClick={() => stepFrame(-1)}
+                  >
+                    <SkipBack size={15} aria-hidden />
+                  </IconButton>
+                  <IconButton label={playLabel} disabled={failed} primary onClick={togglePlayback}>
+                    {playing ? (
+                      <Pause size={15} fill="currentColor" aria-hidden />
+                    ) : (
+                      <Play size={15} fill="currentColor" aria-hidden />
+                    )}
+                  </IconButton>
+                  <IconButton
+                    label={t.animation.nextFrame}
+                    disabled={failed}
+                    onClick={() => stepFrame(1)}
+                  >
+                    <SkipForward size={15} aria-hidden />
+                  </IconButton>
+                  <IconButton label={t.assets.vfx.replay} disabled={failed} onClick={replay}>
+                    <RotateCcw size={15} aria-hidden />
+                  </IconButton>
+                </div>
+                <div>
+                  <IconButton
+                    label={t.assets.loop}
+                    pressed={looping}
+                    disabled={failed}
+                    onClick={() => setLoopOverride(!looping)}
+                  >
+                    <Repeat size={16} aria-hidden />
+                  </IconButton>
+                  <Select<Speed>
+                    label={t.assets.vfx.speed}
+                    value={speed}
+                    items={speedItems}
+                    onValueChange={setSpeed}
+                    disabled={failed}
+                  />
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </section>
         <aside className="animation-inspector">
           {library && <div className="animation-library">{library}</div>}
-          <section aria-label={t.animation.tracks} className="animation-tracks">
-            <h3>{t.animation.tracks}</h3>
-            <ul>
-              {clip.tracks.map(({ joint, keys }) => (
-                <li key={joint}>
-                  <button
-                    type="button"
-                    className="animation-track"
-                    aria-pressed={joint === selected}
-                    onClick={() => setSelection(joint)}
-                  >
-                    <Diamond size={12} aria-hidden />
-                    <span title={joint}>{joint}</span>
-                    <small>{t.animation.keyCount(keys.length, t.tag)}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {custom ? (
+            <RigHierarchy clip={custom} selected={selected} onSelect={setSelection} />
+          ) : (
+            <section aria-label={t.animation.tracks} className="animation-tracks">
+              <h3>{t.animation.tracks}</h3>
+              <ul>
+                {clip.tracks.map(({ joint, keys }) => (
+                  <li key={joint}>
+                    <button
+                      type="button"
+                      className="animation-track"
+                      aria-pressed={joint === selected}
+                      onClick={() => setSelection(joint)}
+                    >
+                      <Diamond size={12} aria-hidden />
+                      <span title={joint}>{joint}</span>
+                      <small>{t.animation.keyCount(keys.length, t.tag)}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </aside>
       </div>
     </div>

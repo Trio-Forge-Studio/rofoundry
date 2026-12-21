@@ -11,6 +11,8 @@ import {
   communityPath,
   vfxGuideExample,
   vfxMime,
+  rigMime,
+  animationMime,
 } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -91,61 +93,113 @@ async function fixture(request?: typeof fetch) {
   };
 }
 
-it("imports searched effects into the turn's worktree once and preserves local edits", async () => {
-  const data = Buffer.from(JSON.stringify({ ...vfxGuideExample, name: "Green fire" }));
-  const item: CommunityItem = {
-    id: randomUUID(),
-    name: "Green fire",
-    tags: "fire",
+it.each([
+  {
     kind: "vfx",
     mime: vfxMime,
-    bytes: data.length,
-    sha256: createHash("sha256").update(data).digest("hex"),
-    createdAt: new Date().toISOString(),
-    status: "approved",
-    mine: false,
-    favorite: false,
-    reported: false,
-    uses: 0,
-  };
-  const { check, settings, folder, projectId, threadId, community } = await fixture(
-    async (input) => {
-      const url = new URL(input instanceof Request ? input.url : input);
-      if (url.pathname.endsWith("/browse"))
-        return Response.json({ items: [item], canReview: false, nextOffset: null });
-      expect(url.search).toBe("?intent=import");
-      return new Response(new Uint8Array(data), {
-        headers: {
-          "x-community-item": encodeURIComponent(JSON.stringify(item)),
-          "content-length": String(item.bytes),
-          "content-type": item.mime,
+    document: { ...vfxGuideExample, name: "Green fire" },
+    directory: "vfx",
+    file: "green-fire.vfx.json",
+  },
+  {
+    kind: "rig",
+    mime: rigMime,
+    document: {
+      version: 1,
+      name: "Glass Bird",
+      rootHeight: 1,
+      joints: [
+        {
+          name: "Wing",
+          parent: "HumanoidRootPart",
+          offset: [0, 0, 0],
+          parts: [{ shape: "Block", color: "#FF0033", position: [0, 0, 0], size: [1, 1, 1] }],
         },
-      });
+      ],
+      clips: [],
     },
-  );
-  settings.assetSourcing = "hybrid";
-  await check(async (gateway) => {
-    const turn = gateway.issue({ projectId, threadId, folder });
-    await call(turn, "community_search", { kind: "vfx", query: "fire" });
-    expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
-      result: { structuredContent: { file: "vfx/green-fire.vfx.json" } },
+    directory: "rigs",
+    file: "glass-bird.rig.json",
+  },
+  {
+    kind: "animation",
+    mime: animationMime,
+    document: {
+      version: 1,
+      name: "Hello, There!",
+      rig: "R6",
+      duration: 1,
+      loop: true,
+      tracks: [{ joint: "Torso", keys: [{ time: 0, rotation: [0, 0, 0] }] }],
+    },
+    directory: "animations",
+    file: "hello-there.animation.json",
+  },
+] as const)(
+  "imports searched $kind documents into the turn's worktree once and preserves local edits",
+  async ({ kind, mime, document, directory, file }) => {
+    const data = Buffer.from(JSON.stringify(document));
+    const item: CommunityItem = {
+      id: randomUUID(),
+      name: document.name,
+      tags: "fire",
+      kind,
+      mime,
+      bytes: data.length,
+      sha256: createHash("sha256").update(data).digest("hex"),
+      createdAt: new Date().toISOString(),
+      status: "approved",
+      mine: false,
+      favorite: false,
+      reported: false,
+      uses: 0,
+    };
+    const { check, settings, folder, projectId, threadId, community } = await fixture(
+      async (input) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        if (url.pathname.endsWith("/browse"))
+          return Response.json({ items: [item], canReview: false, nextOffset: null });
+        expect(url.search).toBe("?intent=import");
+        return new Response(new Uint8Array(data), {
+          headers: {
+            "x-community-item": encodeURIComponent(JSON.stringify(item)),
+            "content-length": String(item.bytes),
+            "content-type": item.mime,
+          },
+        });
+      },
+    );
+    settings.assetSourcing = "hybrid";
+    await check(async (gateway) => {
+      const turn = gateway.issue({ projectId, threadId, folder });
+      await call(turn, "community_search", { kind, query: "fire" });
+      expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
+        result: { structuredContent: { file: directory + "/" + file } },
+      });
+      expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
+        result: { isError: true },
+      });
     });
-    expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
-      result: { isError: true },
+    const path = join(folder, directory, file);
+    expect(await readFile(path)).toEqual(data);
+    const add = () => Effect.runPromise(community.importWorktree(folder, item.id, kind));
+    expect(await add()).toBe(file);
+    await expect(
+      Effect.runPromise(
+        community.importWorktree(folder, item.id, kind === "rig" ? "animation" : "rig"),
+      ),
+    ).rejects.toMatchObject({ reason: expect.stringContaining("invalid response") });
+    await writeFile(path, "local edit");
+    await expect(add()).rejects.toMatchObject({
+      reason: expect.stringContaining("already exists"),
     });
-  });
-  const path = join(folder, "vfx", "green-fire.vfx.json");
-  expect(await readFile(path)).toEqual(data);
-  const add = () => Effect.runPromise(community.importVfx(folder, item.id));
-  expect(await add()).toBe("green-fire.vfx.json");
-  await writeFile(path, "local edit");
-  await expect(add()).rejects.toMatchObject({ reason: expect.stringContaining("already exists") });
-  expect(await readFile(path, "utf8")).toBe("local edit");
-  data[0] = 0;
-  await expect(add()).rejects.toMatchObject({
-    reason: expect.stringContaining("invalid response"),
-  });
-});
+    expect(await readFile(path, "utf8")).toBe("local edit");
+    data[0] = 0;
+    await expect(add()).rejects.toMatchObject({
+      reason: expect.stringContaining("invalid response"),
+    });
+  },
+);
 
 it("shares the verified preview and import flow and keeps moderation out of agent tools", async () => {
   const data = encodePng({ width: 1, height: 1, pixels: Uint8Array.of(12, 150, 30, 255) });

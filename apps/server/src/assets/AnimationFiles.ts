@@ -1,100 +1,31 @@
-import { opendir } from "node:fs/promises";
-import { join } from "node:path";
 import {
   animationParts,
   decodeAnimation,
-  ThreadError,
+  type ThreadError,
   ThreadId,
   type AnimationClip,
-  type AnimationEntry,
   type ProjectId,
 } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Tool, ToolResult } from "../mcp/Gateway.ts";
-import { problem } from "../threads/Conversation.ts";
-import {
-  isMissing,
-  readRegularFile,
-  regularFile,
-  safeDirectory,
-  sameDirectory,
-  type AssetDirectory,
-} from "./WorktreeAssetFiles.ts";
+import { worktreeJsonFiles } from "./WorktreeJsonFiles.ts";
 
 const suffix = ".animation.json";
-const maxBytes = 256 * 1024;
-const maxClips = 32;
-const maxEntries = 1024;
-const maxFilenameLength = 64 + suffix.length;
 const filenameHelp =
   "Use a lowercase hyphenated filename such as greeting.animation.json. Avoid reserved Windows device names.";
 
-const isFilename = (file: string) =>
-  file.length <= maxFilenameLength &&
-  file.endsWith(suffix) &&
-  /^[a-z0-9]+(?:-[a-z0-9]+)*\.animation\.json$/.test(file) &&
-  !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\./.test(file);
+const { isFilename, list, save, maxFilenameLength } = worktreeJsonFiles({
+  folderName: "animations",
+  suffix,
+  kind: "animation",
+  countLabel: "clips",
+  filenameHelp,
+  decode: decodeAnimation,
+  makeEntry: (file, clip) => ({ file, clip }),
+});
 
-async function read(directory: AssetDirectory, file: string): Promise<AnimationEntry | undefined> {
-  if (!isFilename(file)) return { file, error: filenameHelp };
-  try {
-    const data = await readRegularFile(directory, file, maxBytes);
-    if (!data) return undefined;
-    if ("error" in data) return { file, error: data.error };
-    try {
-      const source = new TextDecoder("utf-8", { fatal: true }).decode(data.bytes);
-      return { file, clip: decodeAnimation(source) };
-    } catch (cause) {
-      return {
-        file,
-        error:
-          cause instanceof Error ? cause.message.slice(0, 1000) : "Invalid animation document.",
-      };
-    }
-  } catch (error) {
-    if (!isMissing(error)) return { file, error: "Could not read this animation file." };
-    return undefined;
-  }
-}
-
-async function scan(folder: string, requested?: string): Promise<readonly AnimationEntry[]> {
-  const directory = await safeDirectory(join(folder, "animations"));
-  if (!directory) return [];
-  const names: string[] = [];
-  let entries = 0;
-  try {
-    for await (const entry of await opendir(directory.path)) {
-      if (++entries > maxEntries)
-        throw problem(`The animations directory exceeds ${maxEntries} entries.`);
-      if (!entry.isFile() || !entry.name.endsWith(suffix)) continue;
-      if (!(await regularFile(join(directory.path, entry.name)))) continue;
-      if (names.length === maxClips)
-        throw problem(`The animations directory exceeds ${maxClips} clips.`);
-      names.push(entry.name);
-    }
-  } catch (error) {
-    if (isMissing(error)) return [];
-    throw error;
-  }
-  if (!(await sameDirectory(directory))) return [];
-  const selected =
-    requested === undefined ? names.toSorted() : names.filter((file) => file === requested);
-  const results: AnimationEntry[] = [];
-  for (const file of selected) {
-    // eslint-disable-next-line no-await-in-loop -- Keep each scan to one open file at a time.
-    const entry = await read(directory, file);
-    if (entry) results.push(entry);
-  }
-  return results;
-}
-
-export const list = (folder: string, file?: string) =>
-  Effect.tryPromise({
-    try: () => scan(folder, file),
-    catch: (cause) =>
-      cause instanceof ThreadError ? cause : problem("Could not read the animations directory."),
-  });
+export { list, save };
 
 const parameters = {
   file: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxFilenameLength))),

@@ -1,5 +1,6 @@
-import type { AnimationClip, AnimationJoint, AnimationRig } from "@rofoundry/contracts";
+import type { AnimationClip, AnimationJoint, AnimationRig, RigPart } from "@rofoundry/contracts";
 import { Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
+import type { PlaybackClip } from "./playback.ts";
 
 const root = "HumanoidRootPart";
 
@@ -85,6 +86,16 @@ export function skeleton(rig: AnimationRig): readonly Bone[] {
   }));
 }
 
+function eulerDegrees([x, y, z]: Vector): Euler {
+  return new Euler(MathUtils.degToRad(x), MathUtils.degToRad(y), MathUtils.degToRad(z), "XYZ");
+}
+
+export function partFrame(part: RigPart): Matrix4 {
+  const frame = new Matrix4();
+  if (part.rotation) frame.makeRotationFromEuler(eulerDegrees(part.rotation));
+  return frame.setPosition(...part.position);
+}
+
 interface SampleKey {
   readonly time: number;
   readonly position: Vector3;
@@ -110,46 +121,69 @@ export interface SampledBone {
   readonly pivot: Vector3;
 }
 
-export function createSampler(
-  clip: AnimationClip,
-): (time: number) => ReadonlyMap<AnimationJoint, SampledBone> {
+interface PlaybackBone {
+  readonly joint: string;
+  readonly parent: string;
+  readonly parentToPivot: Matrix4;
+  readonly avatar?: {
+    readonly pivotToCenter: Matrix4;
+    readonly bindRotation: Matrix4;
+    readonly inverseBindRotation: Matrix4;
+  };
+}
+
+type Sampler<Joint extends string = string> = (time: number) => ReadonlyMap<Joint, SampledBone>;
+
+export function createSampler(clip: AnimationClip): Sampler<AnimationJoint>;
+export function createSampler(clip: PlaybackClip): Sampler;
+export function createSampler(clip: PlaybackClip): Sampler {
+  const authoredTracks = clip.rig === "Custom" && clip.bindPose ? [] : clip.tracks;
   const tracks = new Map(
-    clip.tracks.map(({ joint, keys }) => [
+    authoredTracks.map(({ joint, keys }) => [
       joint,
-      keys.map(({ time, position, rotation: [x, y, z] }): SampleKey => ({
+      keys.map(({ time, position, rotation }): SampleKey => ({
         time,
         position: position ? new Vector3(...position) : new Vector3(),
-        rotation: new Quaternion().setFromEuler(
-          new Euler(MathUtils.degToRad(x), MathUtils.degToRad(y), MathUtils.degToRad(z), "XYZ"),
-        ),
+        rotation: new Quaternion().setFromEuler(eulerDegrees(rotation)),
       })),
     ]),
   );
-  const bones = skeleton(clip.rig).map(
-    ({ joint, parent, parentPivot, childPivot, bindRotation }) => ({
-      joint,
-      parent,
-      parentToPivot: new Matrix4().makeTranslation(parentPivot),
-      pivotToCenter: new Matrix4().makeTranslation(childPivot.negate()),
-      bindRotation,
-      inverseBindRotation: bindRotation.clone().transpose(),
-      keys: tracks.get(joint),
-    }),
-  );
-  const rootWorld = new Matrix4().makeTranslation(0, rigs[clip.rig].rootHeight, 0);
+  const bones: readonly PlaybackBone[] =
+    clip.rig === "Custom"
+      ? clip.model.joints.map(({ name, parent, offset }) => ({
+          joint: name,
+          parent,
+          parentToPivot: new Matrix4().makeTranslation(...offset),
+        }))
+      : skeleton(clip.rig).map(({ joint, parent, parentPivot, childPivot, bindRotation }) => ({
+          joint,
+          parent,
+          parentToPivot: new Matrix4().makeTranslation(parentPivot),
+          avatar: {
+            pivotToCenter: new Matrix4().makeTranslation(childPivot.negate()),
+            bindRotation,
+            inverseBindRotation: bindRotation.clone().transpose(),
+          },
+        }));
+  const rootHeight = clip.rig === "Custom" ? clip.model.rootHeight : rigs[clip.rig].rootHeight;
+  const rootWorld = new Matrix4().makeTranslation(0, rootHeight, 0);
 
   return (time) => {
-    const poses = new Map<AnimationJoint, SampledBone>();
-    for (const bone of bones) {
-      const parentWorld = bone.parent === root ? rootWorld : poses.get(bone.parent)!.world;
-      const offset = bone.keys ? sampleTrack(bone.keys, time) : new Matrix4();
-      const world = parentWorld.clone().multiply(bone.parentToPivot).multiply(offset);
+    const poses = new Map<string, SampledBone>();
+    for (const { joint, parent, parentToPivot, avatar } of bones) {
+      const parentWorld = parent === root ? rootWorld : poses.get(parent)!.world;
+      const keys = tracks.get(joint);
+      const offset = keys ? sampleTrack(keys, time) : new Matrix4();
+      const world = parentWorld.clone().multiply(parentToPivot).multiply(offset);
       const pivot = new Vector3().setFromMatrixPosition(world);
-      world.multiply(bone.pivotToCenter);
-      // C0 and C1 share the bind rotation, so both rotation and translation
-      // use the same change of basis to obtain Pose.CFrame.
-      const motor = bone.inverseBindRotation.clone().multiply(offset).multiply(bone.bindRotation);
-      poses.set(bone.joint, { world, motor, pivot });
+      let motor = offset;
+      if (avatar) {
+        world.multiply(avatar.pivotToCenter);
+        // C0 and C1 share the bind rotation, so both rotation and translation
+        // use the same change of basis to obtain Pose.CFrame.
+        motor = avatar.inverseBindRotation.clone().multiply(offset).multiply(avatar.bindRotation);
+      }
+      poses.set(joint, { world, motor, pivot });
     }
     return poses;
   };

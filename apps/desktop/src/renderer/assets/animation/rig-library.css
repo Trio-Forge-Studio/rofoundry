@@ -1,0 +1,24 @@
+.rig-motion {
+  margin-bottom: 12px;
+}
+
+.rig-motion [data-slot="select-trigger"] {
+  width: 100%;
+  max-width: none;
+}
+
+.rig-library .motion-clips {
+  max-height: min(24vh, 12rem);
+}
+
+.rig-library .motion-clips button {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.rig-library .motion-clips button svg {
+  color: var(--color-panel-muted);
+}
+
+.rig-library .motion-clips button:focus-visible {
+  outline-offset: -2px;
+}

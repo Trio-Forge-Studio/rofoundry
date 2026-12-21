@@ -8,8 +8,10 @@ export const animation = {
     "Ajoutez un fichier .animation.json dans le dossier animations/ de ce répertoire de travail.",
   noWorktree: "Créez une discussion pour prévisualiser vos animations.",
   preview: "Aperçu de l’animation",
+  rigPreview: "Aperçu du rig",
   playback: "Lecture",
   tracks: "Pistes d’articulation",
+  hierarchy: "Hiérarchie des articulations",
   joints: "Afficher les articulations",
   keyCount: (count: number, tag: string) =>
     `${count.toLocaleString(tag)} ${count > 1 ? "clés" : "clé"}`,
@@ -19,7 +21,10 @@ export const animation = {
   previousFrame: "Image précédente à 30 i/s",
   nextFrame: "Image suivante à 30 i/s",
   stale: "Dernier clip valide affiché. Un fichier à jour et valide est nécessaire pour l’export.",
+  staleRig: "Dernier rig valide affiché. Un fichier à jour et valide est nécessaire pour l’export.",
   export: "Télécharger le .rbxmx",
   webgl: "L’aperçu de l’animation n’a pas pu démarrer ou a perdu son contexte WebGL.",
   keys: "Espace lance ou met en pause la lecture. La virgule recule d’une image et le point avance d’une image. Utilisez les flèches pour déplacer la vue, Ctrl et les flèches pour pivoter, et plus et moins pour zoomer. Début réinitialise la caméra.",
+  cameraKeys:
+    "Utilisez les flèches pour déplacer la vue, Ctrl et les flèches pour pivoter, et plus et moins pour zoomer. Début réinitialise la caméra.",
 };

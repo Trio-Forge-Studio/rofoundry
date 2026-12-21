@@ -1,14 +1,14 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { AnimationClip, AnimationEntry, ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertTriangle, ChevronDown, LoaderCircle } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { runtime, Session } from "../../atoms.ts";
 import { useMessages } from "../../i18n/runtime.ts";
 import { AnimationPlayer } from "./AnimationPlayer.tsx";
 import { animationExamples } from "./examples.ts";
+import { usePolledResult } from "./usePolledResult.ts";
 import "./library.css";
 
 type ClipRow = {
@@ -46,8 +46,7 @@ function useClips(threadId: ThreadId | undefined) {
         : empty,
     [threadId],
   );
-  const result = useAtomValue(source);
-  const refresh = useAtomRefresh(source);
+  const result = usePolledResult(source, threadId !== undefined);
   const entries = AsyncResult.getOrElse(result, () => null);
   const [snapshot, setSnapshot] = useState<{
     entries: readonly AnimationEntry[] | null;
@@ -56,28 +55,20 @@ function useClips(threadId: ThreadId | undefined) {
   const files =
     entries && entries !== snapshot.entries ? reconcile(entries, snapshot.files) : snapshot.files;
   if (entries && entries !== snapshot.entries) setSnapshot({ entries, files });
-  useEffect(() => {
-    if (!threadId || result.waiting) return undefined;
-    let timer = 0;
-    function schedule() {
-      window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(refresh, 2500);
-    }
-    schedule();
-    document.addEventListener("visibilitychange", schedule);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", schedule);
-    };
-  }, [threadId, result, refresh]);
   return { files, result };
 }
 
-export default function AnimationViewer({ threadId }: { threadId: ThreadId | undefined }) {
+export default function AnimationViewer({
+  threadId,
+  initialFile,
+}: {
+  threadId: ThreadId | undefined;
+  initialFile?: string | undefined;
+}) {
   const t = useMessages();
   const m = t.animation;
   const { files, result } = useClips(threadId);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialFile && "animations/" + initialFile);
   const seconds = useMemo(
     () => new Intl.NumberFormat(t.tag, { maximumFractionDigits: 2 }),
     [t.tag],

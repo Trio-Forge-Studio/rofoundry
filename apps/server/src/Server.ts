@@ -52,6 +52,7 @@ import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
 import * as VfxFiles from "./assets/VfxFiles.ts";
 import * as AnimationFiles from "./assets/AnimationFiles.ts";
+import * as RigFiles from "./assets/RigFiles.ts";
 import { DictationCleanup } from "./speech/Cleanup.ts";
 import { SpeechEngine } from "./speech/Engine.ts";
 import { ModelStore } from "./speech/ModelStore.ts";
@@ -126,6 +127,7 @@ export const layer = (
             referenceTool(account.references),
             VfxFiles.validationTool((id, projectId) => verified(id, projectId)),
             AnimationFiles.validationTool((id, projectId) => verified(id, projectId)),
+            RigFiles.validationTool((id, projectId) => verified(id, projectId)),
           ],
           memory,
         ).pipe(Effect.orDie));
@@ -144,6 +146,8 @@ export const layer = (
           verified(threadId).pipe(Effect.flatMap(({ folder }) => VfxFiles.list(folder))),
         listAnimations: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => AnimationFiles.list(folder))),
+        listRigs: ({ threadId }) =>
+          verified(threadId).pipe(Effect.flatMap(({ folder }) => RigFiles.list(folder))),
         listStories: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => Stories.list(folder))),
         storyBundle: ({ threadId, story, rebuild }) =>
@@ -183,10 +187,11 @@ export const layer = (
               catch: () => problem("Could not read the game systems in this project."),
             });
           }),
-        communityBrowse: (query) => account.community.browse({ ...query, includeVfx: true }),
-        communityImportVfx: ({ projectId, threadId, id }) =>
+        communityBrowse: (query) =>
+          account.community.browse({ ...query, includeVfx: true, includeMotion: true }),
+        communityImportWorktree: ({ projectId, threadId, id, kind }) =>
           verified(threadId, projectId).pipe(
-            Effect.flatMap(({ folder }) => account.community.importVfx(folder, id)),
+            Effect.flatMap(({ folder }) => account.community.importWorktree(folder, id, kind)),
           ),
         communityFile: ({ id }) => account.community.preview(id),
         communityAction: ({ input }) => account.community.action(input),
