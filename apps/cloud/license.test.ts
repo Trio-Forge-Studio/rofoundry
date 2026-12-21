@@ -221,33 +221,17 @@ test(
 );
 
 test(
-  "native VFX keep distinct presets, share verified RBXM bytes, and retry a failed companion independently",
+  "VFX sync ignores native models, retries damaged flipbooks and never serves old RBXM files",
   { timeout: 60000 },
   async ({ onTestFinished }) => {
     const cloud = await start(onTestFinished);
     const db = await cloud.worker.getD1Database("CATALOG");
     const bucket = await cloud.worker.getR2Bucket("CONTRIBUTIONS");
     await db.prepare("INSERT INTO crawl(kind,position,due) VALUES('thumbnail',0,99999999)").run();
-    const header = Buffer.alloc(32);
-    header.write("3c726f626c6f782189ff0d0a1a0a", "hex");
-    header.writeUInt32LE(1, 16);
-    header.writeUInt32LE(1, 20);
-    function chunk(name: string, body: Buffer) {
-      const prefix = Buffer.alloc(16);
-      prefix.write(name);
-      prefix.writeUInt32LE(body.length, 8);
-      return Buffer.concat([prefix, body]);
-    }
-    const model = Buffer.concat([
-      header,
-      chunk("INST", Buffer.from("0000000006000000466f6c646572000100000000000000", "hex")),
-      chunk("PRNT", Buffer.from("00010000000000000000000001", "hex")),
-      chunk("END", Buffer.from("</roblox>")),
-    ]);
     const sheet = Buffer.from("89504e470d0a1a0a11", "hex");
     const hash = async (data: Uint8Array<ArrayBuffer>) =>
       Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
-    let downloads = 0;
+    let modelRequests = 0;
     let damaged = true;
     const request = async (input: string) => {
       const { pathname } = new URL(input);
@@ -264,8 +248,8 @@ test(
           })),
         });
       if (pathname.endsWith("/files/model")) {
-        downloads++;
-        return new Response(model);
+        modelRequests++;
+        throw new Error("Unexpected native model download");
       }
       if (pathname.endsWith("/files/flipbook"))
         return new Response(damaged ? Buffer.concat([sheet, sheet]) : sheet);
@@ -278,7 +262,7 @@ test(
           model: {
             url: pathname + "/files/model",
             filename: "RainFX.rbxm",
-            sha256: await hash(model),
+            sha256: "a".repeat(64),
           },
           ...(id === 12 && {
             flipbook: { url: pathname + "/files/flipbook", sha256: await hash(sheet) },
@@ -287,14 +271,13 @@ test(
       });
     };
     await expect(refresh(db, bucket, 1000, request)).rejects.toThrow("Reference refresh failed");
-    expect((await bucket.list()).objects).toHaveLength(1);
+    expect((await bucket.list()).objects).toHaveLength(0);
     damaged = false;
     await refresh(db, bucket, 301000, request);
     await refresh(db, bucket, 3601001, request);
-    expect(downloads).toBe(1);
+    expect(modelRequests).toBe(0);
     expect((await bucket.list()).objects.map(({ key }) => key)).toEqual([
       `vfx/flipbooks/rain-12--${await hash(sheet)}.png`,
-      `vfx/models/rainfx--${await hash(model)}.rbxm`,
     ]);
     const token = await cloud.desktop();
     await cloud.run(grantStatement(cloud.email));
@@ -308,32 +291,31 @@ test(
         body: JSON.stringify({
           collection,
           query: "rain",
-          kind: "model",
+          kind: "all",
           offset: 0,
           sort: "recent",
         }),
       });
       return Schema.decodeUnknownSync(CommunityPage)(await response.json());
     };
+    const legacy = crypto.randomUUID();
+    await db
+      .prepare(`INSERT INTO contribution
+      (id,owner,sha256,kind,mime,bytes,createdAt,name,searchable,status,objectKey)
+      VALUES (?,'intelfy:effect:12',?,'model','application/x-roblox-model',4,'','Rain','rain','approved','vfx/models/old.rbxm')`)
+      .bind(legacy, "a".repeat(64))
+      .run();
+    await bucket.put("vfx/models/old.rbxm", "data");
+    expect((await fetch(route + legacy, { headers })).status).toBe(404);
+    expect((await fetch(route + legacy + "?intent=import", { headers })).status).toBe(404);
     expect((await browse("review")).items).toHaveLength(0);
     const community = await browse("community");
-    expect(community.items).toMatchObject([
-      {
-        kind: "model",
-        mime: "application/x-roblox-model",
-        nativeVfx: { module: "RainFX", preset: "P001" },
-      },
-      {
-        kind: "model",
-        mime: "application/x-roblox-model",
-        nativeVfx: { module: "RainFX", preset: 12 },
-      },
-    ]);
+    expect(community.items).toMatchObject([{ kind: "image", mime: "image/png", name: "Rain 12" }]);
     expect(JSON.stringify(community.items)).not.toMatch(/intelfy|objectKey/i);
     const { id } = community.items[0]!;
     const file = await fetch(route + id + "?intent=import", { headers });
-    expect(file.headers.get("content-type")).toBe("application/x-roblox-model");
-    expect(Buffer.from(await file.arrayBuffer())).toEqual(model);
+    expect(file.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await file.arrayBuffer())).toEqual(sheet);
     const act = (action: string) =>
       fetch(route + "action", {
         method: "POST",
@@ -342,21 +324,21 @@ test(
       });
     expect((await act("report")).status).toBe(204);
     expect((await browse("review")).items).toMatchObject([
-      { id, sourceUrl: expect.stringContaining("/files/model") },
+      { id, sourceUrl: expect.stringContaining("/files/flipbook") },
     ]);
     expect((await act("reject")).status).toBe(204);
     await db
-      .prepare("UPDATE reference SET downloadAfter=0,modelId=NULL WHERE modelId=?")
+      .prepare("UPDATE reference SET downloadAfter=0,contributionId=NULL WHERE contributionId=?")
       .bind(id)
       .run();
     await refresh(db, bucket, 3601002, request);
-    expect(downloads).toBe(1);
+    expect(modelRequests).toBe(0);
     expect((await fetch(route + id + "?intent=import", { headers })).status).toBe(404);
-    expect((await browse("community")).items).toHaveLength(1);
+    expect((await browse("community")).items).toHaveLength(0);
     expect(
       await db
         .prepare(
-          "SELECT count(*) FROM reference WHERE contributionId IS NOT NULL AND modelId IS NOT NULL",
+          "SELECT count(*) FROM reference WHERE contributionId IS NOT NULL AND modelId IS NULL",
         )
         .first("count(*)"),
     ).toBe(1);

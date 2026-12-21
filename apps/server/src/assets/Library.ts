@@ -279,7 +279,6 @@ function open(
         generator: "community",
         communityId: item.id,
         ...(item.sourceUrl && { sourceUrl: item.sourceUrl }),
-        ...(item.nativeVfx && { nativeVfx: item.nativeVfx }),
         mime: item.mime,
         model: "Community",
         preview,

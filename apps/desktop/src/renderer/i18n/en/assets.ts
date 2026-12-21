@@ -167,9 +167,6 @@ export const assets = {
   vfxPreset: "Preset",
   vfxWarning:
     "This Roblox model can contain scripts. Inspect them before use. Rofoundry keeps the RBXM file in your project library without running it.",
-  inspectVfx: "Download RBXM for inspection",
-  vfxReview:
-    "I reviewed the model and its scripts and verified that creators have the right to reuse it.",
   requireModel: "Roblox uploads require an FBX model.",
   requireAudio: "Roblox uploads require an MP3 file.",
   favorite: (name: string, favorite: boolean) =>

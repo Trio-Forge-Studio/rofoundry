@@ -12,9 +12,8 @@ export function uploadKey(kind: string, mime: string, digest: string) {
   return `${kind}s/${digest}.${extension}`;
 }
 
-export function libraryKey(type: "thumbnail" | "flipbook" | "model", name: string, digest: string) {
-  const folder = type === "thumbnail" ? "thumbnails" : `vfx/${type}s`;
-  const extension = type === "model" ? "rbxm" : "png";
+export function libraryKey(type: "thumbnail" | "flipbook", name: string, digest: string) {
+  const folder = type === "thumbnail" ? "thumbnails" : "vfx/flipbooks";
   const slug = name
     .normalize("NFKD")
     .toLowerCase()
@@ -22,5 +21,5 @@ export function libraryKey(type: "thumbnail" | "flipbook" | "model", name: strin
     .replace(/[^a-z0-9]+/g, "-")
     .slice(0, 80)
     .replace(/^-|-$/g, "");
-  return `${folder}/${slug || type}--${digest}.${extension}`;
+  return `${folder}/${slug || type}--${digest}.png`;
 }

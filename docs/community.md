@@ -8,7 +8,7 @@ Open **Assets > Community** in a project. Browsing requires a signed-in, license
 
 ### Sources
 
-The [cloud catalog](cloud.md#reference-catalog-and-community-contributions) starts with verified thumbnail and VFX imports from Virality. Those imports receive automatic approval. Creators and agents search, rank and import them alongside approved community submissions. Moderators can see the original source URL when investigating reports.
+The [cloud catalog](cloud.md#reference-catalog-and-community-contributions) starts with verified thumbnail and VFX flipbook imports from Virality. Those imports receive automatic approval. Creators and agents search, rank and import them alongside approved community submissions. Moderators can see the original source URL when investigating reports.
 
 ### Using thumbnails and effects
 
@@ -18,9 +18,7 @@ Agents can use `community_search` with `kind=vfx` and `community_import` to plac
 
 Find thumbnail PNGs and VFX flipbooks under **Images**. A flipbook is a texture sheet that needs a particle emitter configured in the game. Importing a thumbnail leaves the Roblox game listing unchanged.
 
-For native effects, search **3D models** for `VFX model`. The library keeps the original `.rbxm` file, module name and preset. Different effects can use the same module. Agents use `community_search` with `kind=model` and receive `nativeVfx.module` and `nativeVfx.preset`. The preset may be a number or a string.
-
-RBXM files can contain scripts. The desktop shows the module and preset without executing the file. After importing a model into a project, use **Download** to save the RBXM for Roblox Studio. Inspect the scripts before running them. Importing into Rofoundry leaves Studio and Roblox unchanged.
+Agents can find flipbooks with `community_search` using `kind=image` and the search term `VFX flipbook`. Native Roblox models can contain scripts, so the importer skips them and Community blocks both previews and imports of RBXM files. Previously saved project copies remain on disk. Rofoundry does not run their scripts.
 
 ### Contributions and reference searches
 

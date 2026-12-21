@@ -27,9 +27,18 @@ test("the catalog upgrade approves only linked seed files and preserves moderati
       ('thumbnail','c','','',0,'rejected',NULL), ('thumbnail','d','','',0,'withdrawn',NULL);
   `);
   migrate("0005_virality");
-  expect(db.prepare("SELECT id,status FROM contribution ORDER BY id").all()).toEqual([
+  migrate("0006_vfx_gallery");
+  migrate("0007_withdraw_rbxm");
+  expect(
+    db
+      .prepare("SELECT count(*) AS total FROM contribution WHERE kind='vfx' AND status='approved'")
+      .get(),
+  ).toEqual({ total: 7 });
+  expect(
+    db.prepare("SELECT id,status FROM contribution WHERE kind <> 'vfx' ORDER BY id").all(),
+  ).toEqual([
     { id: "image", status: "approved" },
-    { id: "model", status: "approved" },
+    { id: "model", status: "withdrawn" },
     { id: "rejected", status: "rejected" },
     { id: "unlinked", status: "pending" },
     { id: "upload", status: "pending" },

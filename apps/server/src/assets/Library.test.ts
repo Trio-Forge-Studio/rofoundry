@@ -8,7 +8,7 @@ import {
   ThreadId,
   ThreadError,
   type Asset,
-  type CommunityItem,
+  CommunityItem,
 } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -117,20 +117,15 @@ it("keeps a single community copy per project through concurrent imports, accept
   expect(other.revisions[0]).toMatchObject({ status: "review", threadId });
 });
 
-it("rejects truncated Roblox models even with a matching digest", async () => {
-  const { store } = await setup();
-  const data = Buffer.from(
-    "3c726f626c6f782189ff0d0a1a0a000001000000010000000000000000000000494e5354",
-    "hex",
-  );
-  const item: CommunityItem = {
-    ...community(data),
-    kind: "model",
-    mime: "application/x-roblox-model",
-    nativeVfx: { module: "RainFX", preset: 12 },
-  };
-  await expect(run(store.importCommunity(item, data))).rejects.toBeInstanceOf(ThreadError);
-  expect(await run(store.list)).toEqual([]);
+it("rejects native Roblox models at the community metadata boundary", () => {
+  expect(
+    Schema.is(CommunityItem)({
+      ...community(),
+      kind: "model",
+      mime: "application/x-roblox-model",
+      nativeVfx: { module: "RainFX", preset: 12 },
+    }),
+  ).toBe(false);
 });
 
 it("rejects unapproved, damaged, and mislabeled files before saving", async () => {

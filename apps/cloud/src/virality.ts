@@ -1,7 +1,6 @@
 import { referenceKinds } from "@rofoundry/contracts/cloud";
 import { Schema } from "effect";
 import { libraryKey } from "./assetKeys.ts";
-import { NativeVfx, rbxmMime, isRbxmContainer } from "@rofoundry/contracts/community";
 
 const origin = "https://intelfy.co";
 const pageSize = 50;
@@ -118,65 +117,46 @@ type Source = {
   url: string;
   title: string;
   tags: string;
-  contributionId: string | null;
-  modelId: string | null;
 };
 const batch = { thumbnail: 2, vfx: 3 };
 const assetFile = Schema.Struct({
   url: text,
   sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
-  filename: Schema.optionalKey(text),
 });
 const vfxDetail = Schema.Struct({
   id: Schema.Int,
   assets: Schema.Struct({
     flipbook: Schema.optionalKey(assetFile),
-    model: Schema.optionalKey(assetFile),
   }),
-  native3d: Schema.optionalKey(Schema.NullOr(NativeVfx)),
-  roblox: Schema.optionalKey(Schema.Unknown),
 });
-type File = {
+type ImageFile = {
   url: string;
-  label: "Thumbnail" | "VFX model" | "VFX flipbook";
+  label: "Thumbnail" | "VFX flipbook";
   hash?: string;
-  nativeVfx?: NativeVfx;
 };
 
-async function resolveFiles(
+async function resolveImage(
   kind: Kind,
   source: Source,
   get: (url: string) => Promise<Response>,
-): Promise<File[]> {
+): Promise<ImageFile | undefined> {
   const { url } = source;
   if (kind === "thumbnail") {
     if (!url.startsWith(origin + "/library/images/") && !url.startsWith("https://tr.rbxcdn.com/"))
       throw new Error("Invalid thumbnail path");
-    return [{ url, label: "Thumbnail" }];
+    return { url, label: "Thumbnail" };
   }
   const id = /^https:\/\/intelfy\.co\/api\/vfx\/v1\/effects\/(\d+)$/.exec(url)?.[1];
   if (!id) throw new Error("Invalid VFX source");
   const effect = Schema.decodeUnknownSync(vfxDetail)(await (await get(url)).json());
   if (effect.id !== Number(id)) throw new Error("Unexpected VFX identity");
-  const { model, flipbook } = effect.assets;
-  const files: File[] = [];
-  if (model && !source.modelId) {
-    const nativeVfx = effect.native3d ?? Schema.decodeUnknownSync(NativeVfx)(effect.roblox);
-    if (
-      preview(model.url) !== url + "/files/model" ||
-      (model.filename && model.filename !== nativeVfx.module + ".rbxm")
-    )
-      throw new Error("Unexpected VFX model");
-    files.push({ url: preview(model.url), label: "VFX model", hash: model.sha256, nativeVfx });
-  }
-  if (flipbook && !source.contributionId) {
-    if (preview(flipbook.url) !== url + "/files/flipbook") throw new Error("Unexpected flipbook");
-    files.push({ url: preview(flipbook.url), label: "VFX flipbook", hash: flipbook.sha256 });
-  }
-  return files;
+  const { flipbook } = effect.assets;
+  if (!flipbook) return undefined;
+  if (preview(flipbook.url) !== url + "/files/flipbook") throw new Error("Unexpected flipbook");
+  return { url: preview(flipbook.url), label: "VFX flipbook", hash: flipbook.sha256 };
 }
 
-async function download(response: Response, model: boolean): Promise<Uint8Array<ArrayBuffer>> {
+async function download(response: Response): Promise<Uint8Array<ArrayBuffer>> {
   const limit = 32 * 1024 * 1024;
   if (!response.body || Number(response.headers.get("content-length")) > limit)
     throw new Error("Invalid asset length");
@@ -188,11 +168,7 @@ async function download(response: Response, model: boolean): Promise<Uint8Array<
     parts.push(chunk);
   }
   const data = Buffer.concat(parts);
-  if (
-    model
-      ? !isRbxmContainer(data)
-      : !data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))
-  )
+  if (!data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")))
     throw new Error("Unexpected asset format");
   return data;
 }
@@ -200,14 +176,11 @@ async function download(response: Response, model: boolean): Promise<Uint8Array<
 async function storeFile(
   db: Catalog,
   bucket: Bucket,
-  file: File,
+  file: ImageFile,
   name: string,
   get: (url: string) => Promise<Response>,
 ) {
-  const model = !!file.nativeVfx;
-  const kind = model ? "model" : "image";
-  const mime = model ? rbxmMime : "image/png";
-  const load = () => get(file.url).then((response) => download(response, model));
+  const load = () => get(file.url).then(download);
   const hash = async (data: Uint8Array<ArrayBuffer>) =>
     Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
   let digest: string;
@@ -220,20 +193,15 @@ async function storeFile(
   }
   const existing = await db
     .prepare(
-      "SELECT objectKey FROM contribution WHERE sha256=? AND sourceUrl IS NOT NULL AND objectKey IS NOT NULL LIMIT 1",
+      "SELECT objectKey FROM contribution WHERE sha256=? AND kind='image' AND mime='image/png' AND sourceUrl IS NOT NULL AND objectKey IS NOT NULL LIMIT 1",
     )
     .bind(digest)
     .first<string>("objectKey");
   const key =
-    existing ??
-    libraryKey(
-      model ? "model" : file.label === "Thumbnail" ? "thumbnail" : "flipbook",
-      file.nativeVfx?.module ?? name,
-      digest,
-    );
+    existing ?? libraryKey(file.label === "Thumbnail" ? "thumbnail" : "flipbook", name, digest);
   if (existing) {
     const cached = await bucket.head(key);
-    if (cached) return { digest, bytes: cached.size, kind, mime, key };
+    if (cached) return { digest, bytes: cached.size, key };
   }
   if (!data) {
     data = await load();
@@ -241,10 +209,10 @@ async function storeFile(
   }
   await bucket.put(key, data, {
     onlyIf: { etagDoesNotMatch: "*" },
-    customMetadata: { kind, mime },
-    httpMetadata: { contentType: mime },
+    customMetadata: { kind: "image", mime: "image/png" },
+    httpMetadata: { contentType: "image/png" },
   });
-  return { digest, bytes: data.length, kind, mime, key };
+  return { digest, bytes: data.length, key };
 }
 
 async function ingest(
@@ -255,53 +223,38 @@ async function ingest(
   now: number,
   get: (url: string) => Promise<Response>,
 ) {
-  const files = await resolveFiles(kind, source, get);
-  await Array.fromAsync(files, async (file) => {
-    const name = source.title.replace(/\s+/g, " ").trim().slice(0, 96).trim() || file.label;
-    const stored = await storeFile(db, bucket, file, name, get);
-    const native = file.nativeVfx;
-    const owner = native ? "intelfy:effect:" + source.url.split("/").at(-1) : "intelfy:public";
-    const tags = [file.label, ...(native ? [native.module, native.preset] : []), source.tags]
-      .join(" ")
-      .slice(0, 240);
-    const column = native ? "modelId" : "contributionId";
-    await db.batch([
-      db
-        .prepare(
-          "INSERT INTO contribution (id,owner,sha256,kind,mime,bytes,createdAt,name,tags,searchable,sourceUrl,nativeVfx,objectKey,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'approved') ON CONFLICT(owner,sha256) DO NOTHING",
-        )
-        .bind(
-          crypto.randomUUID(),
-          owner,
-          stored.digest,
-          stored.kind,
-          stored.mime,
-          stored.bytes,
-          new Date(now).toISOString(),
-          name,
-          tags,
-          (name + " " + tags).toLowerCase(),
-          file.url,
-          native ? JSON.stringify(native) : null,
-          stored.key,
-        ),
-      db
-        .prepare(
-          "UPDATE reference SET " +
-            column +
-            "=(SELECT id FROM contribution WHERE owner=? AND sha256=?) WHERE kind=? AND url=?",
-        )
-        .bind(owner, stored.digest, kind, source.url),
-    ]);
-  });
-  await db
-    .prepare("UPDATE reference SET downloadAfter=? WHERE kind=? AND url=?")
-    .bind(
-      files.length || source.contributionId || source.modelId ? null : now + week,
-      kind,
-      source.url,
-    )
-    .run();
+  const file = await resolveImage(kind, source, get);
+  if (!file) {
+    await db
+      .prepare("UPDATE reference SET downloadAfter=? WHERE kind=? AND url=?")
+      .bind(now + week, kind, source.url)
+      .run();
+    return;
+  }
+  const name = source.title.replace(/\s+/g, " ").trim().slice(0, 96).trim() || file.label;
+  const stored = await storeFile(db, bucket, file, name, get);
+  const tags = [file.label, source.tags].join(" ").slice(0, 240);
+  await db.batch([
+    db
+      .prepare(`INSERT INTO contribution (id,owner,sha256,kind,mime,bytes,createdAt,name,tags,searchable,sourceUrl,objectKey,status)
+      VALUES (?,'intelfy:public',?,'image','image/png',?,?,?,?,?,?,?,'approved') ON CONFLICT(owner,sha256) DO NOTHING`)
+      .bind(
+        crypto.randomUUID(),
+        stored.digest,
+        stored.bytes,
+        new Date(now).toISOString(),
+        name,
+        tags,
+        (name + " " + tags).toLowerCase(),
+        file.url,
+        stored.key,
+      ),
+    db
+      .prepare(`UPDATE reference SET downloadAfter=NULL,
+      contributionId=(SELECT id FROM contribution WHERE owner='intelfy:public' AND sha256=?)
+      WHERE kind=? AND url=?`)
+      .bind(stored.digest, kind, source.url),
+  ]);
 }
 
 async function update(db: Catalog, kind: Kind, now: number, request: RequestPage, bucket: Bucket) {
@@ -333,7 +286,7 @@ async function update(db: Catalog, kind: Kind, now: number, request: RequestPage
   await sync(db, kind, now, get);
   const { results } = await db
     .prepare(
-      "SELECT url,title,tags,contributionId,modelId FROM reference WHERE kind=? AND downloadAfter<=? ORDER BY downloadAfter, contributionId IS NULL, url LIMIT ?",
+      "SELECT url,title,tags FROM reference WHERE kind=? AND contributionId IS NULL AND downloadAfter<=? ORDER BY downloadAfter, url LIMIT ?",
     )
     .bind(kind, now, batch[kind])
     .all<Source>();

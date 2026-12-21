@@ -4,13 +4,12 @@ import {
   type CommunityPage,
   CommunityQuery,
   communityPath,
-  NativeVfx,
   rbxmMime,
 } from "@rofoundry/contracts/community";
 import { Schema } from "effect";
 import type { CatalogEnv } from "./catalog.ts";
 
-const decodeNative = Schema.decodeUnknownSync(Schema.fromJsonString(NativeVfx));
+const available = `c.mime <> '${rbxmMime}' AND c.nativeVfx IS NULL`;
 
 const pageSize = 12;
 const reported = `EXISTS (SELECT 1 FROM community_activity
@@ -18,25 +17,23 @@ const reported = `EXISTS (SELECT 1 FROM community_activity
 const reviewable = `(c.status='pending' OR (c.status='approved' AND ${reported}))`;
 
 const selectItem = `SELECT c.id, c.kind, c.mime, c.sha256, c.bytes, c.name, c.tags, c.createdAt, c.status,
-  c.sourceUrl, c.nativeVfx, c.owner=?1 AS mine, a.favorite,
+  c.sourceUrl, c.owner=?1 AS mine, a.favorite,
   CASE WHEN ?2 THEN ${reported} ELSE a.reported END AS reported,
   (SELECT count(*) FROM community_activity WHERE contributionId=c.id AND used=1) AS uses`;
 const fromItem = `FROM contribution c
   LEFT JOIN community_activity a ON a.contributionId=c.id AND a.account=?1`;
 
-type Row = Omit<CommunityItem, "mine" | "favorite" | "reported" | "sourceUrl" | "nativeVfx"> & {
-  nativeVfx: string | null;
+type Row = Omit<CommunityItem, "mine" | "favorite" | "reported" | "sourceUrl"> & {
   sourceUrl: string | null;
   mine: number;
   favorite: number | null;
   reported: number | null;
 };
 
-function item({ sourceUrl, nativeVfx, ...row }: Row, review = false): CommunityItem {
+function item({ sourceUrl, ...row }: Row, review = false): CommunityItem {
   return {
     ...row,
     ...(review && sourceUrl && { sourceUrl }),
-    ...(nativeVfx && { nativeVfx: decodeNative(nativeVfx) }),
     mine: !!row.mine,
     favorite: !!row.favorite,
     reported: !!row.reported,
@@ -55,7 +52,7 @@ async function browse(db: D1Database, user: string, canReview: boolean, query: C
   const { results } = await db
     .prepare(
       `${selectItem} ${fromItem}
-     WHERE ${where} AND (?3='all' OR c.kind=?3) AND instr(c.searchable,?4)>0
+     WHERE ${available} AND ${where} AND (?3='all' OR c.kind=?3) AND instr(c.searchable,?4)>0
        AND (?7 OR c.kind <> 'vfx')
      ORDER BY ${popular} c.createdAt DESC, c.id LIMIT ?5 OFFSET ?6`,
     )
@@ -120,7 +117,7 @@ async function act(db: D1Database, user: string, canReview: boolean, input: Comm
       const [result] = await db.batch([
         db
           .prepare(`UPDATE contribution AS c SET ${decision}, reviewer=?, reviewedAt=?
-          WHERE c.id=? AND c.owner<>? AND ${reviewable}`)
+          WHERE ${available} AND c.id=? AND c.owner<>? AND ${reviewable}`)
           .bind(...fields, user, new Date().toISOString(), id, user),
         db
           .prepare(`UPDATE community_activity SET reported=0 WHERE contributionId=?
@@ -143,7 +140,7 @@ async function file(
   importing: boolean,
 ) {
   const row = await env.CATALOG.prepare(
-    `${selectItem}, c.owner, c.objectKey, c.vfxDocument, a.used ${fromItem} WHERE c.id=?3
+    `${selectItem}, c.owner, c.objectKey, c.vfxDocument, a.used ${fromItem} WHERE c.id=?3 AND ${available}
      AND (c.status='approved' OR (?4 AND (c.owner=?1 OR (?2 AND c.status='pending'))))`,
   )
     .bind(user, Number(canReview), id, Number(!importing))
@@ -157,12 +154,11 @@ async function file(
     >();
   if (!row) return new Response(null, { status: 404 });
   const { owner, objectKey, vfxDocument, used, ...metadata } = row;
-  const legacyOwner = metadata.mime === rbxmMime ? "intelfy:models" : owner;
   const data =
     vfxDocument !== null
       ? { body: vfxDocument, size: new TextEncoder().encode(vfxDocument).byteLength }
       : await env.CONTRIBUTIONS.get(
-          objectKey ?? `pending/${encodeURIComponent(legacyOwner)}/${metadata.sha256}`,
+          objectKey ?? `pending/${encodeURIComponent(owner)}/${metadata.sha256}`,
         );
   if (!data || data.size !== metadata.bytes) return new Response(null, { status: 404 });
   if (importing) {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CommunityItem, decodeVfx, isRbxmContainer, rbxmMime, vfxMime } from "@rofoundry/contracts";
+import { CommunityItem, decodeVfx, vfxMime } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
 import { isMp3 } from "./Audio.ts";
@@ -77,7 +77,6 @@ function inspect(item: CommunityItem, data: Buffer) {
       if (item.mime === "audio/wav" && isWav(data)) return undefined;
     }
     if (item.kind === "model") {
-      if (item.mime === rbxmMime && item.nativeVfx && isRbxmContainer(data)) return undefined;
       if (item.mime === "model/gltf-binary" && isEmbeddedGlb(data)) return undefined;
       if (
         item.mime === "model/fbx" &&
