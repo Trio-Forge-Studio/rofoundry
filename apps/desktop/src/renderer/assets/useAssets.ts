@@ -79,7 +79,8 @@ export function useAssets(projectId: ProjectId) {
         importWorktree: async (id: string, threadId: ThreadId, kind: WorktreeKind) =>
           run(rpc().communityImportWorktree({ projectId, id, threadId, kind })),
       },
-      file: async (sampleId: string) => run(rpc().assetFile({ projectId, sampleId })),
+      file: async (sampleId: string, signal?: AbortSignal) =>
+        run(rpc().assetFile({ projectId, sampleId }), signal),
       upload: async (
         asset: Asset,
         creatorType: "user" | "group",

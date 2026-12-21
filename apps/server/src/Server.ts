@@ -149,15 +149,17 @@ export const layer = (
         listRigs: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => RigFiles.list(folder))),
         listStories: ({ threadId }) =>
-          verified(threadId).pipe(Effect.flatMap(({ folder }) => Stories.list(folder))),
-        storyBundle: ({ threadId, story, rebuild }) =>
+          verified(threadId).pipe(Effect.flatMap(({ folder }) => stories.catalog(folder))),
+        storyBundle: ({ threadId, story, rebuild, cachedRevision }) =>
           Stream.unwrap(
             verified(threadId).pipe(
-              Effect.flatMap((thread) => stories.open(thread, story, rebuild)),
+              Effect.flatMap((thread) => stories.open(thread, story, rebuild, cachedRevision)),
             ),
           ),
-        storyThumbnail: ({ threadId, story }) =>
-          verified(threadId).pipe(Effect.flatMap((thread) => stories.thumbnail(thread, story))),
+        storyThumbnail: ({ threadId, story, catalogRevision, force }) =>
+          verified(threadId).pipe(
+            Effect.flatMap((thread) => stories.thumbnail(thread, story, catalogRevision, force)),
+          ),
         watchThread: ({ threadId, initialHistoryOnly }) => {
           const updates = threads.watchThread({ threadId });
           if (!initialHistoryOnly) return updates;

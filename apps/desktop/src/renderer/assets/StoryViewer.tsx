@@ -21,7 +21,8 @@ import {
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { runtime, Session } from "../atoms.ts";
 import { draftMessage } from "../drafts.ts";
-import { mountStory } from "../storyPlayer.ts";
+import { keepSurface, mountStory, takeSurface } from "../storyPlayer.ts";
+import { storyThumbnail, type Story } from "./storyCache.ts";
 import {
   hits,
   pick,
@@ -64,7 +65,25 @@ const storySource = (threadId: ThreadId, story: string, rebuild: boolean) =>
   runtime
     .atom(
       Stream.unwrap(
-        Session.useSync(({ client }) => client.storyBundle({ threadId, story, rebuild })),
+        Session.useSync(({ client }) => {
+          const cached = takeSurface(threadId, story);
+          return client
+            .storyBundle({
+              threadId,
+              story,
+              rebuild,
+              ...(cached && !rebuild && { cachedRevision: cached.revision }),
+            })
+            .pipe(
+              Stream.map((bundle) => ({
+                id: bundle.id,
+                revision: bundle.revision,
+                threadId,
+                story,
+                canvas: !bundle.id && cached ? cached.canvas : document.createElement("canvas"),
+              })),
+            );
+        }),
       ),
     )
     .pipe(Atom.setIdleTTL(0));
@@ -103,20 +122,20 @@ export default function StoryViewer(props: Props) {
           {t.projects.rebuild}
         </button>
       </div>
-      {AsyncResult.isSuccess(result) ? (
-        <Preview
-          key={revision}
-          bundle={result.value}
-          pins={pins}
-          setPins={setPins}
-          toDraft={toDraft}
-        />
-      ) : failure ? (
+      {failure ? (
         <p role="alert" className="story-status">
           {failure instanceof Error ? failure.message : t.projects.storyError}
         </p>
       ) : (
-        <Loading>{t.projects.preparingStory}</Loading>
+        <Preview
+          key={revision}
+          bundle={AsyncResult.isSuccess(result) ? result.value : undefined}
+          threadId={threadId}
+          story={story}
+          pins={pins}
+          setPins={setPins}
+          toDraft={toDraft}
+        />
       )}
     </section>
   );
@@ -124,17 +143,22 @@ export default function StoryViewer(props: Props) {
 
 function Preview({
   bundle,
+  threadId,
+  story,
   pins,
   setPins,
   toDraft,
-}: {
-  bundle: StoryBundle;
+}: Story & {
+  bundle: (StoryBundle & Story & { canvas: HTMLCanvasElement }) | undefined;
   pins: readonly StoryComment[];
   setPins: (pins: readonly StoryComment[]) => void;
   toDraft: (current?: StoryComment) => void;
 }) {
   const t = useMessages();
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const ready = useRef(false);
+  const thumbnail = useAtomValue(storyThumbnail(threadId, story));
+
   const [session, setSession] = useState<SessionState>({ kind: "loading" });
   const [device, setDevice] = useState<Device>("Desktop");
   const [zoom, setZoom] = useState("Fit");
@@ -146,6 +170,10 @@ function Preview({
   const { width, height, icon: DeviceIcon } = viewport;
   const playing = session.kind === "play";
   const commenting = session.kind === "comment";
+  const poster =
+    session.kind === "loading" && device === "Desktop"
+      ? AsyncResult.getOrElse(thumbnail, () => undefined)
+      : undefined;
   const selection = commenting ? session.selection : undefined;
   const target = selection?.target;
   const highlight = hover ?? target;
@@ -153,18 +181,24 @@ function Preview({
     selection && note.trim() ? { selection, viewport, controls, message: note.trim() } : undefined;
 
   useEffect(() => {
-    const view = canvas.current;
-    if (!view) return undefined;
+    if (!bundle || !container.current) return undefined;
+    const view = bundle.canvas;
+    container.current.append(view);
+    ready.current = false;
     const abort = new AbortController();
     let player: Player | undefined;
     const fail = (message: string) => {
-      if (!abort.signal.aborted) setSession({ kind: "error", message });
+      if (!abort.signal.aborted) {
+        ready.current = false;
+        setSession({ kind: "error", message });
+      }
     };
-    async function start(element: HTMLCanvasElement) {
+    async function start(element: HTMLCanvasElement, source: StoryBundle) {
       try {
-        player = await mountStory(element, bundle, viewport, overrides, fail, abort.signal);
+        player = await mountStory(element, source, viewport, overrides, fail, abort.signal);
         if (abort.signal.aborted) player.dispose();
         else {
+          ready.current = true;
           setControls(overrides.length ? overrides : player.controls);
           setSession({ kind: "play", player });
         }
@@ -174,12 +208,27 @@ function Preview({
         );
       }
     }
-    void start(view);
+    void start(view, bundle);
     return () => {
       abort.abort();
       player?.dispose();
+      view.remove();
     };
   }, [bundle, viewport, overrides]);
+
+  useEffect(() => {
+    if (!bundle) return undefined;
+    return () => {
+      if (ready.current) keepSurface(bundle);
+    };
+  }, [bundle]);
+
+  useEffect(() => {
+    if (!bundle) return;
+    bundle.canvas.setAttribute("aria-label", t.projects.storyPreview);
+    bundle.canvas.setAttribute("data-ready", String(playing || commenting));
+    bundle.canvas.setAttribute("tabindex", playing ? "0" : "-1");
+  }, [bundle, playing, commenting, t]);
 
   function inspect() {
     if (!playing) return;
@@ -273,7 +322,11 @@ function Preview({
           </div>
         </div>
         <div className="story-stage">
-          {session.kind === "loading" && <Loading>{t.projects.startingPreview}</Loading>}
+          {session.kind === "loading" && (
+            <div className={poster ? "story-loading-poster" : undefined}>
+              <Loading>{bundle ? t.projects.startingPreview : t.projects.preparingStory}</Loading>
+            </div>
+          )}
           {session.kind === "error" && (
             <p role="alert" className="story-status">
               {session.message}
@@ -287,16 +340,11 @@ function Preview({
                   ? "min(100cqw, " + (100 * width) / height + "cqh)"
                   : (width * Number(zoom)) / 100,
               aspectRatio: width + "/" + height,
-              visibility: playing || commenting ? "visible" : "hidden",
+              visibility: playing || commenting || poster ? "visible" : "hidden",
             }}
           >
-            <canvas
-              key={bundle.id}
-              ref={canvas}
-              aria-label={t.projects.storyPreview}
-              data-ready={playing || commenting}
-              tabIndex={playing ? 0 : -1}
-            />
+            <div ref={container} hidden={!playing && !commenting} />
+            {poster && <img alt="" src={poster} />}
             {commenting && (
               <div
                 className="story-picker"

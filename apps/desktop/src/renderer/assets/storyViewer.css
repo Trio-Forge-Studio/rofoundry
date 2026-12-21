@@ -62,6 +62,7 @@
     0 0 0 1px var(--color-line),
     0 4px 16px rgb(0 0 0 / 8%);
 }
+.story-frame img,
 .story-frame canvas,
 .story-picker {
   position: absolute;
@@ -191,6 +192,14 @@
   inset: 0;
   width: fit-content;
   height: fit-content;
+}
+.story-stage .story-loading-poster .story-status {
+  inset: auto auto 8px 8px;
+  z-index: 1;
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  padding: 6px 10px;
 }
 @media (max-width: 760px) {
   .story-layout {

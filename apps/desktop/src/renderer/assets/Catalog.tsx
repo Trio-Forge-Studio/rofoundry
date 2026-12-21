@@ -44,6 +44,7 @@ import type { AssetsApi } from "./useAssets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { NativeVfxInfo } from "./NativeVfxInfo.tsx";
 import { ModelPreview } from "./ModelPreview.tsx";
+import { AssetThumbnail } from "./AssetThumbnail.tsx";
 import { Select } from "../ui/select.tsx";
 import { OriginalImage } from "./OriginalImage.tsx";
 
@@ -63,13 +64,14 @@ function RevisionStatus({ status }: { status: AssetRevision["status"] }) {
   );
 }
 
-function Preview({ revision }: { revision: AssetRevision }) {
+function Preview({ revision, file }: { revision: AssetRevision; file: AssetsApi["file"] }) {
   const Icon = kindIcons[revision.kind];
-  return revision.preview.startsWith("data:image/png;base64,") ? (
-    <img alt="" src={revision.preview} decoding="async" loading="lazy" />
-  ) : (
-    <Icon className="m5-preview-placeholder" aria-hidden="true" />
-  );
+  if (revision.preview.startsWith("data:image/png;base64,"))
+    return <img alt="" src={revision.preview} decoding="async" loading="lazy" />;
+  const fallback = <Icon className="m5-preview-placeholder" aria-hidden="true" />;
+  if (revision.mime === "model/fbx" || revision.mime === "model/gltf-binary")
+    return <AssetThumbnail key={revision.id} asset={revision} file={file} fallback={fallback} />;
+  return fallback;
 }
 
 function Favorite({
@@ -338,7 +340,7 @@ export function Catalog({
                     aria-label={t.assets.open(asset.name)}
                   >
                     <span className="m5-catalog-cover" data-kind={asset.kind}>
-                      <Preview revision={revision} />
+                      <Preview revision={revision} file={api.file} />
                     </span>
                     <span className="m5-catalog-card-title">
                       <Icon size={13} />
@@ -441,7 +443,7 @@ function UploadDialog({
       >
         <div className="m5-upload-preview">
           <span className="m5-catalog-cover" data-kind={asset.kind}>
-            <Preview revision={revision} />
+            <Preview revision={revision} file={api.file} />
           </span>
           <div>
             <strong>

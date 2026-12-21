@@ -1,6 +1,14 @@
 import * as Schema from "effect/Schema";
 
-export const StoryBundle = Schema.Struct({ id: Schema.String });
+export const StoryCatalog = Schema.Struct({
+  stories: Schema.Array(Schema.String),
+  revision: Schema.String,
+});
+// A matching revision can remount the already loaded host without serving any files.
+export const StoryBundle = Schema.Struct({
+  id: Schema.NullOr(Schema.String),
+  revision: Schema.String,
+});
 export type StoryBundle = typeof StoryBundle.Type;
 export const StoryControl = Schema.Struct({
   path: Schema.Array(Schema.String),

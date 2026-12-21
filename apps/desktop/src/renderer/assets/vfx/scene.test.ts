@@ -2,7 +2,7 @@ import { decodeVfx, exampleVfx, vfxGuideExample } from "@rofoundry/contracts";
 import { PerspectiveCamera, Vector3 } from "three";
 import { expect, it } from "vitest";
 import { layerMesh, visibleParticles } from "./geometry.ts";
-import { effectBounds } from "./scene.ts";
+import { effectBounds, thumbnailFrame } from "./scene.ts";
 
 const particles = exampleVfx.layers.find((l) => l.kind === "particles")!;
 const beam = exampleVfx.layers.find((l) => l.kind === "beam")!;
@@ -13,6 +13,14 @@ const point = {
   size: 2,
   rotation: 0,
 } as const;
+
+it("captures a short burst even when it ends before the middle of its layer", () => {
+  const frame = thumbnailFrame({
+    ...exampleVfx,
+    layers: [{ ...particles, start: 2, end: 3, burst: 2, rate: 0, lifetime: [0.02, 0.02] }],
+  });
+  expect(frame[0]).toHaveLength(2);
+});
 
 it("accepts both the agent guide and bundled demo through the strict file decoder", () => {
   for (const effect of [exampleVfx, vfxGuideExample]) {
