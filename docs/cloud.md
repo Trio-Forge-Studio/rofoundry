@@ -181,6 +181,8 @@ Better Auth's Stripe plugin documents subscriptions only. Do not use it for the 
 
 ## Reference catalog and community contributions
 
+Only production provisions the catalog database, private contributions bucket, asset rate limits and scheduled importer. Staging, pull request previews and personal deployments return 404 for asset routes. The local test harness uses isolated Miniflare bindings to exercise those routes without a Cloudflare subscription.
+
 A separate production Worker runs every five minutes with access to the catalog D1 database and the private R2 bucket. It discovers one page of VFX and samples up to 100 thumbnail links for one genre. Each source has its own checkpoint. After a pass finishes, discovery pauses for a week while downloads continue. The Worker respects HTTP retry dates across runs.
 
 Each run processes up to three effects and two thumbnail PNGs. One search and three sets of detail, model and flipbook requests fit within [Intelfy's VFX request budget](https://github.com/Intelfy-Co/virality-skills/blob/main/skills/intelfy-vfx/references/api.md). The Worker checks both VFX file digests against Intelfy's published SHA-256 values and checks the [RBXM container structure](https://dom.rojo.space/binary.html) without executing scripts. It stores a shared model once per digest while keeping separate entries for each preset.

@@ -34,7 +34,7 @@ import { resetPassword, verifyEmail } from "./templates.ts";
 import { postTelemetry, type TelemetryEnv } from "./telemetry.ts";
 import { catalogApi, type CatalogEnv } from "./catalog.ts";
 
-interface Env extends EmailEnv, TelemetryEnv, BillingEnv, LicenseEnv, CatalogEnv {
+interface AccountEnv extends EmailEnv, TelemetryEnv, BillingEnv, LicenseEnv {
   BASE_URL: string;
   SITE_URL: string;
   TURNSTILE_SITE_KEY: string;
@@ -42,6 +42,8 @@ interface Env extends EmailEnv, TelemetryEnv, BillingEnv, LicenseEnv, CatalogEnv
   BETTER_AUTH_SECRET: string;
   AUTH_RATE_LIMIT: RateLimit;
 }
+
+type Env = AccountEnv & (CatalogEnv | { CATALOG?: never });
 
 // The endpoints that check a password or send an email. Cloudflare counts their requests per
 // visitor address in every isolate. Better Auth's own limiter counts in one isolate's memory.
@@ -192,6 +194,7 @@ export default {
       pathname === referencePath ||
       pathname.startsWith(communityPath + "/")
     ) {
+      if (!env.CATALOG) return new Response(null, { status: 404 });
       const authorization = request.headers.get("authorization") ?? "";
       const session = await auth.api.getSession({ headers: new Headers({ authorization }) });
       if (!session) return new Response(null, { status: 401 });

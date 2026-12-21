@@ -97,6 +97,31 @@ const billingBindings = Effect.fnUntraced(function* (stage: string, baseUrl: str
   return { STRIPE_SECRET_KEY: key, ...(yield* stripeCatalog(baseUrl)) };
 });
 
+const communityBindings = Effect.fnUntraced(function* (stage: string) {
+  if (stage !== "prod") return {};
+  const CATALOG = yield* Cloudflare.D1.Database("Catalog", {
+    name: `rofoundry-catalog-${stage}`,
+    migrations: "./catalog",
+  });
+  const CONTRIBUTIONS = yield* Cloudflare.R2.Bucket("Contributions", {
+    name: `rofoundry-contributions-${stage}`,
+  });
+  yield* Cloudflare.Worker("References", {
+    name: `rofoundry-references-${stage}`,
+    main: "./src/virality.ts",
+    compatibility,
+    workersDev: false,
+    crons: ["*/5 * * * *"],
+    env: { CATALOG, CONTRIBUTIONS },
+  });
+  return {
+    CATALOG,
+    CONTRIBUTIONS,
+    ASSET_RATE_LIMIT: Cloudflare.RateLimit("ASSET_RATE_LIMIT", assetRateLimit),
+    PREVIEW_RATE_LIMIT: Cloudflare.RateLimit("PREVIEW_RATE_LIMIT", previewRateLimit),
+  };
+});
+
 // Without LICENSE_SIGNING_KEY a stage issues no license, and a hub built to need one stays locked.
 const licenseBindings = Effect.gen(function* () {
   const key = yield* Config.Redacted("LICENSE_SIGNING_KEY").pipe(Config.withDefault(undefined));
@@ -138,23 +163,6 @@ export default Alchemy.Stack(
       name: databaseName(stage),
       migrations,
     });
-    const CATALOG = yield* Cloudflare.D1.Database("Catalog", {
-      name: `rofoundry-catalog-${stage}`,
-      migrations: "./catalog",
-    });
-    const CONTRIBUTIONS = yield* Cloudflare.R2.Bucket("Contributions", {
-      name: `rofoundry-contributions-${stage}`,
-    });
-    if (stage === "prod") {
-      yield* Cloudflare.Worker("References", {
-        name: `rofoundry-references-${stage}`,
-        main: "./src/virality.ts",
-        compatibility,
-        workersDev: false,
-        crons: ["*/5 * * * *"],
-        env: { CATALOG, CONTRIBUTIONS },
-      });
-    }
     // The release workflow writes installers and update feeds here, and every build reads them
     // on the downloads host. The bucket outlives the stack so installed builds keep updating.
     if (stage === "prod") {
@@ -190,10 +198,7 @@ export default Alchemy.Stack(
         ...(yield* licenseBindings),
         EMAIL_PROVIDER: provider,
         DB,
-        CATALOG,
-        CONTRIBUTIONS,
-        ASSET_RATE_LIMIT: Cloudflare.RateLimit("ASSET_RATE_LIMIT", assetRateLimit),
-        PREVIEW_RATE_LIMIT: Cloudflare.RateLimit("PREVIEW_RATE_LIMIT", previewRateLimit),
+        ...(yield* communityBindings(stage)),
         TELEMETRY_RATE_LIMIT: Cloudflare.RateLimit("TELEMETRY_RATE_LIMIT", telemetryRateLimit),
         AUTH_RATE_LIMIT: Cloudflare.RateLimit("AUTH_RATE_LIMIT", authRateLimit),
       },
