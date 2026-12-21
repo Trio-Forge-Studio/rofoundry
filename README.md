@@ -153,7 +153,7 @@ Search for a feature and press Enter to jump to it. Drag the background to pan, 
 
 The automated release check uses a real starter build and simulated Roblox responses. Publishing a real game requires both human approvals.
 
-[AGENTS.md](AGENTS.md) lists the build, test and smoke commands.
+The scripts in [package.json](package.json) are the build, test and smoke commands. Run them with `vp run <name>`.
 
 After `vp run build`, run `vp run smoke --wsl=Debian` to switch to Debian in Settings, migrate a seeded Linux database and open its saved thread. The check runs offscreen and removes its temporary Linux profile on exit. Replace `Debian` with your distribution name.
 
@@ -191,7 +191,7 @@ The [Windows release workflow](.github/workflows/release.yml) publishes from `ma
 
 ## Contributing
 
-Rofoundry takes no outside pull requests and no outside issues. The agents that work on it follow [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+Rofoundry takes no outside pull requests and no outside issues. The agents that work on it follow [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -7,7 +7,6 @@ This file is for the coding agents that work on Rofoundry for Hezaerd. If anyone
 ## Rules for a pull request
 
 - **Fix one problem.** Put a cleanup, a refactor or a second fix in a pull request of its own.
-- **Follow [AGENTS.md](AGENTS.md).** Read all of it before you change code.
 - **Show that it works.** Name each command that you ran and what it printed. If you could not run a check, say which check and why. For a change that a person sees, attach a screenshot, with any Roblox account name cut out.
 - **Keep private data out.** Never commit a secret, a token, personal data or a Studio screenshot.
 - **Write a plain title.** Use a conventional commit title in plain language, such as `feat(hub): list the projects`. `vp install` sets up a `commit-msg` hook that checks the title with commitlint. Fill in every section of the [pull request template](.github/pull_request_template.md).
