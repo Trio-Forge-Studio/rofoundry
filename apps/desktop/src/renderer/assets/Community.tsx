@@ -1,4 +1,4 @@
-import { rbxmMime, vfxMime } from "@rofoundry/contracts";
+import { vfxMime } from "@rofoundry/contracts";
 import type {
   CommunityAction,
   CommunityItem,
@@ -23,8 +23,7 @@ import { Modal } from "../Dialogs.tsx";
 import { useMessages } from "../i18n/runtime.ts";
 import { Select } from "../ui/select.tsx";
 import { AudioPlayer } from "./AudioPlayer.tsx";
-import { NativeVfxInfo } from "./NativeVfxInfo.tsx";
-import { formats, kindIcons, downloadFile } from "./catalogModel.ts";
+import { formats, kindIcons } from "./catalogModel.ts";
 import { ModelPreview } from "./ModelPreview.tsx";
 import type { AssetsApi } from "./useAssets.ts";
 
@@ -357,13 +356,11 @@ export function CommunityDetail({
     asset.revisions.some((revision) => revision.communityId === id),
   );
   const { file, action, add } = api.community;
-  async function run(input: CommunityAction | "add" | "inspect") {
+  async function run(input: CommunityAction | "add") {
     setBusy(true);
     setError("");
     try {
-      if (input === "inspect") {
-        if (item.nativeVfx) downloadFile(await file(id), item.nativeVfx.module + ".rbxm");
-      } else if (input === "add") {
+      if (input === "add") {
         if (item.kind === "vfx") {
           if (target && vfxTarget)
             vfxTarget.open(target, await api.community.importVfx(id, target));
@@ -393,8 +390,6 @@ export function CommunityDetail({
           <Suspense fallback={<p role="status">{t.loading}</p>}>
             <CommunityVfx id={id} file={file} />
           </Suspense>
-        ) : item.mime === rbxmMime ? (
-          <NativeVfxInfo asset={item} />
         ) : item.kind === "sound" ? (
           <AudioPlayer
             sample={{ ...item, kind: item.kind, generator: "community" }}
@@ -483,21 +478,11 @@ export function CommunityDetail({
                     checked={verified}
                     onChange={(event) => setVerified(event.target.checked)}
                   />
-                  {item.mime === rbxmMime ? t.vfxReview : c.rights}
+                  {c.rights}
                 </label>
               </fieldset>
             )}
             {review && mine && <p>{c.own}</p>}
-            {moderate && item.mime === rbxmMime && (
-              <button
-                className="secondary"
-                type="button"
-                disabled={busy}
-                onClick={() => void run("inspect")}
-              >
-                {t.inspectVfx}
-              </button>
-            )}
             {approved &&
               !review &&
               item.kind === "vfx" &&
@@ -514,7 +499,7 @@ export function CommunityDetail({
               ) : (
                 <p>{t.vfx.noWorktree}</p>
               ))}
-            {approved && !review && !existing && item.kind !== "vfx" && item.mime !== rbxmMime && (
+            {approved && !review && !existing && item.kind !== "vfx" && (
               <p className="text-xs text-muted">{c.destination(projectName)}</p>
             )}
             <div className="m5-upload-actions">

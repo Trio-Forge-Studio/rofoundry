@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { AssetId, AssetMime, AssetName, AssetSample } from "./assets.ts";
+import { AssetId, CommunityMime, AssetName, AssetSample } from "./assets.ts";
 export * from "./rbxm.ts";
 
 export const communityPath = "/v1/assets/community";
@@ -8,12 +8,11 @@ export const CommunityStatus = Schema.Literals(["pending", "approved", "rejected
 export const CommunityItem = Schema.Struct({
   id: AssetId,
   sourceUrl: AssetSample.fields.sourceUrl,
-  nativeVfx: AssetSample.fields.nativeVfx,
   kind: CommunityKind,
   name: AssetName,
   tags: Schema.String.check(Schema.isMaxLength(240)),
   bytes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 32 * 1024 * 1024 })),
-  mime: AssetMime,
+  mime: CommunityMime,
   sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   createdAt: Schema.String,
   status: CommunityStatus,

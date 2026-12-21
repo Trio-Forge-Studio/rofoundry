@@ -276,7 +276,7 @@ if (import.meta.main) {
         (
           await db
             .prepare(
-              "SELECT r.kind, c.mime, c.status, count(*) AS files, sum(c.bytes) AS bytes FROM contribution c JOIN reference r ON c.id IN (r.contributionId, r.modelId) WHERE c.status <> 'withdrawn' GROUP BY r.kind, c.mime, c.status",
+              "SELECT r.kind, c.mime, c.status, count(*) AS files, sum(c.bytes) AS bytes FROM contribution c JOIN reference r ON c.id = r.contributionId WHERE c.status <> 'withdrawn' GROUP BY r.kind, c.mime, c.status",
             )
             .all()
         ).results,

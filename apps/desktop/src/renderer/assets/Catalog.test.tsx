@@ -229,19 +229,12 @@ function communityDetail(fields: Partial<CommunityItem>, review = false, service
   );
 }
 
-it("shows native VFX metadata, warns about scripts and downloads the original RBXM", () => {
+it("preserves the script warning for existing project RBXM files", () => {
   const fields = {
     kind: "model",
     mime: "application/x-roblox-model",
     nativeVfx: { module: "RainFX", preset: "P001" },
   } as const;
-  const admin = communityDetail({ ...fields, status: "pending" }, true);
-  expect(admin).toContain("Download RBXM for inspection");
-  expect(admin).toContain("model and its scripts");
-  expect(admin).not.toContain("Add to project");
-  const publicItem = communityDetail(fields);
-  expect(publicItem).not.toContain("Download RBXM for inspection");
-  expect(publicItem).toContain("Add to project");
   const saved = revision({ ...fields, generator: "community", status: "accepted" });
   const html = detail(asset(saved), null);
   expect(html).toContain("RainFX.rbxm");
