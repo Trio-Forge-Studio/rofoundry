@@ -579,7 +579,7 @@ function RevisionInfo({
           <dt>{t.assets.created}</dt>
           <dd>{created}</dd>
         </div>
-        {!imported && (
+        {!imported && revision.generator !== "import" && (
           <div>
             <dt>{t.assets.seed}</dt>
             <dd>{revision.seed}</dd>
@@ -594,7 +594,7 @@ function RevisionInfo({
       </dl>
       {!imported && (
         <div className="m5-revision-prompt">
-          <h4>{t.assets.prompt}</h4>
+          <h4>{revision.generator === "import" ? t.workspace.importName : t.assets.prompt}</h4>
           <p>{revision.prompt}</p>
         </div>
       )}
@@ -607,7 +607,10 @@ function RevisionInfo({
           <MessagesSquare size={15} /> {t.assets.sourceThread} <ArrowUpRight size={13} />
         </button>
       ) : (
-        !imported && <div className="m5-revision-author">{t.assets.createdByYou}</div>
+        !imported &&
+        revision.generator !== "import" && (
+          <div className="m5-revision-author">{t.assets.createdByYou}</div>
+        )
       )}
       <div className="m5-revision-actions">
         <button
@@ -690,6 +693,9 @@ export function AssetDetail({
 }) {
   const t = useMessages();
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(asset.name);
+  const [saving, setSaving] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -702,9 +708,63 @@ export function AssetDetail({
         <div className="m5-asset-detail-title">
           <span>{t.assets.kinds[asset.kind]}</span>
           <ChevronRight size={14} />
-          <h2 className="m5-catalog-truncate" ref={heading} tabIndex={-1}>
-            {asset.name}
-          </h2>
+          {editing ? (
+            <form
+              className="flex flex-1 items-center gap-2"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!name.trim() || saving) return;
+                setSaving(true);
+                setError("");
+                try {
+                  await api.rename(asset.id, name.trim());
+                  setEditing(false);
+                } catch (cause) {
+                  setError(message(cause, t.assets.operationFailed));
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              <input
+                autoFocus
+                aria-label={t.workspace.renameItem}
+                maxLength={96}
+                required
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setEditing(false);
+                }}
+              />
+              <button className="primary" disabled={!name.trim() || saving}>
+                {t.workspace.saveItem}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={saving}
+                onClick={() => setEditing(false)}
+              >
+                {t.workspace.cancel}
+              </button>
+            </form>
+          ) : (
+            <>
+              <h2 className="m5-catalog-truncate" ref={heading} tabIndex={-1}>
+                {asset.name}
+              </h2>
+              <button
+                className="secondary"
+                onClick={() => {
+                  setName(asset.name);
+                  setEditing(true);
+                }}
+              >
+                {t.workspace.renameItem}
+              </button>
+            </>
+          )}
           <Favorite asset={asset} api={api} onError={setError} />
         </div>
         {error && (

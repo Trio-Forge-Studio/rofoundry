@@ -1,3 +1,5 @@
+import * as NodePath from "node:path";
+import * as NodeFS from "node:fs/promises";
 import {
   AssetUploadInput,
   ApiKeySettings,
@@ -32,6 +34,7 @@ import {
   LIST_WSL,
   SWITCH_ENGINE,
   BOOTSTRAP,
+  REVEAL_FOLDER,
   CHOOSE_FOLDER,
   CHOOSE_ATTACHED_FOLDERS,
   ACCEPT_PUBLICATION,
@@ -272,12 +275,21 @@ const run = (
             captionOverlay(color),
           );
         });
+        Electron.ipcMain.handle(REVEAL_FOLDER, async (event, path: unknown) => {
+          if (
+            !mainWindow.isTrustedSender(event) ||
+            typeof path !== "string" ||
+            !NodePath.isAbsolute(path)
+          )
+            return false;
+          const info = await NodeFS.stat(path).catch(() => undefined);
+          return !!info?.isDirectory() && !(await Electron.shell.openPath(path));
+        });
         Electron.ipcMain.handle(CHOOSE_FOLDER, async (event) => {
           if (!mainWindow.isTrustedSender(event)) return undefined;
           const owner = Electron.BrowserWindow.fromWebContents(event.sender);
           if (!owner) return undefined;
           const result = await Electron.dialog.showOpenDialog(owner, {
-            title: "Choose the parent folder for your game",
             properties: ["openDirectory", "createDirectory"],
           });
           return result.canceled ? undefined : result.filePaths[0];
@@ -308,6 +320,7 @@ const run = (
           Electron.ipcMain.removeHandler(CONNECT_ELEVENLABS);
           Electron.ipcMain.removeHandler(SET_BADGE);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);
+          Electron.ipcMain.removeHandler(REVEAL_FOLDER);
           Electron.ipcMain.removeHandler(CHOOSE_FOLDER);
           Electron.ipcMain.removeHandler(CHOOSE_ATTACHED_FOLDERS);
         }),

@@ -31,7 +31,16 @@ function output(input: Input, model: string, bytes: Buffer, raster: Raster): Out
     .replace(/[<>:"/\\|?*\p{Cc}]/gu, " ")
     .trim()
     .replace(/\s+/gu, " ");
-  const name = Array.from(label).slice(0, 40).join("").trimEnd().replace(/\.+$/u, "").trimEnd();
+  const prefix = Array.from(label).slice(0, 40).join("");
+  const boundary = prefix.lastIndexOf(" ");
+  const name = (
+    boundary > 0 && label.length > prefix.length && label[prefix.length] !== " "
+      ? prefix.slice(0, boundary)
+      : prefix
+  )
+    .trimEnd()
+    .replace(/\.+$/u, "")
+    .trimEnd();
   return {
     bytes,
     mime: "image/png",

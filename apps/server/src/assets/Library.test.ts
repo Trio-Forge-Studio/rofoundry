@@ -62,6 +62,29 @@ async function setup() {
 }
 
 const png = encodePng({ width: 1, height: 1, pixels: Uint8Array.of(1, 2, 3, 255) });
+it("imports a local PNG privately and keeps the renamed draft and original bytes after restart", async () => {
+  const { store, restart, projectId, propose, contribute } = await setup();
+  const input = {
+    filename: "Original.png",
+    name: "Original",
+    kind: "image" as const,
+    data: png.toString("base64"),
+  };
+  await expect(run(store.importImage({ ...input, data: "YWJj" }))).rejects.toThrow(/valid PNG/);
+  const asset = await run(store.importImage(input));
+  expect(asset.revisions[0]).toMatchObject({ status: "draft", generator: "import" });
+  await run(store.renameAsset(asset.id, "New name"));
+  const next = restart().forProject(projectId);
+  const [saved] = await run(next.list);
+  expect(saved?.name).toBe("New name");
+  expect(saved?.revisions[0].prompt).toBe("Original.png");
+  expect(saved?.revisions[0].name).toBe("New name");
+  expect((await run(next.file(asset.revisions[0].id))).data).toEqual(input.data);
+  await run(next.accept(propose(saved!), true));
+  expect(contribute).not.toHaveBeenCalled();
+  await run(next.upload(propose(saved!)));
+});
+
 function community(data: Buffer = png): CommunityItem {
   return {
     id: randomUUID(),

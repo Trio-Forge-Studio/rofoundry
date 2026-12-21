@@ -6,6 +6,7 @@ export const RESTART_UPDATE = "rofoundry:restart-update";
 export const LIST_WSL = "rofoundry:list-wsl";
 export const SWITCH_ENGINE = "rofoundry:switch-engine";
 export const BOOTSTRAP = "rofoundry:bootstrap";
+export const REVEAL_FOLDER = "rofoundry:reveal-folder";
 export const CHOOSE_FOLDER = "rofoundry:choose-folder";
 export const CHOOSE_ATTACHED_FOLDERS = "rofoundry:choose-attached-folders";
 export const ACCEPT_PUBLICATION = "rofoundry:accept-publication";

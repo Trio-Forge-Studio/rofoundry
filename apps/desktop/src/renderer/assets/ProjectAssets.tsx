@@ -1,51 +1,25 @@
 import { useMessages } from "../i18n/runtime.ts";
 import { Tabs } from "@base-ui/react/tabs";
-import { useAtom } from "@effect/atom-react";
-import type { Asset, Project, ProjectId, Thread, ThreadId } from "@rofoundry/contracts";
+import { creatorState } from "./creatorState.ts";
+import { useAtomValue, useAtom } from "@effect/atom-react";
+import { ThreadError } from "@rofoundry/contracts";
+import type { Asset, Project, Thread, ThreadId } from "@rofoundry/contracts";
 import { projectViews, type ProjectView } from "../projectViews.tsx";
-import type { CreatorStart } from "./creatorState.ts";
-import * as Atom from "effect/reactivity/Atom";
+import { catalogView } from "./catalogView.ts";
 import { ArrowLeft, GitBranch, Plus } from "lucide-react";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode, useState, useRef } from "react";
 import { Select } from "../ui/select.tsx";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import { Community } from "./Community.tsx";
 import { Creator } from "./Creator.tsx";
-import { emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
+import { emptyFilters, filterAssets } from "./catalogModel.ts";
 import { useAssets } from "./useAssets.ts";
 import "./catalog.css";
 
 const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
 const StoryViewer = lazy(() => import("./StoryViewer.tsx"));
 const VfxViewer = lazy(() => import("./vfx/VfxViewer.tsx"));
-
-type CatalogView = {
-  filters: CatalogFilters;
-  layout: "grid" | "list";
-  selection:
-    | { id: string; version: number | null }
-    | { threadId: ThreadId; story: string }
-    | { community: true }
-    | null;
-  worktree: ThreadId | null;
-  importedVfx?: { threadId: ThreadId; file: string };
-  start: CreatorStart | null;
-  nonce: number;
-  notice: string | number;
-};
-
-const catalogView = Atom.family((_id: ProjectId) =>
-  Atom.make<CatalogView>({
-    filters: emptyFilters,
-    layout: "grid",
-    selection: null,
-    worktree: null,
-    start: null,
-    nonce: 0,
-    notice: "",
-  }).pipe(Atom.keepAlive),
-);
 
 export function ProjectAssets({
   project,
@@ -68,6 +42,11 @@ export function ProjectAssets({
 }) {
   const t = useMessages();
   const api = useAssets(project.id);
+  const [importError, setImportError] = useState("");
+  const [importing, setImporting] = useState(false);
+  const pngInput = useRef<HTMLInputElement>(null);
+  const sessions = useAtomValue(creatorState(project.id), (state) => state.sessions);
+  const unsaved = Object.entries(sessions).filter(([, s]) => s?.kept.length);
   const [catalog, setCatalog] = useAtom(catalogView(project.id));
   const { filters, layout, selection, start, notice } = catalog;
   const community = selection && "community" in selection;
@@ -100,8 +79,9 @@ export function ProjectAssets({
     }));
   }
 
-  function create(asset?: Asset) {
+  function create(asset?: Asset, resumeKind?: Asset["kind"]) {
     const kind =
+      resumeKind ??
       asset?.kind ??
       (filters.kind === "all" || filters.kind === "ui" || filters.kind === "vfx"
         ? "thumbnail"
@@ -198,6 +178,58 @@ export function ProjectAssets({
               />
             </>
           )}
+          {view === "assets" && !creating && !ui && !vfx && !community && !selected && (
+            <>
+              <input
+                hidden
+                type="file"
+                ref={pngInput}
+                accept=".png,image/png"
+                onChange={async (event) => {
+                  const chosen = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!chosen) return;
+                  setImportError("");
+                  setImporting(true);
+                  try {
+                    const item = await api.importImage(
+                      chosen,
+                      filters.kind === "icon"
+                        ? "icon"
+                        : filters.kind === "thumbnail"
+                          ? "thumbnail"
+                          : "image",
+                      chosen.name
+                        .replace(/\.png$/i, "")
+                        .trim()
+                        .slice(0, 96)
+                        .trim() || "PNG",
+                    );
+                    showCatalog([item]);
+                  } catch (error) {
+                    setImportError(
+                      error instanceof ThreadError && error.operation === "importImage"
+                        ? t.workspace.pngHint
+                        : error instanceof Error
+                          ? error.message
+                          : t.assets.operationFailed,
+                    );
+                  } finally {
+                    setImporting(false);
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="secondary"
+                title={t.workspace.pngHint}
+                disabled={importing}
+                onClick={() => pngInput.current?.click()}
+              >
+                {t.workspace.importPng}
+              </button>
+            </>
+          )}
           {view === "assets" && !creating && !ui && !vfx && !community && (
             <button
               type="button"
@@ -212,6 +244,26 @@ export function ProjectAssets({
         </div>
       </header>
       <Tabs.Panel value="assets" keepMounted className="m5-assets-panel">
+        {!creating &&
+          !selection &&
+          unsaved.map(([key, s]) => {
+            const sample = s?.kept[0];
+            if (!sample) return null;
+            const previous = api.assets.find(
+              (asset) => key === asset.id + ":" + asset.revisions[0].version,
+            );
+            return (
+              <button key={key} className="row px-4" onClick={() => create(previous, sample.kind)}>
+                {t.workspace.resumeBatch} · {t.assets.kinds[sample.kind]} ({s?.kept.length})
+              </button>
+            );
+          })}
+        {!creating && !selection && importError && (
+          <div role="alert" className="m5-catalog-error">
+            {importError}
+            <button onClick={() => setImportError("")}>{t.workspace.dismiss}</button>
+          </div>
+        )}
         {view === "assets" &&
           !creating &&
           (community ? (

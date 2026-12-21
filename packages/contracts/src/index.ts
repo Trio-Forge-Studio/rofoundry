@@ -22,6 +22,7 @@ import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
   Asset,
   AssetId,
+  AssetName,
   AssetRequest,
   AssetRef,
   AssetSample,
@@ -120,6 +121,18 @@ export const ProjectSettings = Schema.Struct({
 });
 export type ProjectSettings = typeof ProjectSettings.Type;
 
+export function validGameName(input: string) {
+  const name = input.trim();
+  return (
+    name.length > 0 &&
+    name.length <= projectNameLimit &&
+    !/[<>:"/\\|?*\p{Cc}]|[.]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/iu.test(name)
+  );
+}
+
+export const SetupStep = Schema.Literals(["checking", "copying", "installing", "committing"]);
+export type SetupStep = typeof SetupStep.Type;
+
 export const NewProject = Schema.Struct({
   name: Schema.String,
   parentFolder: Schema.String,
@@ -128,6 +141,9 @@ export type NewProject = typeof NewProject.Type;
 
 export class ProjectError extends Schema.TaggedError<ProjectError>()("ProjectError", {
   reason: Schema.String,
+  field: Schema.optionalKey(
+    Schema.Literals(["name", "folder", "existing", "repository", "different", "readonly", "copy"]),
+  ),
 }) {
   override get message() {
     return this.reason;
@@ -349,6 +365,7 @@ const ConversationUpdate = Schema.Struct({
 
 export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError", {
   reason: Schema.String,
+  operation: Schema.optionalKey(Schema.Literals(["checkout", "importImage"])),
 }) {
   override get message() {
     return this.reason;
@@ -552,6 +569,21 @@ export const Hub = RpcGroup.make(
     success: Schema.Array(AssetSample),
     error: ThreadError,
   }),
+  Rpc.make("importImage", {
+    payload: {
+      ...project,
+      name: AssetName,
+      filename: Schema.NonEmptyString.check(Schema.isTrimmed(), Schema.isMaxLength(255)),
+      data: Schema.String.check(Schema.isMaxLength(12 * 1024 * 1024)),
+      kind: Schema.Literals(["image", "icon", "thumbnail"]),
+    },
+    success: Asset,
+    error: ThreadError,
+  }),
+  Rpc.make("renameAsset", {
+    payload: { ...project, assetId: AssetId, name: AssetName },
+    error: ThreadError,
+  }),
   Rpc.make("saveAssets", {
     payload: {
       ...project,
@@ -706,7 +738,23 @@ export const Hub = RpcGroup.make(
   Rpc.make("serverInfo", { success: ServerInfo }),
   Rpc.make("telemetrySetting", { success: Schema.Boolean }),
   Rpc.make("setTelemetry", { payload: { enabled: Schema.Boolean }, error: TelemetryError }),
-  Rpc.make("createProject", { payload: NewProject, success: Project, error: ProjectError }),
+  Rpc.make("openFolder", {
+    payload: { folder: Schema.NonEmptyString, replace: Schema.optionalKey(ProjectId) },
+    success: Project,
+    error: ProjectError,
+  }),
+  Rpc.make("projectAvailable", { payload: project, success: Schema.Boolean, error: ThreadError }),
+  Rpc.make("searchThreads", {
+    payload: { ...project, query: Schema.NonEmptyString },
+    success: Schema.Array(Schema.Struct({ id: ThreadId, snippet: Schema.String })),
+    error: ThreadError,
+  }),
+  Rpc.make("createProject", {
+    payload: NewProject,
+    stream: true,
+    success: Schema.Union([SetupStep, Project]),
+    error: ProjectError,
+  }),
   Rpc.make("updateProject", {
     payload: { ...project, settings: ProjectSettings },
     error: ProjectError,

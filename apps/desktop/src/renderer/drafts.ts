@@ -52,6 +52,9 @@ const Panels = Schema.Struct({
 });
 export type Panels = typeof Panels.Type;
 const layoutKey = (id: ProjectId) => `mosaic-v1:${id}`;
+export const starterDismissed = Atom.family((id: ProjectId) =>
+  workspaceValue("starter-dismissed:" + id, Schema.Boolean),
+);
 export const projectPanels = Atom.family((id: ProjectId) =>
   workspaceValue(layoutKey(id), Panels, false).pipe(Atom.keepAlive),
 );

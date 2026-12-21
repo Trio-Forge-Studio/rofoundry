@@ -9,6 +9,7 @@ export const assets = {
     music: "Music",
   },
   generators: {
+    import: "Imported file",
     community: "Community",
     local: "Local preset",
     chatgpt: "GPT Image · ChatGPT plan",
@@ -305,7 +306,7 @@ export const assets = {
   keyError: "Could not read the API key settings.",
   addKey: "Add a key in Settings → Connectors or set an override in Settings → Projects.",
   plan: "Uses your ChatGPT plan through Codex. Plan limits apply. No API key fallback.",
-  keptVariations: "Kept variations",
+  keptVariations: "Unsaved selections",
   closeKept: "Close kept panel",
   keepHint: "Use Keep to shortlist a variation.",
   removeKept: "Remove from Kept",

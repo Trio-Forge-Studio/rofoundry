@@ -269,7 +269,7 @@ export function ThreadTools({
         }
         disabled={busy || AsyncResult.isInitial(review)}
         onClick={() => {
-          if (!status) onError(t.historyError);
+          if (!status) onError(messages.workspace.reviewError);
           else setPublishing(true);
         }}
       >

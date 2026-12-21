@@ -4,8 +4,17 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 import * as Stream from "effect/Stream";
 
+import * as Option from "effect/Option";
 import type { Connection, Endpoint } from "./ipc.ts";
-import { type Conversation, Hub, rpcUrl, SpeechRpcs } from "./index.ts";
+import {
+  type Conversation,
+  type NewProject,
+  type SetupStep,
+  ProjectError,
+  Hub,
+  rpcUrl,
+  SpeechRpcs,
+} from "./index.ts";
 
 const protocol = (connection: Endpoint) =>
   RpcClient.layerProtocolSocket().pipe(
@@ -50,6 +59,24 @@ export const connect = Effect.fn("Hub.connect")(function* (connection: Connectio
     );
   return {
     ...client,
+    createProject: (input: NewProject, report?: (step: SetupStep) => void) =>
+      client.createProject(input).pipe(
+        Stream.tap((value) =>
+          Effect.sync(() => {
+            if (typeof value === "string") report?.(value);
+          }),
+        ),
+        Stream.runLast,
+        Effect.flatMap((last) =>
+          Option.isSome(last) && typeof last.value !== "string"
+            ? Effect.succeed(last.value)
+            : Effect.fail(
+                new ProjectError({
+                  reason: "Project setup stopped before the game was registered.",
+                }),
+              ),
+        ),
+      ),
     watchThread,
     watchSpeech: speech.watchSpeech,
     downloadSpeechModel: speech.downloadSpeechModel,

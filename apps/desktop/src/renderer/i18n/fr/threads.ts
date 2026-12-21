@@ -72,7 +72,7 @@ export const threads = {
   },
   lastPublished: (target: string, version: number) =>
     "Dernière publication en " + target + " · v" + version,
-  publish: "Publier",
+  publish: "Examiner la publication",
   closeStudio: "Fermer Studio",
   openingStudio: "Ouverture de Studio…",
   openStudio: "Ouvrir Studio",

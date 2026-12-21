@@ -53,11 +53,13 @@ export function FeatureMap({
   name,
   map,
   t,
+  actions,
   minScale = 0,
 }: {
   name: string;
   map: GameMap;
   t: Pick<Messages, "projects" | "tag">;
+  actions?: readonly { label: string; run: (name: string) => void }[] | undefined;
   /** The smallest scale the map opens at, so that a narrow map keeps its nodes large enough. */
   minScale?: number;
 }) {
@@ -160,8 +162,7 @@ export function FeatureMap({
     setSelection(node.id);
     setHover(undefined);
     setQuery("");
-    const showAll = fitScale(296) >= 0.72;
-    setView(showAll ? undefined : { x: -node.x - 148, y: -node.y, scale: 1 });
+    setView(undefined);
   }
   function zoom(factor: number, point: Point = { x: 0, y: 0 }) {
     setView(zoomAt(camera, point, Math.min(3, Math.max(Math.min(fit, 0.35), scale * factor))));
@@ -372,6 +373,19 @@ export function FeatureMap({
           </header>
           {selected.kind === "feature" && <h2>{selected.name}</h2>}
           {selected.description && <p>{selected.description}</p>}
+          {actions && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {actions.map((action) => (
+                <button
+                  key={action.label}
+                  className="secondary"
+                  onClick={() => action.run(selected.name)}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          )}
           {[
             {
               title: t.projects.features,

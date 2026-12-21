@@ -178,6 +178,14 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
   const keepDisabled = (sample: AssetSample) => pending === "save" || (atLimit && !isKept(sample));
   const batch = batches.findIndex((group) => group.results.some(({ id }) => id === selected?.id));
 
+  const [example, setExample] = useState<{ key: string; text: string }>();
+  const [undo, setUndo] = useState<{ key: string; before: string; after: string }>();
+  function insertExample(text: string) {
+    setUndo({ key, before: prompt, after: text });
+    edit({ prompt: text });
+    setExample(undefined);
+    field.current?.focus();
+  }
   const stage = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const trayToggle = useRef<HTMLButtonElement>(null);
@@ -412,14 +420,31 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 key={title}
                 className="creator-button"
                 onClick={() => {
-                  edit({ prompt: text });
-                  field.current?.focus();
+                  if (prompt.trim()) setExample({ key, text });
+                  else insertExample(text);
                 }}
               >
                 {t.assets.suggestions[title]}
               </button>
             ))}
           </div>
+          {example?.key === key && (
+            <div>
+              <button className="secondary" onClick={() => insertExample(example.text)}>
+                {t.workspace.replaceText}
+              </button>
+              <button
+                className="secondary"
+                disabled={prompt.length + example.text.length >= 2000}
+                onClick={() => insertExample(prompt + "\n" + example.text)}
+              >
+                {t.workspace.appendText}
+              </button>
+              <button className="secondary" onClick={() => setExample(undefined)}>
+                {t.workspace.cancel}
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -541,10 +566,10 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                     aria-controls={trayId}
                     onClick={() => setTray(!tray)}
                   >
-                    <PanelRight size={15} /> {t.assets.kept}{" "}
+                    <PanelRight size={15} /> {kept.length ? t.assets.keptVariations : t.assets.kept}{" "}
                     <span className="creator-count">{kept.length}</span>
                   </button>
-                  {!tray && kept.length > 0 && saveButton}
+                  {board && !tray && kept.length > 0 && saveButton}
                 </>
               )}
             </div>
@@ -754,6 +779,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                     saved={session.saved.includes(selected.id)}
                   />
                 )}
+                {!tray && kept.length > 0 && saveButton}
               </div>
               {variations.length > 1 && (
                 <div
@@ -806,6 +832,19 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
           >
             <div className="creator-prompt-label">
               <strong>{t.assets.promptFor(t.assets.kinds[kind])}</strong>
+              {undo?.key === key && undo.after === prompt && (
+                <button
+                  type="button"
+                  className="creator-button"
+                  onClick={() => {
+                    edit({ prompt: undo.before });
+                    setUndo(undefined);
+                    field.current?.focus();
+                  }}
+                >
+                  {t.workspace.undoAction}
+                </button>
+              )}
               {!audio && (
                 <span>
                   {kind === "model" ? "FBX" : kind === "thumbnail" ? "16:9 · PNG" : t.assets.square}
@@ -822,6 +861,18 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
               maxLength={2000}
               onChange={(event) => edit({ prompt: event.target.value })}
               onKeyDown={(event) => {
+                if (
+                  undo?.key === key &&
+                  undo.after === prompt &&
+                  (event.ctrlKey || event.metaKey) &&
+                  event.key.toLowerCase() === "z" &&
+                  !event.shiftKey
+                ) {
+                  event.preventDefault();
+                  edit({ prompt: undo.before });
+                  setUndo(undefined);
+                  return;
+                }
                 if (
                   event.key === "Enter" &&
                   (event.ctrlKey || event.metaKey) &&
@@ -942,7 +993,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
           >
             <div className="creator-trayhead">
               <Bookmark size={15} />
-              <h2>{t.assets.kept}</h2>
+              <h2>{t.assets.keptVariations}</h2>
               <span className="creator-count">{kept.length}</span>
               <div className="creator-grow" />
               <button

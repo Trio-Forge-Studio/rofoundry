@@ -40,7 +40,7 @@
     align-items: center;
     gap: inherit;
     min-width: 0;
-    max-width: max(16px, 100cqi - 320px - 3rem);
+    max-width: max(88px, 100cqi - 320px - 3rem);
   }
   & button::after {
     content: "";
@@ -402,7 +402,12 @@
     display: none;
   }
   .model-control button {
-    max-width: max(16px, 100cqi - 288px);
+    max-width: max(88px, 100cqi - 288px);
+  }
+}
+@container (max-width:470px) {
+  .model-control .effort-meter > span:first-child {
+    display: none;
   }
 }
 @container (max-width:390px) {
@@ -410,7 +415,14 @@
     display: none;
   }
   .model-control button {
-    max-width: max(16px, 100cqi - 222px);
+    max-width: max(88px, 100cqi - 154px);
+  }
+  .model-control .effort-meter,
+  .model-control > svg {
+    display: none;
+  }
+  .model-control button span {
+    text-overflow: ellipsis;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

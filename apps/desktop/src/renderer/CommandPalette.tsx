@@ -1,6 +1,12 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
+import { threadsAtom } from "./atoms.ts";
+import { displayThreads, threadPreferences, historyMode } from "./threadPreferences.ts";
+import { projectPanels, openPanel, type DraftKey } from "./drafts.ts";
+import { registry } from "./i18n/runtime.ts";
+import { catalogView } from "./assets/catalogView.ts";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useAtom } from "@effect/atom-react";
 import type { Project, ProjectId } from "@rofoundry/contracts";
 import {
@@ -28,6 +34,7 @@ import { Backdrop } from "./ui/backdrop.tsx";
 
 type Command = {
   project?: Project;
+  threadId?: string;
   current?: boolean;
   label: string;
   icon: ReactNode;
@@ -142,10 +149,47 @@ export default function CommandPalette({
     },
     { label: t.navigation, items: navigation },
   ];
-  if (active)
-    groups.push({
+  const m = useMessages();
+  if (active) {
+    const projectId = active.project.id;
+    const result = registry.get(threadsAtom(projectId));
+    const options = registry.get(threadPreferences(projectId)) ?? {};
+    const threads = displayThreads(AsyncResult.isSuccess(result) ? result.value : [], options);
+    function show(key: DraftKey) {
+      registry.update(projectPanels(projectId), (state) => state && openPanel(state, key));
+      active?.switchView("agents");
+    }
+    groups.unshift({
       label: t.currentProject,
       items: [
+        {
+          label: m.workspace.newThread,
+          icon: <Plus size={16} />,
+          run: () => show(`draft:${projectId}:${crypto.randomUUID()}`),
+        },
+        ...(["history", "memory"] as const).map((mode) => ({
+          label: m.threads[mode],
+          icon: <Search size={16} />,
+          run: () => {
+            registry.set(historyMode(projectId), mode);
+            active.switchView("agents");
+          },
+        })),
+        {
+          label: m.projects.createAsset,
+          icon: <Plus size={16} />,
+          run: () => {
+            registry.update(catalogView(projectId), (state) => ({
+              ...state,
+              nonce: state.nonce + 1,
+              start: { kind: "thumbnail" as const, nonce: state.nonce + 1 },
+              selection: null,
+              notice: "",
+              filters: { ...state.filters, kind: "all" as const },
+            }));
+            active.switchView("assets");
+          },
+        },
         ...projectViews.map(({ id, icon }) => ({
           label: views[id].label,
           keywords: views[id].keywords,
@@ -163,6 +207,19 @@ export default function CommandPalette({
         },
       ],
     });
+    if (query.trim())
+      groups.push({
+        label: m.threads.discussions,
+        items: threads
+          .filter((thread) => !options[thread.id]?.archived)
+          .map((thread) => ({
+            label: thread.title,
+            threadId: thread.id,
+            icon: <ChevronRight size={16} />,
+            run: () => show(thread.id),
+          })),
+      });
+  }
   if (!calculation && projects.length) {
     const matches = query.trim() ? projects : projects.slice(-5);
     groups.push({
@@ -248,7 +305,7 @@ export default function CommandPalette({
                       <Autocomplete.Collection>
                         {(item: Command) => (
                           <Autocomplete.Item
-                            key={item.project?.id ?? item.label}
+                            key={item.project?.id ?? item.threadId ?? item.label}
                             title={item.project?.folder}
                             value={item}
                             onClick={"example" in item ? () => example(item.example) : item.run}

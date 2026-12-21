@@ -16,6 +16,15 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
+it("ends a generated title at a word boundary", async () => {
+  const image = await localImage({
+    kind: "icon",
+    prompt: "A tropical island with bright turquoise waterfalls cascading into the ocean",
+    seed,
+  });
+  expect(image.name).toBe("A tropical island with bright turquoise");
+});
+
 it("decodes opaque 8-bit RGB rows with an Up filter on the second row", () => {
   const rgb = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGPgEpHTMLJhYmRkZGJiAgAIJQDemX4bXgAAAABJRU5ErkJggg==",

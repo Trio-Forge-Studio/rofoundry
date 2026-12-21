@@ -10,6 +10,7 @@ export const assets = {
     music: "Musique",
   },
   generators: {
+    import: "Fichier importé",
     community: "Communauté",
     local: "Préréglage local",
     chatgpt: "GPT Image · Abonnement ChatGPT",
@@ -313,7 +314,7 @@ export const assets = {
   addKey:
     "Ajoutez une clé dans Paramètres → Connecteurs ou définissez une clé propre au projet dans Paramètres → Projets.",
   plan: "Codex utilise votre abonnement ChatGPT dans les limites de votre forfait. Aucune clé API ne prend le relais.",
-  keptVariations: "Variantes retenues",
+  keptVariations: "Sélection non enregistrée",
   closeKept: "Fermer le panneau de sélection",
   keepHint: "Cliquez sur Retenir pour ajouter une variante à la sélection.",
   removeKept: "Retirer de la sélection",

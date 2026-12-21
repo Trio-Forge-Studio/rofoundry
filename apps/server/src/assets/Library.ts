@@ -22,6 +22,7 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { problem } from "../threads/Conversation.ts";
+import { decodePng, imagePreview } from "./ImagePng.ts";
 import { communityPreview } from "./CommunityFile.ts";
 import type { agentCatalog } from "../providers/Providers.ts";
 import type { generate } from "./Providers.ts";
@@ -300,6 +301,61 @@ function open(
       return asset;
     });
 
+  const importImage = ({
+    filename,
+    name,
+    kind,
+    data,
+  }: {
+    filename: string;
+    name: string;
+    kind: "image" | "icon" | "thumbnail";
+    data: string;
+  }) =>
+    change(async (assets) => {
+      const raw = Buffer.from(data, "base64");
+      const raster = raw.length <= 8 * 1024 * 1024 ? decodePng(raw) : undefined;
+      if (!raster)
+        throw new ThreadError({
+          operation: "importImage",
+          reason:
+            "Choose a valid PNG up to 8 MiB, 4096 pixels per side and 4,194,304 pixels total.",
+        });
+      const id = randomUUID();
+      const sample = AssetSample.make({
+        id,
+        name,
+        kind,
+        prompt: filename,
+        generator: "import",
+        model: "",
+        seed: 0,
+        mime: "image/png",
+        preview: imagePreview(raster),
+        sha256: digest(raw),
+        bytes: raw.length,
+        createdAt: new Date().toISOString(),
+      });
+      await writeFile(path(id, "bin"), raw, { flag: "wx", mode: 0o600 });
+      await writeFile(path(id, "json"), JSON.stringify(sample), { flag: "wx", mode: 0o600 });
+      const asset: Asset = {
+        id: randomUUID(),
+        name,
+        kind,
+        favorite: false,
+        revisions: [{ ...sample, version: 1, status: "draft" }],
+      };
+      assets.unshift(asset);
+      return asset;
+    });
+  const renameAsset = (id: string, name: string) =>
+    change(async (assets) => {
+      const index = assets.findIndex((a) => a.id === id);
+      const asset = assets[index];
+      if (!asset) throw problem("This asset is no longer available.");
+      const [head, ...history] = asset.revisions;
+      assets[index] = { ...asset, name, revisions: [{ ...head, name }, ...history] };
+    });
   const favorite = (id: string, value: boolean) =>
     change(async (assets) => {
       const index = assets.findIndex((a) => a.id === id);
@@ -356,7 +412,19 @@ function open(
       const sample = await metadata(id);
       return { mime: sample.mime, data: (await bytes(sample)).toString("base64") };
     });
-  return { watch, list, generate, save, importCommunity, favorite, accept, upload, file };
+  return {
+    watch,
+    list,
+    generate,
+    save,
+    importImage,
+    renameAsset,
+    importCommunity,
+    favorite,
+    accept,
+    upload,
+    file,
+  };
 }
 
 export function make(home: string, providers: Providers) {

@@ -65,6 +65,8 @@ function setup() {
   onTestFinished(() => registry.dispose());
   const atom = creatorState(game.id);
   const api: AssetsApi = {
+    importImage: vi.fn(),
+    rename: vi.fn(),
     assets: [],
     loading: false,
     error: "",
@@ -132,6 +134,8 @@ it("keeps a project's batch, selection and shortlist after returning to the pane
   registry.set(atom, startCreation(music, { kind: "thumbnail", nonce: 2 }));
   const reopened = render();
   expect(reopened).toContain(thumbnail.preview);
+  expect(reopened).toContain("Unsaved selections");
+  expect(reopened).toContain("Save to catalog");
   expect(reopened).toContain("View kept variation Lisbon");
   expect(reopened).toContain(thumbnail.prompt);
   expect(sessionFor(registry.get(creatorState(project().id))).kept).toEqual([]);

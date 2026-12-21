@@ -1,7 +1,9 @@
+import { Toast } from "./Toast.tsx";
 import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import { Mosaic } from "./Mosaic.tsx";
 import { panelIds } from "./mosaic.ts";
+import { threadPreferences, displayThreads } from "./threadPreferences.ts";
 import { ThreadHistory } from "./ThreadHistory.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
 import { ProjectAssets } from "./assets/ProjectAssets.tsx";
@@ -33,6 +35,7 @@ import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "r
 
 import {
   changesAtom,
+  reviewAtom,
   studioAtom,
   conversationAtom,
   startThreadAtom,
@@ -45,6 +48,8 @@ import {
   threadsAtom,
 } from "./atoms.ts";
 import {
+  type Panels,
+  starterDismissed,
   initialPanels,
   projectPanels,
   openPanel,
@@ -64,7 +69,7 @@ import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx"
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
 import { useModelCatalog } from "./useModelCatalog.ts";
-import { projectModel } from "@rofoundry/contracts";
+import { projectModel, ThreadError } from "@rofoundry/contracts";
 import {
   ArrowUp,
   Columns2,
@@ -121,12 +126,18 @@ function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
 export function Workspace({
   project,
   onProjects,
+  providers,
 }: {
+  providers: () => void;
   readonly project: Project;
   readonly onProjects: () => void;
 }) {
   const t = useMessages().workspace;
 
+  const registry = useContext(RegistryContext);
+  const options = useAtomValue(threadPreferences(project.id)) ?? {};
+  const [hidden, setHidden] = useState<{ before: Panels; after: Panels }>();
+  const dictation = useAtomValue(dictationControlAtom);
   const list = threadsAtom(project.id);
   const threads = useAtomValue(list);
   const refresh = useAtomRefresh(list);
@@ -153,7 +164,13 @@ export function Workspace({
     open(`draft:${project.id}:${crypto.randomUUID()}`, axis);
   }
 
-  const available = AsyncResult.isSuccess(threads) ? threads.value : [];
+  const available = displayThreads(AsyncResult.isSuccess(threads) ? threads.value : [], options);
+  const drafts = panels ? panelIds(panels.layout).filter(isDraft) : [];
+  const ask = (text: string, thread?: Thread) => {
+    const id: DraftKey = thread?.id ?? `draft:${project.id}:${crypto.randomUUID()}`;
+    registry.update(draftMessage(id), (current) => (current ? current + "\n\n" + text : text));
+    open(id);
+  };
   const find = (id: string) => available.find((thread) => thread.id === id);
   const select = (thread: Thread) => open(thread.id);
   const toolbar = (
@@ -173,9 +190,21 @@ export function Workspace({
             current={find(panels.active)}
             onSelect={select}
             onProjects={onProjects}
-            drafts={panels.hiddenDrafts.map((id) => (
-              <HiddenDraft key={id} id={id} onOpen={() => open(id)} />
-            ))}
+            openDrafts={
+              drafts.length
+                ? drafts.map((id, i) => (
+                    <HiddenDraft key={id} id={id} number={i + 1} onOpen={() => open(id)} />
+                  ))
+                : null
+            }
+            hiddenCount={panels.hiddenDrafts.length}
+            drafts={
+              panels.hiddenDrafts.length
+                ? panels.hiddenDrafts.map((id) => (
+                    <HiddenDraft key={id} id={id} onOpen={() => open(id)} />
+                  ))
+                : null
+            }
           />
         )
       }
@@ -186,7 +215,7 @@ export function Workspace({
     return (
       <>
         {toolbar}
-        {view === "map" ? <ProjectMap project={project} /> : <MyGame project={project} />}
+        {view === "map" ? <ProjectMap project={project} ask={ask} /> : <MyGame project={project} />}
       </>
     );
   if (AsyncResult.isFailure(threads))
@@ -218,6 +247,14 @@ export function Workspace({
   return (
     <>
       {toolbar}
+      {hidden && panels.layout === hidden.after.layout && (
+        <Toast
+          value={hidden}
+          text={t.hiddenNotice}
+          clear={setHidden}
+          undo={() => setPanels(hidden.before)}
+        />
+      )}
       {saveFailed && (
         <p role="alert" className="px-4 py-2 text-warning">
           {t.saveError}
@@ -233,7 +270,13 @@ export function Workspace({
                 onClick={() => setPanels((state) => state && { ...state, active: id })}
               >
                 <PanelActivity thread={find(id)} />
-                <span className="truncate">{find(id)?.title ?? t.newThread}</span>
+                <span className="truncate">
+                  {isDraft(id) ? (
+                    <DraftLabel id={id} number={drafts.indexOf(id) + 1} />
+                  ) : (
+                    find(id)?.title
+                  )}
+                </span>
               </button>
             ))}
           </nav>
@@ -249,15 +292,44 @@ export function Workspace({
           onFocus={focus}
           renderPanel={(id) => {
             const controls: PanelControls = {
+              providers,
               focused: panels.focused,
               onFocus: () => focus(id),
               onSplit: createThread,
               onHide:
                 openIds.length > 1
-                  ? (keep) => setPanels((state) => state && hidePanel(state, id, keep))
+                  ? (others = false) => {
+                      const targets = others ? openIds.filter((key) => key !== id) : [id];
+                      if (
+                        targets.some(
+                          (key) => isDraft(key) && registry.get(startThreadAtom(key)).waiting,
+                        )
+                      )
+                        return;
+                      const after = targets.reduce<Panels>(
+                        (state, key) =>
+                          hidePanel(
+                            state,
+                            key,
+                            isDraft(key) && keepHiddenDraft(registry, key, dictation.pending(key)),
+                          ),
+                        panels,
+                      );
+                      setHidden({ before: panels, after });
+                      setPanels(after);
+                    }
                   : undefined,
             };
-            if (isDraft(id)) return <NewThread project={project} id={id} controls={controls} />;
+            if (isDraft(id))
+              return (
+                <NewThread
+                  project={project}
+                  id={id}
+                  controls={controls}
+                  intro={!available.length && openIds.length === 1}
+                  explore={() => setView("map")}
+                />
+              );
             const thread = find(id);
             if (!thread)
               return (
@@ -280,7 +352,12 @@ export function Workspace({
   );
 }
 
-function HiddenDraft({ id, onOpen }: { id: DraftId; onOpen: () => void }) {
+function DraftLabel({ id, number }: { id: DraftId; number: number }) {
+  const text = useAtomValue(draftMessage(id));
+  const t = useMessages().workspace;
+  return text?.trim().split("\n")[0] || t.newThread + " " + number;
+}
+function HiddenDraft({ id, onOpen, number }: { id: DraftId; onOpen: () => void; number?: number }) {
   const t = useMessages().workspace;
 
   const text = useAtomValue(draftMessage(id));
@@ -290,17 +367,25 @@ function HiddenDraft({ id, onOpen }: { id: DraftId; onOpen: () => void }) {
     <button onClick={onOpen}>
       <SquarePen size={14} />
       <span className="truncate">
-        {t.draft(text || (images ? t.imageCount(images) : files ? t.fileCount(files) : ""))}
+        {t.draft(
+          text ||
+            (images
+              ? t.imageCount(images)
+              : files
+                ? t.fileCount(files)
+                : t.newThread + " " + (number ?? 1)),
+        )}
       </span>
     </button>
   );
 }
 
 type PanelControls = {
+  providers: () => void;
   focused: boolean;
   onFocus: () => void;
   onSplit: (axis: "x" | "y") => void;
-  onHide: ((keep: boolean) => void) | undefined;
+  onHide: ((others?: boolean) => void) | undefined;
 };
 
 type MenuAnchor = "trigger" | { x: number; y: number };
@@ -308,12 +393,10 @@ type MenuAnchor = "trigger" | { x: number; y: number };
 function PanelHead({
   children,
   controls,
-  draft,
   busy,
 }: {
   children: ReactNode;
   controls: PanelControls;
-  draft?: DraftId;
   busy: boolean;
 }) {
   const t = useMessages().workspace;
@@ -321,8 +404,6 @@ function PanelHead({
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const point = anchor && anchor !== "trigger" ? anchor : null;
   const label = controls.focused ? t.restore : t.focus;
-  const registry = useContext(RegistryContext);
-  const dictation = useAtomValue(dictationControlAtom);
   return (
     <div
       className="thread-head"
@@ -335,6 +416,18 @@ function PanelHead({
       <GripVertical size={15} />
       {children}
       <div className="flex shrink-0 items-center">
+        {controls.onHide && (
+          <Hint label={t.hide}>
+            <button
+              className="icon"
+              aria-label={t.hide}
+              disabled={busy}
+              onClick={() => controls.onHide?.()}
+            >
+              <X size={15} />
+            </button>
+          </Hint>
+        )}
         <Hint label={label}>
           <button className="icon" aria-label={label} onClick={controls.onFocus}>
             {controls.focused ? <Minimize size={15} /> : <Maximize size={15} />}
@@ -372,16 +465,15 @@ function PanelHead({
                   {t.below}
                 </Popover.Close>
                 {controls.onHide && (
-                  <Popover.Close
-                    disabled={busy}
-                    onClick={() =>
-                      controls.onHide?.(
-                        !!draft && keepHiddenDraft(registry, draft, dictation.pending(draft)),
-                      )
-                    }
-                  >
+                  <Popover.Close disabled={busy} onClick={() => controls.onHide?.()}>
                     <X size={15} />
                     {t.hide}
+                  </Popover.Close>
+                )}
+                {controls.onHide && (
+                  <Popover.Close onClick={() => controls.onHide?.(true)}>
+                    <X size={15} />
+                    {t.hideOthers}
                   </Popover.Close>
                 )}
               </Popover.Popup>
@@ -438,11 +530,15 @@ function PanelActivity({ thread }: { thread: Thread | undefined }) {
 }
 
 function NewThread({
+  intro,
+  explore,
   project,
   id,
   controls,
 }: {
   readonly project: Project;
+  intro: boolean;
+  explore: () => void;
   readonly id: DraftId;
   readonly controls: PanelControls;
 }) {
@@ -456,24 +552,71 @@ function NewThread({
   const preferred = choice && !setup.settings ? choice.provider : setup.provider;
   const provider = prefs[preferred].enabled ? preferred : (fallback ?? preferred);
   const busy = request.waiting;
+  const setDraft = useAtomSet(draftMessage(id));
+  const [guide, setGuide] = useState(false);
+  const [dismissed, dismissIntro] = useAtom(starterDismissed(project.id));
   return (
     <section className="thread-chat" aria-label={t.newThread}>
-      <PanelHead controls={controls} draft={id} busy={busy}>
+      <PanelHead controls={controls} busy={busy}>
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t.newThread}</h2>
       </PanelHead>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        <h1 className="my-auto flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
-          <span>{t.build}</span>
-          <span className="flex min-w-0 max-w-full">
-            <span className="truncate font-semibold" title={project.name}>
-              {project.name}
+        <div className="my-auto px-3 py-2 text-center">
+          <h1 className="flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
+            <span>{t.build}</span>
+            <span className="flex min-w-0 max-w-full">
+              <span className="truncate font-semibold" title={project.name}>
+                {project.name}
+              </span>
+              {t.question}
             </span>
-            {t.question}
-          </span>
-        </h1>
+          </h1>
+          {intro && !dismissed && (
+            <div className="mx-auto mt-3 max-w-xl space-y-3 text-sm text-muted">
+              <div className="flex items-center justify-center gap-1">
+                <p>{t.starterNote}</p>
+                <button
+                  className="icon shrink-0"
+                  title={t.dismiss}
+                  aria-label={t.dismiss}
+                  onClick={() => dismissIntro(true)}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                {[t.explainStarter, t.changeStarter].map((text) => (
+                  <button
+                    key={text}
+                    className="secondary"
+                    onClick={(event) => {
+                      setDraft((current) => (current ? current + "\n" + text : text));
+                      event.currentTarget
+                        .closest("section")
+                        ?.querySelector<HTMLElement>('[role="textbox"]')
+                        ?.focus();
+                    }}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+              <div className="flex justify-center gap-3">
+                <button className="toolbar" onClick={explore}>
+                  {t.inspectFeatures}
+                </button>
+                <button className="toolbar" aria-expanded={guide} onClick={() => setGuide(!guide)}>
+                  {t.studioGuide}
+                </button>
+              </div>
+              {guide && <p>{t.studioHint}</p>}
+            </div>
+          )}
+        </div>
         <div className="thread-dock">
           <div className="space-y-3">
             <Composer
+              providersSettings={controls.providers}
               projectId={project.id}
               draftKey={id}
               provider={provider}
@@ -555,7 +698,11 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
   return (
     <Modal open wide dismiss={dismiss} title={t.changes} icon={<FileDiff size={17} />}>
       <div className="flex items-center justify-between gap-2 px-5 py-3 text-xs text-muted">
-        <span className="truncate">{t.since(thread.title, thread.baseCommit.slice(0, 8))}</span>
+        <span className="truncate">
+          {/^0+$/.test(thread.baseCommit)
+            ? thread.title
+            : t.since(thread.title, thread.baseCommit.slice(0, 8))}
+        </span>
         <button className="icon" aria-label={t.refresh} onClick={refresh}>
           <RefreshCw size={14} />
         </button>
@@ -568,7 +715,7 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
             t.unchanged
           )
         ) : AsyncResult.isFailure(changes) ? (
-          describe(t, changes.cause)
+          <p role="alert">{describe(t, changes.cause)}</p>
         ) : (
           t.reading
         )}
@@ -608,6 +755,7 @@ function DictationFailure({ draftKey }: { draftKey: DraftKey }) {
 }
 
 function Composer({
+  providersSettings,
   projectId,
   draftKey,
   provider,
@@ -623,6 +771,7 @@ function Composer({
   onSend,
   onStop,
 }: {
+  providersSettings: () => void;
   onProviderChange?: ((provider: Provider, settings: TurnOptions) => void) | undefined;
   projectId: ProjectId;
   draftKey: DraftKey;
@@ -743,7 +892,13 @@ function Composer({
               }}
             />
           ) : (
-            <span className="text-xs text-muted">{t.enable(name)}</span>
+            <button
+              type="button"
+              className="text-left text-xs text-ember underline"
+              onClick={providersSettings}
+            >
+              {onProviderChange ? t.selectProvider : t.enable(name)}
+            </button>
           )}
 
           <AttachFiles draftKey={draftKey} disabled={pending} />
@@ -798,6 +953,12 @@ function Chat({
   const settings: TurnOptions = configured ?? thread.initialOptions ?? {};
   const mode = settings.mode ?? "ask";
   const [showChanges, setShowChanges] = useState(false);
+  const [toolError, setToolError] = useState("");
+  const review = useAtomValue(reviewAtom(threadId));
+  const retry = useAtomRefresh(reviewAtom(threadId));
+  const reviewFailure = AsyncResult.isFailure(review) ? Cause.squash(review.cause) : undefined;
+  const checkoutFailed =
+    reviewFailure instanceof ThreadError && reviewFailure.operation === "checkout";
   const [toolsOpen, setToolsOpen] = useState(false);
   const source = conversationAtom(threadId);
   const state = useAtomValue(source, (result) =>
@@ -898,7 +1059,7 @@ function Chat({
               aria-expanded={toolsOpen}
               onClick={() => setToolsOpen(!toolsOpen)}
             >
-              <Wrench size={15} />
+              <Wrench size={15} /> <span>{t.toolsShort}</span>
             </button>
           </Hint>
           <div className="thread-tool-row" onClick={() => setToolsOpen(false)}>
@@ -919,12 +1080,49 @@ function Chat({
               onResume={async () => {
                 if (await handle(resume(undefined))) pause(Atom.Reset);
               }}
-              onError={setError}
+              onError={setToolError}
             />
           </div>
         </div>
         {showChanges && <Changes thread={thread} dismiss={() => setShowChanges(false)} />}
       </PanelHead>
+      {(toolError || AsyncResult.isFailure(review)) && (
+        <div
+          className="flex max-h-[35%] shrink-0 flex-wrap items-center gap-2 overflow-auto border-b border-line px-3 py-2 text-xs"
+          role="alert"
+        >
+          <span className="min-w-32 flex-1 text-danger wrap-anywhere">
+            {toolError || (checkoutFailed ? t.checkThread : t.reviewError)}
+            {AsyncResult.isFailure(review) && (
+              <details>
+                <summary>{t.errorDetails}</summary>
+                {describe(t, review.cause)}
+              </details>
+            )}
+          </span>
+          {AsyncResult.isFailure(review) && (
+            <button
+              className="secondary"
+              onClick={() => {
+                setToolError("");
+                retry();
+              }}
+            >
+              {t.retry}
+            </button>
+          )}
+          {checkoutFailed && (
+            <button className="secondary" onClick={() => controls.onSplit("x")}>
+              {t.newThread}
+            </button>
+          )}
+          {toolError && (
+            <button className="icon" aria-label={t.dismiss} onClick={() => setToolError("")}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      )}
       {state && AsyncResult.isFailure(state) ? (
         <p role="alert" className="flex-1 p-5 text-danger">
           {describe(t, state.cause)}
@@ -999,13 +1197,14 @@ function Chat({
           />
         )}
         <Composer
+          providersSettings={controls.providers}
           projectId={thread.projectId}
           draftKey={threadId}
           provider={thread.provider}
           defaults={thread.defaultModel ? { model: thread.defaultModel } : undefined}
           settings={settings}
           configure={configure}
-          pending={pending || !!state}
+          pending={pending || !!state || checkoutFailed}
           posting={posting}
           paused={!!thread.paused}
           delegated={!!thread.parentThreadId}

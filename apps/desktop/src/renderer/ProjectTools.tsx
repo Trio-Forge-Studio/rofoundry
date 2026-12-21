@@ -1,5 +1,8 @@
 import { messagesAtom, registry, useMessages } from "./i18n/runtime.ts";
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { workspaceValue, workspaceSaveFailed } from "./workspaceStorage.ts";
+import * as Schema from "effect/Schema";
+import * as Atom from "effect/reactivity/Atom";
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Fact, FactInput, ProjectId, Thread } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -73,14 +76,28 @@ function Actions({
 
 type EditorProps = { projectId: ProjectId; done: () => void };
 const kinds: readonly FactInput["kind"][] = ["decision", "convention", "lesson", "reference"];
+const factDraft = Atom.family((key: string) =>
+  workspaceValue(
+    "memory-draft:" + key,
+    Schema.Struct({ title: Schema.String, body: Schema.String, kind: Schema.Literals(kinds) }),
+  ),
+);
 function FactEditor({ projectId, initial, done }: EditorProps & { initial: Fact | null }) {
   const t = useMessages();
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [body, setBody] = useState(initial?.body ?? "");
-  const [kind, setKind] = useState<FactInput["kind"]>(initial?.kind ?? "decision");
+  const storageFailed = useAtomValue(workspaceSaveFailed);
+  const [draft, setDraft] = useAtom(
+    factDraft(projectId + ":" + (initial ? initial.id + ":" + initial.revision : "new")),
+  );
+  const { title, body, kind } = draft ??
+    initial ?? { title: "", body: "", kind: "decision" as const };
+  const finish = () => {
+    setDraft(undefined);
+    done();
+  };
+  const [discard, setDiscard] = useState(false);
   const save = useAtomSet(saveFactAtom, { mode: "promiseExit" });
   const remove = useAtomSet(deleteFactAtom, { mode: "promiseExit" });
-  const { busy, submit, error } = useMutation(done);
+  const { busy, submit, error } = useMutation(finish);
   const previous = initial ? { id: initial.id, revision: initial.revision } : undefined;
   return (
     <form
@@ -98,7 +115,7 @@ function FactEditor({ projectId, initial, done }: EditorProps & { initial: Fact 
           <input
             name="factTitle"
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => setDraft({ title: event.target.value, body, kind })}
             required
             maxLength={120}
             placeholder={t.projects.exampleTitle}
@@ -108,14 +125,14 @@ function FactEditor({ projectId, initial, done }: EditorProps & { initial: Fact 
           label={t.projects.factType}
           items={kinds.map((value) => ({ value, label: t.projects.kinds[value] }))}
           value={kind}
-          onValueChange={setKind}
+          onValueChange={(value) => setDraft({ title, body, kind: value })}
         />
         <label className="block">
           {t.projects.note}
           <textarea
             name="factBody"
             value={body}
-            onChange={(event) => setBody(event.target.value)}
+            onChange={(event) => setDraft({ body: event.target.value, title, kind })}
             required
             maxLength={16000}
             className="mt-2 block w-full resize-y font-mono text-[13px]"
@@ -123,6 +140,25 @@ function FactEditor({ projectId, initial, done }: EditorProps & { initial: Fact 
             placeholder={t.projects.writeFact}
           />
         </label>
+        {draft && (
+          <div className="flex items-center gap-3 text-xs text-muted">
+            {storageFailed ? (
+              <p role="alert" className="text-danger">
+                {t.workspace.saveError}
+              </p>
+            ) : (
+              <p>{t.workspace.factPending}</p>
+            )}
+            <button
+              className="secondary shrink-0 text-danger"
+              type="button"
+              onBlur={() => setDiscard(false)}
+              onClick={() => (discard ? finish() : setDiscard(true))}
+            >
+              {discard ? t.workspace.discardConfirm : t.workspace.discardText}
+            </button>
+          </div>
+        )}
         <Actions
           label={t.projects.saveFact}
           cancel={done}
