@@ -1,4 +1,5 @@
-import { Link, useRouter } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -14,9 +15,11 @@ import { Alert } from "@/AuthForm";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useLocaleParams, useLocalePath, useMessages } from "@/i18n";
 import type { License } from "@/admin";
 import { cn } from "@/lib/utils";
+import { adminKey } from "@/queries";
 
 export const card = "rounded-xl border border-white/8 bg-secondary";
 export const cardTitle = "font-display text-[1.15rem] font-semibold tracking-tight";
@@ -169,16 +172,93 @@ export function LicenseBadge({ license }: { license: License }) {
   return <Badge>{t.none}</Badge>;
 }
 
-/** The loader's answer when the Worker refused or could not be reached. */
+/**
+ * Reads the admin pages again after a change. The page on screen waits for its new data; the
+ * others refetch when they open.
+ */
+export function useRefreshAdmin() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: adminKey });
+}
+
+/** The page's answer when the Worker refused or could not be reached. */
 export function LoadFailed() {
   const t = useMessages().admin;
-  const router = useRouter();
+  const refresh = useRefreshAdmin();
+  const [busy, setBusy] = useState(false);
   return (
     <div className="grid justify-items-start gap-3">
       <Alert focus={false}>{t.failed}</Alert>
-      <Button variant="secondary" onClick={() => void router.invalidate()}>
+      <Button
+        variant="secondary"
+        disabled={busy}
+        aria-busy={busy}
+        onClick={async () => {
+          setBusy(true);
+          await refresh();
+          setBusy(false);
+        }}
+      >
         {t.retry}
       </Button>
+    </div>
+  );
+}
+
+/** Says to screen readers that the page is loading, while grey blocks stand in for it. */
+export function Loading({ children }: { children: ReactNode }) {
+  const t = useMessages().common;
+  return (
+    <div role="status" className="grid gap-6">
+      <span className="sr-only">{t.loading}</span>
+      {children}
+    </div>
+  );
+}
+
+/** Grey rows in place of a table, or of a list in a panel. */
+export function RowsPending({ rows = 6, flush = true }: { rows?: number; flush?: boolean }) {
+  return (
+    <div className={cn("grid", flush && "px-5")}>
+      {Array.from({ length: rows }, (_, index) => (
+        <div
+          key={index}
+          className="flex items-center justify-between gap-4 border-t border-white/8 py-3 first:border-t-0 first:pt-1 last:pb-3"
+        >
+          <div className="grid flex-1 gap-2">
+            <Skeleton className="h-4 w-2/5 max-w-56" />
+            <Skeleton className="h-3 w-3/5 max-w-72" />
+          </div>
+          <Skeleton className="h-5 w-16 rounded-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A list page while its data loads: its real title, then grey rows. */
+export function ListPending({ title, total = true }: { title: ReactNode; total?: boolean }) {
+  return (
+    <Loading>
+      <PageHeader
+        title={title}
+        detail={total ? <Skeleton className="mt-1 h-5 w-28" /> : undefined}
+      />
+      <Panel flush>
+        <RowsPending />
+      </Panel>
+    </Loading>
+  );
+}
+
+/** The previous answer, dimmed, while a new filter or page loads. */
+export function Updating({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <div
+      aria-busy={active}
+      className={cn("grid gap-6 motion-safe:transition-opacity", active && "opacity-60")}
+    >
+      {children}
     </div>
   );
 }

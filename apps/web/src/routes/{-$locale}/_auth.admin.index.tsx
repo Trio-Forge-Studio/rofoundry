@@ -1,25 +1,31 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { getAdminOverview, type AdminOverview } from "@/admin";
+import type { AdminOverview } from "@/admin";
 import {
   LicenseBadge,
   LoadFailed,
+  Loading,
   PageHeader,
   Panel,
+  RowsPending,
   card,
   textAction,
 } from "@/components/admin/parts";
 import { SignupsChart } from "@/components/admin/SignupsChart";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { day } from "@/day";
 import { useLocaleParams, useMessages } from "@/i18n";
 import { money } from "@/price";
 import { cn } from "@/lib/utils";
+import { adminOverviewQuery } from "@/queries";
 
 export const Route = createFileRoute("/{-$locale}/_auth/admin/")({
-  loader: () => getAdminOverview(),
+  loader: ({ context }) => context.queryClient.ensureQueryData(adminOverviewQuery),
   component: Overview,
+  pendingComponent: OverviewPending,
 });
 
 function Stat({ label, value, detail }: { label: string; value: ReactNode; detail: ReactNode }) {
@@ -34,8 +40,45 @@ function Stat({ label, value, detail }: { label: string; value: ReactNode; detai
   );
 }
 
+function OverviewPending() {
+  const t = useMessages().admin.overview;
+  const stat = (
+    <div className={cn(card, "grid content-start gap-2.5 p-5")}>
+      <Skeleton className="h-4 w-20" />
+      <Skeleton className="h-8 w-16" />
+      <Skeleton className="h-3 w-28" />
+    </div>
+  );
+  return (
+    <Loading>
+      <PageHeader title={t.title} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {stat}
+        {stat}
+        {stat}
+        {stat}
+      </div>
+      <Panel title={t.signups}>
+        <div className="grid gap-3">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-40 w-full" />
+          <Skeleton className="h-4 w-full" />
+        </div>
+      </Panel>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title={t.recentUsers}>
+          <RowsPending rows={5} flush={false} />
+        </Panel>
+        <Panel title={t.recentSales}>
+          <RowsPending rows={5} flush={false} />
+        </Panel>
+      </div>
+    </Loading>
+  );
+}
+
 function Overview() {
-  const overview = Route.useLoaderData();
+  const { data: overview } = useSuspenseQuery(adminOverviewQuery);
   const t = useMessages().admin.overview;
   return (
     <>

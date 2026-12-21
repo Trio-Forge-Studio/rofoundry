@@ -1,3 +1,4 @@
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -6,15 +7,16 @@ import { auth } from "@/auth";
 import { Alert } from "@/AuthForm";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localeOfParam, messagesFor, useLocaleParams, useLocalePath, useMessages } from "@/i18n";
-import { acceptInvite, getInvite } from "@/invites";
+import { acceptInvite } from "@/invites";
 import { cn } from "@/lib/utils";
+import { inviteQuery, sessionQuery } from "@/queries";
 
 export const Route = createFileRoute("/{-$locale}/_auth/invite")({
   validateSearch: (search: Record<string, unknown>): { token?: string | undefined } => ({
     token: typeof search.token === "string" ? search.token : undefined,
   }),
   loaderDeps: ({ search }) => ({ token: search.token ?? "" }),
-  loader: ({ deps }) => (deps.token ? getInvite({ data: deps.token }) : 404),
+  loader: ({ context, deps }) => context.queryClient.ensureQueryData(inviteQuery(deps.token)),
   head: ({ params }) => ({
     meta: [{ title: messagesFor(localeOfParam(params.locale)).invite.title }],
   }),
@@ -27,11 +29,12 @@ function InvitePage() {
   const messages = useMessages();
   const t = messages.invite;
   const { session } = Route.useRouteContext();
-  const invite = Route.useLoaderData();
   const { token = "" } = Route.useSearch();
+  const { data: invite } = useSuspenseQuery(inviteQuery(token));
   const localeParams = useLocaleParams();
   const localePath = useLocalePath();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [accepted, setAccepted] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -83,6 +86,8 @@ function InvitePage() {
           className="min-h-12 rounded-[0.6rem]"
           onClick={async () => {
             await auth.signOut().catch(() => undefined);
+            // The page reads the session from the route context, which the root route fills.
+            await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
             await router.invalidate();
           }}
         >
@@ -104,7 +109,7 @@ function InvitePage() {
           const status = await acceptInvite(token);
           setPending(false);
           if (status === 200) return setAccepted(true);
-          if (status === 410) return router.invalidate();
+          if (status === 410) return queryClient.invalidateQueries(inviteQuery(token));
           setFailure(status === 0 ? messages.common.connectionError : t.acceptFailed);
         }}
       >

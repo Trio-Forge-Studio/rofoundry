@@ -1,6 +1,7 @@
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { DownloadIcon, LoaderCircleIcon } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { auth, errorMessage } from "@/auth";
 import { useLocalePath, useMessages } from "@/i18n";
@@ -8,13 +9,15 @@ import { Alert, AuthForm, Name, Password } from "@/AuthForm";
 import { AccountHeader } from "@/components/AccountHeader";
 import { Eyebrow } from "@/components/Eyebrow";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { day } from "@/day";
 import { describe, lastActive } from "@/devices";
 import { isAdmin } from "@/session";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { lifetimePrice, money } from "@/price";
-import { getPurchaseStatus, installerUrl, startPurchase, type PurchaseStatus } from "@/purchase";
+import { installerUrl, startPurchase } from "@/purchase";
+import { devicesQuery, purchaseQuery, sessionQuery } from "@/queries";
 
 export const Route = createFileRoute("/{-$locale}/_auth/account")({
   validateSearch: (search: Record<string, unknown>): { purchase?: string | undefined } => ({
@@ -25,8 +28,13 @@ export const Route = createFileRoute("/{-$locale}/_auth/account")({
       throw redirect({ to: "/{-$locale}/sign-in", params, search: { next: location.href } });
     return { session: context.session };
   },
-  loader: () => getPurchaseStatus(),
+  loader: ({ context }) => {
+    // Hovering a link to this page starts the device list too. The server never reads it.
+    if (typeof window !== "undefined") void context.queryClient.prefetchQuery(devicesQuery);
+    return context.queryClient.ensureQueryData(purchaseQuery);
+  },
   component: Account,
+  pendingComponent: AccountPending,
 });
 
 const card = "rounded-xl border border-white/8 bg-secondary p-5 md:p-6";
@@ -35,6 +43,46 @@ const textAction = cn(
   buttonVariants({ variant: "link", size: "inline" }),
   "text-sm font-medium text-primary hover:text-foreground",
 );
+
+function AccountPending() {
+  const t = useMessages().common;
+  const block = (rows: number) => (
+    <section className={cn(card, "grid gap-3")}>
+      <Skeleton className="mb-1 h-6 w-28" />
+      {Array.from({ length: rows }, (_, index) => (
+        <span
+          key={index}
+          className="grid gap-1.5 border-t border-white/8 pt-3 first-of-type:border-t-0"
+        >
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-4 w-40 max-w-full" />
+        </span>
+      ))}
+    </section>
+  );
+  return (
+    <>
+      <AccountHeader />
+      <main
+        role="status"
+        className="mx-auto grid max-w-[50rem] gap-4 px-5 pt-[clamp(2rem,7svh,4rem)] pb-16"
+      >
+        <span className="sr-only">{t.loading}</span>
+        <div className="mb-4 grid gap-3">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-11 w-64 max-w-full" />
+          <Skeleton className="h-5 w-52 max-w-full" />
+        </div>
+        <Skeleton className="h-44 rounded-xl" />
+        <div className="grid gap-4 md:grid-cols-2">
+          {block(2)}
+          {block(2)}
+        </div>
+        {block(2)}
+      </main>
+    </>
+  );
+}
 
 function Account() {
   const { session } = Route.useRouteContext();
@@ -62,7 +110,7 @@ function Account() {
         <License />
         <div className="grid gap-4 md:grid-cols-2">
           <Profile name={name} email={email} />
-          <Security devices={devices.list?.length} />
+          <Security devices={devices.list?.length} failed={devices.failed} />
         </div>
         <Devices current={session.session.id} {...devices} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 text-sm text-muted-foreground">
@@ -119,6 +167,7 @@ function Row({ label, value, action }: { label: string; value: ReactNode; action
 function Profile({ name, email }: { name: string; email: string }) {
   const t = useMessages().account;
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   return (
     <section className={card}>
@@ -132,6 +181,8 @@ function Profile({ name, email }: { name: string; email: string }) {
               const { error } = await auth.updateUser({ name: value.name.trim() });
               if (!error) {
                 setEditing(false);
+                // The page reads the name from the session, which the root route reads again.
+                await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
                 await router.invalidate();
               }
               return error;
@@ -168,7 +219,7 @@ function Profile({ name, email }: { name: string; email: string }) {
   );
 }
 
-function Security({ devices }: { devices: number | undefined }) {
+function Security({ devices, failed }: { devices: number | undefined; failed: boolean }) {
   const t = useMessages().account;
   const [editing, setEditing] = useState(false);
   const [changed, setChanged] = useState(false);
@@ -249,7 +300,15 @@ function Security({ devices }: { devices: number | undefined }) {
       )}
       <Row
         label={t.security.signedInOn}
-        value={devices === undefined ? "…" : t.security.devices(devices)}
+        value={
+          devices !== undefined ? (
+            t.security.devices(devices)
+          ) : failed ? (
+            "–"
+          ) : (
+            <Skeleton className="mt-1 h-4 w-24" />
+          )
+        }
         action={
           <a className={textAction} href="#devices">
             {t.security.manage}
@@ -265,28 +324,19 @@ function License() {
   const { connectionError } = messages.common;
   const t = messages.account.license;
   const localePath = useLocalePath();
-  // Stripe confirms a payment by webhook, a few seconds after the buyer returns here.
+  // Stripe confirms a payment by webhook, a few seconds after the buyer returns here. Until the
+  // license shows, the page asks again every 2 seconds, 20 times at most.
   const confirming = Route.useSearch().purchase === "complete";
-  const initial = Route.useLoaderData();
-  const [status, setStatus] = useState<PurchaseStatus | "failed">(initial ?? "failed");
-  const [waiting, setWaiting] = useState(confirming && !initial?.owned);
-  useEffect(() => {
-    if (!confirming || initial?.owned) return undefined;
-    let stopped = false;
-    let attempts = 0;
-    const load = async () => {
-      const next = (await getPurchaseStatus().catch(() => null)) ?? "failed";
-      if (stopped) return;
-      setStatus(next);
-      const pending = (next === "failed" || !next.owned) && ++attempts < 20;
-      setWaiting(pending);
-      if (pending) setTimeout(load, 2000);
-    };
-    setTimeout(load, 2000);
-    return () => {
-      stopped = true;
-    };
-  }, [confirming, initial]);
+  const queryClient = useQueryClient();
+  const reads = () => queryClient.getQueryState(purchaseQuery.queryKey)?.dataUpdateCount ?? 0;
+  const [firstRead] = useState(reads);
+  const polling = (owned: boolean | undefined) => confirming && !owned && reads() - firstRead < 20;
+  const { data } = useSuspenseQuery({
+    ...purchaseQuery,
+    refetchInterval: (query) => (polling(query.state.data?.owned) ? 2000 : false),
+  });
+  const status = data ?? "failed";
+  const waiting = polling(data?.owned);
 
   let title: ReactNode;
   let body: ReactNode = null;
@@ -425,36 +475,11 @@ function Buy() {
   );
 }
 
-// The fields of a Better Auth session that the device list reads.
-interface Device {
-  id: string;
-  token: string;
-  userAgent?: string | null | undefined;
-  updatedAt: Date | string;
-}
-
-const loadDevices = async () => {
-  const { data } = await auth.listSessions().catch(() => ({ data: null }));
-  return data ?? null;
-};
-
+// The list loads in the browser after the page shows. A failed read keeps the list it had.
 function useDevices() {
-  const [list, setList] = useState<Device[]>();
-  const [failed, setFailed] = useState(false);
-  const apply = useCallback((data: Device[] | null) => {
-    setFailed(!data);
-    if (data) setList(data);
-  }, []);
-  useEffect(() => {
-    let stopped = false;
-    void loadDevices().then((data) => {
-      if (!stopped) apply(data);
-    });
-    return () => {
-      stopped = true;
-    };
-  }, [apply]);
-  const reload = useCallback(async () => apply(await loadDevices()), [apply]);
+  const queryClient = useQueryClient();
+  const { data: list, isError: failed } = useQuery(devicesQuery);
+  const reload = () => queryClient.invalidateQueries({ queryKey: devicesQuery.queryKey });
   return { list, failed, reload };
 }
 
@@ -512,9 +537,21 @@ function Devices({
         </div>
       )}
       {!sorted && !failed && (
-        <p className="mt-4 text-base text-muted-foreground" role="status">
-          {t.loading}
-        </p>
+        <div role="status" className="mt-3">
+          <span className="sr-only">{t.loading}</span>
+          {[0, 1].map((index) => (
+            <div
+              key={index}
+              className="grid grid-cols-[2.25rem_1fr] items-center gap-3 border-t border-white/8 py-3 last:pb-0"
+            >
+              <Skeleton className="size-9 rounded-lg" />
+              <span className="grid gap-1.5">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-3 w-48 max-w-full" />
+              </span>
+            </div>
+          ))}
+        </div>
       )}
       <ul className="mt-3">
         {sorted?.map((device) => {
