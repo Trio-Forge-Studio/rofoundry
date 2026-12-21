@@ -59,7 +59,7 @@ export const threads = {
   reviewTarget: { live: "Review live", staging: "Review staging" },
   lastPublished: (target: string, version: number) =>
     "Last published to " + target + " v" + version,
-  publish: "Publish",
+  publish: "Review publication",
   closeStudio: "Close Studio",
   openingStudio: "Opening Studio…",
   openStudio: "Open Studio",

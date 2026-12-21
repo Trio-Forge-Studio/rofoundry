@@ -6,6 +6,7 @@ import type {
   FactVersion,
   MapAction,
   NewProject,
+  SetupStep,
   ProjectArtwork,
   ProjectId,
   ProjectSettings,
@@ -58,6 +59,7 @@ declare global {
       readonly acceptAssetUpload: (
         input: import("@rofoundry/contracts/ipc").AssetUploadInput,
       ) => Promise<import("@rofoundry/contracts/ipc").AssetUploadResult>;
+      readonly revealFolder: (path: string) => Promise<boolean>;
       readonly chooseFolder: () => Promise<string | undefined>;
       /** Folders to attach to a message, or none when the user cancels. */
       readonly chooseAttachedFolders: () => Promise<string[]>;
@@ -151,9 +153,24 @@ export const projectUpdates = Atom.family((projectId: ProjectId) => {
   return { name: field("name"), icon: field("icon"), defaultModel: field("defaultModel") };
 });
 
-export const createProjectAtom = runtime.fn((input: NewProject) =>
-  Session.use(({ client }) => client.createProject(input)),
+export const projectAvailableAtom = Atom.family((projectId: ProjectId) =>
+  runtime.atom(Session.use(({ client }) => client.projectAvailable({ projectId }))),
 );
+export const openFolderAtom = runtime.fn((input: { folder: string; replace?: ProjectId }) =>
+  Session.use(({ client }) => client.openFolder(input)),
+);
+export const searchThreadsAtom = Atom.family((projectId: ProjectId) =>
+  runtime.fn((query: string) =>
+    Session.use(({ client }) => client.searchThreads({ projectId, query })),
+  ),
+);
+export const setupStepAtom = Atom.make<SetupStep>("checking");
+export const createProjectAtom = runtime.fn((input: NewProject, { registry }) => {
+  registry.set(setupStepAtom, "checking");
+  return Session.use(({ client }) =>
+    client.createProject(input, (step) => registry.set(setupStepAtom, step)),
+  );
+});
 
 export const threadsAtom = Atom.family((projectId: ProjectId) =>
   runtime

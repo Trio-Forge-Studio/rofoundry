@@ -1,3 +1,5 @@
+import { Toast } from "./Toast.tsx";
+import { ProjectDialogs as Dialogs, FolderMenu } from "./Dialogs.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Tabs } from "@base-ui/react/tabs";
@@ -9,6 +11,9 @@ import {
   useAtomValue,
 } from "@effect/atom-react";
 import type { NewProject, Project, ProjectId } from "@rofoundry/contracts";
+import { ProjectError } from "@rofoundry/contracts";
+import * as Schema from "effect/Schema";
+import { workspaceValue } from "./workspaceStorage.ts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -30,15 +35,7 @@ import {
   Bot,
   CircleAlert,
 } from "lucide-react";
-import {
-  lazy,
-  Suspense,
-  useContext,
-  useDeferredValue,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 
 import { Anvil } from "./Anvil.tsx";
 import CommandPalette from "./CommandPalette.tsx";
@@ -52,6 +49,9 @@ import {
   agentModelsAtom,
   engineAtom,
   createProjectAtom,
+  openFolderAtom,
+  setupStepAtom,
+  projectAvailableAtom,
   licenseAtom,
   projectsAtom,
   threadActivityAtom,
@@ -69,9 +69,6 @@ const workspaceModuleAtom = Atom.make(Effect.promise(() => import("./Workspace.t
 const FileIconSprite = lazy(() =>
   import("./FileChip.tsx").then((m) => ({ default: m.FileIconSprite })),
 );
-const Dialogs = lazy(() =>
-  import("./Dialogs.tsx").then(({ ProjectDialogs }) => ({ default: ProjectDialogs })),
-);
 
 const Preferences = lazy(() =>
   import("./Preferences.tsx").then((m) => ({ default: m.Preferences })),
@@ -83,8 +80,15 @@ type DialogState =
   | "new"
   | "settings"
   | "voice"
+  | "providers"
+  | "existing"
+  | "locate"
   | "usage"
   | { projectSettings: ProjectId };
+const removedProjects = Atom.family((key: string) =>
+  workspaceValue(key + ":removed", Schema.Array(Schema.String)),
+);
+const lastParents = Atom.family((key: string) => workspaceValue(key + ":parent", Schema.String));
 type Creation =
   | { status: "preparing"; name: string }
   | { status: "failed"; input: NewProject; message: string }
@@ -154,28 +158,23 @@ function Hub() {
 const agentBadges = [
   {
     status: "done",
-    dot: "bg-success",
     Icon: Check,
     className: "rounded-full bg-success/10 px-1 text-success inset-ring inset-ring-success/40",
   },
   {
     status: "failed",
-    dot: "bg-danger",
     Icon: CircleAlert,
     className: "text-danger",
   },
-  { status: "working", dot: "bg-muted", Icon: Bot, className: "opacity-80" },
+  { status: "working", Icon: Bot, className: "opacity-80" },
   {
     status: "waiting",
-    dot: "bg-warning",
     Icon: CirclePause,
     className: "text-warning",
   },
 ] as const;
 
-const urgency = { waiting: 0, failed: 1, done: 2, working: 3 };
-
-function ProjectActivity({ id, folded }: { readonly id: ProjectId; readonly folded: boolean }) {
+function ProjectActivity({ id }: { readonly id: ProjectId }) {
   const messages = useMessages();
   const t = messages.workspace;
 
@@ -189,20 +188,7 @@ function ProjectActivity({ id, folded }: { readonly id: ProjectId; readonly fold
     const description = t.activity[badge.status](count);
     return [{ ...badge, count, description }];
   });
-  if (folded) badges.sort((a, b) => urgency[a.status] - urgency[b.status]);
-  const first = badges[0];
-  if (!first) return null;
-  if (folded) {
-    const description = badges.map((badge) => badge.description).join(", ");
-    return (
-      <span
-        role="img"
-        aria-label={description}
-        title={description}
-        className={`absolute top-0.5 right-0.5 size-1.5 rounded-full ring-2 ring-chrome ${first.dot}`}
-      />
-    );
-  }
+  if (!badges.length) return null;
   return (
     <span className="flex shrink-0 items-center gap-1.5 leading-5 tabular-nums">
       {badges.map(({ status, description, count, Icon, className }) => {
@@ -238,14 +224,29 @@ function ProjectShell({
 
   const update = useAtomValue(updateAtom);
   const storageKey = distro ? "project-tabs:wsl:" + distro : "project-tabs";
+  const [removed = [], setRemoved] = useAtom(removedProjects(storageKey));
+  const [parent, setParent] = useAtom(lastParents(storageKey));
+  const recent = projects.filter((game) => !removed.includes(game.id));
+  const [toast, setToast] = useState<{ text: string; restore?: ProjectId }>();
   const [notice, setNotice] = useState(engineError);
-  const [tabs, setTabs] = useState(() => restoreTabs(projects, localStorage.getItem(storageKey)));
+  const [tabs, setTabs] = useState(() => restoreTabs(recent, localStorage.getItem(storageKey)));
   const [dialog, setDialog] = useState<DialogState>();
   const [creation, setCreation] = useState<Creation>();
   const create = useAtomSet(createProjectAtom, { mode: "promiseExit" });
+  const cancelCreate = useAtomSet(createProjectAtom);
+  const setupStep = useAtomValue(setupStepAtom);
+  const attach = useAtomSet(openFolderAtom, { mode: "promiseExit" });
+  const [chosenFolder, setChosenFolder] = useState("");
+  const [attachError, setAttachError] = useState("");
+  const [attaching, setAttaching] = useState(false);
+  const showFolder = (locate = false, path = "") => {
+    setChosenFolder(path);
+    if (creation?.status === "failed" && dialog === "new") setCreation(undefined);
+    setAttachError("");
+    setDialog(locate ? "locate" : "existing");
+  };
   const newProject = creation?.status === "preparing" ? undefined : () => setDialog("new");
   const autoOpen = useRef(false);
-  const deferredDialog = useDeferredValue(dialog);
   const picker = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -255,7 +256,10 @@ function ProjectShell({
   const current = tabs.active ? byId.get(tabs.active) : undefined;
   const [view, setView] = useAtom(projectView(current?.id));
   const hasCurrent = Boolean(current);
-  const dismiss = () => setDialog(undefined);
+  const dismiss = () => {
+    if (dialog === "new" && creation?.status === "failed") setCreation(undefined);
+    setDialog(undefined);
+  };
   const open = (id: ProjectId) => {
     dismiss();
     if (creation?.status === "ready" && creation.project.id === id) setCreation(undefined);
@@ -264,7 +268,7 @@ function ProjectShell({
   const close = (id: ProjectId) => setTabs((previous) => closeTab(previous, id));
 
   useLayoutEffect(() => {
-    if (tabs.active || dialog) autoOpen.current = false;
+    if (tabs.active || (dialog && dialog !== "new")) autoOpen.current = false;
   }, [tabs.active, dialog]);
 
   const dictation = useAtomValue(dictationControlAtom);
@@ -308,21 +312,59 @@ function ProjectShell({
     [registry],
   );
 
+  const reasonFor = (cause: Cause.Cause<unknown>) => {
+    const reason = Cause.squash(cause);
+    if (reason instanceof ProjectError && reason.field)
+      return {
+        name: t.invalidGame,
+        folder: t.badParent,
+        readonly: t.noWrite,
+        copy: t.copyError,
+        existing: t.taken,
+        repository: t.trustedGame,
+        different: t.differentGame,
+      }[reason.field];
+    return reason instanceof Error ? reason.message : t.createError;
+  };
+  const register = async (folder: string) => {
+    if (attaching) return;
+    setAttaching(true);
+    setAttachError("");
+    const result = await attach({
+      folder,
+      ...(dialog === "locate" && current ? { replace: current.id } : {}),
+    });
+    setAttaching(false);
+    if (Exit.isFailure(result)) {
+      setAttachError(reasonFor(result.cause));
+      return;
+    }
+    const id = result.value.id;
+    setRemoved(removed.filter((item) => item !== id));
+    registry.refresh(projectAvailableAtom(id));
+    refresh();
+    open(id);
+  };
   const submit = async (input: NewProject) => {
     if (creation?.status === "preparing") return;
     autoOpen.current = !tabs.active;
-    dismiss();
     setCreation({ status: "preparing", name: input.name });
     const result = await create(input);
     if (Exit.isFailure(result)) {
-      const reason = Cause.squash(result.cause);
+      if (Cause.hasInterruptsOnly(result.cause)) {
+        setCreation(undefined);
+        refresh();
+        return;
+      }
       setCreation({
         status: "failed",
         input,
-        message: reason instanceof Error ? reason.message : t.createError,
+        message: reasonFor(result.cause),
       });
       return;
     }
+    setParent(input.parentFolder);
+    setDialog((previous) => (previous === "new" ? undefined : previous));
     if (autoOpen.current) {
       setCreation(undefined);
       open(result.value.id);
@@ -351,6 +393,42 @@ function ProjectShell({
     };
   }, [tabs, hasCurrent, storageKey]);
 
+  const folderActions = (project: Project) => [
+    { label: t.settings, run: () => setDialog({ projectSettings: project.id }) },
+    {
+      label: t.copyFolder,
+      run: async () => {
+        dismiss();
+        try {
+          await navigator.clipboard.writeText(project.folder);
+          setToast({ text: t.copiedPath });
+        } catch {
+          setNotice(t.copyFailed + " · " + project.folder);
+        }
+      },
+    },
+    ...(!distro
+      ? [
+          {
+            label: t.reveal,
+            run: async () => {
+              dismiss();
+              if (!(await window.rofoundry.revealFolder(project.folder).catch(() => false)))
+                setNotice(t.missingFolder + " · " + project.folder);
+            },
+          },
+        ]
+      : []),
+    {
+      label: t.forget,
+      run: () => {
+        dismiss();
+        close(project.id);
+        setRemoved([...removed, project.id]);
+        setToast({ text: t.forgot, restore: project.id });
+      },
+    },
+  ];
   const cycle = (step: number) => {
     if (!tabs.active) return;
     const index = tabs.open.indexOf(tabs.active) + step;
@@ -426,7 +504,7 @@ function ProjectShell({
         {tabs.open.length > 0 && (
           <Tabs.List
             ref={strip}
-            activateOnFocus
+            activateOnFocus={false}
             aria-label={t.openProjects}
             className="tabs flex min-w-0 gap-1 overflow-x-auto"
             onWheel={(event) => {
@@ -439,12 +517,12 @@ function ProjectShell({
               const project = byId.get(id);
               if (!project) return null;
               const active = id === tabs.active;
-              const folded = !active;
+
               return (
                 <ContextMenu.Root key={id}>
                   <ContextMenu.Trigger
                     role="presentation"
-                    className={`group relative flex shrink-0 items-center ${folded ? "" : "min-w-32"}`}
+                    className={`group relative flex shrink-0 items-center ${active ? "min-w-32" : ""}`}
                     onMouseDown={(event) => {
                       if (event.button === 2) event.preventDefault();
                     }}
@@ -456,7 +534,7 @@ function ProjectShell({
                       ref={active ? selectedTab : null}
                       value={id}
                       className="project-tab"
-                      title={folded ? project.name : project.folder}
+                      title={project.folder}
                       aria-keyshortcuts={
                         closeTabLabel.aria ? "Delete " + closeTabLabel.aria : "Delete"
                       }
@@ -465,12 +543,10 @@ function ProjectShell({
                       }}
                     >
                       <ProjectMark project={project} active={active} />
-                      <span className={folded ? "sr-only" : "max-w-30 truncate"}>
-                        {project.name}
-                      </span>
-                      <ProjectActivity id={id} folded={folded} />
+                      <span className="max-w-30 truncate">{project.name}</span>
+                      <ProjectActivity id={id} />
                     </Tabs.Tab>
-                    {!folded && (
+                    {active && (
                       <button
                         tabIndex={-1}
                         aria-label={t.closeName(project.name)}
@@ -482,19 +558,7 @@ function ProjectShell({
                       </button>
                     )}
                   </ContextMenu.Trigger>
-                  <ContextMenu.Portal>
-                    <ContextMenu.Positioner className="isolate z-50">
-                      <ContextMenu.Popup className="dropdown-glass min-w-40 rounded-lg p-1 text-[13px] outline-none">
-                        <ContextMenu.Item
-                          className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-raised data-highlighted:text-raised-ink"
-                          onClick={() => setDialog({ projectSettings: id })}
-                        >
-                          <Settings size={14} />
-                          {t.settings}
-                        </ContextMenu.Item>
-                      </ContextMenu.Popup>
-                    </ContextMenu.Positioner>
-                  </ContextMenu.Portal>
+                  <FolderMenu actions={folderActions(project)} />
                 </ContextMenu.Root>
               );
             })}
@@ -555,15 +619,30 @@ function ProjectShell({
           </button>
         </div>
       </header>
+      {toast && (
+        <Toast
+          value={toast}
+          text={toast.text}
+          clear={setToast}
+          undo={
+            toast.restore
+              ? () => {
+                  setRemoved(removed.filter((id) => id !== toast.restore));
+                  if (toast.restore) open(toast.restore);
+                }
+              : undefined
+          }
+        />
+      )}
       {notice && (
         <div role="alert" className="flex items-center justify-between gap-3 px-4 py-2 text-danger">
-          {notice}
+          <span className="min-w-0 wrap-anywhere">{notice}</span>
           <button className="secondary" onClick={() => setNotice(null)}>
             {t.dismiss}
           </button>
         </div>
       )}
-      {creation && (
+      {creation && dialog !== "new" && (
         <div
           role={creation.status === "failed" ? "alert" : "status"}
           className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line bg-panel px-4 py-1 text-[13px]"
@@ -571,7 +650,16 @@ function ProjectShell({
           {creation.status === "preparing" ? (
             <>
               <LoaderCircle size={15} className="shrink-0 text-ember motion-safe:animate-spin" />
-              <span className="truncate">{t.preparing(creation.name)}</span>
+              <span className="truncate">
+                {t.preparing(creation.name)} {t.steps[setupStep]}
+              </span>
+              <button
+                className="secondary"
+                disabled={setupStep === "committing"}
+                onClick={() => cancelCreate(Atom.Interrupt)}
+              >
+                {t.cancel}
+              </button>
             </>
           ) : (
             <>
@@ -605,18 +693,26 @@ function ProjectShell({
           )}
         </div>
       )}
-      <main ref={panel} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <main inert={!!dialog} ref={panel} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
           <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <WorkspaceSlot
-              key={current.id}
+            <ProjectGate
+              key={current.id + current.folder}
               project={current}
-              onProjects={() => setDialog({ projectSettings: current.id })}
-            />
+              locate={() => showFolder(true)}
+            >
+              <WorkspaceSlot
+                key={current.id}
+                project={current}
+                onProjects={() => setDialog({ projectSettings: current.id })}
+                providers={() => setDialog("providers")}
+              />
+            </ProjectGate>
           </Tabs.Panel>
         ) : !tabs.active ? (
           <Home
-            projects={projects}
+            existing={() => showFolder()}
+            projects={recent}
             open={open}
             create={newProject}
             browse={() => setDialog("projects")}
@@ -631,7 +727,7 @@ function ProjectShell({
         <CommandPalette
           dismiss={dismiss}
           navigate={setDialog}
-          projects={projects}
+          projects={recent}
           open={open}
           active={
             current
@@ -652,14 +748,14 @@ function ProjectShell({
       <Suspense fallback={null}>
         {dialog &&
           dialog !== "palette" &&
-          dialog === deferredDialog &&
           (dialog === "usage" ||
           dialog === "settings" ||
           dialog === "voice" ||
+          dialog === "providers" ||
           typeof dialog === "object" ? (
             <Preferences
               creating={creation?.status === "preparing"}
-              projects={projects}
+              projects={recent}
               active={typeof dialog === "object" ? dialog.projectSettings : current?.id}
               initial={typeof dialog === "object" ? "projectSettings" : dialog}
               dismiss={dismiss}
@@ -668,10 +764,20 @@ function ProjectShell({
             <Dialogs
               dialog={dialog}
               dismiss={dismiss}
-              projects={projects}
+              projects={recent}
               tabs={tabs}
               open={open}
               initial={creation?.status === "failed" ? creation.input : undefined}
+              parent={parent}
+              pending={dialog === "new" && creation?.status === "preparing"}
+              cancel={() => cancelCreate(Atom.Interrupt)}
+              failure={creation?.status === "failed" ? creation.message : ""}
+              actions={folderActions}
+              chosenFolder={chosenFolder}
+              existing={(path) => showFolder(false, path)}
+              register={register}
+              attaching={attaching}
+              attachError={attachError}
               submit={submit}
               create={newProject}
             />
@@ -681,6 +787,58 @@ function ProjectShell({
   );
 }
 
+function ProjectGate({
+  project,
+  locate,
+  children,
+}: {
+  project: Project;
+  locate: () => void;
+  children: React.ReactNode;
+}) {
+  const t = useMessages().workspace;
+  const source = projectAvailableAtom(project.id);
+  const status = useAtomValue(source);
+  const retry = useAtomRefresh(source);
+  useLayoutEffect(() => {
+    retry();
+    window.addEventListener("focus", retry);
+    return () => window.removeEventListener("focus", retry);
+  }, [retry]);
+  if (AsyncResult.isInitial(status))
+    return (
+      <p role="status" className="m-auto">
+        {t.openingProject}
+      </p>
+    );
+  if (AsyncResult.isSuccess(status) && status.value) return children;
+  if (AsyncResult.isFailure(status))
+    return (
+      <section className="m-auto space-y-3 p-6 text-center">
+        <p role="alert">{t.projectsError}</p>
+        <button className="secondary" onClick={retry}>
+          {t.retry}
+        </button>
+      </section>
+    );
+  return (
+    <section className="m-auto max-w-xl space-y-3 p-6 text-center">
+      <h2 className="text-xl" role="alert">
+        {t.missingFolder}
+      </h2>
+      <p className="font-mono text-xs wrap-anywhere">{project.folder}</p>
+      <p>{t.restoreFolder}</p>
+      <div className="flex justify-center gap-2">
+        <button className="secondary" onClick={retry}>
+          {t.retry}
+        </button>
+        <button className="primary" onClick={locate}>
+          {t.locate}
+        </button>
+      </div>
+    </section>
+  );
+}
 function WorkspaceSlot(props: React.ComponentProps<typeof import("./Workspace.tsx").Workspace>) {
   const t = useMessages().workspace;
 
@@ -698,6 +856,7 @@ function WorkspaceSlot(props: React.ComponentProps<typeof import("./Workspace.ts
 }
 
 function Home({
+  existing,
   projects,
   open,
   create,
@@ -706,6 +865,7 @@ function Home({
   readonly projects: readonly Project[];
   readonly open: (id: ProjectId) => void;
   readonly create: (() => void) | undefined;
+  existing: () => void;
   readonly browse: () => void;
 }) {
   const t = useMessages().workspace;
@@ -744,6 +904,9 @@ function Home({
           <p className="mb-6 text-[15px] text-muted">{t.start}</p>
         )}
         <div className="flex gap-2">
+          <button className="secondary" onClick={existing}>
+            {t.existingGame}
+          </button>
           {projects.length > 0 && (
             <button className="secondary" onClick={browse}>
               {t.allProjects} {browseKey && <kbd>{browseKey}</kbd>}

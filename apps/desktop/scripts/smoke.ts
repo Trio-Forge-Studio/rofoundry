@@ -167,6 +167,7 @@ function seed() {
   const seeded = NodePath.join(workDirectory, "seed.sqlite");
   NodeFS.copyFileSync(NodePath.join(import.meta.dirname, "fixtures/smoke.sqlite"), seeded);
   const db = new DatabaseSync(seeded);
+  const projectId = String(db.prepare("SELECT id FROM projects LIMIT 1").get()?.id);
   db.prepare("UPDATE projects SET folder = ?").run(folder);
   db.prepare("UPDATE threads SET folder = ?").run(worktree);
   db.prepare(
@@ -178,17 +179,20 @@ function seed() {
       [
         "sh",
         "-ec",
-        'umask 077; mkdir -- "$1" "$2"; cat > "$3"',
+        'umask 077; mkdir -- "$1" "$2" "$1/.git"; printf %s "$4" > "$1/.git/rofoundry-id"; cat > "$3"',
         "smoke",
         folder,
         worktree,
         database,
+        projectId,
       ],
       NodeFS.readFileSync(seeded),
     );
     NodeFS.rmSync(seeded);
   } else {
-    for (const directory of [home, folder, worktree]) NodeFS.mkdirSync(directory);
+    for (const directory of [home, folder, path.join(folder, ".git"), worktree])
+      NodeFS.mkdirSync(directory);
+    NodeFS.writeFileSync(path.join(folder, ".git", "rofoundry-id"), projectId);
     NodeFS.renameSync(seeded, database);
   }
 }

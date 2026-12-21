@@ -9,11 +9,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import * as Database from "../persistence/Database.ts";
+import { available, openFolder } from "./OpenProject.ts";
 import { create } from "./CreateProject.ts";
 import { ProjectStore } from "./ProjectStore.ts";
 
 const services = ProjectStore.layer.pipe(
-  Layer.provide(
+  Layer.provideMerge(
     Database.layer({
       filename: ":memory:",
       migrationsFolder: Path.resolve(import.meta.dirname, "../../drizzle"),
@@ -63,6 +64,54 @@ it.effect("does not recreate a missing folder behind an existing project", () =>
     assert.match((yield* Effect.flip(create(starter, input))).reason, /already belongs/);
     assert.deepStrictEqual(yield* store.list, [project]);
     assert.isFalse(yield* fs.exists(project.folder));
+  }).pipe(Effect.provide(services)),
+);
+
+it.effect("opens a committed game and only reconnects a matching moved folder", () =>
+  Effect.gen(function* () {
+    const { starter, input, store, fs } = yield* fixture;
+    for (const file of ["package.json", "default.project.json", "rbx-forge.config.ts"])
+      yield* fs.writeFileString(Path.join(starter.template, file), "{}");
+    const original = yield* create(starter, input);
+    const legacy = Path.join(original.folder, ".git", "rofoundry-id");
+    yield* fs.remove(legacy);
+    assert.isTrue(yield* available(original));
+    assert.strictEqual(yield* fs.readFileString(legacy), original.id);
+    const moved = original.folder + "-moved";
+    yield* fs.rename(original.folder, moved);
+    assert.isFalse(yield* available(original));
+    const other = yield* create(starter, { ...input, name: "Other" });
+    yield* Effect.flip(openFolder({ folder: other.folder, replace: original.id }));
+    yield* Effect.flip(openFolder({ folder: moved }));
+    const saved = yield* openFolder({ folder: moved, replace: original.id });
+    assert.deepStrictEqual(saved, { ...original, folder: moved });
+    assert.isTrue(yield* available(saved));
+    assert.deepStrictEqual(yield* openFolder({ folder: moved }), saved);
+    assert.strictEqual((yield* store.list).length, 2);
+    const copy = Path.join(input.parentFolder, "Imported");
+    yield* fs.copy(moved, copy);
+    const marker = Path.join(copy, ".git", "rofoundry-id");
+    yield* fs.writeFileString(marker, "../other");
+    yield* Effect.flip(openFolder({ folder: copy }));
+    yield* fs.remove(marker);
+    const imported = yield* openFolder({ folder: copy });
+    assert.notStrictEqual(imported.id, original.id);
+    assert.strictEqual(yield* fs.readFileString(marker), imported.id);
+    assert.deepStrictEqual(yield* openFolder({ folder: copy }), imported);
+  }).pipe(Effect.provide(services)),
+);
+
+it.effect("identifies missing parent folders before preparing a game", () =>
+  Effect.gen(function* () {
+    const { starter, input } = yield* fixture;
+    const failure = yield* Effect.flip(
+      create(starter, { ...input, parentFolder: Path.join(input.parentFolder, "missing") }),
+    );
+    assert.strictEqual(failure.field, "folder");
+    assert.strictEqual(
+      (yield* Effect.flip(openFolder({ folder: input.parentFolder }))).field,
+      "repository",
+    );
   }).pipe(Effect.provide(services)),
 );
 

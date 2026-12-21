@@ -1,7 +1,14 @@
 import { homedir } from "node:os";
 import { host, inLinuxEngine } from "./wsl/Channel.ts";
 import * as Schema from "effect/Schema";
-import { StudioPlugin } from "@rofoundry/contracts";
+import * as Queue from "effect/Queue";
+import type { FileSystem } from "effect/FileSystem";
+import {
+  type Project,
+  type ProjectError,
+  type SetupStep,
+  StudioPlugin,
+} from "@rofoundry/contracts";
 import * as MapEdits from "./threads/MapEdits.ts";
 import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
@@ -32,6 +39,7 @@ import * as StudioHost from "./threads/StudioHost.ts";
 import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
 import { create, type Starter } from "./projects/CreateProject.ts";
+import { available, openFolder } from "./projects/OpenProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
 import * as BranchReview from "./worktrees/BranchReview.ts";
 import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
@@ -164,6 +172,8 @@ export const layer = (
           Effect.gen(function* () {
             const project = yield* getProject(projectId);
             const thread = threadId ? yield* verified(threadId, project.id) : undefined;
+            if (!thread && !(yield* available(project)))
+              return yield* problem("The project folder is unavailable.");
             return yield* Effect.tryPromise({
               try: () => readGameMap(thread?.folder ?? project.folder),
               catch: () => problem("Could not read the game systems in this project."),
@@ -299,7 +309,23 @@ export const layer = (
             Effect.asVoid,
           ),
         closeStudio: ({ threadId }) => studio.close(threadId),
-        createProject: (input) => create(starter, input),
+        openFolder,
+        projectAvailable: ({ projectId }) => getProject(projectId).pipe(Effect.flatMap(available)),
+        importImage: ({ projectId, ...input }) =>
+          assets(projectId).pipe(Effect.flatMap((store) => store.importImage(input))),
+        renameAsset: ({ projectId, assetId, name }) =>
+          assets(projectId).pipe(Effect.flatMap((store) => store.renameAsset(assetId, name))),
+        createProject: (input) =>
+          Stream.callback<Project | SetupStep, ProjectError, FileSystem | ProjectStore>((queue) =>
+            create(starter, input, (step) => Queue.offerUnsafe(queue, step)).pipe(
+              Effect.flatMap((project) => Queue.offer(queue, project)),
+              Effect.matchCauseEffect({
+                onSuccess: () => Queue.end(queue),
+                onFailure: (cause) => Queue.failCause(queue, cause),
+              }),
+              Effect.forkScoped,
+            ),
+          ),
         listProjects: () => projects.list,
         telemetrySetting: () => telemetry.setting,
         setTelemetry: ({ enabled }) => telemetry.set(enabled),

@@ -63,7 +63,7 @@ export const AssetSample = Schema.Struct({
   kind: AssetKind,
   name: AssetName,
   prompt: AssetPrompt,
-  generator: Schema.Union([AssetGenerator, Schema.Literals(["meshy", "community"])]),
+  generator: Schema.Union([AssetGenerator, Schema.Literals(["meshy", "community", "import"])]),
   communityId: Schema.optionalKey(AssetId),
   nativeVfx: Schema.optionalKey(NativeVfx),
   sourceUrl: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
@@ -90,6 +90,7 @@ export function canContribute(revision: AssetRevision) {
   return (
     revision.reference === undefined &&
     revision.communityId === undefined &&
+    revision.generator !== "import" &&
     revision.generator !== "community" &&
     revision.generator !== "meshy" &&
     (revision.kind === "icon" ||

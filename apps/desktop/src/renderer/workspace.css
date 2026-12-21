@@ -705,8 +705,12 @@
   display: none;
 }
 @container (width < 820px) {
-  .thread-head .thread-tools-trigger {
-    display: grid;
+  .thread-head button.thread-tools-trigger {
+    display: flex;
+    width: auto;
+    padding-inline: 5px;
+    gap: 4px;
+    font-size: 12px;
   }
   .thread-tool-row {
     display: none;
@@ -732,8 +736,30 @@
     & .thread-tools > button {
       padding: 0 7px;
     }
+    max-height: min(230px, calc(100% - 50px));
+    overflow: auto;
+    & button[aria-label] {
+      display: flex;
+      justify-content: flex-start;
+      gap: 6px;
+      width: 100%;
+      height: 28px;
+      font-size: 12px;
+      padding-inline: 7px;
+    }
+    & button[aria-label]::after {
+      content: attr(aria-label);
+    }
+    & .thread-tools {
+      width: 100%;
+      gap: 3px;
+    }
     & .thread-tools > button span:not(.studio-ready) {
       display: none;
+    }
+    & .thread-tools > button:last-child {
+      border-top: 1px solid var(--color-line);
+      margin-top: 3px;
     }
   }
 }

@@ -126,6 +126,7 @@ export function ModelPicker({
   const names = useProviderNames();
   const { model, mode, fast, effort } = settings;
   const name = selected?.name ?? (model ? t.unavailable(model) : names[provider]);
+  const description = [names[provider], name, t.modes[mode].label].join(" · ");
   function choose(id: Provider, key: string, next?: Effort) {
     const level = modelEffort(
       catalogs[id].models.find((item) => item.id === key),
@@ -190,7 +191,12 @@ export function ModelPicker({
         }}
       >
         <div className="model-control">
-          <Popover.Trigger disabled={disabled} aria-label={label} title={name}>
+          <Popover.Trigger
+            disabled={disabled}
+            aria-label={label}
+            aria-description={description}
+            title={description}
+          >
             <ProviderMark id={provider} size={16} />
             <span className="truncate">{name}</span>
           </Popover.Trigger>

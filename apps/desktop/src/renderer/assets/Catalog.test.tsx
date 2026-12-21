@@ -68,6 +68,8 @@ function asset(
 function api(assets: readonly Asset[] = []): AssetsApi {
   return {
     assets,
+    importImage: vi.fn(),
+    rename: vi.fn(),
     loading: false,
     error: "",
     refresh: vi.fn(),

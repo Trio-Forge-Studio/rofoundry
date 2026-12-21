@@ -1,6 +1,7 @@
 import { useMessages } from "../i18n/runtime.ts";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project, ReviewEvidence, Thread } from "@rofoundry/contracts";
+import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Boxes, ChartNoAxesCombined, CircleCheck, Rocket } from "lucide-react";
 import type { ReactNode } from "react";
@@ -37,6 +38,7 @@ function StatusRow({
 function ReviewStatus({ thread }: { thread: Thread }) {
   const t = useMessages();
   const result = useAtomValue(reviewAtom(thread.id));
+  const retry = useAtomRefresh(reviewAtom(thread.id));
   const status = AsyncResult.isSuccess(result) ? result.value : undefined;
   const staging = status?.history.find((item) => item.target === "staging");
   const live = status?.history.find((item) => item.target === "live");
@@ -60,6 +62,18 @@ function ReviewStatus({ thread }: { thread: Thread }) {
         detail={t.projects.history}
       >
         {status ? publication || t.projects.noReleases : unavailable}
+        {AsyncResult.isFailure(result) && (
+          <div role="alert" className="mt-1 max-w-xs text-xs text-danger">
+            {t.workspace.reviewError}{" "}
+            <details>
+              <summary>{t.workspace.errorDetails}</summary>
+              {String(Cause.squash(result.cause))}
+            </details>
+            <button className="underline" onClick={retry}>
+              {t.workspace.retry}
+            </button>
+          </div>
+        )}
       </StatusRow>
       <StatusRow
         icon={<CircleCheck size={17} />}

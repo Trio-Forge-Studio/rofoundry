@@ -8,6 +8,7 @@ import {
   LIST_WSL,
   SWITCH_ENGINE,
   BOOTSTRAP,
+  REVEAL_FOLDER,
   CHOOSE_FOLDER,
   CHOOSE_ATTACHED_FOLDERS,
   ACCEPT_PUBLICATION,
@@ -40,6 +41,7 @@ contextBridge.exposeInMainWorld("rofoundry", {
   apiKeySettings: (input: unknown): Promise<unknown> => ipcRenderer.invoke(API_KEY_SETTINGS, input),
   connectElevenLabs: (input: unknown): Promise<unknown> =>
     ipcRenderer.invoke(CONNECT_ELEVENLABS, input),
+  revealFolder: (path: string): Promise<boolean> => ipcRenderer.invoke(REVEAL_FOLDER, path),
   chooseFolder: (): Promise<string | undefined> => ipcRenderer.invoke(CHOOSE_FOLDER),
   chooseAttachedFolders: (): Promise<string[]> => ipcRenderer.invoke(CHOOSE_ATTACHED_FOLDERS),
   pathForFile: (file: File): string => webUtils.getPathForFile(file),

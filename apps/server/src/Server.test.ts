@@ -464,7 +464,13 @@ it.live("one client can disconnect while another continues to query the same sto
     const project = yield* Effect.gen(function* () {
       const other = yield* connect(connection);
       assert.deepStrictEqual(yield* other.serverInfo(), info);
-      return yield* other.createProject({ name: "Test game", parentFolder: info.dataDirectory });
+      const steps: string[] = [];
+      const created = yield* other.createProject(
+        { name: "Test game", parentFolder: info.dataDirectory },
+        (step) => steps.push(step),
+      );
+      assert.deepStrictEqual(steps, ["copying", "installing", "committing"]);
+      return created;
     }).pipe(Effect.scoped);
     assert.isTrue(yield* fs.exists(info.databasePath));
     assert.deepStrictEqual(yield* client.listProjects(), [project]);
@@ -472,6 +478,38 @@ it.live("one client can disconnect while another continues to query the same sto
       client.createProject({ name: project.name, parentFolder: info.dataDirectory }),
     );
     assert.match(duplicate.message, /already exists/);
+  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+);
+
+it.live("searches only the current project's user and assistant messages", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(yield* start);
+    const { dataDirectory, databasePath } = yield* client.serverInfo();
+    const project = yield* client.createProject({ name: "Search", parentFolder: dataDirectory });
+    const { id } = yield* client.createThread({ projectId: project.id, title: "Colors" });
+    {
+      using db = new DatabaseSync(databasePath);
+      db.prepare(
+        "INSERT INTO turns (id, threadId, prompt, createdAt, result) VALUES (?, ?, ?, '1', ?)",
+      ).run(
+        randomUUID(),
+        id,
+        "After an update",
+        JSON.stringify([
+          { kind: "assistant", text: "A bright blue sky" },
+          { kind: "tool", text: "Hidden tool log" },
+        ]),
+      );
+    }
+    const search = (query: string) => client.searchThreads({ projectId: project.id, query });
+    assert.deepStrictEqual(yield* search("UPDATE"), [{ id, snippet: "After an update" }]);
+    assert.deepStrictEqual(yield* search("blue"), [{ id, snippet: "A bright blue sky" }]);
+    assert.deepStrictEqual(yield* search("hidden"), []);
+    const second = yield* client.createProject({ name: "Other", parentFolder: dataDirectory });
+    assert.deepStrictEqual(
+      yield* client.searchThreads({ projectId: second.id, query: "blue" }),
+      [],
+    );
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 

@@ -217,6 +217,7 @@ const initialPages = {
   usage: "Usage",
   projectSettings: "Projects",
   voice: "Voice",
+  providers: "Providers",
 } as const satisfies Record<string, Page>;
 
 export function Preferences({

@@ -1,14 +1,16 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { Backdrop } from "./ui/backdrop.tsx";
 import { Combobox } from "@base-ui/react/combobox";
+import { ContextMenu } from "@base-ui/react/context-menu";
 import { Dialog } from "@base-ui/react/dialog";
+import { validGameName } from "@rofoundry/contracts";
 import type { NewProject, Project, ProjectId } from "@rofoundry/contracts";
 import { Box, FolderOpen, Plus, Search, X } from "lucide-react";
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { appInfoAtom } from "./atoms.ts";
+import { appInfoAtom, setupStepAtom } from "./atoms.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import type { ProjectTabs } from "./projectTabs.ts";
 
@@ -131,16 +133,40 @@ function ProjectList({
   );
 }
 
+type FolderActions = (project: Project) => readonly { label: string; run: () => void }[];
+export function FolderMenu({ actions }: { actions: ReturnType<FolderActions> }) {
+  return (
+    <ContextMenu.Portal>
+      <ContextMenu.Positioner className="isolate z-50">
+        <ContextMenu.Popup className="dropdown-glass min-w-40 rounded-lg p-1 text-[13px] outline-none">
+          {actions.map((item) => (
+            <ContextMenu.Item
+              key={item.label}
+              className="cursor-pointer rounded-md px-2 py-1.5 outline-none data-highlighted:bg-raised data-highlighted:text-raised-ink"
+              onClick={item.run}
+            >
+              {item.label}
+            </ContextMenu.Item>
+          ))}
+        </ContextMenu.Popup>
+      </ContextMenu.Positioner>
+    </ContextMenu.Portal>
+  );
+}
 export function ProjectSwitcher({
+  actions,
   open,
   dismiss,
   projects,
   tabs,
   select,
   create,
+  existing,
 }: ModalProps & {
   readonly projects: readonly Project[];
   readonly tabs: ProjectTabs;
+  existing: () => void;
+  actions: FolderActions;
   readonly select: (id: ProjectId) => void;
   readonly create: (() => void) | undefined;
 }) {
@@ -193,6 +219,7 @@ export function ProjectSwitcher({
           <div className="relative mx-4 mt-4">
             <Search size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
             <Combobox.Input
+              autoFocus
               className="w-full pl-9"
               placeholder={t.searchHint}
               aria-label={t.search}
@@ -208,28 +235,34 @@ export function ProjectSwitcher({
             highlighted={highlighted}
           >
             {(project, position) => (
-              <Combobox.Item
-                key={project.id}
-                {...position}
-                value={project}
-                title={project.folder}
-                className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 data-highlighted:bg-raised"
-              >
-                <ProjectMark project={project} active={project.id === tabs.active} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{project.name}</div>
-                  <div className="mt-0.5 truncate font-mono text-xs text-muted">
-                    {project.folder}
+              <ContextMenu.Root key={project.id}>
+                <ContextMenu.Trigger
+                  render={
+                    <Combobox.Item
+                      {...position}
+                      value={project}
+                      title={project.folder}
+                      className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 data-highlighted:bg-raised"
+                    />
+                  }
+                >
+                  <ProjectMark project={project} active={project.id === tabs.active} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium">{project.name}</div>
+                    <div className="mt-0.5 truncate font-mono text-xs text-muted">
+                      {project.folder}
+                    </div>
                   </div>
-                </div>
-                {project.id === tabs.active ? (
-                  <span className="text-xs text-ember">{t.active}</span>
-                ) : (
-                  tabs.open.includes(project.id) && (
-                    <span className="text-xs text-muted">{t.opened}</span>
-                  )
-                )}
-              </Combobox.Item>
+                  {project.id === tabs.active ? (
+                    <span className="text-xs text-ember">{t.active}</span>
+                  ) : (
+                    tabs.open.includes(project.id) && (
+                      <span className="text-xs text-muted">{t.opened}</span>
+                    )
+                  )}
+                </ContextMenu.Trigger>
+                <FolderMenu actions={actions(project)} />
+              </ContextMenu.Root>
             )}
           </ProjectList>
         </Combobox.Root>
@@ -237,6 +270,10 @@ export function ProjectSwitcher({
         <p className="p-8 text-center text-muted">{t.noProjects}</p>
       )}
       <div className="border-t border-line p-2">
+        <button className="row" onClick={existing}>
+          <FolderOpen size={16} />
+          {t.existingGame}
+        </button>
         <button className="row text-ink" disabled={!create} onClick={create}>
           <Plus size={16} />
           {t.newProject}
@@ -247,90 +284,197 @@ export function ProjectSwitcher({
 }
 
 interface ProjectFormProps {
+  chosenFolder: string;
+  parent: string | undefined;
+  pending: boolean;
+  cancel: () => void;
+  failure: string;
+  existing: (path?: string) => void;
+  register: (folder: string) => void;
+  attaching: boolean;
+  attachError: string;
+
   readonly dismiss: () => void;
   readonly initial: NewProject | undefined;
   readonly submit: (input: NewProject) => void;
 }
 
-function ProjectForm({ dismiss, initial, submit }: ProjectFormProps) {
+function ProjectForm({
+  chosenFolder,
+  dismiss,
+  initial,
+  submit,
+  parent,
+  pending,
+  cancel,
+  failure,
+  existing,
+  register,
+  attaching,
+  attachError,
+  dialog,
+}: ProjectFormProps & { dialog: string }) {
   const t = useMessages().workspace;
 
   const [name, setName] = useState(initial?.name ?? "");
   const info = useAtomValue(appInfoAtom);
+  const step = useAtomValue(setupStepAtom);
   const linux = AsyncResult.isSuccess(info) ? info.value.linuxProjects : undefined;
-  const [folder, setFolder] = useState(initial?.parentFolder);
+  const opening = dialog !== "new";
+  const [folder, setFolder] = useState(opening ? chosenFolder : (initial?.parentFolder ?? parent));
+  const [edited, setEdited] = useState(false);
+  const invalid = !opening && !!name && !validGameName(name);
+  const error = opening ? attachError : failure;
   const parentFolder = folder ?? linux ?? "";
-  const valid = Boolean(name.trim() && parentFolder.trim());
+  const valid = Boolean(
+    (opening || validGameName(name)) && parentFolder.trim() && !pending && !attaching,
+  );
+  const destination =
+    parentFolder.trim().replace(/[\\/]+$/, "") + (linux ? "/" : "\\") + name.trim();
   return (
-    <Modal open dismiss={dismiss} title={t.newProject} icon={<Box size={17} />}>
+    <Modal
+      open
+      dismiss={dismiss}
+      busy={pending || attaching}
+      title={opening ? (dialog === "locate" ? t.locate : t.existingGame) : t.newProject}
+      icon={<Box size={17} />}
+    >
       <form
         className="p-5"
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid) submit({ name, parentFolder });
+          if (!valid) return;
+          setEdited(false);
+          if (opening) register(parentFolder.trim());
+          else submit({ name: name.trim(), parentFolder: parentFolder.trim() });
         }}
       >
-        <fieldset className="space-y-4">
-          <label className="block">
-            {t.gameName}
-            <input
-              required
-              name="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t.gameHint}
-            />
-          </label>
-          <div>
-            <label htmlFor="folder">{linux ? t.linuxFolder : t.folder}</label>
-            <div className="mt-2 flex gap-2">
-              <input
-                id="folder"
-                name="parentFolder"
-                required
-                value={parentFolder}
-                onChange={(e) => setFolder(e.target.value)}
-                placeholder={t.choose}
-              />
-              {AsyncResult.isSuccess(info) && !linux && (
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={async () => {
-                    const path = await window.rofoundry.chooseFolder();
-                    if (path) setFolder(path);
-                  }}
-                >
-                  <FolderOpen size={15} />
-                  {t.browse}
-                </button>
-              )}
+        {pending ? (
+          <div role="status" className="space-y-4">
+            <h2 className="font-semibold">{t.preparing(name)}</h2>
+            <progress className="w-full accent-ember" />
+            <p>{t.steps[step]}</p>
+            <p className="text-muted">{t.setupHint}</p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="secondary"
+                disabled={step === "committing"}
+                onClick={cancel}
+              >
+                {t.cancel}
+              </button>
+              <button type="button" className="primary" onClick={dismiss}>
+                {t.background}
+              </button>
             </div>
           </div>
-          <p className="text-[13px] text-muted">{t.starter}</p>
-          <div className="flex justify-end gap-2 pt-2">
-            <Dialog.Close className="secondary">{t.cancel}</Dialog.Close>
-            <button type="submit" className="primary" disabled={!valid}>
-              {t.create}
-            </button>
-          </div>
-        </fieldset>
+        ) : (
+          <fieldset disabled={attaching} className="space-y-4" onChange={() => setEdited(true)}>
+            {!opening && (
+              <>
+                <label className="block">
+                  {t.gameName}
+                  <input
+                    required
+                    name="name"
+                    aria-invalid={invalid}
+                    aria-describedby={invalid ? "project-name-error" : undefined}
+                    maxLength={255}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t.gameHint}
+                  />
+                </label>
+                {invalid && (
+                  <p id="project-name-error" role="alert" className="text-sm text-danger">
+                    <span className="block font-mono wrap-anywhere">
+                      {Array.from(name).map((letter, i) =>
+                        /[<>:"/\\|?*\p{Cc}]/u.test(letter) ||
+                        (letter === "." && i === name.trimEnd().length - 1) ? (
+                          <u key={name.slice(0, i + 1)}>{letter}</u>
+                        ) : (
+                          letter
+                        ),
+                      )}
+                    </span>
+                    {t.invalidGame} {' < > : " / \\ | ? *'}
+                  </p>
+                )}
+              </>
+            )}
+            <div>
+              <label htmlFor="folder">
+                {opening ? t.choose : linux ? t.linuxFolder : t.folder}
+              </label>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="folder"
+                  name="parentFolder"
+                  required
+                  value={parentFolder}
+                  onChange={(e) => setFolder(e.target.value)}
+                  placeholder={t.choose}
+                />
+                {AsyncResult.isSuccess(info) && !linux && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={async () => {
+                      const path = await window.rofoundry.chooseFolder();
+                      if (path) {
+                        setEdited(true);
+                        setFolder(path);
+                      }
+                    }}
+                  >
+                    <FolderOpen size={15} />
+                    {t.browse}
+                  </button>
+                )}
+              </div>
+            </div>
+            <p className="text-[13px] text-muted">{opening ? t.trustedGame : t.starter}</p>
+            {valid && !opening && <p className="font-mono text-xs wrap-anywhere">{destination}</p>}
+            {error && !edited && (
+              <div role="alert" className="text-sm text-danger">
+                {error}
+                {error === t.taken && (
+                  <button
+                    type="button"
+                    className="secondary ml-2"
+                    onClick={() => existing(destination)}
+                  >
+                    {t.existingGame}
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Dialog.Close className="secondary">{t.cancel}</Dialog.Close>
+              <button type="submit" className="primary" disabled={!valid}>
+                {opening ? t.open : t.create}
+              </button>
+            </div>
+          </fieldset>
+        )}
       </form>
     </Modal>
   );
 }
 
 export function ProjectDialogs({
+  actions,
   dialog,
   dismiss,
   projects,
   tabs,
   open,
-  initial,
-  submit,
   create,
+  ...form
 }: ProjectFormProps & {
-  readonly dialog: "projects" | "new";
+  actions: FolderActions;
+  readonly dialog: "projects" | "new" | "existing" | "locate";
   readonly projects: readonly Project[];
   readonly tabs: ProjectTabs;
   readonly open: (id: ProjectId) => void;
@@ -344,8 +488,10 @@ export function ProjectDialogs({
         projects={projects}
         tabs={tabs}
         select={open}
+        existing={() => form.existing()}
+        actions={actions}
         create={create}
       />
     );
-  return <ProjectForm dismiss={dismiss} initial={initial} submit={submit} />;
+  return <ProjectForm dialog={dialog} key={dialog} dismiss={dismiss} {...form} />;
 }

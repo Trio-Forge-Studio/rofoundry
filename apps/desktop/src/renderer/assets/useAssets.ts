@@ -48,6 +48,21 @@ export function useAssets(projectId: ProjectId) {
       return session.value;
     }
     return {
+      importImage: async (file: File, kind: "image" | "icon" | "thumbnail", name: string) => {
+        if (file.size > 8 * 1024 * 1024 || !file.size)
+          throw new Error(registry.get(messagesAtom).workspace.pngHint);
+        return run(
+          rpc().importImage({
+            filename: file.name.trim() || name,
+            projectId,
+            kind,
+            name,
+            data: new Uint8Array(await file.arrayBuffer()).toBase64(),
+          }),
+        );
+      },
+      rename: async (assetId: string, name: string) =>
+        run(rpc().renameAsset({ projectId, assetId, name })),
       generate: async (request: AssetRequest) => run(rpc().generateAssets({ projectId, request })),
       save: async (items: readonly AssetSave[]) => run(rpc().saveAssets({ projectId, items })),
       favorite: async (assetId: string, value: boolean) =>

@@ -1,6 +1,6 @@
 import { useMessages } from "../i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { Project, ThreadId } from "@rofoundry/contracts";
+import type { Project, Thread, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { GitBranch, Network, RefreshCw } from "lucide-react";
 import { useEffect, useMemo } from "react";
@@ -10,7 +10,13 @@ import { useProjectCheckout } from "./useProjectCheckout.ts";
 import { FeatureMap } from "./FeatureMap.tsx";
 import "./feature-map.css";
 
-export function ProjectMap({ project }: { project: Project }) {
+export function ProjectMap({
+  project,
+  ask,
+}: {
+  project: Project;
+  ask?: (text: string, thread?: Thread) => void;
+}) {
   const t = useMessages();
   const { thread, threads, select } = useProjectCheckout(project.id);
   const projectId = project.id;
@@ -64,7 +70,37 @@ export function ProjectMap({ project }: { project: Project }) {
         </p>
       )}
       {map?.features.length ? (
-        <FeatureMap key={threadId ?? projectId} name={project.name} map={map} t={t} />
+        <FeatureMap
+          key={threadId ?? projectId}
+          name={project.name}
+          map={map}
+          t={t}
+          actions={
+            ask && [
+              {
+                label: t.workspace.askFeature,
+                run: (name) =>
+                  ask(
+                    t.workspace.askPrompt + " " + name + " · " + (thread?.title ?? project.name),
+                    thread,
+                  ),
+              },
+              {
+                label: t.workspace.changeFeature,
+                run: (name) =>
+                  ask(
+                    t.workspace.changePrompt +
+                      " " +
+                      name +
+                      " · " +
+                      (thread?.title ?? project.name) +
+                      "\n",
+                    thread,
+                  ),
+              },
+            ]
+          }
+        />
       ) : (
         <div className="map-empty" role={AsyncResult.isFailure(result) ? "alert" : "status"}>
           <Network size={32} aria-hidden />

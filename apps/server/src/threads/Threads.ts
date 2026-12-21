@@ -440,7 +440,11 @@ export const make = Effect.fn("Threads.make")(function* (
       const workspace = yield* decodeWorkspace(row).pipe(Effect.mapError(storageError));
       yield* services
         .verify(workspace.project, workspace.thread)
-        .pipe(Effect.mapError(workspaceError));
+        .pipe(
+          Effect.mapError(
+            (error) => new ThreadError({ operation: "checkout", reason: error.message }),
+          ),
+        );
       return workspace;
     },
     (action, threadId, _projectId?: ProjectId) => withBranch(threadId, action),
@@ -1331,6 +1335,25 @@ export const make = Effect.fn("Threads.make")(function* (
     verifiedWorkspace,
     createThread: (input: PreparedThread) => prepareThread(input),
     listThreads,
+    searchThreads: ({ projectId, query }: { projectId: ProjectId; query: string }) =>
+      sqlite<{ id: ThreadId; snippet: string }>`
+        WITH content AS (
+          SELECT t.threadId AS id, t.prompt AS body
+          FROM turns t JOIN threads h ON h.id = t.threadId
+          WHERE h.projectId = ${projectId}
+          UNION ALL
+          SELECT t.threadId, json_extract(m.value, '$.text')
+          FROM turns t JOIN threads h ON h.id = t.threadId,
+               json_each(CASE WHEN json_valid(t.result) THEN t.result ELSE '[]' END) m
+          WHERE h.projectId = ${projectId} AND m.type = 'object'
+            AND json_extract(m.value, '$.kind') = 'assistant'
+        ), hits AS (
+          SELECT id, body, instr(lower(body), lower(${query})) AS pos FROM content
+        )
+        SELECT id, CASE WHEN pos <= 32 THEN substr(body,1,112)
+                        ELSE '…' || substr(body, pos - 18, 112) END AS snippet
+        FROM hits WHERE pos > 0 GROUP BY id
+      `.pipe(Effect.mapError(() => problem("Could not search thread messages."))),
     startThread: (input: FirstTurn) => prepareThread(input),
     agents: {
       launch: (input: FirstTurn, launch: Launch) => prepareThread(input, launch),

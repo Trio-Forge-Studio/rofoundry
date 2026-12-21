@@ -6,6 +6,84 @@ const milliseconds = new Intl.NumberFormat("fr-FR", {
 const turns = (n: number) => n.toLocaleString("fr-FR") + (n === 1 ? " tour" : " tours");
 const agents = (n: number) => n.toLocaleString("fr-FR") + (n === 1 ? " agent" : " agents");
 export const workspace = {
+  existingGame: "Ouvrir un projet existant",
+  locate: "Retrouver le dossier",
+  missingFolder: "Dossier du jeu indisponible",
+  restoreFolder:
+    "Restaurez le dossier initial ou retrouvez le jeu déplacé. Vos brouillons restent enregistrés.",
+  trustedGame:
+    "Sélectionnez un dépôt Git Rofoundry de confiance contenant un commit, default.project.json, package.json et rbx-forge.config.ts. Le jeu sera enregistré sans installation ni exécution.",
+  differentGame:
+    "Le projet ne correspond pas. Pour les anciens jeux, restaurez le dossier initial ou ouvrez un autre projet.",
+  badParent: "Choisissez un dossier existant et accessible. Vérifiez le chemin.",
+  taken: "Ce dossier existe déjà. Ouvrez-le ou choisissez un autre nom.",
+  invalidGame:
+    "Utilisez 1 à 255 caractères. Évitez les noms réservés, le point final et ces caractères",
+  steps: {
+    checking: "Vérification du dossier…",
+    copying: "Copie des fichiers de départ…",
+    installing: "Installation des dépendances du jeu…",
+    committing: "Création du premier commit Git…",
+  },
+  setupHint:
+    "La préparation peut prendre une minute. En cas de blocage, vérifiez votre connexion et l’espace disque disponible.",
+  noWrite:
+    "Impossible d’écrire dans ce dossier. Vérifiez les autorisations et l’espace disque ou choisissez un autre dossier.",
+  copyError:
+    "Impossible de copier les fichiers de départ. Vérifiez l’installation et l’espace disque.",
+  background: "Continuer en arrière-plan",
+  reveal: "Afficher dans l’Explorateur",
+  copyFailed: "Échec de la copie. Sélectionnez le chemin pour le copier manuellement.",
+  importName: "Fichier d’origine",
+  copyFolder: "Copier le chemin",
+  forget: "Retirer des projets récents",
+  forgot: "Projet retiré des récents. Les fichiers et les conversations sont conservés.",
+  copiedPath: "Chemin copié",
+  undoAction: "Annuler",
+  starterNote:
+    "Un nouveau jeu Rofoundry inclut un score par clic, une sauvegarde et des récompenses en boutique.",
+  explainStarter: "Explique ce jeu",
+  changeStarter: "Passe les points par clic à 5 et teste le changement",
+  inspectFeatures: "Explorer les fonctionnalités",
+  studioGuide: "Comment ouvrir Studio",
+  studioHint:
+    "Envoyez un premier message pour créer une discussion et sa copie du jeu. Choisissez ensuite Ouvrir Studio dans la barre de discussion ou le menu Outils.",
+  toolsShort: "Outils",
+  hidden: "Brouillons masqués",
+  visibleDrafts: "Brouillons ouverts",
+  showAgain: "Restaurer",
+  hiddenNotice: "Disposition mise à jour",
+  threadActions: "Actions de la discussion",
+  renameItem: "Renommer",
+  saveItem: "Enregistrer",
+  pinItem: "Épingler",
+  unpinItem: "Désépingler",
+  pinnedItems: "Épinglés",
+  archiveItem: "Archiver",
+  archivedItems: "Archives",
+  searchFailure: "Recherche des messages impossible. Résultats par titre uniquement.",
+  searching: "Recherche des messages…",
+  selectProvider: "Choisir un fournisseur pour envoyer le premier message",
+  checkThread:
+    "Impossible de vérifier cette copie. L’historique reste disponible. Restaurez le dossier de travail et la branche puis réessayez ou créez une discussion.",
+  reviewError:
+    "Historique des publications indisponible. Vérifiez les dossiers du projet et de la discussion puis réessayez.",
+  changeFeature: "Modifier avec un agent",
+  changePrompt: "Aide-moi à modifier cette fonctionnalité.",
+  hideOthers: "Masquer les autres panneaux",
+  errorDetails: "Détails",
+  askFeature: "Poser une question sur cette fonctionnalité",
+  askPrompt: "Explique le fonctionnement de cette fonctionnalité et indique ses fichiers.",
+  importPng: "Importer un PNG",
+  pngHint:
+    "Choisissez un PNG de 8 Mio maximum, 4 096 pixels par côté et 4 194 304 pixels au total. L’import crée un brouillon privé.",
+  resumeBatch: "Reprendre la sélection non enregistrée",
+  replaceText: "Remplacer le texte",
+  appendText: "Ajouter",
+  factPending:
+    "Les modifications restent sur cet appareil jusqu’à leur enregistrement ou leur abandon.",
+  discardText: "Supprimer le brouillon",
+  discardConfirm: "Confirmer la suppression",
   projectsError: "Impossible de lire les projets.",
   tryAgain: "Réessayer",
   createError: "Le serveur n’a pas pu créer le projet.",
