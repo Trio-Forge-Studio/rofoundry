@@ -11,6 +11,7 @@ import type {
   ProjectId,
   ThreadId,
 } from "@rofoundry/contracts";
+import type { AssetCreator } from "@rofoundry/contracts/ipc";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -70,6 +71,9 @@ export function useAssets(projectId: ProjectId) {
         run(rpc().favoriteAsset({ projectId, assetId, value })),
       accept: async (ref: AssetRef, contribute: boolean) =>
         run(rpc().acceptAsset({ projectId, ...ref, contribute })),
+      comment: async (ref: AssetRef, comment: string) =>
+        run(rpc().commentAsset({ projectId, ...ref, comment })),
+      creator: async () => window.rofoundry.assetCreator(projectId),
       community: {
         browse: async (query: CommunityQuery, signal: AbortSignal) =>
           run(rpc().communityBrowse(query), signal),
@@ -81,12 +85,7 @@ export function useAssets(projectId: ProjectId) {
       },
       file: async (sampleId: string, signal?: AbortSignal) =>
         run(rpc().assetFile({ projectId, sampleId }), signal),
-      upload: async (
-        asset: Asset,
-        creatorType: "user" | "group",
-        creatorId: string,
-        apiKey: string,
-      ) => {
+      upload: async (asset: Asset, creator: AssetCreator, apiKey: string, contribute: boolean) => {
         const { version, sha256 } = asset.revisions[0];
         const reply = await window.rofoundry.acceptAssetUpload({
           projectId,
@@ -95,9 +94,10 @@ export function useAssets(projectId: ProjectId) {
           name: asset.name,
           version,
           sha256,
-          creatorType,
-          creatorId,
+          creatorType: creator.type,
+          creatorId: creator.id,
           apiKey,
+          contribute,
         });
         if (!reply.ok) throw new Error(reply.message);
       },

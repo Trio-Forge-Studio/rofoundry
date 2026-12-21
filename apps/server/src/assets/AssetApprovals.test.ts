@@ -25,6 +25,7 @@ it("routes validated private asset commands and removes its listener on scope ex
     creatorType: "user",
     creatorId: "123",
     apiKey: "fixture-key",
+    contribute: false,
   };
   const command = { type: "upload-asset", input, nonce: randomUUID() };
   const withoutKey = { ...command, nonce: randomUUID(), input: { ...input, apiKey: "" } };

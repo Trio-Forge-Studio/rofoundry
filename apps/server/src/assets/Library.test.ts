@@ -52,6 +52,7 @@ async function setup() {
     creatorType: "user" as const,
     creatorId: "123",
     apiKey: "private-key",
+    contribute: false,
   });
   async function draft() {
     const samples = await run(store.generate(request));
@@ -302,7 +303,6 @@ it("rejects stale changes and starts a fresh draft after a previously approved r
   const { store, draft, propose, upload } = await setup();
   const original = await draft();
   const previous = propose(original);
-  await expect(run(store.upload(previous))).rejects.toThrow(/Accept/);
   await run(store.accept(previous));
   const [a, b] = await run(store.generate({ ...request, count: 2 }));
   const [updated] = await run(store.save([{ previous, sampleId: a!.id, name: "Tide II" }]));
@@ -315,7 +315,6 @@ it("rejects stale changes and starts a fresh draft after a previously approved r
   );
   await expect(run(store.accept(previous))).rejects.toThrow(/out of date/);
   await expect(run(store.upload(previous))).rejects.toThrow(/out of date/);
-  await expect(run(store.upload(propose(updated!)))).rejects.toThrow(/Accept/);
   expect(upload).not.toHaveBeenCalled();
 });
 
@@ -337,7 +336,6 @@ it("fails closed if a file is replaced before acceptance or upload", async () =>
 it("binds approval to name, type, project and digest, serializes duplicate submissions and saves only the ID", async () => {
   const { store, draft, upload, scope, propose, projectId, restart } = await setup();
   const input = propose(await draft());
-  await run(store.accept(input));
   await Promise.all(
     [
       { name: "Changed" },
@@ -349,12 +347,23 @@ it("binds approval to name, type, project and digest, serializes duplicate submi
     ),
   );
   expect(upload).not.toHaveBeenCalled();
+  expect((await run(store.list))[0]!.revisions[0].status).toBe("draft");
   const results = await Promise.allSettled([run(store.upload(input)), run(store.upload(input))]);
   expect(results.filter((r) => r.status === "fulfilled")).toEqual([
-    { status: "fulfilled", value: "2345" },
+    { status: "fulfilled", value: expect.objectContaining({ robloxId: "2345" }) },
   ]);
   expect(upload).toHaveBeenCalledTimes(1);
   expect(await readFile(join(scope, "catalog.json"), "utf8")).not.toContain(input.apiKey);
   const [saved] = await run(restart().forProject(projectId).list);
   expect(saved!.revisions[0]).toMatchObject({ status: "uploaded", robloxId: "2345" });
+});
+
+it("accepts and shares a draft in the same step as its upload, and keeps it accepted for a retry", async () => {
+  const { store, draft, propose, upload, contribute } = await setup();
+  const input = { ...propose(await draft()), contribute: true };
+  upload.mockRejectedValueOnce(new Error("offline"));
+  await expect(run(store.upload(input))).rejects.toThrow();
+  expect((await run(store.list))[0]!.revisions[0].status).toBe("accepted");
+  expect(await run(store.upload(input))).toMatchObject({ status: "uploaded", robloxId: "2345" });
+  expect(contribute).toHaveBeenCalledTimes(1);
 });

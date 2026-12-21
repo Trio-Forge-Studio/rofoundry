@@ -749,6 +749,28 @@
   font-size: 12px;
 }
 
+.m5-revision-change {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+
+.m5-revision-comment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.m5-revision-comment textarea {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  resize: none;
+  field-sizing: content;
+  max-height: 22vh;
+}
+
 .m5-upload-form,
 .m5-upload-form fieldset {
   display: grid;

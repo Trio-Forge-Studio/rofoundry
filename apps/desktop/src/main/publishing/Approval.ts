@@ -1,7 +1,7 @@
-import type { AssetUploadInput, PublishInput } from "@rofoundry/contracts/ipc";
+import type { AssetUploadInput, AssetUploadResult, PublishInput } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import { app, type Event, type MessageBoxOptions } from "electron";
-import { readKey, writeKey } from "./Keys.ts";
+import { readKey, writeCreator, writeKey } from "./Keys.ts";
 
 export function confirmation(input: PublishInput): MessageBoxOptions {
   const live = input.target === "live";
@@ -25,46 +25,16 @@ export function confirmation(input: PublishInput): MessageBoxOptions {
   };
 }
 
-const label = (value: string) =>
-  JSON.stringify(value).replace(
-    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
-    (character) => "\\u{" + character.codePointAt(0)!.toString(16) + "}",
-  );
+type Window = {
+  on(event: "close", listener: (event: Event) => void): unknown;
+  off(event: "close", listener: (event: Event) => void): unknown;
+};
 
-export function assetConfirmation(input: AssetUploadInput): MessageBoxOptions {
-  return {
-    type: "warning",
-    buttons: ["Cancel", "Accept"],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
-    title: "Roblox asset upload",
-    message: "Upload this asset version to Roblox?",
-    detail: [
-      "Project ID: " + label(input.projectId),
-      "Asset: " + label(input.name),
-      "Asset ID: " + input.assetId,
-      "Kind: " + label(input.kind),
-      "Version: " + input.version,
-      "SHA-256: " + input.sha256,
-      "Roblox creator: " + input.creatorType + " " + input.creatorId,
-      "",
-      "Accept uploads this asset immediately.",
-    ].join("\n"),
-  };
-}
-
-export const confirmUpload = Effect.fnUntraced(function* <Result>(
-  owner: {
-    on(event: "close", listener: (event: Event) => void): unknown;
-    off(event: "close", listener: (event: Event) => void): unknown;
-  },
-  choose: () => Promise<{ response: number }>,
-  cancelled: string,
+/** Keeps the window and the app open until the upload ends. */
+export const holdOpen = Effect.fnUntraced(function* <Result>(
+  owner: Window,
   upload: Effect.Effect<Result>,
 ) {
-  const choice = yield* Effect.promise(choose);
-  if (choice.response !== 1) return { ok: false as const, message: cancelled };
   const waitForUpload = (event: Event) => event.preventDefault();
   yield* Effect.acquireRelease(
     Effect.sync(() => {
@@ -79,6 +49,17 @@ export const confirmUpload = Effect.fnUntraced(function* <Result>(
   );
   return yield* upload;
 }, Effect.scoped);
+
+export const confirmUpload = Effect.fnUntraced(function* <Result>(
+  owner: Window,
+  choose: () => Promise<{ response: number }>,
+  cancelled: string,
+  upload: Effect.Effect<Result>,
+) {
+  const choice = yield* Effect.promise(choose);
+  if (choice.response !== 1) return { ok: false as const, message: cancelled };
+  return yield* holdOpen(owner, upload);
+});
 
 export const uploadWithProjectKey = Effect.fnUntraced(
   function* <Input extends { projectId: string; apiKey: string }, Result extends { ok: boolean }>(
@@ -97,3 +78,19 @@ export const uploadWithProjectKey = Effect.fnUntraced(
   },
   Effect.catch((error) => Effect.succeed({ ok: false as const, message: error.message })),
 );
+
+/** Uploads an accepted asset, then remembers its creator for the project's next Accept. */
+export const uploadAssetWithProjectKey = Effect.fnUntraced(function* (
+  dataDirectory: string,
+  input: AssetUploadInput,
+  upload: (input: AssetUploadInput) => Effect.Effect<AssetUploadResult>,
+  storageWarning: Effect.Effect<void>,
+) {
+  const result = yield* uploadWithProjectKey(dataDirectory, input, upload, storageWarning);
+  if (result.ok)
+    yield* writeCreator(
+      { type: input.creatorType, id: input.creatorId },
+      { dataDirectory, projectId: input.projectId },
+    ).pipe(Effect.ignore);
+  return result;
+});

@@ -248,6 +248,7 @@ it.live("asset approvals use their own private command and reply", () =>
       creatorType: "user" as const,
       creatorId: "123",
       apiKey: "asset-fixture",
+      contribute: false,
     };
     yield* Backend.supervise((ready) =>
       Effect.gen(function* () {

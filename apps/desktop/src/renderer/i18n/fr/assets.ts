@@ -53,8 +53,7 @@ export const assets = {
       `${count.toLocaleString(tag)} ${count > 1 ? "importations" : "importation"}`,
     add: "Ajouter au projet",
     open: "Ouvrir dans le projet",
-    destination: (name: string) =>
-      `Ajoute un brouillon à « ${name} ». L’envoi à Roblox se fait séparément.`,
+    destination: (name: string) => `Ajoute un brouillon à « ${name} ».`,
     report: "Signaler",
     reported: "Signalé",
     withdraw: "Retirer",
@@ -146,7 +145,7 @@ export const assets = {
   dismiss: "Fermer la notification",
   retry: "Réessayer",
   loading: "Chargement des ressources…",
-  uploadTitle: "Importer sur Roblox ?",
+  uploadTitle: "Importer sur Roblox",
   creatorType: "Type de créateur",
   user: "Utilisateur",
   group: "Groupe",
@@ -154,7 +153,7 @@ export const assets = {
   savedKey: "Utiliser la clé enregistrée du projet",
   cancel: "Annuler",
   uploading: "Importation…",
-  confirmUpload: "Confirmer l’importation",
+  acceptUpload: "Accepter et importer",
   format: "Format",
   createdWith: "Création avec",
   created: "Date de création",
@@ -169,9 +168,7 @@ export const assets = {
   upload: "Importer sur Roblox",
   previousRevision: "Vous consultez une version antérieure.",
   contributeNote:
-    "Accepter envoie aussi ce fichier à Rofoundry pour que la communauté puisse le réutiliser. Désactivez les contributions automatiques dans Paramètres → Général → Confidentialité. L’importation sur Roblox reste séparée.",
-  acceptNote:
-    "La version acceptée reste dans la bibliothèque locale. L’importation sur Roblox se fait séparément.",
+    "Accepter envoie aussi ce fichier à Rofoundry pour que la communauté puisse le réutiliser. Désactivez les contributions automatiques dans Paramètres → Général → Confidentialité.",
   revisions: "Versions",
   operationFailed: "L’opération sur la ressource a échoué.",
   userId: "Identifiant de l’utilisateur Roblox",
@@ -185,8 +182,12 @@ export const assets = {
     `${favorite ? "Retirer des favoris" : "Ajouter aux favoris"} : ${name}`,
   clearFilter: (status: string) => `Effacer le filtre : ${status}`,
   open: (name: string) => `Ouvrir ${name}`,
-  uploadDetails: (format: string) =>
-    `Importez cette version acceptée au format ${format} dans l’inventaire du créateur Roblox sélectionné.`,
+  uploadsTo: (type: "user" | "group", id: string) =>
+    `Destination : ${type === "user" ? "utilisateur" : "groupe"} Roblox ${id}`,
+  changeCreator: "Modifier",
+  comment: "Commentaire pour l’agent",
+  sendComment: "Envoyer",
+  commentSent: "Envoyé",
   accept: (version: number) => `Accepter la v${version}`,
   audioPreview: "Aperçu audio",
   loop: "Lecture en boucle",

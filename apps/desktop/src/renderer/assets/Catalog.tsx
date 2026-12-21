@@ -4,7 +4,7 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { canContribute, rbxmMime } from "@rofoundry/contracts";
 import { contributionsDisabled } from "./contributions.ts";
 import type { Asset, AssetRevision, Project, ProjectId, ThreadId } from "@rofoundry/contracts";
-import { TargetId } from "@rofoundry/contracts/ipc";
+import { TargetId, type AssetCreator } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import {
@@ -19,12 +19,13 @@ import {
   MessagesSquare,
   RotateCcw,
   Search,
+  Send,
   SlidersHorizontal,
   Star,
   Upload,
   X,
 } from "lucide-react";
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
 import {
   downloadName,
@@ -398,17 +399,21 @@ function UploadDialog({
   asset,
   project,
   api,
+  creator,
+  contribute,
   close,
 }: {
   asset: Asset;
   project: Project;
   api: AssetsApi;
+  creator: AssetCreator | null;
+  contribute: boolean;
   close: () => void;
 }) {
   const t = useMessages();
   const revision = asset.revisions[0];
-  const [creatorType, setCreatorType] = useState<"user" | "group">("user");
-  const [creatorId, setCreatorId] = useState("");
+  const [creatorType, setCreatorType] = useState<"user" | "group">(creator?.type ?? "user");
+  const [creatorId, setCreatorId] = useState(creator?.id ?? "");
   const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -418,7 +423,7 @@ function UploadDialog({
     setError("");
     setBusy(true);
     try {
-      await api.upload(asset, creatorType, id, apiKey.trim());
+      await api.upload(asset, { type: creatorType, id }, apiKey.trim(), contribute);
       close();
     } catch (cause) {
       setError(message(cause, t.assets.operationFailed));
@@ -452,7 +457,6 @@ function UploadDialog({
             <p>{project.name}</p>
           </div>
         </div>
-        <p>{t.assets.uploadDetails(formats[revision.mime])}</p>
         <fieldset disabled={busy}>
           <label>
             {t.assets.creatorType}
@@ -498,11 +502,65 @@ function UploadDialog({
             {t.assets.cancel}
           </button>
           <button type="submit" className="primary" disabled={!valid || busy}>
-            {busy ? t.assets.uploading : t.assets.confirmUpload}
+            {busy
+              ? t.assets.uploading
+              : revision.status === "accepted"
+                ? t.assets.upload
+                : t.assets.acceptUpload}
           </button>
         </div>
       </form>
     </Modal>
+  );
+}
+
+function CommentForm({ asset, api }: { asset: Asset; api: AssetsApi }) {
+  const t = useMessages();
+  const [comment, setComment] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [error, setError] = useState("");
+  async function send() {
+    setState("sending");
+    setError("");
+    try {
+      const { version } = asset.revisions[0];
+      await api.comment({ assetId: asset.id, version }, comment.trim());
+      setComment("");
+      setState("sent");
+    } catch (cause) {
+      setError(message(cause, t.assets.operationFailed));
+      setState("idle");
+    }
+  }
+  return (
+    <form
+      className="m5-revision-comment"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (comment.trim() && state !== "sending") void send();
+      }}
+    >
+      <textarea
+        aria-label={t.assets.comment}
+        placeholder={t.assets.comment}
+        maxLength={2000}
+        rows={2}
+        value={comment}
+        onChange={(event) => {
+          setComment(event.target.value);
+          setState("idle");
+        }}
+      />
+      <button type="submit" className="secondary" disabled={!comment.trim() || state === "sending"}>
+        <Send size={15} /> {t.assets.sendComment}
+      </button>
+      {state === "sent" && <span role="status">{t.assets.commentSent}</span>}
+      {error && (
+        <p className="m5-catalog-error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -527,12 +585,26 @@ function RevisionInfo({
 }) {
   const t = useMessages();
   const [upload, showUpload] = useState(false);
+  // Undefined until the desktop answers, and null until a first upload succeeds.
+  const [creator, setCreator] = useState<AssetCreator | null>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { status, threadId } = revision;
   const canAccept = current && (status === "review" || status === "draft");
   const contribute = !useAtomValue(contributionsDisabled) && canContribute(revision);
   const supported = robloxFormatSupported(revision.mime);
+  const canUpload = current && supported && (canAccept || status === "accepted");
+  useEffect(() => {
+    if (!canUpload) return undefined;
+    let open = true;
+    const show = (saved: AssetCreator | null) => {
+      if (open) setCreator(saved);
+    };
+    api.creator().then(show, () => show(null));
+    return () => {
+      open = false;
+    };
+  }, [api, canUpload]);
   const date = new Date(revision.createdAt);
   const created = Number.isNaN(date.valueOf()) ? revision.createdAt : date.toLocaleString(t.tag);
   const generator = t.assets.generators[revision.generator];
@@ -635,7 +707,7 @@ function RevisionInfo({
             {t.assets.latest}
           </button>
         )}
-        {canAccept && (
+        {canAccept && !supported && (
           <button
             type="button"
             className="primary"
@@ -649,30 +721,60 @@ function RevisionInfo({
             <Check size={15} /> {t.assets.accept(revision.version)}
           </button>
         )}
-        {current && status === "accepted" && supported && (
-          <button type="button" className="primary" onClick={() => showUpload(true)}>
-            <Upload size={15} /> {t.assets.upload}
+        {canUpload && (
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || creator === undefined}
+            onClick={() => {
+              if (creator) void run(() => api.upload(asset, creator, "", contribute));
+              else showUpload(true);
+            }}
+          >
+            {canAccept ? <Check size={15} /> : <Upload size={15} />}{" "}
+            {busy
+              ? t.assets.uploading
+              : canAccept
+                ? t.assets.accept(revision.version)
+                : t.assets.upload}
           </button>
         )}
       </div>
+      {canUpload && creator && (
+        <p className="m5-revision-note">
+          {t.assets.uploadsTo(creator.type, creator.id)}{" "}
+          <button
+            type="button"
+            className="m5-revision-change"
+            disabled={busy}
+            onClick={() => showUpload(true)}
+          >
+            {t.assets.changeCreator}
+          </button>
+        </p>
+      )}
       {current && status === "accepted" && !supported && revision.mime !== rbxmMime && (
         <p className="m5-revision-note">
           {revision.kind === "model" ? t.assets.requireModel : t.assets.requireAudio}
         </p>
       )}
       {!current && <p className="m5-revision-note">{t.assets.previousRevision}</p>}
-      {canAccept && revision.mime !== rbxmMime && (
-        <p className="m5-revision-note">
-          {contribute ? t.assets.contributeNote : t.assets.acceptNote}
-        </p>
-      )}
+      {canAccept && contribute && <p className="m5-revision-note">{t.assets.contributeNote}</p>}
       {error && (
         <p className="m5-catalog-error" role="alert">
           {error}
         </p>
       )}
-      {upload && current && status === "accepted" && (
-        <UploadDialog asset={asset} project={project} api={api} close={() => showUpload(false)} />
+      {current && threadId && <CommentForm asset={asset} api={api} />}
+      {upload && canUpload && (
+        <UploadDialog
+          asset={asset}
+          project={project}
+          api={api}
+          creator={creator ?? null}
+          contribute={contribute}
+          close={() => showUpload(false)}
+        />
       )}
     </div>
   );

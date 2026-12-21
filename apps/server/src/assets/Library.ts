@@ -382,22 +382,33 @@ function open(
       const revision: AssetRevision = { ...head, status: "accepted" };
       return { revision, result: { revision, data } };
     }).pipe(
-      Effect.flatMap(({ revision, data }) =>
+      Effect.tap(({ revision, data }) =>
         contribute && canContribute(revision) && providers.contribute
           ? providers.contribute(revision, data)
           : Effect.void,
       ),
+      Effect.map(({ revision }) => revision),
     );
-  const upload = (input: AssetUploadInput) =>
-    update(input, async (head) => {
-      if (
-        projectId !== input.projectId ||
-        head.status !== "accepted" ||
-        input.sha256 !== head.sha256 ||
-        input.kind !== head.kind ||
-        input.name !== head.name
-      )
-        throw problem("Accept this exact revision before uploading.");
+  const latest = (ref: AssetRef) =>
+    attempt(async () => current(await load(), ref).revisions[0]).pipe(lock.withPermits(1));
+  const exact = (head: AssetRevision, input: AssetUploadInput) => {
+    if (
+      projectId !== input.projectId ||
+      head.status === "uploaded" ||
+      input.sha256 !== head.sha256 ||
+      input.kind !== head.kind ||
+      input.name !== head.name
+    )
+      throw problem("Accept this exact revision before uploading.");
+  };
+  /** Accepts the revision if needed, then uploads it. A failed upload leaves it accepted. */
+  const upload = Effect.fnUntraced(function* (input: AssetUploadInput) {
+    const ref = { assetId: input.assetId, version: input.version };
+    const revision = yield* latest(ref);
+    yield* attempt(async () => exact(revision, input));
+    if (revision.status !== "accepted") yield* accept(ref, input.contribute);
+    return yield* update(ref, async (head) => {
+      exact(head, input);
       const robloxId = await providers.upload({
         bytes: await bytes(head),
         mime: head.mime,
@@ -406,8 +417,10 @@ function open(
         creatorId: input.creatorId,
         apiKey: input.apiKey,
       });
-      return { revision: { ...head, status: "uploaded", robloxId }, result: robloxId };
+      const uploaded = { ...head, status: "uploaded" as const, robloxId };
+      return { revision: uploaded, result: uploaded };
     });
+  });
   const file = (id: string) =>
     attempt(async () => {
       const sample = await metadata(id);
@@ -423,6 +436,7 @@ function open(
     importCommunity,
     favorite,
     accept,
+    latest,
     upload,
     file,
   };

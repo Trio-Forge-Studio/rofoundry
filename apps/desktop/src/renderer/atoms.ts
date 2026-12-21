@@ -59,6 +59,10 @@ declare global {
       readonly acceptAssetUpload: (
         input: import("@rofoundry/contracts/ipc").AssetUploadInput,
       ) => Promise<import("@rofoundry/contracts/ipc").AssetUploadResult>;
+      /** The creator that received the project's last asset upload. */
+      readonly assetCreator: (
+        projectId: import("@rofoundry/contracts").ProjectId,
+      ) => Promise<import("@rofoundry/contracts/ipc").AssetCreator | null>;
       readonly revealFolder: (path: string) => Promise<boolean>;
       readonly chooseFolder: () => Promise<string | undefined>;
       /** Folders to attach to a message, or none when the user cancels. */

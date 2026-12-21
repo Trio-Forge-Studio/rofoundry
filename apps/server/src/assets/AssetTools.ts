@@ -228,21 +228,27 @@ export function assetTools(
     ),
     tool(
       "asset_generate",
-      "Stage one asset for review. In hybrid mode search community assets first and explain why any matches do not fit in rejection. Only kind=model accepts model {provider, model, effort?} to write a Blender script. Omit it for the default 3D model or offline Blender presets if unset. Images use local presets. Sound and music require a saved ElevenLabs key.",
+      "Stage one asset for review. In hybrid mode search community assets first and explain why any matches do not fit in rejection. Only kind=model accepts model {provider, model, effort?} to write a Blender script. Omit it for the default 3D model or offline Blender presets if unset. Images use local presets. Sound and music require a saved ElevenLabs key. To act on feedback, pass revises with the asset ID and a complete new prompt, which adds a version. The creator decides in Assets. Their decision arrives as a message in this thread, with the Roblox ID once accepted, so end your turn instead of waiting for it. A model ID is a Model asset, not a MeshId: load it on the server with InsertService.LoadAsset.",
       {
         kind: AssetKind,
         prompt: AssetPrompt,
         model: Schema.optionalKey(TextModel),
         rejection: Schema.optionalKey(AssetPrompt),
+        revises: Schema.optionalKey(AssetId),
       },
-      (store, { kind, prompt, model, rejection }, threadId, searches) =>
+      (store, { kind, prompt, model, rejection, revises }, threadId, searches) =>
         Effect.gen(function* () {
+          const prior = revises
+            ? (yield* store.list).find((asset) => asset.id === revises)
+            : undefined;
+          if (revises && prior?.kind !== kind)
+            return yield* problem("Choose an asset of the same kind from asset_list to revise.");
           if (model && kind !== "model") return yield* problem("Only 3D assets accept a model.");
           if (settings.assetSourcing === "catalog")
             return yield* problem(
               "Search only is enabled. Use community_search and community_import.",
             );
-          if (settings.assetSourcing === "hybrid" && Schema.is(CommunityKind)(kind)) {
+          if (!prior && settings.assetSourcing === "hybrid" && Schema.is(CommunityKind)(kind)) {
             const matches = searches.get(kind);
             if (!matches)
               return yield* problem(
@@ -271,7 +277,15 @@ export function assetTools(
             threadId,
           );
           if (!sample) return yield* problem("No asset was generated.");
-          const [asset] = yield* store.save([{ sampleId: sample.id, name: sample.name }]);
+          const [asset] = yield* store.save([
+            prior
+              ? {
+                  sampleId: sample.id,
+                  name: prior.name,
+                  previous: { assetId: prior.id, version: prior.revisions[0].version },
+                }
+              : { sampleId: sample.id, name: sample.name },
+          ]);
           if (!asset) return yield* problem("The generated asset could not be saved for review.");
           return { structuredContent: { asset: metadata(asset, asset.revisions[0]) } };
         }),
