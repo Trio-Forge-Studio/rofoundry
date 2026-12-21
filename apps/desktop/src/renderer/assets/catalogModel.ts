@@ -13,6 +13,7 @@ import {
   Music2,
   PanelsTopLeft,
   Shapes,
+  Sparkles,
   Waves,
 } from "lucide-react";
 
@@ -29,6 +30,7 @@ export const typeFilters = [
   { value: "all", Icon: LayoutGrid },
   { value: "thumbnail", Icon: kindIcons.thumbnail },
   { value: "ui", Icon: PanelsTopLeft },
+  { value: "vfx", Icon: Sparkles },
   { value: "icon", Icon: kindIcons.icon },
   { value: "image", Icon: kindIcons.image },
   { value: "model", Icon: kindIcons.model },

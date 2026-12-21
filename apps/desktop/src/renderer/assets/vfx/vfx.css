@@ -1,0 +1,321 @@
+.vfx-browser {
+  container-type: inline-size;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: clamp(10px, 1.6vw, 22px);
+}
+
+.vfx-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(176px, 25cqi, 274px);
+  gap: clamp(10px, 1.4cqi, 18px);
+  height: 100%;
+  min-height: 330px;
+}
+
+.vfx-stage,
+.vfx-inspector,
+.vfx-no-preview {
+  min-width: 0;
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+  background: var(--color-panel);
+  color: var(--color-panel-ink);
+}
+
+.vfx-stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.vfx-stage-header,
+.vfx-playback {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+}
+
+.vfx-stage-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.vfx-stage-title h2 {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.vfx-stage-title p {
+  margin-top: 2px;
+  color: var(--color-panel-muted);
+  font-size: 11px;
+}
+
+.vfx-stage-title :is(h2, p),
+.vfx-inspector :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vfx-stage-tools {
+  display: flex;
+  gap: 4px;
+}
+
+.vfx-viewport {
+  --stage-bg: #111827;
+  --stage-ink: #e2e8f0;
+  position: relative;
+  flex: 1;
+  min-height: 210px;
+  border-block: 1px solid var(--color-edge);
+  background: var(--stage-bg);
+  color: var(--stage-ink);
+}
+
+.vfx-viewport[data-light="true"] {
+  --stage-bg: #e8ebee;
+  --stage-ink: #263248;
+}
+
+.vfx-viewport canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.vfx-viewport canvas:active {
+  cursor: grabbing;
+}
+
+.vfx-viewport canvas:focus-visible {
+  outline-offset: -2px;
+}
+
+.vfx-guide,
+.vfx-stale {
+  position: absolute;
+  max-width: calc(100% - 24px);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.vfx-guide {
+  inset: auto auto 10px 12px;
+  background: color-mix(in srgb, var(--stage-bg) 90%, transparent);
+  color: var(--stage-ink);
+}
+
+.vfx-stale {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  inset: 10px auto auto 12px;
+  background: #422910;
+  color: #ffdd9c;
+}
+
+canvas:not([data-limited]) ~ .vfx-limit {
+  display: none;
+}
+
+.vfx-playback {
+  flex-wrap: wrap;
+}
+
+.vfx-play {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-ember);
+  color: var(--color-on-ember);
+}
+
+.vfx-play:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ember) 90%, var(--color-panel-ink));
+}
+
+.vfx-playback :disabled,
+.vfx-stage-tools :disabled {
+  opacity: 0.5;
+}
+
+.vfx-playback .vfx-scrubber {
+  flex: 1;
+  width: 0;
+  min-width: 62px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--color-ember);
+}
+
+.vfx-time {
+  color: var(--color-panel-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.vfx-time span {
+  margin-inline: 2px;
+}
+
+.vfx-no-preview,
+.vfx-viewport-status {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 22px;
+  color: var(--color-panel-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.vfx-viewport-status {
+  position: absolute;
+  inset: 0;
+  color: var(--stage-ink);
+}
+
+.vfx-inspector {
+  overflow: auto;
+}
+
+.vfx-inspector section {
+  padding: 12px;
+}
+
+.vfx-inspector section + section {
+  border-top: 1px solid var(--color-edge);
+}
+
+.vfx-inspector h3 {
+  margin: 0 2px 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.vfx-inspector ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vfx-file,
+.vfx-layer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--color-panel-muted);
+  font-size: 12px;
+  text-align: start;
+}
+
+.vfx-file > span,
+.vfx-layer > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.vfx-file svg,
+.vfx-layer svg {
+  flex: none;
+}
+
+.vfx-file strong,
+.vfx-layer strong {
+  color: var(--color-panel-ink);
+  font-weight: 550;
+}
+
+.vfx-layer[aria-pressed="false"] strong {
+  color: var(--color-panel-muted);
+}
+
+.vfx-inspector small {
+  margin-top: 1px;
+  font-size: 11px;
+}
+
+button.vfx-file:hover,
+.vfx-layer:hover {
+  background: var(--color-raised);
+}
+
+.vfx-file[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-ember) 30%, var(--color-edge));
+  background: color-mix(in srgb, var(--color-ember) 10%, var(--color-panel));
+}
+
+.vfx-swatch {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--color-panel-ink) 24%, transparent);
+  border-radius: 50%;
+}
+
+.vfx-file-hint,
+.vfx-file-error,
+.vfx-load {
+  color: var(--color-panel-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.vfx-file-hint,
+.vfx-file-error {
+  padding: 0 2px 4px;
+}
+
+.vfx-file-error {
+  padding-inline: 8px;
+}
+
+.vfx-file-error,
+.vfx-warning {
+  color: var(--color-warning);
+}
+
+.vfx-load {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+@container (max-width: 575px) {
+  .vfx-layout {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .vfx-viewport {
+    min-height: clamp(210px, 53cqi, 360px);
+  }
+}

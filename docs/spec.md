@@ -280,6 +280,7 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 | `playtest`                              | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
 | `memory_*`                              | Reads, searches and writes the project memory.                                       | No           |
 | `asset_list`, `asset_generate`          | Lists project revisions or proposes an asset for human review.                       | No           |
+| `vfx_validate`                          | Gives an authoring example or checks an effect in the current thread.                | No           |
 | `reference_search`                      | Searches indexed thumbnail and VFX references by title or tag.                       | No           |
 | `community_search`, `community_preview` | Finds approved community assets and previews matching icons and images.              | No           |
 | `community_import`                      | Stages a verified search result in the current project for review.                   | No           |
@@ -366,7 +367,7 @@ Upgrade a tool deliberately and rerun its acceptance checks.
 
 ### Skills and instructions
 
-Each new game ships with Rofoundry game pack 1.3.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
+Each new game ships with Rofoundry game pack 1.3.1. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
 
 - **`AGENTS.md` and `CLAUDE.md`** give the commands, the rules of the template and the tool list.
 - **Engineering and Roblox skills** cover feature design, TDD, TypeScript, Luau, verification, player saves, server authority, publishing and game design. The public starter uses its own guidance. Private plugin content stays outside the repository.
@@ -496,6 +497,8 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 | Game map      | Show the game, groups, and features in a graph for the project or a verified thread. Search, zoom, and follow a link. Flag incomplete scans and missing links.                                                                                       | Starter scan and map tests                           |
 
 Asset files live in the hub profile under `projects/<projectId>/assets`. The catalog is shared across worktrees. A new generation session reclaims unkept samples while retaining sources of saved revisions. The board and its shortlist are session state. Uploading creates an inventory asset. Applying thumbnails to the game page belongs to M6.
+
+**Assets → VFX** plays [agent-authored effects](vfx.md) from the selected thread's worktree. The desktop simulates particles, beams and trails from the same validated document the agent checks with `vfx_validate`. Studio remains the reference for in-game appearance.
 
 Open **Assets → Community** to browse the [community library](community.md), preview files, save favorites and import drafts. **Settings → Providers → How agents get assets** defaults to Hybrid. Agents search first for supported kinds and can propose a match for review. Search only disables agent generation. Generate only skips the community library.
 

@@ -16,6 +16,8 @@ import { GameMap } from "./gameMap.ts";
 import { CommunityAction, CommunityQuery, CommunityPage } from "./community.ts";
 export * from "./community.ts";
 import { StoryBundle } from "./stories.ts";
+import { VfxEntry } from "./vfx.ts";
+export * from "./vfx.ts";
 import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
   Asset,
@@ -495,6 +497,11 @@ const project = { projectId: ProjectId };
 
 export const Hub = RpcGroup.make(
   ...providerCalls,
+  Rpc.make("listVfx", {
+    payload: thread,
+    success: Schema.Array(VfxEntry),
+    error: ThreadError,
+  }),
   Rpc.make("listStories", {
     payload: thread,
     success: Schema.Array(Schema.String),

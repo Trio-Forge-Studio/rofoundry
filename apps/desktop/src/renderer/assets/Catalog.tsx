@@ -151,6 +151,7 @@ function StatusMenu({
 
 export function Catalog({
   stories,
+  vfx,
   projectId,
   api,
   matching,
@@ -164,6 +165,7 @@ export function Catalog({
   onDismissNotice,
 }: {
   stories: ReactNode;
+  vfx?: ReactNode;
   projectId: ProjectId;
   api: AssetsApi;
   matching: readonly Asset[];
@@ -221,52 +223,56 @@ export function Catalog({
         >
           <Globe size={15} /> {t.assets.community.collections.community}
         </button>
-        <label className="m5-catalog-search">
-          <Search size={14} />
-          <input
-            type="search"
-            aria-label={t.assets.searchCatalog}
-            placeholder={t.assets.search}
-            value={filters.query}
-            onChange={(event) => filter({ ...filters, query: event.target.value })}
-          />
-        </label>
-        {filters.kind !== "ui" && (
+        {filters.kind !== "vfx" && (
+          <label className="m5-catalog-search">
+            <Search size={14} />
+            <input
+              type="search"
+              aria-label={t.assets.searchCatalog}
+              placeholder={t.assets.search}
+              value={filters.query}
+              onChange={(event) => filter({ ...filters, query: event.target.value })}
+            />
+          </label>
+        )}
+        {filters.kind !== "ui" && filters.kind !== "vfx" && (
           <StatusMenu
             status={filters.status}
             onStatus={(status) => filter({ ...filters, status })}
           />
         )}
-        <div className="m5-catalog-layout" role="group" aria-label={t.assets.layout}>
-          <button
-            type="button"
-            className="m5-catalog-button m5-catalog-icon"
-            aria-label={t.assets.grid}
-            title={t.assets.grid}
-            aria-pressed={layout === "grid"}
-            onClick={() => onLayout("grid")}
-          >
-            <LayoutGrid size={15} />
-          </button>
-          <button
-            type="button"
-            className="m5-catalog-button m5-catalog-icon"
-            aria-label={t.assets.list}
-            title={t.assets.list}
-            aria-pressed={layout === "list"}
-            onClick={() => onLayout("list")}
-          >
-            <List size={15} />
-          </button>
-        </div>
+        {filters.kind !== "vfx" && (
+          <div className="m5-catalog-layout" role="group" aria-label={t.assets.layout}>
+            <button
+              type="button"
+              className="m5-catalog-button m5-catalog-icon"
+              aria-label={t.assets.grid}
+              title={t.assets.grid}
+              aria-pressed={layout === "grid"}
+              onClick={() => onLayout("grid")}
+            >
+              <LayoutGrid size={15} />
+            </button>
+            <button
+              type="button"
+              className="m5-catalog-button m5-catalog-icon"
+              aria-label={t.assets.list}
+              title={t.assets.list}
+              aria-pressed={layout === "list"}
+              onClick={() => onLayout("list")}
+            >
+              <List size={15} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
-  if (filters.kind === "ui")
+  if (filters.kind === "ui" || filters.kind === "vfx")
     return (
       <>
         {bar}
-        {stories}
+        {filters.kind === "ui" ? stories : vfx}
       </>
     );
   return (

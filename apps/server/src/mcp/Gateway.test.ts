@@ -1,13 +1,23 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { ProjectId } from "@rofoundry/contracts";
+import { vfxGuideExample, ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as Memory from "../projects/Memory.ts";
-import { readdirSync, cpSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import {
+  readdirSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { expect, it, onTestFinished } from "vitest";
+import { validationTool } from "../assets/VfxFiles.ts";
+import { problem } from "../threads/Conversation.ts";
 import { make, type Tool } from "./Gateway.ts";
 
 type Gateway = Effect.Success<ReturnType<typeof make>>;
@@ -122,6 +132,60 @@ it("delivers the playtest verdict with its image", () =>
       });
     },
   ));
+
+it("teaches VFX authoring and validates only the caller's verified files", () => {
+  const projectId = ProjectId.make(randomUUID());
+  const first = ThreadId.make(randomUUID());
+  const second = ThreadId.make(randomUUID());
+  const folders = new Map<ThreadId, string>();
+  return withGateway(
+    [
+      validationTool((id, project) => {
+        const folder = folders.get(id);
+        return project === projectId && folder
+          ? Effect.succeed({ folder })
+          : Effect.fail(problem("Worktree verification failed."));
+      }),
+    ],
+    async (gateway, home) => {
+      const file = "impact.vfx.json";
+      for (const [id, name] of [
+        [first, "First"],
+        [second, "Second"],
+      ] as const) {
+        const folder = join(home, id);
+        folders.set(id, folder);
+        mkdirSync(join(folder, "vfx"), { recursive: true });
+        writeFileSync(join(folder, "vfx", file), JSON.stringify({ ...vfxGuideExample, name }));
+      }
+      const a = gateway.issue({ projectId, threadId: first, folder: folders.get(second)! });
+      const b = gateway.issue({ projectId, threadId: second, folder: folders.get(second)! });
+      expect(await send(a, call("vfx_validate"))).toMatchObject({
+        result: { isError: false, structuredContent: { example: vfxGuideExample } },
+      });
+      expect(await send(a, call("vfx_validate", { file }))).toMatchObject({
+        result: { isError: false, structuredContent: { file, name: "First" } },
+      });
+      expect(await send(b, call("vfx_validate", { file }))).toMatchObject({
+        result: { isError: false, structuredContent: { file, name: "Second" } },
+      });
+      expect(await send(a, call("vfx_validate", { file: "../impact.vfx.json" }))).toMatchObject({
+        result: {
+          isError: true,
+          structuredContent: { message: expect.stringContaining("lowercase hyphenated") },
+        },
+      });
+      writeFileSync(join(folders.get(first)!, "vfx", file), '{"version":');
+      expect(await send(a, call("vfx_validate", { file }))).toMatchObject({
+        result: { isError: true, structuredContent: { file, message: expect.any(String) } },
+      });
+      folders.delete(first);
+      expect(await send(a, call("vfx_validate", { file }))).toMatchObject({
+        result: { isError: true, structuredContent: { message: "Worktree verification failed." } },
+      });
+    },
+  );
+});
 
 it("resolves concurrent callers by credential and rejects workspace overrides", () =>
   withGateway(
