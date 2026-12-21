@@ -15,16 +15,17 @@ const suffix = ".animation.json";
 const filenameHelp =
   "Use a lowercase hyphenated filename such as greeting.animation.json. Avoid reserved Windows device names.";
 
-const { isFilename, list, maxFilenameLength } = worktreeJsonFiles({
+const { isFilename, list, save, maxFilenameLength } = worktreeJsonFiles({
   folderName: "animations",
   suffix,
   kind: "animation",
   countLabel: "clips",
   filenameHelp,
-  decode: (file, source) => ({ file, clip: decodeAnimation(source) }),
+  decode: decodeAnimation,
+  makeEntry: (file, clip) => ({ file, clip }),
 });
 
-export { list };
+export { list, save };
 
 const parameters = {
   file: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxFilenameLength))),

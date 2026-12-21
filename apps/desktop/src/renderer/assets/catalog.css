@@ -293,7 +293,7 @@
   text-align: left;
 }
 
-.community-vfx-snapshot {
+.community-snapshot {
   position: fixed;
   visibility: hidden;
   pointer-events: none;
@@ -303,6 +303,46 @@
 
 .community-detail .vfx-viewport {
   min-height: clamp(210px, 36vh, 360px);
+}
+
+.community-detail .animation-player {
+  padding: 0;
+}
+
+.community-detail .animation-layout {
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  min-height: 0;
+  gap: 8px;
+}
+
+.community-detail .animation-viewport {
+  height: clamp(210px, 34vh, 360px);
+  min-height: 0;
+  flex: none;
+}
+
+.community-detail .animation-tracks,
+.community-detail .animation-inspector:not(:has(.rig-motion)) {
+  display: none;
+}
+
+.community-detail .animation-inspector,
+.community-detail .animation-library {
+  border: none;
+  padding: 0;
+}
+
+.community-detail .rig-motion h3 {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.community-detail .rig-motion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
 }
 
 .m5-catalog-cover,

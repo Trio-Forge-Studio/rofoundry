@@ -13,16 +13,17 @@ import { worktreeJsonFiles } from "./WorktreeJsonFiles.ts";
 const filenameHelp =
   "Use a lowercase hyphenated filename such as beacon.rig.json. Avoid reserved Windows device names.";
 
-const { isFilename, list, maxFilenameLength } = worktreeJsonFiles({
+const { isFilename, list, save, maxFilenameLength } = worktreeJsonFiles({
   folderName: "rigs",
   suffix: ".rig.json",
   kind: "rig",
   countLabel: "rigs",
   filenameHelp,
-  decode: (file, source) => ({ file, model: decodeRig(source) }),
+  decode: decodeRig,
+  makeEntry: (file, model) => ({ file, model }),
 });
 
-export { list };
+export { list, save };
 
 const parameters = {
   file: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxFilenameLength))),

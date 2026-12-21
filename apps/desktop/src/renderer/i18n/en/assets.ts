@@ -1,5 +1,7 @@
 export const assets = {
   kinds: {
+    rig: "Rig",
+    animation: "Animation",
     vfx: "VFX",
     thumbnail: "Thumbnail",
     icon: "Icon",
@@ -20,7 +22,7 @@ export const assets = {
     elevenlabs: "ElevenLabs",
   },
   community: {
-    addVfx: "Add to worktree",
+    addDocument: "Add to worktree",
     collections: {
       community: "Community",
       favorites: "Favorites",

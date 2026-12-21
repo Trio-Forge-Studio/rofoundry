@@ -45,7 +45,7 @@ function reconcile(entries: readonly RigEntry[], previous: readonly RigRow[]): R
   });
 }
 
-function RigPreview({
+export function RigPreview({
   model,
   source,
   stale,
@@ -54,7 +54,7 @@ function RigPreview({
   model: RigModel;
   source: string;
   stale: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const { rigs: m } = useMessages();
   const [selected, setSelected] = useState(model.clips[0]?.name);
@@ -92,7 +92,8 @@ function RigPreview({
   );
 }
 
-function RigLibrary({ threadId }: { threadId: ThreadId | undefined }) {
+type ViewerProps = { threadId: ThreadId | undefined; initialFile?: string | undefined };
+function RigLibrary({ threadId, initialFile }: ViewerProps) {
   const t = useMessages();
   const m = t.rigs;
   const source = useMemo(
@@ -106,7 +107,7 @@ function RigLibrary({ threadId }: { threadId: ThreadId | undefined }) {
     entries: readonly RigEntry[] | null;
     files: readonly RigRow[];
   }>({ entries: null, files: [] });
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialFile && "rigs/" + initialFile);
   const focusSelected = useRef(false);
   const files =
     entries && entries !== snapshot.entries ? reconcile(entries, snapshot.files) : snapshot.files;
@@ -216,6 +217,6 @@ function RigLibrary({ threadId }: { threadId: ThreadId | undefined }) {
   );
 }
 
-export default function RigViewer({ threadId }: { threadId: ThreadId | undefined }) {
-  return <RigLibrary key={threadId} threadId={threadId} />;
+export default function RigViewer(props: ViewerProps) {
+  return <RigLibrary key={props.threadId} {...props} />;
 }

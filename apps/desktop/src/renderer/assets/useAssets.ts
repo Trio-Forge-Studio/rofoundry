@@ -7,6 +7,7 @@ import type {
   AssetSave,
   CommunityAction,
   CommunityQuery,
+  WorktreeKind,
   ProjectId,
   ThreadId,
 } from "@rofoundry/contracts";
@@ -75,8 +76,8 @@ export function useAssets(projectId: ProjectId) {
         file: async (id: string, signal?: AbortSignal) => run(rpc().communityFile({ id }), signal),
         action: async (input: CommunityAction) => run(rpc().communityAction({ input })),
         add: async (id: string) => run(rpc().communityImport({ projectId, id })),
-        importVfx: async (id: string, threadId: ThreadId) =>
-          run(rpc().communityImportVfx({ projectId, id, threadId })),
+        importWorktree: async (id: string, threadId: ThreadId, kind: WorktreeKind) =>
+          run(rpc().communityImportWorktree({ projectId, id, threadId, kind })),
       },
       file: async (sampleId: string) => run(rpc().assetFile({ projectId, sampleId })),
       upload: async (

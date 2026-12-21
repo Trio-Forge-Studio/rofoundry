@@ -13,7 +13,7 @@ import {
 import { accountCalls, Licensed } from "./account.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
 import { GameMap } from "./gameMap.ts";
-import { CommunityAction, CommunityQuery, CommunityPage } from "./community.ts";
+import { CommunityAction, CommunityQuery, CommunityPage, WorktreeKind } from "./community.ts";
 export * from "./community.ts";
 import { StoryBundle } from "./stories.ts";
 import { VfxEntry } from "./vfx.ts";
@@ -568,8 +568,8 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("communityFile", { payload: { id: AssetId }, success: AssetFile, error: ThreadError }),
   Rpc.make("communityAction", { payload: { input: CommunityAction }, error: ThreadError }),
-  Rpc.make("communityImportVfx", {
-    payload: { ...project, threadId: ThreadId, id: AssetId },
+  Rpc.make("communityImportWorktree", {
+    payload: { ...project, threadId: ThreadId, id: AssetId, kind: WorktreeKind },
     success: Schema.String,
     error: ThreadError,
   }),

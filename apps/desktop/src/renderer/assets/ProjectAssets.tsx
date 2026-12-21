@@ -66,6 +66,14 @@ export function ProjectAssets({
   const available = threads.filter((thread) => !thread.paused);
   const checkout =
     available.find((thread) => thread.id === (catalog.worktree ?? activeThread)) ?? available[0];
+  const initialFile =
+    catalog.importedDocument &&
+    catalog.importedDocument.threadId === checkout?.id &&
+    catalog.importedDocument.kind === playback
+      ? catalog.importedDocument.file
+      : undefined;
+  const Viewer =
+    playback === "rig" ? RigViewer : playback === "animation" ? AnimationViewer : VfxViewer;
   const owner = preview && threads.find((thread) => thread.id === preview.threadId);
   const creating = view === "assets" && start !== null;
 
@@ -275,18 +283,18 @@ export function ProjectAssets({
               key={project.id}
               api={api}
               projectName={project.name}
-              vfxTarget={
+              worktreeTarget={
                 checkout && {
                   current: checkout.id,
                   items: available.map(({ id, title }) => ({ value: id, label: title })),
-                  open: (threadId, file) =>
+                  open: (threadId, file, kind) =>
                     setCatalog((state) => ({
                       ...state,
                       selection: null,
                       notice: "",
                       worktree: threadId,
-                      importedVfx: { threadId, file },
-                      filters: { ...emptyFilters, kind: "vfx" },
+                      importedDocument: { threadId, file, kind },
+                      filters: { ...emptyFilters, kind },
                     })),
                 }
               }
@@ -356,21 +364,11 @@ export function ProjectAssets({
                     </p>
                   }
                 >
-                  {playback === "rig" ? (
-                    <RigViewer key={checkout?.id ?? project.id} threadId={checkout?.id} />
-                  ) : playback === "animation" ? (
-                    <AnimationViewer key={checkout?.id ?? project.id} threadId={checkout?.id} />
-                  ) : (
-                    <VfxViewer
-                      key={checkout?.id ?? project.id}
-                      threadId={checkout?.id}
-                      initialFile={
-                        catalog.importedVfx?.threadId === checkout?.id
-                          ? catalog.importedVfx?.file
-                          : undefined
-                      }
-                    />
-                  )}
+                  <Viewer
+                    key={checkout?.id ?? project.id}
+                    threadId={checkout?.id}
+                    initialFile={initialFile}
+                  />
                 </Suspense>
               }
               stories={

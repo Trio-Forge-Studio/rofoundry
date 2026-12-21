@@ -1,6 +1,8 @@
 import {
   rbxmMime,
   vfxMime,
+  rigMime,
+  animationMime,
   type Asset,
   type AssetFile,
   type AssetMime,
@@ -28,14 +30,16 @@ export const kindIcons = {
   sound: Waves,
   music: Music2,
   vfx: Sparkles,
+  rig: Network,
+  animation: Clapperboard,
 };
 
 export const typeFilters = [
   { value: "all", Icon: LayoutGrid },
   { value: "thumbnail", Icon: kindIcons.thumbnail },
   { value: "ui", Icon: PanelsTopLeft },
-  { value: "animation", Icon: Clapperboard },
-  { value: "rig", Icon: Network },
+  { value: "animation", Icon: kindIcons.animation },
+  { value: "rig", Icon: kindIcons.rig },
   { value: "vfx", Icon: Sparkles },
   { value: "icon", Icon: kindIcons.icon },
   { value: "image", Icon: kindIcons.image },
@@ -80,6 +84,8 @@ export const formats = {
   "model/gltf-binary": "GLB",
   "model/fbx": "FBX",
   [rbxmMime]: "RBXM",
+  [rigMime]: "Rig JSON",
+  [animationMime]: "Animation JSON",
   [vfxMime]: "VFX JSON",
 } satisfies Record<AssetMime, string>;
 

@@ -9,8 +9,12 @@ const generators = ["local", "chatgpt", "openai", "blender", "elevenlabs"] as co
 export const AssetGenerator = Schema.Literals([...generators, "agent"]);
 export type AssetGenerator = typeof AssetGenerator.Type;
 export const vfxMime = "application/vnd.rofoundry.vfx+json";
+export const rigMime = "application/vnd.rofoundry.rig+json";
+export const animationMime = "application/vnd.rofoundry.animation+json";
 export const CommunityMime = Schema.Literals([
   vfxMime,
+  rigMime,
+  animationMime,
   "image/png",
   "audio/wav",
   "audio/mpeg",

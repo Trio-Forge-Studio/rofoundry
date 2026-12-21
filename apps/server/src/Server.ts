@@ -187,10 +187,11 @@ export const layer = (
               catch: () => problem("Could not read the game systems in this project."),
             });
           }),
-        communityBrowse: (query) => account.community.browse({ ...query, includeVfx: true }),
-        communityImportVfx: ({ projectId, threadId, id }) =>
+        communityBrowse: (query) =>
+          account.community.browse({ ...query, includeVfx: true, includeMotion: true }),
+        communityImportWorktree: ({ projectId, threadId, id, kind }) =>
           verified(threadId, projectId).pipe(
-            Effect.flatMap(({ folder }) => account.community.importVfx(folder, id)),
+            Effect.flatMap(({ folder }) => account.community.importWorktree(folder, id, kind)),
           ),
         communityFile: ({ id }) => account.community.preview(id),
         communityAction: ({ input }) => account.community.action(input),

@@ -82,7 +82,7 @@ function api(assets: readonly Asset[] = []): AssetsApi {
       file: vi.fn(),
       action: vi.fn(),
       add: vi.fn(),
-      importVfx: vi.fn(),
+      importWorktree: vi.fn(),
     },
     file: vi.fn(),
     upload: vi.fn(),

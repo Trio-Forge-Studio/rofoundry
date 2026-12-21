@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { CommunityItem, decodeVfx, vfxMime } from "@rofoundry/contracts";
+import {
+  CommunityItem,
+  decodeVfx,
+  vfxMime,
+  animationMime,
+  rigMime,
+  decodeAnimation,
+  decodeRig,
+} from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
 import { isMp3 } from "./Audio.ts";
@@ -70,6 +78,14 @@ function inspect(item: CommunityItem, data: Buffer) {
     }
     if (item.kind === "vfx" && item.mime === vfxMime && data.length <= 128 * 1024) {
       decodeVfx(new TextDecoder("utf-8", { fatal: true }).decode(data));
+      return undefined;
+    }
+    if (item.kind === "rig" && item.mime === rigMime && data.length <= 256 * 1024) {
+      decodeRig(new TextDecoder("utf-8", { fatal: true }).decode(data));
+      return undefined;
+    }
+    if (item.kind === "animation" && item.mime === animationMime && data.length <= 256 * 1024) {
+      decodeAnimation(new TextDecoder("utf-8", { fatal: true }).decode(data));
       return undefined;
     }
     if (item.kind === "sound") {

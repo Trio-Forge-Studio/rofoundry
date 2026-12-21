@@ -58,11 +58,17 @@ function useClips(threadId: ThreadId | undefined) {
   return { files, result };
 }
 
-export default function AnimationViewer({ threadId }: { threadId: ThreadId | undefined }) {
+export default function AnimationViewer({
+  threadId,
+  initialFile,
+}: {
+  threadId: ThreadId | undefined;
+  initialFile?: string | undefined;
+}) {
   const t = useMessages();
   const m = t.animation;
   const { files, result } = useClips(threadId);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialFile && "animations/" + initialFile);
   const seconds = useMemo(
     () => new Intl.NumberFormat(t.tag, { maximumFractionDigits: 2 }),
     [t.tag],

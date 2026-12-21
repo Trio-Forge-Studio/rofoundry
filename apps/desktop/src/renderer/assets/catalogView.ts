@@ -1,4 +1,4 @@
-import type { ProjectId, ThreadId } from "@rofoundry/contracts";
+import type { ProjectId, ThreadId, WorktreeKind } from "@rofoundry/contracts";
 import type { CreatorStart } from "./creatorState.ts";
 import * as Atom from "effect/reactivity/Atom";
 import { emptyFilters, type CatalogFilters } from "./catalogModel.ts";
@@ -11,7 +11,7 @@ type CatalogView = {
     | { community: true }
     | null;
   worktree: ThreadId | null;
-  importedVfx?: { threadId: ThreadId; file: string };
+  importedDocument?: { threadId: ThreadId; file: string; kind: WorktreeKind };
   start: CreatorStart | null;
   nonce: number;
   notice: string | number;

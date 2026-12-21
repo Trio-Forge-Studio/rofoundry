@@ -6,6 +6,7 @@ import {
   type CommunityQuery,
   communityPath,
   type ThreadId,
+  type WorktreeKind,
   ThreadError,
 } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
@@ -15,6 +16,10 @@ import { problem } from "../threads/Conversation.ts";
 import { communityPreview, validateCommunityFile } from "./CommunityFile.ts";
 import type { make } from "./Library.ts";
 import { saveVfx } from "./VfxFiles.ts";
+import { save as saveRig } from "./RigFiles.ts";
+import { save as saveAnimation } from "./AnimationFiles.ts";
+
+const saveDocument = { vfx: saveVfx, rig: saveRig, animation: saveAnimation };
 
 type Request = (
   path: string,
@@ -69,6 +74,8 @@ export function communityLibrary(request: Request) {
         )
           throw invalid();
         if (item.kind === "vfx" && item.bytes > 128 * 1024) throw invalid();
+        if ((item.kind === "rig" || item.kind === "animation") && item.bytes > 256 * 1024)
+          throw invalid();
         const data = Buffer.alloc(item.bytes);
         let offset = 0;
         for await (const chunk of response.body) {
@@ -108,19 +115,19 @@ export function communityLibrary(request: Request) {
         validateCommunityFile(item, data);
         return { mime: item.mime, data: data.toString("base64") };
       }),
-    importVfx: (folder: string, id: string) =>
+    importWorktree: (folder: string, id: string, kind: WorktreeKind) =>
       download(id, "import").pipe(
         Effect.flatMap(({ item, data }) =>
           Effect.try({
             try: () => {
-              if (item.status !== "approved" || item.kind !== "vfx") throw invalid();
+              if (item.status !== "approved" || item.kind !== kind) throw invalid();
               validateCommunityFile(item, data);
               return data.toString("utf8");
             },
             catch: invalid,
           }),
         ),
-        Effect.flatMap((source) => saveVfx(folder, source)),
+        Effect.flatMap((source) => saveDocument[kind](folder, source)),
       ),
     importApproved: (store: Store, id: string, threadId?: ThreadId) =>
       download(id, "import").pipe(
