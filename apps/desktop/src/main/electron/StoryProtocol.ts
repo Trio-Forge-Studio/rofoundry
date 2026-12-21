@@ -12,9 +12,10 @@ export function storyResource(url: string, root: string): StoryResource | undefi
   const { protocol, host, pathname } = new URL(url);
   if (protocol !== "story:" || host !== "local") return undefined;
   if (pathname === "/host.js") return { script: join(root, "native/web/host.js") };
-  if (pathname === "/rur-web.js") return { script: join(root, "native/web/rur-web.js") };
+  if (pathname === "/r-interface-web.js")
+    return { script: join(root, "native/web/r-interface-web.js") };
   const resource =
-    /^\/(rofoundry-story-[a-f0-9-]{36}-[a-zA-Z0-9]{6})\/(bundle\.json|(?:rur-web|bundle\.\d+)\.gz\.wasm)$/.exec(
+    /^\/(rofoundry-story-[a-f0-9-]{36}-[a-zA-Z0-9]{6})\/(bundle\.json|(?:r-interface-web|bundle\.\d+)\.gz\.wasm)$/.exec(
       pathname,
     );
   return resource ? { bundle: resource[1]!, file: resource[2]! } : undefined;

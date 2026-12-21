@@ -6,9 +6,9 @@ import { desktopDirectory } from "./electron.ts";
 // Packaged builds download the story renderer on first use. The key carries the digest, so a
 // new archive gets a new address and every installed build keeps the archive it was built with.
 export const storyArchive = {
-  file: join(desktopDirectory, "resources/rur-0.20.0.tar.gz"),
-  sha256: "e98060b67b4bea7002d2180125e2093d730ba5ce0b61f78c407b155808b8fbef",
-  key: "tools/rur-0.20.0-e98060b67b4bea70.tar.gz",
+  file: join(desktopDirectory, "resources/r-interface-0.32.0.tar.gz"),
+  sha256: "07a4a774b75a06c816adf713ad7a8ab9a6fb60df5d06f9f2aa32e5c9012ee6e2",
+  key: "tools/r-interface-0.32.0-07a4a774b75a06c8.tar.gz",
 };
 
 export const downloadUrl = (key: string) => `${downloadsUrl}/${key}`;

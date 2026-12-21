@@ -8,7 +8,7 @@ import pack from "./pack.config.ts";
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "connect-src ws://127.0.0.1:* blob: story://local",
-  "script-src 'self' 'wasm-unsafe-eval' story://local/host.js story://local/rur-web.js",
+  "script-src 'self' 'wasm-unsafe-eval' story://local/host.js story://local/r-interface-web.js",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",

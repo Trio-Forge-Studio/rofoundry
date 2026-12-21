@@ -13,11 +13,11 @@ const digest = "a".repeat(64);
 const renderer = "apps/desktop/dist-electron/rur";
 const entries = [
   [runtimeHome, "old", "current", "keep"],
-  [`rur-0.20.0-${digest}`, "old", "current", "keep"],
+  [`rur-0.32.0-${digest}`, "old", "current", "keep"],
   ["runtime-0.0.0-older", "old", "profiles/other", "keep"],
-  [`rur-0.20.0-${"b".repeat(64)}`, "old", "profiles/other", "keep"],
+  [`rur-0.32.0-${"b".repeat(64)}`, "old", "profiles/other", "keep"],
   ["runtime-0.0.0-unlinked", "old", null, "remove"],
-  [`rur-0.20.0-${"c".repeat(64)}`, "old", null, "remove"],
+  [`rur-0.32.0-${"c".repeat(64)}`, "old", null, "remove"],
   ["runtime-0.0.0-fresh", "now", null, "keep"],
   ["runtime-0.0.0-staging", "old", "install.live0000", "keep"],
   ["runtime-0.0.0-crashed", "old", "install.stale000", "remove"],

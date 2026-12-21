@@ -234,7 +234,7 @@ export const projects = {
   noControls: "This story has no controls.",
   comments: "Comments",
   addToDraft: "Add to draft",
-  rendererError: "Could not load the bundled RUR Web renderer.",
+  rendererError: "Could not load the bundled r-interface renderer.",
   overlap: "Overlapping UI Labs controls",
-  runtimeError: "RUR Web is unavailable.",
+  runtimeError: "r-interface is unavailable.",
 };

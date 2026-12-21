@@ -6,19 +6,19 @@ const id = "rofoundry-story-a03d7dc5-d3d8-4679-873f-8ffcc8261060-jAi7CE";
 const base = "story://local/" + id + "/";
 
 describe("story resources", () => {
-  it("only loads executable scripts from bundled RUR", () => {
+  it("only loads executable scripts from the bundled renderer", () => {
     expect(storyResource("story://local/host.js")).toMatchObject({
       script: expect.stringMatching(/host\.js$/),
     });
-    expect(storyResource("story://local/rur-web.js")).toMatchObject({
-      script: expect.stringMatching(/rur-web\.js$/),
+    expect(storyResource("story://local/r-interface-web.js")).toMatchObject({
+      script: expect.stringMatching(/r-interface-web\.js$/),
     });
     expect(storyResource(base + "host.js")).toBeUndefined();
-    expect(storyResource(base + "rur-web.js")).toBeUndefined();
+    expect(storyResource(base + "r-interface-web.js")).toBeUndefined();
   });
 
   it("asks the server only for the manifest and compressed parts of a bundle", () => {
-    for (const file of ["bundle.json", "bundle.12.gz.wasm", "rur-web.gz.wasm"])
+    for (const file of ["bundle.json", "bundle.12.gz.wasm", "r-interface-web.gz.wasm"])
       expect(storyResource(base + file)).toEqual({ bundle: id, file });
     for (const file of [
       "../bundle.json",

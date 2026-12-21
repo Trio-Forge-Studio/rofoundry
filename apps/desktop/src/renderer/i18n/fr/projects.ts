@@ -242,7 +242,7 @@ export const projects = {
   noControls: "Cet exemple ne comporte aucune commande.",
   comments: "Commentaires",
   addToDraft: "Ajouter au brouillon",
-  rendererError: "Impossible de charger le moteur de rendu RUR Web intégré.",
+  rendererError: "Impossible de charger le moteur de rendu r-interface intégré.",
   overlap: "Conflit entre les commandes UI Labs",
-  runtimeError: "RUR Web est indisponible.",
+  runtimeError: "r-interface est indisponible.",
 } satisfies Messages["projects"];
