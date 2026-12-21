@@ -8,7 +8,9 @@ export type AssetKind = typeof AssetKind.Type;
 const generators = ["local", "chatgpt", "openai", "blender", "elevenlabs"] as const;
 export const AssetGenerator = Schema.Literals([...generators, "agent"]);
 export type AssetGenerator = typeof AssetGenerator.Type;
+export const vfxMime = "application/vnd.rofoundry.vfx+json";
 export const AssetMime = Schema.Literals([
+  vfxMime,
   "image/png",
   "audio/wav",
   "audio/mpeg",

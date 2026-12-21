@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { constants, copyFileSync, mkdirSync } from "node:fs";
+import { constants, copyFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
@@ -40,7 +41,30 @@ const samples = [
 ] as const;
 
 function seedCatalog() {
-  return samples.map(([kind, name, tags], index) => {
+  using db = new DatabaseSync(":memory:");
+  const migrations = join(repositoryRoot, "apps/cloud/catalog");
+  for (const name of readdirSync(migrations)
+    .filter((file) => file.endsWith(".sql"))
+    .toSorted()) {
+    db.exec(readFileSync(join(migrations, name), "utf8"));
+  }
+  const effects = db
+    .prepare(
+      "SELECT id,kind,name,tags,mime,bytes,sha256,createdAt,status,vfxDocument FROM contribution WHERE kind='vfx' AND status='approved'",
+    )
+    .all()
+    .map((row) => ({
+      item: Schema.decodeUnknownSync(CommunityItem)({
+        ...row,
+        mine: false,
+        favorite: false,
+        reported: false,
+        uses: 0,
+      }),
+      data: Buffer.from(String(row.vfxDocument)),
+      imported: false,
+    }));
+  const images = samples.map(([kind, name, tags], index) => {
     const data = encodePng(drawImage({ kind, prompt: name, seed: index }, undefined));
     const item = CommunityItem.make({
       id: randomUUID(),
@@ -59,6 +83,7 @@ function seedCatalog() {
     });
     return { item, data, imported: false };
   });
+  return [...effects, ...images];
 }
 
 const reviewable = (item: CommunityItem) =>
@@ -185,7 +210,7 @@ if (import.meta.main) {
   const server = communityFixture();
   server.listen(Number(new URL(fixtureOrigin).port), "127.0.0.1");
   await once(server, "listening");
-  const { DatabaseSync } = await import("node:sqlite");
+
   const database = join(home, "rofoundry.sqlite");
   copyFileSync(
     join(import.meta.dirname, "fixtures/smoke.sqlite"),
@@ -193,13 +218,29 @@ if (import.meta.main) {
     constants.COPYFILE_EXCL,
   );
   const db = new DatabaseSync(database);
-  for (const [table, directory] of [
-    ["projects", "Seeded Game"],
-    ["threads", "Seeded Game worktree"],
-  ] as const) {
-    const folder = join(home, directory);
-    mkdirSync(folder);
-    db.prepare(`UPDATE ${table} SET folder = ?`).run(folder);
+  const project = join(home, "Seeded Game");
+  mkdirSync(project);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: project, encoding: "utf8", windowsHide: true }).trim();
+  git("init", "-q", "-b", "main");
+  git(
+    "-c",
+    "user.name=Rofoundry",
+    "-c",
+    "user.email=fixture@example.test",
+    "commit",
+    "-q",
+    "--allow-empty",
+    "--no-gpg-sign",
+    "-m",
+    "Seed project",
+  );
+  db.prepare("UPDATE projects SET folder=?").run(project);
+  const base = git("rev-parse", "HEAD");
+  for (const { id, branch } of db.prepare("SELECT id,branch FROM threads").all()) {
+    const folder = join(home, "worktrees", String(id));
+    git("worktree", "add", "-q", "-b", String(branch), folder);
+    db.prepare("UPDATE threads SET folder=?,baseCommit=? WHERE id=?").run(folder, base, String(id));
   }
   db.close();
   const app = spawn(ensureElectron(), [desktopDirectory, ...process.argv.slice(2)], {

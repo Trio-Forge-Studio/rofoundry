@@ -1,9 +1,10 @@
-import { rbxmMime } from "@rofoundry/contracts";
+import { rbxmMime, vfxMime } from "@rofoundry/contracts";
 import type {
   CommunityAction,
   CommunityItem,
   CommunityPage,
   CommunityQuery,
+  ThreadId,
 } from "@rofoundry/contracts";
 import {
   ChevronLeft,
@@ -17,7 +18,7 @@ import {
   Star,
   UserRound,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
 import { useMessages } from "../i18n/runtime.ts";
 import { Select } from "../ui/select.tsx";
@@ -27,6 +28,7 @@ import { formats, kindIcons, downloadFile } from "./catalogModel.ts";
 import { ModelPreview } from "./ModelPreview.tsx";
 import type { AssetsApi } from "./useAssets.ts";
 
+const CommunityVfx = lazy(() => import("./vfx/CommunityVfx.tsx"));
 const collections = [
   { value: "community", Icon: Globe },
   { value: "favorites", Icon: Star },
@@ -45,13 +47,21 @@ const initial: CommunityQuery = {
 interface CommunityProps {
   api: AssetsApi;
   projectName: string;
+  vfxTarget?:
+    | {
+        current: ThreadId;
+        items: { value: ThreadId; label: string }[];
+        open: (threadId: ThreadId, file: string) => void;
+      }
+    | undefined;
   onImported: (id: string) => void;
 }
 
-export function Community({ api, projectName, onImported }: CommunityProps) {
+export function Community({ api, projectName, onImported, vfxTarget }: CommunityProps) {
   const { assets: t } = useMessages();
   const c = t.community;
   const [query, setQuery] = useState(initial);
+  const thumbnail = useRef<HTMLCanvasElement>(null);
   const [result, setResult] = useState<{
     query: CommunityQuery;
     page?: CommunityPage;
@@ -128,7 +138,7 @@ export function Community({ api, projectName, onImported }: CommunityProps) {
             label={t.assetType}
             variant="ghost"
             value={query.kind}
-            items={(["all", "icon", "image", "model", "sound"] as const).map((value) => ({
+            items={(["all", "icon", "image", "model", "sound", "vfx"] as const).map((value) => ({
               value,
               label: t.filters[value === "sound" ? "audio" : value],
             }))}
@@ -146,6 +156,7 @@ export function Community({ api, projectName, onImported }: CommunityProps) {
           />
         </div>
       </div>
+      <canvas ref={thumbnail} className="community-vfx-snapshot" aria-hidden="true" />
       <div className="m5-catalog-scroll" aria-busy={!page && !error}>
         {error ? (
           <div className="m5-catalog-error">
@@ -179,6 +190,8 @@ export function Community({ api, projectName, onImported }: CommunityProps) {
                 api={api}
                 item={item}
                 projectName={projectName}
+                vfxTarget={vfxTarget}
+                thumbnail={thumbnail}
                 onImported={onImported}
                 review={page.canReview && query.collection === "review"}
                 refresh={refresh}
@@ -218,13 +231,14 @@ export function Community({ api, projectName, onImported }: CommunityProps) {
 
 interface CardProps extends CommunityProps {
   item: CommunityItem;
+  thumbnail?: React.RefObject<HTMLCanvasElement | null>;
   review: boolean;
   refresh: () => void;
 }
 
 function CommunityCard(props: CardProps) {
   const { assets: t, tag } = useMessages();
-  const { item, api } = props;
+  const { item, api, thumbnail } = props;
   const { file } = api.community;
   const [open, setOpen] = useState(false);
   const [image, setImage] = useState<string>();
@@ -232,29 +246,33 @@ function CommunityCard(props: CardProps) {
   const Icon = kindIcons[item.kind];
   useEffect(() => {
     const target = cover.current;
-    if (!target || item.mime !== "image/png") return undefined;
+    if (!target || (item.mime !== "image/png" && item.mime !== vfxMime)) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
-      void file(item.id, signal).then(
-        ({ data }) => {
-          if (!signal.aborted) setImage("data:image/png;base64," + data);
-        },
-        () => {
+      void file(item.id, signal)
+        .then(async ({ data }) => {
+          if (signal.aborted) return;
+          if (item.mime === "image/png") setImage("data:image/png;base64," + data);
+          else {
+            const { snapshot } = await import("./vfx/CommunityVfx.tsx");
+            if (!signal.aborted && thumbnail?.current) setImage(snapshot(thumbnail.current, data));
+          }
+        })
+        .catch(() => {
           if (!signal.aborted) setImage("");
-        },
-      );
+        });
     });
     observer.observe(target);
     return () => {
       observer.disconnect();
       controller.abort();
     };
-  }, [item.id, item.mime, file]);
+  }, [item.id, item.mime, file, thumbnail]);
   const preview =
-    item.mime !== "image/png" ? (
+    item.mime !== "image/png" && (item.mime !== vfxMime || image === "") ? (
       <Icon className="m5-preview-placeholder" aria-hidden="true" />
     ) : image === undefined ? (
       <LoaderCircle size={16} className="animate-spin" aria-label={t.loading} />
@@ -312,6 +330,7 @@ function CommunityCard(props: CardProps) {
 export function CommunityDetail({
   api,
   projectName,
+  vfxTarget,
   onImported,
   item,
   review,
@@ -328,6 +347,8 @@ export function CommunityDetail({
   const [tags, setTags] = useState(item.tags);
   const [verified, setVerified] = useState(false);
   const [favorite, setFavorite] = useState(item.favorite);
+  const [chosen, setChosen] = useState<ThreadId>();
+  const target = vfxTarget?.items.find((i) => i.value === chosen)?.value ?? vfxTarget?.current;
   const [confirm, setConfirm] = useState<"report" | "withdraw" | "reject">();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -343,7 +364,10 @@ export function CommunityDetail({
       if (input === "inspect") {
         if (item.nativeVfx) downloadFile(await file(id), item.nativeVfx.module + ".rbxm");
       } else if (input === "add") {
-        onImported(existing?.id ?? (await add(id)).id);
+        if (item.kind === "vfx") {
+          if (target && vfxTarget)
+            vfxTarget.open(target, await api.community.importVfx(id, target));
+        } else onImported(existing?.id ?? (await add(id)).id);
       } else {
         await action(input);
         if (input.action === "favorite") setFavorite(input.value);
@@ -365,11 +389,15 @@ export function CommunityDetail({
       icon={<Icon size={17} />}
     >
       <div className="community-detail m5-upload-form">
-        {item.mime === rbxmMime ? (
+        {item.kind === "vfx" ? (
+          <Suspense fallback={<p role="status">{t.loading}</p>}>
+            <CommunityVfx id={id} file={file} />
+          </Suspense>
+        ) : item.mime === rbxmMime ? (
           <NativeVfxInfo asset={item} />
         ) : item.kind === "sound" ? (
           <AudioPlayer
-            sample={{ ...item, generator: "community" }}
+            sample={{ ...item, kind: item.kind, generator: "community" }}
             label={t.kinds.sound}
             file={file}
           />
@@ -470,7 +498,23 @@ export function CommunityDetail({
                 {t.inspectVfx}
               </button>
             )}
-            {approved && !review && !existing && item.mime !== rbxmMime && (
+            {approved &&
+              !review &&
+              item.kind === "vfx" &&
+              (target && vfxTarget ? (
+                <label className="flex items-center gap-2 text-xs">
+                  {t.vfx.worktree}
+                  <Select<ThreadId>
+                    label={t.vfx.worktree}
+                    items={vfxTarget.items}
+                    value={target}
+                    onValueChange={setChosen}
+                  />
+                </label>
+              ) : (
+                <p>{t.vfx.noWorktree}</p>
+              ))}
+            {approved && !review && !existing && item.kind !== "vfx" && item.mime !== rbxmMime && (
               <p className="text-xs text-muted">{c.destination(projectName)}</p>
             )}
             <div className="m5-upload-actions">
@@ -498,14 +542,14 @@ export function CommunityDetail({
                 <button
                   type="button"
                   className="primary"
-                  disabled={busy}
+                  disabled={busy || (item.kind === "vfx" && !target)}
                   onClick={() => void run("add")}
                 >
                   {existing ? (
                     c.open
                   ) : (
                     <>
-                      <Plus size={15} /> {c.add}
+                      <Plus size={15} /> {item.kind === "vfx" ? c.addVfx : c.add}
                     </>
                   )}
                 </button>

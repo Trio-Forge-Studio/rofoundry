@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CommunityItem, isRbxmContainer, rbxmMime } from "@rofoundry/contracts";
+import { CommunityItem, decodeVfx, isRbxmContainer, rbxmMime, vfxMime } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
 import { isMp3 } from "./Audio.ts";
@@ -67,6 +67,10 @@ function inspect(item: CommunityItem, data: Buffer) {
     if ((item.kind === "image" || item.kind === "icon") && item.mime === "image/png") {
       const raster = decodePng(data);
       if (raster) return raster;
+    }
+    if (item.kind === "vfx" && item.mime === vfxMime && data.length <= 128 * 1024) {
+      decodeVfx(new TextDecoder("utf-8", { fatal: true }).decode(data));
+      return undefined;
     }
     if (item.kind === "sound") {
       if (item.mime === "audio/mpeg" && isMp3(data)) return undefined;

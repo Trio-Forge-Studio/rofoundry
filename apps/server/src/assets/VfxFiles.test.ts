@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { vfxGuideExample } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
-import { list } from "./VfxFiles.ts";
+import { list, saveVfx } from "./VfxFiles.ts";
 
 async function workspace() {
   const folder = await mkdtemp(join(await realpath(tmpdir()), "rofoundry-vfx-"));
@@ -50,6 +50,9 @@ it("skips a junction or symlink in place of the VFX directory and externally lin
   await writeFile(outsideFile, JSON.stringify(vfxGuideExample));
   await symlink(external, directory, process.platform === "win32" ? "junction" : "dir");
   expect(await scan()).toEqual([]);
+  await expect(
+    Effect.runPromise(saveVfx(folder, JSON.stringify(vfxGuideExample))),
+  ).rejects.toMatchObject({ reason: expect.stringContaining("regular vfx") });
   await rm(directory);
   await mkdir(directory);
   await link(outsideFile, join(directory, "hard-link.vfx.json"));

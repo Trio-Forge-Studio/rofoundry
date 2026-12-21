@@ -293,6 +293,18 @@
   text-align: left;
 }
 
+.community-vfx-snapshot {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+  width: 360px;
+  height: 270px;
+}
+
+.community-detail .vfx-viewport {
+  min-height: clamp(210px, 36vh, 360px);
+}
+
 .m5-catalog-cover,
 .m5-revision-preview {
   position: relative;

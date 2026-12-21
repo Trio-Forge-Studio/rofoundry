@@ -29,6 +29,7 @@ type CatalogView = {
     | { community: true }
     | null;
   worktree: ThreadId | null;
+  importedVfx?: { threadId: ThreadId; file: string };
   start: CreatorStart | null;
   nonce: number;
   notice: string | number;
@@ -218,6 +219,21 @@ export function ProjectAssets({
               key={project.id}
               api={api}
               projectName={project.name}
+              vfxTarget={
+                checkout && {
+                  current: checkout.id,
+                  items: available.map(({ id, title }) => ({ value: id, label: title })),
+                  open: (threadId, file) =>
+                    setCatalog((state) => ({
+                      ...state,
+                      selection: null,
+                      notice: "",
+                      worktree: threadId,
+                      importedVfx: { threadId, file },
+                      filters: { ...emptyFilters, kind: "vfx" },
+                    })),
+                }
+              }
               onImported={(id) =>
                 setCatalog((state) => ({
                   ...state,
@@ -284,7 +300,15 @@ export function ProjectAssets({
                     </p>
                   }
                 >
-                  <VfxViewer key={checkout?.id ?? project.id} threadId={checkout?.id} />
+                  <VfxViewer
+                    key={checkout?.id ?? project.id}
+                    threadId={checkout?.id}
+                    initialFile={
+                      catalog.importedVfx?.threadId === checkout?.id
+                        ? catalog.importedVfx?.file
+                        : undefined
+                    }
+                  />
                 </Suspense>
               }
               stories={

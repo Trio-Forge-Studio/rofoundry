@@ -537,6 +537,11 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("communityFile", { payload: { id: AssetId }, success: AssetFile, error: ThreadError }),
   Rpc.make("communityAction", { payload: { input: CommunityAction }, error: ThreadError }),
+  Rpc.make("communityImportVfx", {
+    payload: { ...project, threadId: ThreadId, id: AssetId },
+    success: Schema.String,
+    error: ThreadError,
+  }),
   Rpc.make("communityImport", {
     payload: { ...project, id: AssetId },
     success: Asset,

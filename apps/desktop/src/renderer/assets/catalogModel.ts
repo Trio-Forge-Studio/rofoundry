@@ -1,5 +1,6 @@
 import {
   rbxmMime,
+  vfxMime,
   type Asset,
   type AssetFile,
   type AssetMime,
@@ -24,6 +25,7 @@ export const kindIcons = {
   model: Box,
   sound: Waves,
   music: Music2,
+  vfx: Sparkles,
 };
 
 export const typeFilters = [
@@ -70,6 +72,7 @@ export const formats = {
   "model/gltf-binary": "GLB",
   "model/fbx": "FBX",
   [rbxmMime]: "RBXM",
+  [vfxMime]: "VFX JSON",
 } satisfies Record<AssetMime, string>;
 
 export function robloxFormatSupported(mime: AssetMime) {

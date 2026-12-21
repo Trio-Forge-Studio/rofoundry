@@ -8,6 +8,8 @@ The desktop simulates a subset of Roblox effects locally. Use it to judge volume
 
 Call `vfx_validate` with `{}` for a complete example. Write a single JSON document per effect in the worktree root's `vfx/<slug>.vfx.json`. Use lowercase letters, digits and single hyphens, up to 64 characters before the suffix. Run `vfx_validate` with `{"file":"arc-flare.vfx.json"}` for that file, fix errors, then tell the creator where to look. Edit the same file when iterating. The viewer sees uncommitted changes. A thread sees only its own files. The viewer also offers a built-in example when no files exist.
 
+To start from an existing effect, search **Assets → Community** for VFX and add an effect to the thread’s worktree. The resulting file follows the same format as an agent-authored effect.
+
 ## Controls
 
 Left-drag to orbit, right-drag to pan and scroll to zoom. With the canvas focused, use the arrows to pan, Shift and the arrows to orbit, + and − to zoom, Home to frame the effect and Space to pause or play. Drag the timeline to pause at a specific instant. Switch the backdrop for contrast. Toggle layers independently to inspect overlapping bursts.

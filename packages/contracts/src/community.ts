@@ -3,7 +3,7 @@ import { AssetId, AssetMime, AssetName, AssetSample } from "./assets.ts";
 export * from "./rbxm.ts";
 
 export const communityPath = "/v1/assets/community";
-export const CommunityKind = Schema.Literals(["icon", "image", "model", "sound"]);
+export const CommunityKind = Schema.Literals(["icon", "image", "model", "sound", "vfx"]);
 export const CommunityStatus = Schema.Literals(["pending", "approved", "rejected", "withdrawn"]);
 export const CommunityItem = Schema.Struct({
   id: AssetId,
@@ -24,6 +24,7 @@ export const CommunityItem = Schema.Struct({
 });
 export type CommunityItem = typeof CommunityItem.Type;
 export const CommunityQuery = Schema.Struct({
+  includeVfx: Schema.optionalKey(Schema.Boolean),
   collection: Schema.Literals(["community", "mine", "favorites", "review"]),
   query: Schema.String.check(Schema.isMaxLength(120)),
   kind: Schema.Union([CommunityKind, Schema.Literal("all")]),

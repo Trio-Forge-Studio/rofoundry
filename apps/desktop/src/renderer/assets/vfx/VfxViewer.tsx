@@ -41,7 +41,13 @@ function updateFiles(previous: readonly File[], entries: readonly VfxEntry[]): r
   });
 }
 
-export default function VfxViewer({ threadId }: { threadId: ThreadId | undefined }) {
+export default function VfxViewer({
+  threadId,
+  initialFile,
+}: {
+  threadId: ThreadId | undefined;
+  initialFile?: string | undefined;
+}) {
   const t = useMessages();
   const source = useMemo(
     () =>
@@ -57,7 +63,7 @@ export default function VfxViewer({ threadId }: { threadId: ThreadId | undefined
     entries: readonly VfxEntry[] | null;
     files: readonly File[];
   }>({ entries: null, files: [] });
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialFile);
   const [layerVisibility, setLayerVisibility] = useState<{
     file: string;
     hidden: ReadonlySet<string>;

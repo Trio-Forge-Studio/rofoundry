@@ -1,6 +1,7 @@
 import type { Messages } from "../en/index.ts";
 export const assets = {
   kinds: {
+    vfx: "VFX",
     thumbnail: "Miniature",
     icon: "Icône",
     image: "Image",
@@ -19,6 +20,7 @@ export const assets = {
     elevenlabs: "ElevenLabs",
   },
   community: {
+    addVfx: "Ajouter au répertoire de travail",
     collections: {
       community: "Communauté",
       favorites: "Favoris",

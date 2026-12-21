@@ -8,6 +8,7 @@ import type {
   CommunityAction,
   CommunityQuery,
   ProjectId,
+  ThreadId,
 } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -59,6 +60,8 @@ export function useAssets(projectId: ProjectId) {
         file: async (id: string, signal?: AbortSignal) => run(rpc().communityFile({ id }), signal),
         action: async (input: CommunityAction) => run(rpc().communityAction({ input })),
         add: async (id: string) => run(rpc().communityImport({ projectId, id })),
+        importVfx: async (id: string, threadId: ThreadId) =>
+          run(rpc().communityImportVfx({ projectId, id, threadId })),
       },
       file: async (sampleId: string) => run(rpc().assetFile({ projectId, sampleId })),
       upload: async (

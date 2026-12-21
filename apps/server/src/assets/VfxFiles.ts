@@ -1,5 +1,5 @@
 import { constants, type BigIntStats } from "node:fs";
-import { lstat, open, opendir, realpath } from "node:fs/promises";
+import { lstat, mkdir, open, opendir, realpath, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
   decodeVfx,
@@ -136,6 +136,43 @@ export const list = (folder: string) =>
     try: () => scan(folder),
     catch: (cause) =>
       cause instanceof ThreadError ? cause : problem("Could not read the vfx directory."),
+  });
+
+export const saveVfx = (folder: string, source: string) =>
+  Effect.tryPromise({
+    try: async () => {
+      if (Buffer.byteLength(source) > maxBytes) throw problem("File exceeds 128 KiB.");
+      const effect = decodeVfx(source);
+      const slug = effect.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .slice(0, 64)
+        .replace(/^-|-$/g, "");
+      const file = slug + suffix;
+      if (!isFilename(file)) throw problem(filenameHelp);
+      const path = join(folder, "vfx");
+      await mkdir(path, { recursive: true });
+      const directory = await safeDirectory(path);
+      if (!directory) throw problem("Choose a worktree with a regular vfx directory.");
+      const entries = await scan(folder);
+      const existing = entries.find((entry) => entry.file === file);
+      if (
+        existing &&
+        "effect" in existing &&
+        JSON.stringify(existing.effect) === JSON.stringify(effect)
+      )
+        return file;
+      if (existing)
+        throw problem("An edited or different effect already exists at vfx/" + file + ".");
+      if (entries.length >= maxFiles) throw problem("The vfx directory is full.");
+      if (!(await sameDirectory(directory))) throw problem(fileChanged);
+      await writeFile(join(path, file), source, { flag: "wx", mode: 0o600 });
+      return file;
+    },
+    catch: (cause) =>
+      cause instanceof ThreadError
+        ? cause
+        : problem("Could not import VFX. Check the directory and filename."),
   });
 
 const parameters = {
