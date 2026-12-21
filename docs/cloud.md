@@ -181,7 +181,7 @@ Better Auth's Stripe plugin documents subscriptions only. Do not use it for the 
 
 ## Reference catalog and community contributions
 
-Only production provisions the catalog database, private contributions bucket, asset rate limits and scheduled importer. Staging, pull request previews and personal deployments return 404 for asset routes. The local test harness uses isolated Miniflare bindings to exercise those routes without a Cloudflare subscription.
+Only production provisions the catalog database, private contributions bucket, asset rate limits and scheduled importer. Personal deployments return 404 for asset routes. The local test harness uses isolated Miniflare bindings to exercise those routes without a Cloudflare subscription.
 
 A separate production Worker runs every five minutes with access to the catalog D1 database and the private R2 bucket. It discovers one page of VFX and samples up to 100 thumbnail links for one genre. Each source has its own checkpoint. After a pass finishes, discovery pauses for a week while downloads continue. The Worker respects HTTP retry dates across runs.
 

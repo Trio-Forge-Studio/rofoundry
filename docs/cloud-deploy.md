@@ -382,7 +382,7 @@ The owner decided this on 20 December 2026.
 The repository no longer deploys to the staging account. No desktop build talks to it: every release takes `ROFOUNDRY_CLOUD_URL` from the repository variable, which names `https://api.rofoundry.com`. Delete these by hand once the change is on `main`:
 
 1. The GitHub environments `staging` and `preview`, with their secrets.
-2. In the staging Cloudflare account: the Workers `rofoundry-cloud-staging` and `rofoundry-web-staging`, the D1 databases `rofoundry-auth-staging` and `rofoundry-catalog-staging`, the R2 bucket `rofoundry-contributions-staging`, the Turnstile widget and the Alchemy state store. Deleting the account removes them all. Revoke its API tokens.
+2. In the staging Cloudflare account: the Workers `rofoundry-cloud-staging`, `rofoundry-web-staging` and `alchemy-state-store`, the D1 database `rofoundry-auth-staging`, the Turnstile widget `rofoundry-accounts-staging-…` and the secrets store that holds the state store's credential. R2 was never enabled there. Revoke the account's API tokens.
 3. In Axiom: the dataset `rofoundry-traces-staging`, the ingest token `rofoundry-trace-ingest-staging` and the staging management token.
 4. In the Stripe sandbox: the webhook endpoint that points at the staging Worker.
 5. The Resend API key used by staging.
