@@ -17,6 +17,8 @@ import { CommunityAction, CommunityQuery, CommunityPage } from "./community.ts";
 export * from "./community.ts";
 import { StoryBundle } from "./stories.ts";
 import { VfxEntry } from "./vfx.ts";
+import { AnimationEntry } from "./animation.ts";
+export * from "./animation.ts";
 export * from "./vfx.ts";
 import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
@@ -517,6 +519,11 @@ export const Hub = RpcGroup.make(
   Rpc.make("listVfx", {
     payload: thread,
     success: Schema.Array(VfxEntry),
+    error: ThreadError,
+  }),
+  Rpc.make("listAnimations", {
+    payload: thread,
+    success: Schema.Array(AnimationEntry),
     error: ThreadError,
   }),
   Rpc.make("listStories", {

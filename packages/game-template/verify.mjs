@@ -38,7 +38,12 @@ try {
   ]);
   run("git", ["worktree", "add", "--detach", "thread"]);
   assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
-  assert.match(read("thread/AGENTS.md"), /^# Rofoundry game pack 1\.3\.1\r?\n/);
+  const instructions = read("thread/AGENTS.md");
+  assert.match(instructions, /^# Rofoundry game pack 1\.3\.1\r?\n/);
+  assert.match(instructions, /`animation_validate` with `\{\}`/);
+  assert.match(instructions, /`animations\/<slug>\.animation\.json`/);
+  assert.match(instructions, /`animation_validate` using the basename/);
+  assert.match(instructions, /\*\*Assets → Animations\*\*/);
   const skills = [
     "game-engineering",
     "game-verification",

@@ -51,6 +51,7 @@ import { generate } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
 import * as VfxFiles from "./assets/VfxFiles.ts";
+import * as AnimationFiles from "./assets/AnimationFiles.ts";
 import { DictationCleanup } from "./speech/Cleanup.ts";
 import { SpeechEngine } from "./speech/Engine.ts";
 import { ModelStore } from "./speech/ModelStore.ts";
@@ -124,6 +125,7 @@ export const layer = (
             ...assetTools(library, account.community, catalog),
             referenceTool(account.references),
             VfxFiles.validationTool((id, projectId) => verified(id, projectId)),
+            AnimationFiles.validationTool((id, projectId) => verified(id, projectId)),
           ],
           memory,
         ).pipe(Effect.orDie));
@@ -140,6 +142,8 @@ export const layer = (
         ...threads,
         listVfx: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => VfxFiles.list(folder))),
+        listAnimations: ({ threadId }) =>
+          verified(threadId).pipe(Effect.flatMap(({ folder }) => AnimationFiles.list(folder))),
         listStories: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => Stories.list(folder))),
         storyBundle: ({ threadId, story, rebuild }) =>

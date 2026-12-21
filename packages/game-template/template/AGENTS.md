@@ -24,6 +24,8 @@ Use `asset_list` to find project assets and their uploaded Roblox IDs. Filter by
 
 When creating visual effects, call `vfx_validate` with no arguments for the format and an example. Write the effect to `vfx/<slug>.vfx.json` in this worktree. Validate it with `vfx_validate` using the basename, fix errors, then tell the creator to open **Assets → VFX** for this thread. Revise the same file for feedback. The viewer simulates the effect locally. Implement gameplay effects in the game source and verify them in Studio separately.
 
+When creating an animation, call `animation_validate` with `{}` for the format, the R6 and R15 joints, and an example. Choose the rig that the game uses and write one clip to `animations/<slug>.animation.json` in this worktree. Validate it with `animation_validate` using the basename, fix errors, then tell the creator to open **Assets → Animations** for this thread. Revise the same file for feedback. The creator can export a local KeyframeSequence and inspect it on a matching rig in Studio before using it in the game.
+
 Keep the **Map** tab current when you add, change or remove a game feature. Declare each feature once in a file header under `src/`, before any code. Use `//` in TypeScript or `--` in Luau.
 
 ```ts
