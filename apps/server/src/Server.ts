@@ -367,13 +367,10 @@ export const layer = (
         watchStudio: () => studio.watch,
         setStudioMemoryThreshold: ({ memoryThresholdGiB }) =>
           studio.setMemoryThreshold(memoryThresholdGiB),
-        openStudio: ({ threadId, confirmLowMemory }) =>
+        openStudio: ({ threadId }) =>
           canLaunch(threadId).pipe(
             Effect.andThen(verified(threadId)),
-            Effect.flatMap((thread) =>
-              studio.acquire({ threadId, folder: thread.folder }, confirmLowMemory),
-            ),
-            Effect.asVoid,
+            Effect.flatMap((thread) => studio.open({ threadId, folder: thread.folder })),
           ),
         closeStudio: ({ threadId }) => studio.close(threadId),
         openFolder,

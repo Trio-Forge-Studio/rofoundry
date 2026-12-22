@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { captureClient } from "./ClientWindows.ts";
+import { captureClient, foregroundProcess } from "./ClientWindows.ts";
 import {
   companionVersion,
   listenCompanion,
@@ -87,6 +87,19 @@ async function checkPlugins(folder: string, required = false) {
 const launchBound = 180000;
 const rojoReady =
   'local ready = game:FindFirstChild("ROJO_READY_" .. game:GetService("StudioService"):GetUserId()) return if ready then ready:GetAttribute("SessionId") else ""';
+
+// Remembers the user's edits. A later Rojo patch replaces the last action in Studio's undo history.
+const watchEdits = `
+local history = game:GetService("ChangeHistoryService")
+task.spawn(function()
+	while task.wait(0.25) do
+		local canUndo, action = history:GetCanUndo()
+		if canUndo and string.sub(action, 1, 6) ~= "Rojo: " then
+			shared.RofoundryEdited = true
+			return
+		end
+	end
+end)`;
 
 // Forge cannot acknowledge the initial sync of Rofoundry's Rojo plugin, so the hub waits for the plugin's signal.
 async function waitForRojo(
@@ -310,6 +323,7 @@ export async function createStudio(
     const deadline = Date.now() + launchBound;
     const rojoSessionId = await bridge.wait(launchBound);
     await waitForRojo(bridge.run, rojoSessionId, deadline);
+    await bridge.run(watchEdits);
     await checkPlugins(plugins, true);
     return {
       threadId,
@@ -319,6 +333,10 @@ export async function createStudio(
       rojoSessionId,
       companionVersion,
       unresponsive: bridge.unresponsive,
+      /** Whether the user edited this place or has its window in front. It fails during Play. */
+      inUse: async () =>
+        (await bridge.run("return shared.RofoundryEdited == true")).output === "true" ||
+        (await foregroundProcess()) === studio.pid,
       buildStamp: async () => {
         const status = await forge("status", "--wait");
         if (!built(status) || status.sessionId !== sessionId)
@@ -369,6 +387,7 @@ export const scopedStudio = (options: StudioOptions) =>
         capturePart: _capturePart,
         buildStamp: _buildStamp,
         fingerprint: _fingerprint,
+        inUse: _inUse,
         play: _play,
         playResult: _playResult,
         confirmPart: _confirmPart,

@@ -3,7 +3,6 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { copyFile, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { StudioMemoryThresholdGiB } from "@rofoundry/contracts";
 import { BlenderJob } from "../assets/Script.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -12,7 +11,7 @@ import { prepare, provision } from "../toolchain/Toolchain.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { createStudio, recoverStudio } from "../studio/Studio.ts";
 import { installPlugin, studioPlugin, setOpenPanel } from "../studio/Plugin.ts";
-import { workingSets, launchWarning } from "../threads/StudioHost.ts";
+import { workingSets } from "../threads/StudioHost.ts";
 import { applyFiles, mirrorProject, roots } from "./Mirror.ts";
 import type { HostRequest } from "./Channel.ts";
 import { WslError } from "./Setup.ts";
@@ -80,11 +79,6 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
     const current = sessions.get(thread);
     if (method === "open") {
       if (current) throw failure("This thread already owns a Studio.");
-      const warning = launchWarning(
-        freemem(),
-        Schema.decodeUnknownSync(StudioMemoryThresholdGiB)(args[3]),
-      );
-      if (warning && args[2] !== true) throw failure(warning);
       const project = mirrorProject(args[0]);
       await mkdir(worktree, { recursive: true });
       await Promise.all(

@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   Box,
+  Clock,
   CloudUpload,
   GitPullRequest,
   LoaderCircle,
@@ -67,6 +68,7 @@ export function ThreadTools({
   const [confirmPause, setConfirmPause] = useState(false);
   const state = host?.sessions.find((entry) => entry.threadId === thread.id);
   const ready = state?.phase === "ready";
+  const queued = state?.phase === "queued";
   const starting = state?.phase === "starting";
   const frozen = state?.phase === "unresponsive";
   const canClose = ready || frozen;
@@ -94,7 +96,13 @@ export function ThreadTools({
   const status = AsyncResult.isSuccess(review) ? review.value : null;
   const published = status?.last;
   const reviewAction = status?.pending ? t.reviewTarget[status.pending.target] : t.publish;
-  const studioAction = canClose ? t.closeStudio : starting ? t.openingStudio : t.openStudio;
+  const studioAction = canClose
+    ? t.closeStudio
+    : starting
+      ? t.openingStudio
+      : queued
+        ? t.queuedStudio
+        : t.openStudio;
   const action = async <A,>(task: Promise<Exit.Exit<A, unknown>>) => {
     setBusy(true);
     onError("");
@@ -189,18 +197,21 @@ export function ThreadTools({
                 ].join(" · ")
               : [
                   studioAction,
-                  !state && host?.launchWarning && t.memoryThreshold(host.memoryThresholdGiB),
+                  !starting &&
+                    host?.lowMemory &&
+                    host.memoryThresholdGiB !== null &&
+                    t.memoryThreshold(host.memoryThresholdGiB),
                   memory,
                 ]
                   .filter(Boolean)
                   .join(" · ")
         }
         onClick={() => {
-          if (!canClose && host?.launchWarning) {
+          if (!canClose && host?.lowMemory) {
             setWarning(true);
             return;
           }
-          void action(canClose ? close(undefined) : open(false));
+          void action(canClose ? close(undefined) : open(undefined));
         }}
       >
         {starting ? (
@@ -209,8 +220,10 @@ export function ThreadTools({
           <TriangleAlert size={15} className="text-warning" />
         ) : ready ? (
           <Square size={14} />
+        ) : queued ? (
+          <Clock size={15} />
         ) : (
-          <Box size={15} className={host?.launchWarning ? "text-warning" : ""} />
+          <Box size={15} className={host?.lowMemory ? "text-warning" : ""} />
         )}
         <span>
           {studioAction}
@@ -295,7 +308,7 @@ export function ThreadTools({
                 className="primary"
                 onClick={() => {
                   setWarning(false);
-                  void action(open(true));
+                  void action(open(undefined));
                 }}
               >
                 {t.openAnyway}

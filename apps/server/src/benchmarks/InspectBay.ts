@@ -20,7 +20,7 @@ export async function inspectBay(
   { confirmLowMemory, sequential }: { confirmLowMemory: boolean; sequential: boolean },
 ) {
   const open = async (thread: Thread) => {
-    await Effect.runPromise(client.openStudio({ threadId: thread.id, confirmLowMemory }));
+    await Effect.runPromise(client.openStudio({ threadId: thread.id }));
     const session = host.connected(thread.id, thread.folder);
     assert(session && !host.connected(thread.id, thread === codex ? claude.folder : codex.folder));
     return session;
@@ -31,7 +31,7 @@ export async function inspectBay(
   };
   const first = await open(codex);
   try {
-    const parallel = !sequential && (host.snapshot().launchWarning === null || confirmLowMemory);
+    const parallel = !sequential && (confirmLowMemory || !host.snapshot().lowMemory);
     if (!parallel) {
       await inspect(first, codex, artifacts);
       await inspectMap(client, first, codex, claude);

@@ -9,9 +9,11 @@ import {
   type AgentInput,
   output,
   runWithSuggestion,
+  studioGuidance,
   TextProblem,
   validGateway,
 } from "./Agent.ts";
+import { post } from "../mcp/GatewayClient.ts";
 import { binary, environment } from "./Binaries.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
 
@@ -59,15 +61,9 @@ const content = Schema.decodeUnknownSync(
 );
 
 async function gateway(input: AgentInput, signal: AbortSignal, method: string, params?: unknown) {
-  const response = await fetch(input.mcp.url, {
-    method: "POST",
-    signal,
-    redirect: "error",
-    headers: { "content-type": "application/json", authorization: "Bearer " + input.mcp.token },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
-  if (!response.ok) throw failure("The thread tool gateway is unavailable.");
-  return record(decode(await response.text()).result);
+  const reply = await post(input.mcp, { jsonrpc: "2.0", id: 1, method, params }, signal);
+  if (reply === undefined) throw failure("The thread tool gateway is unavailable.");
+  return record(decode(reply).result);
 }
 
 const supervised = {
@@ -153,7 +149,9 @@ export async function exchange(
         model: input.model,
         ...policy,
         developerInstructions:
-          "Read AGENTS.md. Use the provided build and studio tools to verify game changes. Request staging publication only when explicitly asked.",
+          "Read AGENTS.md. Use the provided build and studio tools to verify game changes. " +
+          studioGuidance +
+          " Request staging publication only when explicitly asked.",
         ...(input.sessionId
           ? { threadId: input.sessionId }
           : { dynamicTools: catalog.map((tool) => ({ ...tool, type: "function" })) }),

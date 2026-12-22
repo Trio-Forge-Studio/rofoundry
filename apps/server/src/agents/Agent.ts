@@ -10,6 +10,9 @@ export type AgentEvent =
   | { type: "file"; path: string; id: string }
   | { type: "usage"; usage: TurnUsage };
 
+export const studioGuidance =
+  "The hub manages the computer's memory for Studio. A Studio or playtest call can take minutes while it waits for its turn, so run every check the task needs and never skip one to save memory.";
+
 /** An image the user sent with the prompt, as base64 bytes. */
 export interface AgentImage {
   mimeType: string;

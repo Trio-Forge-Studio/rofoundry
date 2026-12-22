@@ -151,6 +151,21 @@ $children = @($family | Where-Object { $_ -ne $root })
 [ClientWindow]::new($root, $children, $marker, $width, $height).Capture($duration, $limit)
 `;
 
+/** The process whose window has the user's focus. */
+export async function foregroundProcess() {
+  const { stdout } = await execute(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `Add-Type -Namespace Rofoundry -Name Focus -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr hwnd, out int pid);'; $id = 0; [void][Rofoundry.Focus]::GetWindowThreadProcessId([Rofoundry.Focus]::GetForegroundWindow(), [ref]$id); $id`,
+    ],
+    { windowsHide: true, timeout: 10_000 },
+  );
+  return Number(stdout);
+}
+
 export async function captureClient(
   pid: number,
   {
