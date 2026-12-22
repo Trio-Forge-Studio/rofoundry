@@ -10,6 +10,22 @@ export const projects = {
   chooseIcon: "Choisir une icône",
   chooseFile: "Choisir un fichier",
   reset: "Réinitialiser",
+  deletion: {
+    open: "Supprimer le projet…",
+    action: "Supprimer le projet",
+    running: "Suppression…",
+    confirm: (name: string) => `Supprimer ${name} ?`,
+    everything:
+      "Le dossier du projet, ses discussions, ses ressources et sa mémoire seront supprimés.",
+    withoutFolder:
+      "Les discussions, les ressources et la mémoire du projet seront supprimées. Le projet n’est plus dans ce dossier, qui sera conservé.",
+    permanent: "Cette action est irréversible.",
+    typeBefore: "Saisissez",
+    typeAfter: "pour confirmer",
+    copyName: "Copier dans le presse-papiers",
+    done: (name: string) => `${name} supprimé`,
+    failed: "Impossible de supprimer le projet.",
+  },
   importLogo: "Importer le logo du projet",
   logoError:
     "Impossible d’importer ce logo. Choisissez un fichier PNG, JPEG ou WebP valide de 5 Mo maximum.",

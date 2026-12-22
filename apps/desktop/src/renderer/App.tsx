@@ -47,12 +47,14 @@ import { chime, clearBadge, notificationSettings, defaultNotifications, notify }
 import { openPanel, projectPanels, projectView } from "./drafts.ts";
 import { LicenseGate } from "./LicenseGate.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
+import { DeleteDialog } from "./ProjectDeletion.tsx";
 import { PauseDialog } from "./ProjectPause.tsx";
 import { PerformanceDialog } from "./PerformanceDialog.tsx";
 import {
   agentModelsAtom,
   engineAtom,
   createProjectAtom,
+  deleteProjectAtom,
   openFolderAtom,
   setupStepAtom,
   projectAvailableAtom,
@@ -91,6 +93,7 @@ type DialogState =
   | "usage"
   | "performance"
   | { pauseProject: ProjectId }
+  | { deleteProject: ProjectId }
   | { projectSettings: ProjectId };
 const removedProjects = Atom.family((key: string) =>
   workspaceValue(key + ":removed", Schema.Array(Schema.String)),
@@ -244,6 +247,8 @@ function ProjectShell({
   const cancelCreate = useAtomSet(createProjectAtom);
   const setupStep = useAtomValue(setupStepAtom);
   const attach = useAtomSet(openFolderAtom, { mode: "promiseExit" });
+  const erase = useAtomSet(deleteProjectAtom, { mode: "promiseExit" });
+  const [deletion, setDeletion] = useState<{ busy: boolean; error: string }>();
   const [chosenFolder, setChosenFolder] = useState("");
   const [attachError, setAttachError] = useState("");
   const [attaching, setAttaching] = useState(false);
@@ -415,6 +420,37 @@ function ProjectShell({
     typeof dialog === "object" && "pauseProject" in dialog
       ? byId.get(dialog.pauseProject)
       : undefined;
+  const deleting =
+    typeof dialog === "object" && "deleteProject" in dialog
+      ? byId.get(dialog.deleteProject)
+      : undefined;
+  const askDelete = (id: ProjectId) => {
+    if (deletion?.busy) return;
+    setDeletion(undefined);
+    setDialog({ deleteProject: id });
+  };
+  const deleteProject = async ({ id, name }: Project) => {
+    if (deletion?.busy) return;
+    setDeletion({ busy: true, error: "" });
+    // The closed tab reads and stores nothing more for the project.
+    const wasOpen = tabs.open.includes(id);
+    close(id);
+    const result = await erase(id);
+    if (Exit.isFailure(result)) {
+      const reason = Cause.squash(result.cause);
+      setDeletion({
+        busy: false,
+        error: reason instanceof Error ? reason.message : messages.projects.deletion.failed,
+      });
+      if (wasOpen) setTabs((previous) => openTab(previous, id));
+      return;
+    }
+    setDeletion(undefined);
+    setRemoved(removed.filter((item) => item !== id));
+    if (creation?.status === "ready" && creation.project.id === id) setCreation(undefined);
+    setDialog(undefined);
+    setToast({ text: messages.projects.deletion.done(name) });
+  };
   const folderActions = (project: Project) => [
     {
       label: project.paused ? messages.performance.resume : messages.performance.pause,
@@ -453,6 +489,11 @@ function ProjectShell({
         setRemoved([...removed, project.id]);
         setToast({ text: t.forgot, restore: project.id });
       },
+    },
+    {
+      label: messages.projects.deletion.open,
+      danger: true,
+      run: () => askDelete(project.id),
     },
   ];
   const cycle = (step: number) => {
@@ -792,11 +833,21 @@ function ProjectShell({
       )}
       {dialog === "performance" && <PerformanceDialog projects={projects} dismiss={dismiss} />}
       {pausing && <PauseDialog project={pausing} dismiss={dismiss} />}
+      {deleting && (
+        <DeleteDialog
+          key={deleting.id}
+          project={deleting}
+          busy={!!deletion?.busy}
+          error={deletion?.error ?? ""}
+          remove={() => void deleteProject(deleting)}
+          dismiss={dismiss}
+        />
+      )}
       <Suspense fallback={null}>
         {dialog &&
           dialog !== "palette" &&
           dialog !== "performance" &&
-          !(typeof dialog === "object" && "pauseProject" in dialog) &&
+          !(typeof dialog === "object" && !("projectSettings" in dialog)) &&
           (dialog === "usage" ||
           dialog === "settings" ||
           dialog === "voice" ||
@@ -808,6 +859,7 @@ function ProjectShell({
               active={typeof dialog === "object" ? dialog.projectSettings : current?.id}
               initial={typeof dialog === "object" ? "projectSettings" : dialog}
               dismiss={dismiss}
+              deleteProject={askDelete}
             />
           ) : (
             <Dialogs

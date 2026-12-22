@@ -17,6 +17,7 @@ import {
   ThreadError,
 } from "@rofoundry/contracts";
 import type { AssetUploadInput } from "@rofoundry/contracts/ipc";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Queue from "effect/Queue";
@@ -70,6 +71,10 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
   const catalog = join(directory, "catalog.json");
   const lock = Semaphore.makeUnsafe(1);
   const listeners = new Set<() => void>();
+  const deleting = problem("This project is being deleted.");
+  /** Set while the project is deleted. Nothing may create its folder again. */
+  let closed = false;
+  let stop = Deferred.makeUnsafe<never, ThreadError>();
   function path(id: string, extension: "json" | "bin") {
     if (!uuid(id)) throw problem("Invalid sample ID.");
     return join(directory, id + "." + extension);
@@ -86,6 +91,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
     return data;
   }
   async function load() {
+    if (closed) throw deleting;
     await mkdir(directory, { recursive: true });
     try {
       return decodeCatalog((await read(catalog, Number.MAX_SAFE_INTEGER)).toString("utf8"));
@@ -223,7 +229,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
           return sample;
         });
       });
-    }).pipe(work.withPermits(1));
+    }).pipe(work.withPermits(1), Effect.raceFirst(Effect.suspend(() => Deferred.await(stop))));
 
   const save = (items: readonly AssetSave[]) =>
     change(async (assets) => {
@@ -428,7 +434,22 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
       const sample = await metadata(id);
       return { mime: sample.mime, data: (await bytes(sample)).toString("base64") };
     });
+  /** Stops the generations and closes the store for `erase`. It opens again if that fails. */
+  const close = <A, E, R>(erase: Effect.Effect<A, E, R>) =>
+    Effect.suspend(() => {
+      closed = true;
+      return Deferred.fail(stop, deleting);
+    }).pipe(
+      Effect.andThen(lock.withPermits(1)(erase)),
+      Effect.onError(() =>
+        Effect.sync(() => {
+          closed = false;
+          stop = Deferred.makeUnsafe();
+        }),
+      ),
+    );
   return {
+    close,
     watch,
     list,
     generate,
@@ -458,6 +479,11 @@ export function make(home: string, providers: Providers) {
   }
   return {
     forProject,
+    /** Runs `erase` with nothing able to write to the project's assets. */
+    remove: <A, E, R>(projectId: ProjectId, erase: Effect.Effect<A, E, R>) =>
+      forProject(projectId)
+        .close(erase)
+        .pipe(Effect.tap(() => Effect.sync(() => stores.delete(projectId)))),
     get scriptModel() {
       return providers.catalog.scriptModel;
     },

@@ -30,8 +30,15 @@ import { DesktopBootstrap } from "../shared/bootstrap.ts";
 import { syncAgentModels } from "./providerSettings.ts";
 import { acceptStartedThread, draftMessage, type DraftId } from "./drafts.ts";
 import { attachFiles } from "./draftFiles.ts";
-import { draftImages, imageProblem, preparingImages, storedImage } from "./draftImages.ts";
+import {
+  draftImages,
+  forgetDraftImages,
+  imageProblem,
+  preparingImages,
+  storedImage,
+} from "./draftImages.ts";
 import { withThreadUsage } from "./threadUsage.ts";
+import { forgetWorkspaceValues } from "./workspaceStorage.ts";
 
 declare global {
   interface Window {
@@ -143,6 +150,18 @@ export const pauseProjectAtom = Atom.family((projectId: ProjectId) =>
       ).pipe(Effect.ensuring(Effect.sync(() => registry.refresh(projectsAtom)))),
     )
     .pipe(Atom.keepAlive),
+);
+
+/** Deletes a project on disk, then what this window stored for it and its threads. */
+export const deleteProjectAtom = runtime.fn((projectId: ProjectId, { registry }) =>
+  Session.use(({ client }) => client.deleteProject({ projectId })).pipe(
+    Effect.flatMap((threadIds) => {
+      const ids = [projectId, ...threadIds];
+      forgetWorkspaceValues(registry, ids);
+      return Effect.promise(() => forgetDraftImages(ids));
+    }),
+    Effect.ensuring(Effect.sync(() => registry.refresh(projectsAtom))),
+  ),
 );
 
 export const resourcesAtom = runtime.atom(

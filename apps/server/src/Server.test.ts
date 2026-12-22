@@ -439,6 +439,151 @@ it.live(
 );
 
 it.live(
+  "deleting a project leaves no file and no record of it, and does not touch the others",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const games = yield* fs.makeTempDirectoryScoped();
+      const client = yield* connect(yield* startAt(home, true));
+      const { databasePath } = yield* client.serverInfo();
+      const database = new DatabaseSync(databasePath);
+      yield* Effect.addFinalizer(() => Effect.sync(() => database.close()));
+      const write = (path: string, content: string) =>
+        Effect.andThen(
+          fs.makeDirectory(Path.dirname(path), { recursive: true }),
+          fs.writeFileString(path, content),
+        );
+      /** A project with something in every place the hub stores data. */
+      const fill = Effect.fnUntraced(function* (name: string) {
+        const project = yield* client.createProject({ name, parentFolder: games });
+        const projectId = project.id;
+        const parent = yield* client.createThread({ projectId, title: "Parent" });
+        yield* client.sendMessage({ threadId: parent.id, prompt: "Interrupt this" });
+        const child = yield* client.createThread({ projectId, title: "Child" });
+        const release = randomUUID();
+        database
+          .prepare("update threads set parentThreadId = ? where id = ?")
+          .run(parent.id, child.id);
+        database
+          .prepare(
+            "insert into turns (id, threadId, prompt, senderThreadId, createdAt) values (?, ?, 'Go', ?, '0')",
+          )
+          .run(randomUUID(), child.id, parent.id);
+        database
+          .prepare(
+            "insert into queued_messages (id, threadId, prompt, options, createdAt) values (?, ?, 'Next', '{}', '0')",
+          )
+          .run(randomUUID(), parent.id);
+        database
+          .prepare(
+            'insert into publications (id, projectId, threadId, "commit", universeId, placeId, acceptedBy, acceptedAt, version) values (?, ?, ?, ?, ?, ?, ?, ?, 1)',
+          )
+          .run(release, projectId, parent.id, "c", "1", "2", "user", "0");
+        database
+          .prepare("insert into presets (projectId, name, settings) values (?, 'Fast', '{}')")
+          .run(projectId);
+        database
+          .prepare("insert into project_artwork (projectId, kind) values (?, 'icon')")
+          .run(projectId);
+        const { data } = yield* Effect.promise(async () => {
+          const image = await encodePng({ width: 1, height: 1, rgba: "AAAAAA==" });
+          assert.isOk(image);
+          return image;
+        });
+        const commit = parent.baseCommit;
+        for (const threadId of [parent.id, child.id]) {
+          yield* write(Path.join(home, "attachments", threadId, "image.png"), data);
+          yield* write(Path.join(home, "map-reviews", threadId + ".json"), "{}");
+          const folder = threadId === parent.id ? parent.folder : child.folder;
+          yield* archive(home, { threadId, projectId, folder }, commit, {
+            structuredContent: {
+              round: randomUUID(),
+              scenario: "boot",
+              verdict: "PASS",
+              reasons: [],
+            },
+            images: [{ name: "hud", mimeType: "image/png", data }],
+          });
+        }
+        yield* write(Path.join(home, "releases", release + ".rbxl"), "place");
+        yield* write(Path.join(home, "projects", projectId, "memory.md"), "Remember this.");
+        return {
+          project,
+          ids: [projectId, parent.id, child.id, release],
+          threads: [parent, child],
+        };
+      });
+      /** Every row, and every file by its path and content, that names one of the IDs. */
+      const mentions = Effect.fnUntraced(function* (ids: readonly string[]) {
+        const found: string[] = [];
+        const tables = database
+          .prepare("select name from sqlite_master where type = 'table'")
+          .all()
+          .map(({ name }) => String(name));
+        for (const table of tables)
+          for (const row of database.prepare(`select * from "${table}"`).all())
+            if (ids.some((id) => JSON.stringify(row).includes(id))) found.push(table);
+        for (const root of [home, games])
+          for (const file of yield* fs.readDirectory(root, { recursive: true })) {
+            const path = Path.join(root, file);
+            if (path.startsWith(databasePath)) continue;
+            const { type } = yield* fs.stat(path);
+            const content = type === "File" ? yield* fs.readFileString(path) : "";
+            if (ids.some((id) => file.includes(id) || content.includes(id))) found.push(file);
+          }
+        return found.toSorted();
+      });
+
+      const deleted = yield* fill("Doomed");
+      const kept = yield* fill("Kept");
+      const before = yield* mentions(kept.ids);
+      for (const expected of [
+        "projects",
+        "threads",
+        "turns",
+        "queued_messages",
+        "publications",
+        "presets",
+        "project_artwork",
+      ])
+        assert.include(yield* mentions(deleted.ids), expected);
+      const [active] = deleted.threads;
+      assert.isOk(active);
+
+      assert.sameMembers(
+        [...(yield* client.deleteProject({ projectId: deleted.project.id }))],
+        deleted.threads.map(({ id }) => id),
+      );
+
+      assert.deepEqual(yield* mentions(deleted.ids), []);
+      assert.deepEqual(yield* fs.readDirectory(games), ["Kept"]);
+      assert.sameMembers(
+        yield* fs.readDirectory(Path.join(home, "worktrees")),
+        kept.threads.map(({ id }) => id),
+      );
+      assert.lengthOf(database.prepare("pragma foreign_key_check").all(), 0);
+      assert.deepEqual(yield* mentions(kept.ids), before);
+      assert.deepEqual(
+        (yield* client.listProjects()).map(({ id }) => id),
+        [kept.project.id],
+      );
+      for (const refused of [
+        client.deleteProject({ projectId: deleted.project.id }),
+        client.createThread({ projectId: deleted.project.id, title: "Late" }),
+        client.sendMessage({ threadId: active.id, prompt: "Late" }),
+      ])
+        assert.include((yield* Effect.flip(refused)).message, "no longer exists");
+      assert.isFalse(
+        (yield* client.branchReview({ threadId: kept.threads[0]!.id })).commit === undefined,
+      );
+      // The name and the folder are free again.
+      yield* client.createProject({ name: "Doomed", parentFolder: games });
+    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+  60_000,
+);
+
+it.live(
   "a clean server restart waits for model sync and resumes Claude with a fresh approval",
   () =>
     Effect.gen(function* () {

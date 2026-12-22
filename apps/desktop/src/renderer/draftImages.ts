@@ -301,6 +301,23 @@ async function save(key: DraftKey, images: readonly DraftImage[]) {
   }
 }
 
+/** Removes the images saved for every draft of these projects and threads. */
+export async function forgetDraftImages(ids: readonly string[]) {
+  const db = await database();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const transaction = db.transaction(storeName, "readwrite");
+    transaction.addEventListener("complete", () => resolve());
+    transaction.addEventListener("abort", () => resolve());
+    const store = transaction.objectStore(storeName);
+    const keys = store.getAllKeys();
+    keys.addEventListener("success", () => {
+      for (const key of keys.result)
+        if (typeof key === "string" && ids.some((id) => key.includes(id))) store.delete(key);
+    });
+  });
+}
+
 /** Why the last attachment was refused, until the user dismisses it or attaches again. */
 export const imageProblem = Atom.family((_key: DraftKey) =>
   Atom.make<ImageProblem | undefined>(undefined).pipe(Atom.keepAlive),

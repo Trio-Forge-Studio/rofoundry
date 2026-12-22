@@ -3,6 +3,8 @@ import { assert, it } from "@effect/vitest";
 import { ProjectId, ThreadError, type ThreadId } from "@rofoundry/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -196,5 +198,76 @@ it.effect("a Studio that does not close is reported, and the other threads still
     yield* hub.pauseProject(ref);
     yield* hub.resumeProject(ref);
     assert.sameMembers([(yield* next).thread.id, (yield* next).thread.id], [first.id, second.id]);
+  }).pipe(Effect.scoped, Effect.provide(database)),
+);
+
+it.effect("deleting a project stops its agents first and lets nothing start meanwhile", () =>
+  Effect.gen(function* () {
+    yield* seed;
+    const { services, next, idle } = yield* agents;
+    const creating = yield* Deferred.make<void>();
+    const finishCreation = yield* Deferred.make<void>();
+    const discarded: string[] = [];
+    const released: string[] = [];
+    const hub = yield* make(
+      {
+        ...services,
+        create: (project, id, title) =>
+          title === "Slow"
+            ? Deferred.succeed(creating, undefined).pipe(
+                Effect.andThen(Deferred.await(finishCreation)),
+                Effect.andThen(services.create(project, id, title)),
+              )
+            : services.create(project, id, title),
+        discard: (_, id) => Effect.sync(() => discarded.push(id)),
+      },
+      undefined,
+      undefined,
+      (id) => Effect.sync(() => released.push(id)),
+    );
+    const running = yield* start(hub, "Build the shop");
+    yield* next;
+    const elsewhere = yield* start(hub, "Another game", ProjectId.make("other"));
+    const untouched = yield* next;
+    const slow = yield* Effect.forkChild(hub.createThread({ projectId, title: "Slow" }));
+    yield* Deferred.await(creating);
+
+    let erased: ReadonlyArray<ThreadId> | undefined;
+    let late: Fiber.Fiber<string> | undefined;
+    const deletion = yield* Effect.forkChild(
+      hub.deleteProject(projectId, (_, ids) =>
+        Effect.gen(function* () {
+          erased = ids;
+          assert.include(released, running.id);
+          late = yield* start(hub, "Too late").pipe(
+            Effect.flip,
+            Effect.map(({ message }) => message),
+            Effect.orDie,
+            Effect.forkDetach,
+          );
+          yield* Effect.yieldNow;
+          return yield* new ThreadError({ reason: "A file is in use" });
+        }),
+      ),
+    );
+    while (!released.includes(running.id)) yield* Effect.yieldNow;
+    assert.isUndefined(erased);
+    yield* Deferred.succeed(finishCreation, undefined);
+    const created = yield* Effect.exit(Fiber.join(slow));
+
+    assert.strictEqual((yield* Effect.flip(Fiber.join(deletion))).message, "A file is in use");
+    assert.isOk(late);
+    assert.include(yield* Fiber.join(late), "paused");
+    // The thread that was being created is either erased with the others or never saved.
+    assert.sameMembers(
+      [...(erased ?? [])],
+      [running.id, ...(Exit.isSuccess(created) ? [created.value.id] : [])],
+    );
+    assert.lengthOf(discarded, Exit.isSuccess(created) ? 0 : 1);
+    // A failed deletion leaves the project listed and paused.
+    assert.isTrue((yield* hub.listThreads(ref)).every(({ paused }) => paused));
+    assert.isFalse((yield* hub.listThreads({ projectId: elsewhere.projectId }))[0]?.paused);
+    yield* untouched.finish;
+    assert.strictEqual(yield* idle, 0);
   }).pipe(Effect.scoped, Effect.provide(database)),
 );

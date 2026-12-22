@@ -1,5 +1,6 @@
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
 
 const pending = Atom.make(() => new Map<string, string | null>()).pipe(Atom.keepAlive);
@@ -38,4 +39,14 @@ export function workspaceValue<A>(key: string, schema: Schema.Decoder<A>, load =
       ctx.set(workspaceSaveFailed, changes.size > 0);
     },
   );
+}
+
+/** Removes every value whose key names one of these projects or threads. */
+export function forgetWorkspaceValues(registry: AtomRegistry.AtomRegistry, ids: readonly string[]) {
+  const changes = registry.get(pending);
+  const forgotten = (key: string) => ids.some((id) => key.includes(id));
+  for (const key of changes.keys()) if (forgotten(key)) changes.delete(key);
+  registry.set(workspaceSaveFailed, changes.size > 0);
+  for (const key of Object.keys(window.localStorage))
+    if (forgotten(key)) window.localStorage.removeItem(key);
 }

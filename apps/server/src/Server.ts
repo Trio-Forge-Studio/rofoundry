@@ -48,6 +48,7 @@ import * as StudioHost from "./threads/StudioHost.ts";
 import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
 import { create, type Starter } from "./projects/CreateProject.ts";
+import { checkSeparate, eraseProject } from "./projects/DeleteProject.ts";
 import { available, openFolder } from "./projects/OpenProject.ts";
 import { ProjectStore } from "./projects/ProjectStore.ts";
 import * as BranchReview from "./worktrees/BranchReview.ts";
@@ -150,8 +151,17 @@ export const layer = (
           ],
           memory,
         ).pipe(Effect.orDie));
-      const { verified, verifiedWorkspace, getProject, agents, syncRestarts, tell, ...threads } =
-        yield* Threads.make(services, catalog.allows, approvals.pendingThreads, studio.release);
+      const {
+        verified,
+        verifiedWorkspace,
+        getProject,
+        agents,
+        syncRestarts,
+        tell,
+        deleteProject,
+        holdProject,
+        ...threads
+      } = yield* Threads.make(services, catalog.allows, approvals.pendingThreads, studio.release);
       yield* orchestrator.bind(agents);
       yield* Approvals.listen(approvals, verified);
       const assets = (id: Parameters<typeof getProject>[0]) =>
@@ -168,18 +178,21 @@ export const layer = (
           ? announce(revision.threadId, acceptedMessage(assetId, revision))
           : Effect.void;
       yield* listenAssetUploads((input) =>
-        "file" in input
-          ? verified(input.threadId, input.projectId).pipe(
-              Effect.flatMap(({ folder }) =>
-                AnimationFiles.accept(dataDirectory, folder, input, uploadRobloxAsset),
+        holdProject(
+          input.projectId,
+          "file" in input
+            ? verified(input.threadId, input.projectId).pipe(
+                Effect.flatMap(({ folder }) =>
+                  AnimationFiles.accept(dataDirectory, folder, input, uploadRobloxAsset),
+                ),
+                Effect.tap((id) => announce(input.threadId, acceptedAnimation(input.file, id))),
+              )
+            : assets(input.projectId).pipe(
+                Effect.flatMap((store) => store.upload(input)),
+                Effect.tap((revision) => tellAccepted(input.assetId, revision)),
+                Effect.map(({ robloxId }) => robloxId),
               ),
-              Effect.tap((id) => announce(input.threadId, acceptedAnimation(input.file, id))),
-            )
-          : assets(input.projectId).pipe(
-              Effect.flatMap((store) => store.upload(input)),
-              Effect.tap((revision) => tellAccepted(input.assetId, revision)),
-              Effect.map(({ robloxId }) => robloxId),
-            ),
+        ),
       );
       return {
         ...threads,
@@ -379,6 +392,19 @@ export const layer = (
           ),
         closeStudio: ({ threadId }) => studio.close(threadId),
         openFolder,
+        deleteProject: ({ projectId }) =>
+          Effect.gen(function* () {
+            yield* checkSeparate(dataDirectory, yield* getProject(projectId), yield* projects.list);
+            return yield* deleteProject(projectId, (project, threadIds) =>
+              approvals
+                .forget(projectId)
+                .pipe(
+                  Effect.andThen(
+                    library.remove(projectId, eraseProject(dataDirectory, project, threadIds)),
+                  ),
+                ),
+            );
+          }),
         projectAvailable: ({ projectId }) => getProject(projectId).pipe(Effect.flatMap(available)),
         importImage: ({ projectId, ...input }) =>
           assets(projectId).pipe(Effect.flatMap((store) => store.importImage(input))),

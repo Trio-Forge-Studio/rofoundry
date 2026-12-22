@@ -284,6 +284,7 @@
 
   .primary,
   .secondary,
+  .destructive,
   .toolbar {
     @apply inline-flex shrink-0 items-center justify-center gap-2 rounded-md px-3 py-2 font-medium whitespace-nowrap;
   }
@@ -292,6 +293,9 @@
   }
   .secondary {
     @apply bg-panel text-panel-ink inset-ring inset-ring-edge enabled:hover:bg-raised enabled:hover:text-raised-ink;
+  }
+  .destructive {
+    @apply bg-danger px-4 font-semibold text-canvas shadow-xs enabled:hover:brightness-110 enabled:active:brightness-95;
   }
   .toolbar {
     @apply px-2.5 py-1.5 text-[13px] text-muted enabled:hover:bg-raised enabled:hover:text-ink;

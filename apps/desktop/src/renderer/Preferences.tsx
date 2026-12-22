@@ -175,6 +175,7 @@ function settingsGroups(
           projects.icon,
           projects.model,
           models.assetKeys,
+          projects.deletion.action,
         ),
         entry(
           "Environment",
@@ -225,12 +226,14 @@ export function Preferences({
   active,
   initial,
   dismiss,
+  deleteProject,
 }: {
   creating: boolean;
   projects: readonly Project[];
   active: ProjectId | undefined;
   initial: keyof typeof initialPages;
   dismiss: () => void;
+  deleteProject: (id: ProjectId) => void;
 }) {
   const messages = useMessages();
   const t = messages.settings;
@@ -397,7 +400,11 @@ export function Preferences({
                   ) : page === "Providers" ? (
                     <Providers selected={selected} select={select} />
                   ) : page === "Projects" ? (
-                    <ProjectPreferences projects={projects} active={active} />
+                    <ProjectPreferences
+                      projects={projects}
+                      active={active}
+                      deleteProject={deleteProject}
+                    />
                   ) : page === "Connectors" ? (
                     <ApiKeys />
                   ) : page === "Environment" ? (

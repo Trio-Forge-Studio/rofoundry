@@ -136,7 +136,9 @@ function ProjectList({
   );
 }
 
-type FolderActions = (project: Project) => readonly { label: string; run: () => void }[];
+type FolderActions = (
+  project: Project,
+) => readonly { label: string; danger?: boolean; run: () => void }[];
 export function FolderMenu({ actions }: { actions: ReturnType<FolderActions> }) {
   return (
     <ContextMenu.Portal>
@@ -145,7 +147,7 @@ export function FolderMenu({ actions }: { actions: ReturnType<FolderActions> }) 
           {actions.map((item) => (
             <ContextMenu.Item
               key={item.label}
-              className="cursor-pointer rounded-md px-2 py-1.5 outline-none data-highlighted:bg-raised data-highlighted:text-raised-ink"
+              className={`cursor-pointer rounded-md px-2 py-1.5 outline-none data-highlighted:bg-raised ${item.danger ? "text-danger" : "data-highlighted:text-raised-ink"}`}
               onClick={item.run}
             >
               {item.label}

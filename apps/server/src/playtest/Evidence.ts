@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { lstat, mkdir, open, readdir, rename, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ReviewEvidence, type Thread } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Workspace } from "../mcp/Gateway.ts";
 import { problem } from "../threads/Conversation.ts";
@@ -212,6 +213,41 @@ export const snapshot = (home: string, thread: Owner, commit: string) =>
     try: () => reviewEvidence(home, thread, commit),
     catch: () => problem("Could not read the playtest evidence for this commit."),
   });
+
+const Origin = Schema.fromJsonString(
+  Schema.Struct({
+    projectId: Schema.optionalKey(Schema.String),
+    threadId: Schema.optionalKey(Schema.String),
+  }),
+);
+const decodeOrigin = Schema.decodeUnknownOption(Origin);
+
+/** Deletes every round and review record of a project. */
+export async function removeEvidence(
+  home: string,
+  projectId: string,
+  threadIds: ReadonlySet<string>,
+) {
+  const root = join(home, "playtests");
+  const reviews = join(root, "reviews");
+  const names = async (folder: string) =>
+    (await isDirectory(folder)) ? (await readdir(folder)).toSorted() : [];
+  // One at a time: a report holds the whole manifest of its round.
+  const removeOwned = async (folder: string, file: string) => {
+    const text = await readFile(join(folder, file), "utf8").catch(() => undefined);
+    const origin = Option.getOrUndefined(decodeOrigin(text));
+    if (origin?.projectId === projectId || threadIds.has(origin?.threadId ?? ""))
+      await rm(folder, { recursive: true, force: true, maxRetries: 3 });
+  };
+  await Array.fromAsync(await names(reviews), async (name) => {
+    // The records of one folder share their project, thread and commit.
+    const [record] = await names(join(reviews, name));
+    if (record) await removeOwned(join(reviews, name), record);
+  });
+  await Array.fromAsync((await names(root)).filter(isRound), (round) =>
+    removeOwned(join(root, round), "report.json"),
+  );
+}
 
 export async function reviewCapture(
   home: string,

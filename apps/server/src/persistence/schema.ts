@@ -93,6 +93,8 @@ export const turns = sqliteTable(
   },
   (table) => [
     index("turns_thread_created").on(table.threadId, table.createdAt),
+    // Without it, deleting a thread reads every turn to find the ones it sent.
+    index("turns_sender").on(table.senderThreadId),
     uniqueIndex("turns_restart_source").on(table.restartOf).where(isNotNull(table.restartOf)),
     uniqueIndex("turns_pending_restart").on(table.threadId).where(isNotNull(table.restart)),
   ],

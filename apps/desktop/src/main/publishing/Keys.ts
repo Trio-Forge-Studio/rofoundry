@@ -36,6 +36,10 @@ const isCreator = Schema.is(AssetCreator);
 export const writeCreator = ({ type, id }: AssetCreator, project: Project) =>
   creatorSlot(project).write(`${type}:${id}`);
 
+/** Deletes the project's Open Cloud key and its remembered creator. */
+export const removeProjectKeys = (project: Project) =>
+  Effect.andThen(projectKey(project).remove, creatorSlot(project).remove);
+
 export const readCreator = (project: Project) =>
   creatorSlot(project).read.pipe(
     Effect.map((value) => {

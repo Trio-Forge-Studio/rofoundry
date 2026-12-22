@@ -75,6 +75,13 @@ export const GenerationKeyReply = Schema.Struct({
   ]),
 });
 
+/** The server deleted a project, so the desktop deletes the API keys it saved for it. */
+export const ProjectDeleted = Schema.Struct({
+  type: Schema.Literal("project-deleted"),
+  projectId: keyProject,
+});
+export type ProjectDeleted = typeof ProjectDeleted.Type;
+
 /**
  * The server asks the desktop to read, save or remove an encrypted cloud token: the session
  * token, or in the `license` slot the license token.
