@@ -242,6 +242,14 @@ export const TurnFile = Schema.Struct({
   path: Schema.NonEmptyString.check(Schema.isMaxLength(4096)),
 });
 export type TurnFile = typeof TurnFile.Type;
+export const maxPreviewFolders = 40;
+const previewPath = Schema.NonEmptyString.check(Schema.isMaxLength(4096));
+/** A file an agent named in a reply, as the viewer shows it. An image comes as a data URL. */
+export const FilePreview = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("image"), url: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("text"), text: Schema.String }),
+]);
+export type FilePreview = typeof FilePreview.Type;
 export const TurnInput = Schema.Struct({
   suggestNextPrompt: Schema.optionalKey(Schema.Literal(true)),
   prompt: Schema.NonEmptyString,
@@ -769,6 +777,16 @@ export const Hub = RpcGroup.make(
     },
     // A data URL. The thumbnail of an image stored without one is the image itself.
     success: Schema.String,
+    error: ThreadError,
+  }),
+  Rpc.make("previewFile", {
+    payload: {
+      ...thread,
+      path: previewPath,
+      // The folders the reply names. An agent often gives a folder once, then the names in it.
+      folders: Schema.Array(previewPath).check(Schema.isMaxLength(maxPreviewFolders)),
+    },
+    success: FilePreview,
     error: ThreadError,
   }),
   Rpc.make("mapReview", {

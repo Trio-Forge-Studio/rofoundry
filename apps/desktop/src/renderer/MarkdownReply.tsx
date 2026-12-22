@@ -18,7 +18,7 @@ import {
   type ReactNode,
 } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
-import { InlineCode, MessageText } from "./FileChip.tsx";
+import { FileChip, InlineCode, linkedFile, MessageText, OpenFile } from "./FileChip.tsx";
 import { WebLink } from "./WebLink.tsx";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
@@ -235,12 +235,20 @@ const components: Partial<Components> = {
       </CodeFence>
     );
   },
-  a: ({ href, node, children }) => (
-    <WebLink href={href ?? ""} text={node && textOf(node)}>
-      {children}
-    </WebLink>
-  ),
-  img: ({ alt }) => <>{alt}</>,
+  a: ({ href = "", node, children }) => {
+    const text = node && textOf(node);
+    const file = linkedFile(href);
+    if (file && text) return <FileChip path={file}>{text}</FileChip>;
+    return (
+      <WebLink href={href} text={text}>
+        <OpenFile value={undefined}>{children}</OpenFile>
+      </WebLink>
+    );
+  },
+  img: ({ alt, src }) => {
+    const file = typeof src === "string" ? linkedFile(src) : undefined;
+    return file ? <FileChip path={file}>{alt || file}</FileChip> : <>{alt}</>;
+  },
   table: ({ children }) => (
     <div className="overflow-x-auto">
       <table>{children}</table>
@@ -264,12 +272,14 @@ function blocks(html: string, offset: number) {
   }
   const tree = sanitize(fromHtml(html, { fragment: true }), {
     tagNames,
+    // A drive reads as a scheme here. WebLink and linkedFile refuse the schemes that must not open.
+    protocols: {},
     attributes: {
       ...mathAttributes,
       a: ["href"],
       code: [["className", /^language-[\w.+#-]+$/]],
       pre: ["dataMarkdownIncomplete"],
-      img: ["alt"],
+      img: ["alt", "src"],
       input: ["checked"],
       ol: ["start"],
       th: ["align"],

@@ -562,6 +562,19 @@
   }
 }
 
+.file-preview {
+  align-self: start;
+  width: min(100%, 60rem);
+  max-height: 100%;
+  overflow: auto;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  padding: 14px 16px;
+  color: var(--color-panel-ink);
+  background: var(--color-panel);
+  box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+}
+
 .image-viewer-bar {
   display: flex;
   align-items: center;

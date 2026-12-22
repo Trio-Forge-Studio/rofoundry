@@ -30,6 +30,7 @@ import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
 import { MarkdownReply } from "./MarkdownReply.tsx";
 import { MessageText } from "./FileChip.tsx";
+import { ReplyFiles } from "./ReplyFiles.tsx";
 import { TurnFiles } from "./ComposerImages.tsx";
 import { TurnImages } from "./TurnImages.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
@@ -161,17 +162,21 @@ const ActivityGroup = memo(
 );
 
 function Reply({
+  threadId,
   text,
   streaming = false,
   animate = false,
 }: {
+  readonly threadId: ThreadId;
   readonly text: string;
   readonly streaming?: boolean;
   readonly animate?: boolean;
 }) {
   return (
     <div data-message data-streaming={animate ? "" : undefined} className="thread-reply">
-      <MarkdownReply text={text} streaming={streaming} />
+      <ReplyFiles threadId={threadId} text={text}>
+        <MarkdownReply text={text} streaming={streaming} />
+      </ReplyFiles>
     </div>
   );
 }
@@ -262,7 +267,7 @@ const MessageRow = memo(function MessageRow({
         </>
       );
     case "assistant":
-      return <Reply text={text} />;
+      return <Reply threadId={threadId} text={text} />;
     case "usage":
       return stats ? (
         <p data-message className="thread-note">
@@ -462,6 +467,7 @@ export function Timeline({
             {latest.kind === "assistant" && (
               <Reply
                 key={latest.id}
+                threadId={threadId}
                 text={latest.text}
                 streaming={working}
                 animate={working && latest !== messageAtOpen}

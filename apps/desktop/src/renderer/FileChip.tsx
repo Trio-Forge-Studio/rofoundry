@@ -1,6 +1,7 @@
 import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees";
-import type { ReactNode } from "react";
+import { createContext, use, type ReactNode } from "react";
 
+import { maxPreviewFolders } from "@rofoundry/contracts";
 import charmedSprite from "./assets/charmed-icons.svg?raw";
 import { WebLink, webLinkMatches } from "./WebLink.tsx";
 
@@ -40,13 +41,59 @@ export function FileTypeIcon({ path }: { path: string }) {
   );
 }
 
-export function FileChip({ children }: { children: string }) {
-  return (
-    <span className="file-chip">
-      <FileTypeIcon path={children} />
+/** Opens a file in the viewer. Absent where a chip only names a file, such as inside a web link. */
+export const OpenFile = createContext<((path: string) => void) | undefined>(undefined);
+
+const opaque =
+  /\.(?:7z|avi|blend|dll|docx?|exe|fbx|flac|glb|gz|m4a|mkv|mov|mp3|mp4|ogg|otf|pdf|pptx?|rar|rbxl|rbxm|sqlite|tar|ttf|wasm|wav|webm|woff2?|xlsx?|zip)$/i;
+
+/** The file at `path`, shown by its name or by the text of the link to it. */
+export function FileChip({ path, children }: { path?: string; children: string }) {
+  const open = use(OpenFile);
+  const file = path ?? children;
+  const content = (
+    <>
+      <FileTypeIcon path={file} />
       {children}
-    </span>
+    </>
   );
+  if (!open || opaque.test(file)) return <span className="file-chip">{content}</span>;
+  return (
+    <button
+      type="button"
+      className="file-chip"
+      data-file={file}
+      title={file === children ? undefined : file}
+      onClick={() => open(file)}
+    >
+      {content}
+    </button>
+  );
+}
+
+/** The path a Markdown link or image points to, without its line number. */
+export function linkedFile(address: string) {
+  let path = address;
+  try {
+    path = decodeURIComponent(address);
+  } catch {
+    // A path may hold a bare percent sign.
+  }
+  path = path.replace(/#.*$|(?::\d+){1,2}$/, "");
+  // A scheme has two letters or more, and a drive has one.
+  if (/^[a-z][\w+.-]+:|^[\\/]{2}/i.test(path)) return undefined;
+  return fileIcon(path).token === "default" ? undefined : path;
+}
+
+/** The folders a reply names, and those of the files it names. */
+export function mentionedFolders(text: string) {
+  const paths =
+    /(?<=^|[\s(`'"[])(?:[a-z]:)?[\p{L}\p{N}_.\\/-]*[\\/][\p{L}\p{N}_.\\/-]*(?=$|[\s)`'"\],;:!?])/giu;
+  const folders = Array.from(text.matchAll(paths), ([match]) => {
+    const path = match.replace(/\.$/, "");
+    return /\.[\w-]+$/.test(path) ? path.replace(/[^\\/]+$/, "") : path;
+  });
+  return [...new Set(folders)].filter(Boolean).slice(0, maxPreviewFolders);
 }
 
 export function fileMatches(text: string) {

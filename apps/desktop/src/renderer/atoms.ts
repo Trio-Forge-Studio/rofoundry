@@ -261,6 +261,11 @@ export const turnImageAtom = Atom.family((key: string) => {
     )
     .pipe(Atom.setIdleTTL("5 minutes"));
 });
+/** A file a reply names, keyed by the JSON of its thread, its path and the reply's folders. */
+export const filePreviewAtom = Atom.family((key: string) => {
+  const [threadId, path, folders]: [ThreadId, string, string[]] = JSON.parse(key);
+  return runtime.atom(Session.use(({ client }) => client.previewFile({ threadId, path, folders })));
+});
 export const startThreadAtom = Atom.family((id: DraftId) =>
   runtime
     .fn((input: StartThreadInput & { projectId: ProjectId }, { registry }) =>
