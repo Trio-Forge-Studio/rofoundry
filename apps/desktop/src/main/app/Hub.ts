@@ -71,7 +71,7 @@ const run = (
   engineError: string | null,
 ) =>
   Effect.gen(function* () {
-    const next = yield* Deferred.make<string | null | undefined>();
+    const next = yield* Deferred.make<string | null>();
     const app = yield* ElectronApp;
     const mainWindow = yield* MainWindow;
     const paths = yield* AppPaths;
@@ -138,7 +138,9 @@ const run = (
           const owner = Electron.BrowserWindow.fromWebContents(event.sender);
           if (!owner) return;
           const action = updates.requestRestart(uploads);
-          if (action === "restart") Deferred.doneUnsafe(next, Effect.undefined);
+          // The page shows an error once the server stops, so the window closes first. Closing it
+          // stops the server, and the installer starts after that.
+          if (action === "restart") owner.close();
           if (action === "uploading") {
             await Electron.dialog.showMessageBox(owner, {
               type: "info",
