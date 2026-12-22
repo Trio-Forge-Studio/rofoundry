@@ -35,6 +35,7 @@ export const settings = Effect.fnUntraced(
     });
     const sources = yield* Effect.all({
       openai: source("openai"),
+      google: source("google"),
       elevenlabs: source("elevenlabs"),
     });
     return { ok: true, sources } satisfies ApiKeyStatus;

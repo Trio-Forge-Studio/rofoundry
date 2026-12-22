@@ -35,7 +35,7 @@ export function frameModel(model: Group, generator: AssetSample["generator"]) {
   model.traverse((node) => {
     if (node instanceof Light) node.visible = false;
     if (!(node instanceof Mesh)) return;
-    if (generator === "blender") {
+    if (generator === "agent" || generator === "blender") {
       for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
         if (material instanceof MeshPhongMaterial || material instanceof MeshLambertMaterial) {
           blenderMaterials.add(material);

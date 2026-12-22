@@ -65,7 +65,7 @@ export const models = {
   effort: (name: string) => name + " effort",
   favorite: (name: string) => "Favorite " + name,
   scriptModel: "3D model",
-  blender: "Blender presets",
+  notSet: "Not set",
   textModel: "Text model",
   automatic: "Automatic",
   cleanupModel: "Cleanup model",
@@ -95,6 +95,7 @@ export const models = {
   enable: (name: string) => "Enable " + name,
   keyDescription: {
     openai: "Thumbnails, icons and images",
+    google: "Thumbnails, icons and images",
     elevenlabs: "Sound effects and music",
   },
   replaceKey: "Replace",

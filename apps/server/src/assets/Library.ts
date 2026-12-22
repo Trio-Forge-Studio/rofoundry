@@ -10,6 +10,7 @@ import {
   type AssetRequest,
   type AssetSave,
   type AssetRef,
+  type ImageGenerator,
   type CommunityItem,
   isWorktreeKind,
   type ProjectId,
@@ -27,14 +28,15 @@ import { problem } from "../threads/Conversation.ts";
 import { decodePng, imagePreview } from "./ImagePng.ts";
 import { communityPreview } from "./CommunityFile.ts";
 import type { agentCatalog } from "../providers/Providers.ts";
-import type { generate, inspect } from "./Providers.ts";
+import type { generate, inspect, keyedImageGenerators } from "./Providers.ts";
 import type { uploadRobloxAsset } from "./RobloxAssets.ts";
 import { uploadReceipt } from "./UploadReceipt.ts";
 
 type Providers = {
   generate: typeof generate;
   inspect: typeof inspect;
-  catalog: Pick<ReturnType<typeof agentCatalog>, "resolveScriptModel" | "scriptModel">;
+  keyedImageGenerators: typeof keyedImageGenerators;
+  catalog: Pick<ReturnType<typeof agentCatalog>, "chatGPT" | "resolveScriptModel" | "scriptModel">;
   upload: typeof uploadRobloxAsset;
   contribute?: (revision: AssetRevision, data: Buffer) => Effect.Effect<void>;
 };
@@ -163,11 +165,23 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
     cleaned = true;
   }).pipe(Effect.uninterruptible, lock.withPermits(1));
 
-  /** `revises` is the sample whose script a 3D model starts from. */
-  const generate = (request: AssetRequest, threadId?: ThreadId, revises?: string) =>
+  /** The connected image generators. The ChatGPT plan comes first because it bills no API key. */
+  const imageGenerators = Effect.gen(function* () {
+    const keyed = attempt((signal) => providers.keyedImageGenerators(projectId, signal));
+    if (!(yield* providers.catalog.chatGPT)) return yield* keyed;
+    const others = yield* keyed.pipe(Effect.orElseSucceed((): ImageGenerator[] => []));
+    return ["chatgpt" as const, ...others];
+  });
+
+  /** A 3D model starts from the script of the sample in `revises`, or uses `written` as it is. */
+  const generate = (
+    request: AssetRequest,
+    threadId?: ThreadId,
+    { revises, written }: { revises?: string | undefined; written?: string | undefined } = {},
+  ) =>
     Effect.gen(function* () {
       const choice =
-        request.generator === "agent"
+        request.generator === "agent" && !written
           ? yield* providers.catalog.resolveScriptModel(request.model)
           : undefined;
       yield* collect;
@@ -184,7 +198,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
               },
             }
           : {};
-        const previous = revises && choice ? await script(revises) : undefined;
+        const previous = revises && (choice || written) ? await script(revises) : undefined;
         // The script draws its random details from the seed, so a revision keeps it.
         const kept = revises && previous ? (await metadata(revises)).seed : undefined;
         return Array.fromAsync({ length: count }, async () => {
@@ -198,7 +212,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
               prompt,
               seed,
               ...input,
-              ...(previous && { previous }),
+              ...(written ? { script: written } : previous && { previous }),
               ...(choice && { agent: { cwd: directory, model: choice } }),
             },
             signal,
@@ -465,6 +479,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
         }),
       ),
     );
+  const readScript = (id: string) => attempt(() => script(id));
   const inspect = (id: string) =>
     attempt(async (signal) => {
       const sample = await metadata(id);
@@ -477,7 +492,9 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
     close,
     watch,
     list,
+    imageGenerators,
     generate,
+    readScript,
     inspect,
     save,
     importImage,

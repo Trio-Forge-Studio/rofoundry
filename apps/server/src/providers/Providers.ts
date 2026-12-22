@@ -23,6 +23,8 @@ import { problem } from "../threads/Conversation.ts";
 import { binary, environment, installedBinary } from "../agents/Binaries.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
 
+const chatGPTPlan = "ChatGPT";
+
 export function agentCatalog(discover = info) {
   let settings: AgentModelSettings | undefined;
   const models = (provider: Provider) =>
@@ -44,6 +46,12 @@ export function agentCatalog(discover = info) {
     get scriptModel() {
       return settings?.scriptModel;
     },
+    /** Whether agents can generate images on the ChatGPT plan that Codex is signed in to. */
+    chatGPT: Effect.gen(function* () {
+      if (!settings?.providers.codex.enabled) return false;
+      const profile = yield* discover("codex", false);
+      return profile.status === "connected" && profile.plan.startsWith(chatGPTPlan);
+    }),
     resolveScriptModel: Effect.fn("Providers.resolveScriptModel")(function* (
       requested?: TextModel,
     ) {
@@ -357,7 +365,7 @@ async function codex(exe: string, limits: boolean, signal: AbortSignal): Promise
       account: account?.email ?? undefined,
       plan:
         account?.type === "chatgpt"
-          ? "ChatGPT" +
+          ? chatGPTPlan +
             (plan
               ? " " +
                 (plan === "prolite" ? "Pro Lite" : plan.charAt(0).toUpperCase() + plan.slice(1))

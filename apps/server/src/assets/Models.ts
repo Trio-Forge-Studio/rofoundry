@@ -25,24 +25,6 @@ const modelLimit = 32 * 1024 * 1024;
 const previewPrefix = "data:image/png;base64,";
 const previewLimit = Math.floor((160 * 1024 - previewPrefix.length) / 4) * 3;
 
-const presets = [
-  { pattern: /\b(?:crystals?|gems?|geodes?|ore)\b/i, id: "crystal", name: "Crystal cluster" },
-  { pattern: /\b(?:mushrooms?|toadstools?|fungi)\b/i, id: "mushroom", name: "Mushroom cluster" },
-  { pattern: /\b(?:pines?|trees?|firs?|spruces?)\b/i, id: "pine", name: "Pine tree" },
-  { pattern: /\b(?:barrels?|casks?|kegs?)\b/i, id: "barrel", name: "Stave barrel" },
-  { pattern: /\b(?:rocks?|boulders?|stones?)\b/i, id: "rock", name: "Boulder cluster" },
-] as const;
-const crate = { id: "crate", name: "Supply crate" } as const;
-const colors = [
-  { pattern: /\b(?:teal|turquoise|cyan|aqua)\b/i, id: "teal" },
-  { pattern: /\b(?:amber|gold|orange|yellow)\b/i, id: "amber" },
-  { pattern: /\b(?:red|crimson|scarlet)\b/i, id: "red" },
-  { pattern: /\b(?:green|emerald|lime)\b/i, id: "green" },
-  { pattern: /\b(?:blue|navy|indigo)\b/i, id: "blue" },
-  { pattern: /\b(?:purple|violet|lavender|pink)\b/i, id: "purple" },
-  { pattern: /\b(?:gr[ae]y|silver)\b/i, id: "gray" },
-] as const;
-
 function validFbx(bytes: Buffer) {
   return (
     (bytes.length > 27 &&
@@ -168,20 +150,9 @@ async function blender<T>(
 }
 
 export function blenderModel(job: BlenderJob, signal?: AbortSignal): Promise<Output> {
-  const preset =
-    job.type === "preset"
-      ? (presets.find((option) => option.pattern.test(job.prompt)) ?? crate)
-      : undefined;
-  const color =
-    job.type === "preset"
-      ? (colors.find((option) => option.pattern.test(job.prompt))?.id ?? "")
-      : "";
   return blender(
-    {
-      "prop.py": blenderProp(job.type === "script"),
-      ...(job.type === "script" && { "mesh.py": job.script }),
-    },
-    [preset?.id ?? "", color, String(job.seed)],
+    { "prop.py": blenderProp, "mesh.py": job.script },
+    [String(job.seed)],
     async (directory) => {
       const [bytes, png, version] = await Promise.all([
         localFile(join(directory, "model.fbx"), modelLimit),
@@ -195,8 +166,8 @@ export function blenderModel(job: BlenderJob, signal?: AbortSignal): Promise<Out
         bytes,
         mime: "model/fbx",
         preview,
-        model: `Blender ${version.toString("utf8")}` + (preset ? ` · ${preset.name} preset` : ""),
-        name: preset?.name ?? "3D model",
+        model: `Blender ${version.toString("utf8")}`,
+        name: "3D model",
       };
     },
     signal,
@@ -212,7 +183,7 @@ export function inspectModel(
       "prop.py": blenderInspection,
       [mime === "model/fbx" ? "model.fbx" : "model.glb"]: Buffer.from(data, "base64"),
     },
-    ["", "", "0"],
+    ["0"],
     async (directory) => {
       const [facts, ...images] = await Promise.all([
         localFile(join(directory, "facts.json"), 8192),

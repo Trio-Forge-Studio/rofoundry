@@ -5,7 +5,7 @@ export const modelThumbnailKey = ({
   mime,
   sha256,
 }: Pick<AssetSample, "generator" | "mime" | "sha256">) =>
-  "model-1:" + generator + ":" + mime + ":" + sha256;
+  "model-2:" + generator + ":" + mime + ":" + sha256;
 export const vfxThumbnailKey = (sha256: string) => "vfx-3:" + sha256;
 
 const storeName = "snapshots";

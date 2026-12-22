@@ -113,21 +113,23 @@ Run `pnpm run verify:depth` for the audits, viewport checks and pause cleanup. R
 
 Open **Assets → Create asset**. Choose a type and generator, describe the result and select **Generate**. Compare variations in the filmstrip or grid. **Keep** shortlists a result for this session. **Save to catalog** stores the selected files in the project's local library. Use **Revise** to make a new version while retaining previous files and their prompts.
 
-| Output                 | Local generation                                                              | Online provider                             |
-| ---------------------- | ----------------------------------------------------------------------------- | ------------------------------------------- |
-| Thumbnail, icon, image | Illustrated PNG presets with seeded colors and composition                    | ChatGPT plan through Codex or OpenAI Images |
-| Sound, music           | —                                                                             | ElevenLabs                                  |
-| 3D                     | Blender presets for crates, pines, mushrooms, crystals, barrels, and boulders | A Claude or Codex model writes the script   |
+| Output                 | Made by                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| Thumbnail, icon, image | ChatGPT plan through Codex, OpenAI Images or Google Nano Banana                 |
+| Sound, music           | ElevenLabs                                                                      |
+| 3D                     | A Blender script from the thread's agent or any available Claude or Codex model |
 
-For **3D**, install any Blender 5.3 release on Windows and add `blender` to PATH. Both engines use Windows Blender to export an FBX and render a PNG preview. With no model selected, **Blender presets** works offline for free. For other objects, select a model in the 3D model picker and describe the shape and materials. The provider receives your prompt and writes a Python script. If validation or execution fails, the hub asks the same model for one correction. Both calls count toward your plan. A thread can look at its model from four sides with `asset_inspect` and revise the same script before you review it.
+For **3D**, install any Blender 5.3 release on Windows and add `blender` to PATH. Rofoundry uses Windows Blender to export an FBX and render a PNG preview. Select a model in the 3D model picker and describe the shape and materials. The provider receives your prompt and writes a Python script. If validation or execution fails, the hub asks the same model for one correction. Both calls count toward your plan. A thread can look at its model from four sides with `asset_inspect` and revise the same script before you review it.
 
-The picker also sets **Settings → Providers → 3D model**. Threads can override it with the `model` argument to `asset_generate`. Choose **Blender presets** to restore offline presets for threads that omit the argument.
+The picker also sets **Settings → Providers → 3D model**. It is only the default for threads. An agent can write the Blender script itself, or ask any other available model with the `model` argument to `asset_generate`.
 
 **Blender runs generated Python on your computer.** The hub checks the script size, imports, and attributes, restricts builtins and Blender operations, and stops a script or render that hangs for 30 minutes. These checks provide defense in depth. They do not sandbox Python or prevent all file access, network access, or resource exhaustion.
 
-For **GPT Image · ChatGPT plan**, sign in to Codex with ChatGPT under **Settings → Providers → Codex**. This uses the local Codex account and its plan limits. If access fails or a limit is reached, generation stops. The hub never switches to API billing. Codex chooses the image resolution. The hub crops the center to 16:9 for thumbnails or square for icons and images when needed.
+For **GPT Image · ChatGPT plan**, sign in to Codex with ChatGPT under **Settings → Providers → Codex**. This uses the local Codex account and its plan limits. If access fails or a limit is reached, generation stops. The hub never switches to API billing by itself. Codex chooses the image resolution. The hub crops the center to 16:9 for thumbnails or square for icons and images when needed.
 
-For **GPT Image · API key** or ElevenLabs, open **Settings → Connectors** and save a default for each provider you use. In **Settings → Projects**, select a project and choose **Override** under **Asset API keys** to use a different key for that provider. Remove the override to resume using the default. The creator shows which key will be used. Online generators receive the prompt and any selected reference. API providers can charge per result.
+For **GPT Image · API key**, **Nano Banana · API key** or ElevenLabs, open **Settings → Connectors** and save a default for each provider you use. In **Settings → Projects**, select a project and choose **Override** under **Asset API keys** to use a different key for that provider. Remove the override to resume using the default. The creator shows which key will be used. Online generators receive the prompt and any selected reference. API providers can charge per result. Nano Banana needs a [Gemini API key](https://aistudio.google.com/apikey) from a project with billing, because Google has no free tier for it.
+
+Agents pick an image generator themselves: the ChatGPT plan if Codex is enabled and signed in, then a saved OpenAI key, then a saved Google key. If one fails, the agent can retry with another connected one, which can bill that key. With nothing connected, the agent asks you to connect one.
 
 For ElevenLabs, choose **Connect with ElevenLabs → Continue in browser** in either location. Keep Settings open and approve a new key in the browser. The [ElevenLabs CLI](https://elevenlabs.io/docs/eleven-api/quickstart) uses the clipboard and a temporary file during sign-in. Rofoundry removes the file and encrypts the verified key in the selected profile. Manual key entry remains available. Removing a key from Rofoundry leaves it active in ElevenLabs.
 

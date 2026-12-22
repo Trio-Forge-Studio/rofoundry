@@ -7,6 +7,7 @@ import {
   ThreadId,
   type AssetRequest,
   type AssetSourcing,
+  type ImageGenerator,
   type CommunityItem,
   communityPath,
   vfxGuideExample,
@@ -24,6 +25,7 @@ import { agentCatalog } from "../providers/Providers.ts";
 import { make } from "./Library.ts";
 import * as Account from "../account/Account.ts";
 import { encodePng } from "./ImagePng.ts";
+import { problem } from "../threads/Conversation.ts";
 
 const preview = "data:image/png;base64,cHJldmlldw==";
 const assetName = "Wooden sign";
@@ -60,7 +62,7 @@ async function fixture(request?: typeof fetch) {
     Effect.succeed({
       status: "connected",
       runtimePath: "",
-      plan: "",
+      plan: "ChatGPT Plus",
       limits: [],
       version: "",
       models: [
@@ -69,7 +71,10 @@ async function fixture(request?: typeof fetch) {
       ],
     }),
   );
-  const library = make(folder, { catalog, generate, inspect, upload });
+  const keyedImageGenerators = vi.fn((): Promise<ImageGenerator[]> =>
+    Promise.resolve(["openai", "google"]),
+  );
+  const library = make(folder, { catalog, generate, inspect, keyedImageGenerators, upload });
   const community = Account.make({
     origin: "https://cloud.example",
     store: { read: Effect.succeed("session"), write: () => Effect.void, remove: Effect.void },
@@ -95,6 +100,7 @@ async function fixture(request?: typeof fetch) {
     catalog,
     generate,
     inspect,
+    keyedImageGenerators,
     upload,
     store: library.forProject(projectId),
     projectId,
@@ -369,7 +375,7 @@ async function call({ url, token }: { url: string; token: string }, name: string
 
 it("lists bounded revision metadata, including older uploads, within the grant's project", async () => {
   const { check, store, projectId, threadId, folder } = await fixture();
-  const request = { kind: "image", generator: "local", count: 1, prompt: "Brass rivets" } as const;
+  const request = { kind: "image", generator: "openai", count: 1, prompt: "Brass rivets" } as const;
   const [sample] = await Effect.runPromise(store.generate(request, threadId));
   const [asset] = await Effect.runPromise(store.save([{ sampleId: sample!.id, name: assetName }]));
   const assetId = asset!.id;
@@ -423,7 +429,7 @@ it("lists bounded revision metadata, including older uploads, within the grant's
               status: "uploaded",
               robloxId,
               provenance: {
-                generator: "local",
+                generator: "openai",
                 model,
                 prompt: request.prompt,
                 seed: sample!.seed,
@@ -457,7 +463,8 @@ it("stages assets for the generating thread and rejects overrides", async () => 
       result: { isError: true },
     });
     const overrides = [
-      { generator: "openai" },
+      { generator: "blender" },
+      { generator: "local" },
       { count: 8 },
       { projectId: randomUUID() },
       { threadId: randomUUID() },
@@ -472,7 +479,10 @@ it("stages assets for the generating thread and rejects overrides", async () => 
     expect(generate).not.toHaveBeenCalled();
     expect(await Effect.runPromise(store.list)).toEqual([]);
 
-    const stage = async (request: typeof image, generator: AssetRequest["generator"]) => {
+    const stage = async (
+      request: typeof image & { script?: string },
+      generator: AssetRequest["generator"],
+    ) => {
       expect(await call(writer, "asset_generate", request)).toMatchObject({
         result: {
           isError: false,
@@ -492,8 +502,8 @@ it("stages assets for the generating thread and rejects overrides", async () => 
         expect.any(AbortSignal),
       );
     };
-    await stage(image, "local");
-    await stage({ kind: "model", prompt: "A wooden hammer" }, "blender");
+    await stage(image, "openai");
+    await stage({ kind: "model", prompt: "A wooden hammer", script: "import bpy" }, "agent");
     await stage({ kind: "sound", prompt: "Bell" }, "elevenlabs");
     await stage({ kind: "music", prompt: "Bright theme" }, "elevenlabs");
     expect(generate).toHaveBeenCalledTimes(4);
@@ -513,7 +523,7 @@ it("stages assets for the generating thread and rejects overrides", async () => 
   });
 });
 
-it("selects explicit, default or offline 3D generation and lists only available alternatives", async () => {
+it("lets an agent pick any available 3D model, the default or its own script", async () => {
   const { check, catalog, generate, projectId, threadId, folder } = await fixture();
   const access = { enabled: true, custom: ["custom"], hidden: ["secret"] };
   const providers = { codex: access, claude: { ...access, enabled: false } };
@@ -537,8 +547,24 @@ it("selects explicit, default or offline 3D generation and lists only available 
       expect.any(AbortSignal),
     );
     await Effect.runPromise(catalog.setAgentModels({ providers }));
-    await stage();
-    expect(generate).toHaveBeenLastCalledWith("blender", expect.anything(), expect.anything());
+    expect(await stage()).toMatchObject({
+      result: {
+        isError: true,
+        structuredContent: {
+          message: expect.stringContaining("Write the Blender script yourself"),
+        },
+      },
+    });
+    await stage({ script: "import bpy" });
+    expect(generate).toHaveBeenLastCalledWith(
+      "agent",
+      expect.objectContaining({ script: "import bpy" }),
+      expect.any(AbortSignal),
+    );
+    expect(generate.mock.lastCall?.[1]).not.toHaveProperty("agent");
+    expect(await stage({ script: "import bpy", model: override })).toMatchObject({
+      result: { isError: true },
+    });
     for (const result of await Promise.all([
       stage({ model: { ...override, model: "secret" } }),
       stage({ model: { ...override, provider: "claude" } }),
@@ -553,9 +579,66 @@ it("selects explicit, default or offline 3D generation and lists only available 
       });
     }
     expect(await stage({ kind: "sound", model: override })).toMatchObject({
-      result: { isError: true, structuredContent: { message: "Only 3D assets accept a model." } },
+      result: {
+        isError: true,
+        structuredContent: { message: "Only 3D assets accept a model or a script." },
+      },
     });
     expect(generate).toHaveBeenCalledTimes(3);
+  });
+});
+
+it("generates images on the ChatGPT plan first, then a saved key, and names the alternatives", async () => {
+  const { check, catalog, generate, keyedImageGenerators, store, projectId, threadId, folder } =
+    await fixture();
+  const access = { enabled: true, custom: [], hidden: [] };
+  const setCodex = (enabled: boolean) =>
+    Effect.runPromise(
+      catalog.setAgentModels({
+        providers: { codex: { ...access, enabled }, claude: access },
+      }),
+    );
+  const used = () => generate.mock.lastCall?.[0];
+  await check(async (gateway) => {
+    const turn = gateway.issue({ projectId, threadId, folder });
+    const stage = (extra = {}) =>
+      call(turn, "asset_generate", { kind: "icon", prompt: "Viking dragon", ...extra });
+    const denied = (message: string) => ({
+      result: {
+        isError: true,
+        structuredContent: { message: expect.stringContaining(message) },
+      },
+    });
+    await setCodex(true);
+    await stage();
+    expect(used()).toBe("chatgpt");
+    generate.mockRejectedValueOnce(problem("Your ChatGPT image limit has been reached."));
+    expect(await stage()).toMatchObject(
+      denied("limit has been reached. Other connected generators: openai, google."),
+    );
+    expect(generate).toHaveBeenCalledTimes(2);
+    await stage({ generator: "google" });
+    expect(used()).toBe("google");
+    const [icon] = await Effect.runPromise(store.list);
+    await stage({ revises: icon!.id });
+    expect(used()).toBe("google");
+    expect(await stage({ kind: "sound", generator: "google" })).toMatchObject(
+      denied("Only thumbnails, icons and images"),
+    );
+
+    keyedImageGenerators.mockRejectedValue(problem("Could not read the saved API key."));
+    await stage();
+    expect(used()).toBe("chatgpt");
+    await setCodex(false);
+    expect(await stage()).toMatchObject(denied("Could not read the saved API key."));
+    keyedImageGenerators.mockResolvedValue(["google"]);
+    await stage();
+    expect(used()).toBe("google");
+    expect(await stage({ generator: "chatgpt" })).toMatchObject(denied("Connected: google."));
+    const calls = generate.mock.calls.length;
+    keyedImageGenerators.mockResolvedValue([]);
+    expect(await stage()).toMatchObject(denied("No image generator is connected."));
+    expect(generate).toHaveBeenCalledTimes(calls);
   });
 });
 
@@ -563,11 +646,17 @@ it("adds a version to the asset an agent revises, without another community sear
   const { check, store, projectId, threadId, folder, settings, generate } = await fixture();
   await check(async (gateway) => {
     const turn = gateway.issue({ projectId, folder, threadId });
-    await call(turn, "asset_generate", { kind: "model", prompt: "Round table" });
+    const script = "import bpy";
+    await call(turn, "asset_generate", { kind: "model", prompt: "Round table", script });
     const [first] = await Effect.runPromise(store.list);
     settings.assetSourcing = "hybrid";
     const revise = (kind: string) =>
-      call(turn, "asset_generate", { kind, prompt: "Square table", revises: first!.id });
+      call(turn, "asset_generate", {
+        kind,
+        prompt: "Square table",
+        revises: first!.id,
+        ...(kind === "model" && { script }),
+      });
     expect(await revise("icon")).toMatchObject({ result: { isError: true } });
     expect(generate).toHaveBeenCalledTimes(1);
     expect(await revise("model")).toMatchObject({
@@ -603,7 +692,30 @@ it("shows an agent its stored model, then edits the script that made it", async 
     expect(first).not.toHaveProperty("previous");
     expect(second).toMatchObject({ previous: "import math", seed: first!.seed });
 
-    expect(await call(turn, "asset_inspect", { assetId })).toMatchObject({
+    // The agent can read that script and send back its own edit, which keeps the seed.
+    expect(await call(turn, "asset_script")).toMatchObject({
+      result: { structuredContent: { instructions: expect.stringContaining("asset_generate") } },
+    });
+    const read = (version?: number) =>
+      call(turn, "asset_script", { assetId, ...(version && { version }) });
+    expect(await read()).toMatchObject({
+      result: { structuredContent: { version: 2, script: "import bpy" } },
+    });
+    expect(await read(1)).toMatchObject({
+      result: { structuredContent: { version: 1, script: "import math" } },
+    });
+    const script = "import bpy, math";
+    generate.mockResolvedValueOnce({ ...output, bytes: versions[1]!, script });
+    await call(turn, "asset_generate", {
+      kind: "model",
+      prompt: "Wider",
+      revises: assetId,
+      script,
+    });
+    expect(generate.mock.lastCall?.[1]).toMatchObject({ script, seed: first!.seed });
+    expect(await read()).toMatchObject({ result: { structuredContent: { version: 3, script } } });
+
+    expect(await call(turn, "asset_inspect", { assetId, version: 2 })).toMatchObject({
       result: {
         structuredContent: {
           assetId,
@@ -623,7 +735,7 @@ it("shows an agent its stored model, then edits the script that made it", async 
 
     await call(turn, "asset_generate", { kind: "icon", prompt: "Table" });
     const [icon] = await Effect.runPromise(store.list);
-    const wrong = [{ assetId: icon!.id }, { assetId, version: 3 }, { assetId: randomUUID() }];
+    const wrong = [{ assetId: icon!.id }, { assetId, version: 4 }, { assetId: randomUUID() }];
     for (const result of await Promise.all(wrong.map((args) => call(turn, "asset_inspect", args))))
       expect(result).toMatchObject({ result: { isError: true } });
     expect(inspect).toHaveBeenCalledTimes(2);

@@ -12,7 +12,7 @@ const revision = (version: number): AssetRevision => ({
   kind: "icon",
   name: "Gem",
   prompt: "Green gem",
-  generator: "local",
+  generator: "openai",
   model: "Gem preset",
   seed: 1,
   mime: "image/png",
