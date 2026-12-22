@@ -257,7 +257,13 @@ export function ProjectAssets({
         </div>
       </header>
       <PauseError project={project} />
-      <Tabs.Panel value="assets" keepMounted className="m5-assets-panel">
+      <Tabs.Panel
+        value="assets"
+        keepMounted
+        // Base UI makes panels focusable, which rings the whole view.
+        tabIndex={undefined}
+        className="m5-assets-panel"
+      >
         {!creating &&
           !selection &&
           unsaved.map(([key, s]) => {

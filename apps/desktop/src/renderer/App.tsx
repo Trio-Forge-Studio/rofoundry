@@ -781,7 +781,12 @@ function ProjectShell({
       )}
       <main inert={!!dialog} ref={panel} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
-          <Tabs.Panel value={current.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <Tabs.Panel
+            value={current.id}
+            // Base UI makes panels focusable, which rings the whole workspace.
+            tabIndex={undefined}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+          >
             <ProjectGate
               key={current.id + current.folder}
               project={current}

@@ -93,9 +93,6 @@
   textarea:focus {
     @apply outline-2 outline-offset-2 outline-mark;
   }
-  [role="tabpanel"]:focus-visible {
-    outline-offset: -2px;
-  }
   kbd {
     @apply ml-1 rounded border border-current/20 px-1.5 font-sans text-[11px] leading-4 font-medium opacity-80;
   }
