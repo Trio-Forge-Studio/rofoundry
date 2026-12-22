@@ -77,6 +77,8 @@ function api(assets: readonly Asset[] = []): AssetsApi {
     save: vi.fn(),
     favorite: vi.fn(),
     accept: vi.fn(),
+    comment: vi.fn(),
+    creator: vi.fn(),
     community: {
       browse: vi.fn(),
       file: vi.fn(),
@@ -330,6 +332,14 @@ it("offers Roblox upload only for accepted supported formats and renders the pla
   expect(detail(asset(revision({ status: "uploaded", robloxId: "12345" })), null)).toContain(
     "12345",
   );
+});
+
+it("offers a comment only on the current version of an asset that a thread made", () => {
+  const made = { threadId: ThreadId.make(crypto.randomUUID()), status: "review" } as const;
+  const item = asset(revision({ ...made, version: 2 }), [revision(made)]);
+  expect(detail(item, null)).toContain("Comment for the agent");
+  expect(detail(item, 1)).not.toContain("Comment for the agent");
+  expect(detail(asset(revision()), null)).not.toContain("Comment for the agent");
 });
 
 it("uses the chosen revision and downloaded MIME in a filesystem-safe name", () => {

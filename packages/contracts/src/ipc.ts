@@ -138,6 +138,12 @@ export const PublishReply = Schema.Struct({
   result: PublishResult,
 });
 
+export const AssetCreator = Schema.Struct({
+  type: Schema.Literals(["user", "group"]),
+  id: TargetId,
+});
+export type AssetCreator = typeof AssetCreator.Type;
+
 export const AssetUploadInput = Schema.Struct({
   projectId: ProjectId,
   assetId: Schema.String.check(Schema.isUUID()),
@@ -147,6 +153,8 @@ export const AssetUploadInput = Schema.Struct({
   kind: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32)),
   creatorType: Schema.Literals(["user", "group"]),
   creatorId: TargetId,
+  /** Whether accepting this version also shares it with the community. */
+  contribute: Schema.Boolean,
   apiKey: Schema.String.check(Schema.isPattern(/^[!-~]*$/)),
 });
 export type AssetUploadInput = typeof AssetUploadInput.Type;

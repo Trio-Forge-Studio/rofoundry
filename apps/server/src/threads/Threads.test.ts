@@ -1045,3 +1045,45 @@ it.effect(
       assert.deepStrictEqual(other.messages, []);
     }).pipe(Effect.provide(database)),
 );
+
+it.effect("a decision made outside the chat keeps the last turn's options and is the user's", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const seen: LiveTurn[] = [];
+    const hub = yield* make({
+      ...services,
+      run: (turn) =>
+        Effect.sync(() => {
+          seen.push(turn);
+          return "session";
+        }),
+    });
+    const { id: threadId } = yield* hub.createThread({ projectId, title: "Assets" });
+    const idle = snapshot(
+      hub.watchThread({ threadId }).pipe(Stream.filter((state) => !state.running)),
+    );
+    yield* hub.sendMessage({ threadId, prompt: "build", model: "chosen", mode: "acceptEdits" });
+    yield* idle;
+    yield* hub.tell(threadId, "I accepted it.");
+    yield* idle;
+    assert.deepEqual(
+      seen.map(({ prompt, model, mode, senderThreadId }) => ({
+        prompt,
+        model,
+        mode,
+        senderThreadId,
+      })),
+      [
+        { prompt: "build", model: "chosen", mode: "acceptEdits", senderThreadId: undefined },
+        {
+          prompt: "I accepted it.",
+          model: "chosen",
+          mode: "acceptEdits",
+          senderThreadId: undefined,
+        },
+      ],
+    );
+    yield* hub.pauseThread({ threadId });
+    assert.include((yield* Effect.flip(hub.tell(threadId, "Again"))).message, "paused");
+  }).pipe(Effect.provide(database)),
+);

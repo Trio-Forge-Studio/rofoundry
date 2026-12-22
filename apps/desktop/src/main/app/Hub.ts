@@ -4,16 +4,19 @@ import {
   AssetUploadInput,
   ApiKeySettings,
   ElevenLabsConnection,
+  ProjectId,
   PublishInput,
   type AssetUploadResult,
   type PublishResult,
 } from "@rofoundry/contracts/ipc";
 import {
-  assetConfirmation,
   confirmation,
   confirmUpload,
+  holdOpen,
+  uploadAssetWithProjectKey,
   uploadWithProjectKey,
 } from "../publishing/Approval.ts";
+import { readCreator } from "../publishing/Keys.ts";
 import * as Deferred from "effect/Deferred";
 import * as Engines from "./Engines.ts";
 import * as Config from "effect/Config";
@@ -39,6 +42,7 @@ import {
   CHOOSE_ATTACHED_FOLDERS,
   ACCEPT_PUBLICATION,
   ACCEPT_ASSET_UPLOAD,
+  ASSET_CREATOR,
   API_KEY_SETTINGS,
   CONNECT_ELEVENLABS,
   SET_BADGE,
@@ -218,11 +222,9 @@ const run = (
             return runWithContext(
               Effect.flatMap(ready, ({ uploadAsset }) =>
                 trackUpload(
-                  confirmUpload(
+                  holdOpen(
                     owner,
-                    () => Electron.dialog.showMessageBox(owner, assetConfirmation(request.value)),
-                    "Asset upload cancelled.",
-                    uploadWithProjectKey(
+                    uploadAssetWithProjectKey(
                       paths.dataDirectory,
                       request.value,
                       uploadAsset,
@@ -238,6 +240,11 @@ const run = (
               ),
             );
           },
+        );
+        Electron.ipcMain.handle(ASSET_CREATOR, (event, projectId: unknown) =>
+          mainWindow.isTrustedSender(event) && Schema.is(ProjectId)(projectId)
+            ? runWithContext(readCreator({ dataDirectory: paths.dataDirectory, projectId }))
+            : null,
         );
         Electron.ipcMain.handle(API_KEY_SETTINGS, (event, input: unknown) => {
           if (!mainWindow.isTrustedSender(event) || !Schema.is(ApiKeySettings)(input))
@@ -316,6 +323,7 @@ const run = (
           Electron.ipcMain.removeHandler(BOOTSTRAP);
           Electron.ipcMain.removeHandler(ACCEPT_PUBLICATION);
           Electron.ipcMain.removeHandler(ACCEPT_ASSET_UPLOAD);
+          Electron.ipcMain.removeHandler(ASSET_CREATOR);
           Electron.ipcMain.removeHandler(API_KEY_SETTINGS);
           Electron.ipcMain.removeHandler(CONNECT_ELEVENLABS);
           Electron.ipcMain.removeHandler(SET_BADGE);

@@ -28,6 +28,7 @@ import {
   AssetId,
   AssetName,
   AssetRequest,
+  AssetPrompt,
   AssetRef,
   AssetSample,
   AssetSave,
@@ -622,6 +623,10 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("acceptAsset", {
     payload: { ...project, ...AssetRef.fields, contribute: Schema.Boolean },
+    error: ThreadError,
+  }),
+  Rpc.make("commentAsset", {
+    payload: { ...project, ...AssetRef.fields, comment: AssetPrompt },
     error: ThreadError,
   }),
   Rpc.make("assetFile", {

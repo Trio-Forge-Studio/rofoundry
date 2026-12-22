@@ -39,7 +39,7 @@ try {
   run("git", ["worktree", "add", "--detach", "thread"]);
   assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
   const instructions = read("thread/AGENTS.md");
-  assert.match(instructions, /^# Rofoundry game pack 1\.4\.0\r?\n/);
+  assert.match(instructions, /^# Rofoundry game pack 1\.5\.0\r?\n/);
   assert.match(instructions, /`animation_validate` with `\{\}`/);
   assert.match(instructions, /`animations\/<slug>\.animation\.json`/);
   assert.match(instructions, /`animation_validate` using the basename/);

@@ -135,7 +135,7 @@ The hub encrypts these keys on this device. Changes take effect on the next requ
 
 Agents can list revisions and propose assets for human review. Start a new Codex thread if an older session does not list the asset tools.
 
-**Accept** approves just the current revision locally. **Upload to Roblox** uses the same encrypted project key as publishing. Grant that key Assets Read and Write for the intended creator. Confirm the user or group, file and version in the desktop dialog. The hub accepts PNG, MP3 and FBX up to 20 MB for upload. GLB results are available for download. If an upload cannot be confirmed, check Creator Dashboard before trying again. Uploading an image leaves the game page unchanged.
+**Accept** approves the current revision and uploads it to Roblox immediately, with the same encrypted project key as publishing. Grant that key Assets Read and Write for the intended creator. The first Accept in a project asks for the user or group. Later ones upload to the creator shown under the button, and **Change** picks another. The thread that made the asset receives the Roblox ID and can place the asset in the game. Write a comment instead to send it back for a new version. The hub accepts PNG, MP3 and FBX up to 20 MB for upload. GLB results are available for download. If an upload cannot be confirmed, check Creator Dashboard before trying again. Uploading an image leaves the game page unchanged.
 
 Open **Map** to explore the game's features in the project or a thread. Each colored branch groups related features. Select a feature to see what players can do, what it uses, and which other features use it. Turn on **Connections** to show all links between features.
 

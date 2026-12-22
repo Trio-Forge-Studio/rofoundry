@@ -483,6 +483,15 @@ export const make = Effect.fn("Threads.make")(function* (
       }
     });
 
+  const lastOptions = Effect.fnUntraced(function* (thread: Thread) {
+    const [last] = yield* database
+      .select({ options: turns.options })
+      .from(turns)
+      .where(eq(turns.threadId, thread.id))
+      .orderBy(desc(turns.createdAt), desc(sql`rowid`))
+      .limit(1);
+    return yield* Schema.decodeEffect(TurnOptions)(last?.options ?? thread.initialOptions ?? {});
+  });
   const runTurn = Effect.fn("Threads.submit")(function* (
     thread: Thread,
     { prompt, suggestNextPrompt, images: uploads, files: pointed, ...options }: TurnInput,
@@ -560,15 +569,7 @@ export const make = Effect.fn("Threads.make")(function* (
     const disabled = () => problem("The recipient's provider or model is disabled.");
     const record = Effect.gen(function* () {
       if (incoming) {
-        const [last] = yield* database
-          .select({ options: turns.options })
-          .from(turns)
-          .where(eq(turns.threadId, threadId))
-          .orderBy(desc(turns.createdAt), desc(sql`rowid`))
-          .limit(1);
-        options = yield* Schema.decodeEffect(TurnOptions)(
-          last?.options ?? thread.initialOptions ?? {},
-        );
+        options = yield* lastOptions(thread);
         if (!wake && !permitted()) return yield* disabled();
         if (wake && !wake.notify) return yield* problem("The parent was stopped.");
       }
@@ -984,6 +985,14 @@ export const make = Effect.fn("Threads.make")(function* (
       }),
     );
   });
+  /** Sends what the user decided outside the chat, with the options of the thread's last turn. */
+  const tell = Effect.fn("Threads.tell")(function* (threadId: ThreadId, prompt: string) {
+    const thread = yield* getThread(threadId);
+    const options = yield* lastOptions(thread).pipe(Effect.mapError(storageError));
+    if (allows && !allows(thread.provider, options.model))
+      return yield* problem("This thread's provider or model is disabled.");
+    return yield* sendMessage({ ...options, threadId, prompt, followUp: "steer" });
+  });
   const editQueuedMessage = ({
     threadId,
     id,
@@ -1378,6 +1387,7 @@ export const make = Effect.fn("Threads.make")(function* (
     }) =>
       getThread(threadId).pipe(Effect.andThen(services.images.url(threadId, imageId, thumbnail))),
     sendMessage,
+    tell,
     editQueuedMessage,
     removeQueuedMessage,
     sendQueuedMessage,

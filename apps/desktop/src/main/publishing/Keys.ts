@@ -1,5 +1,7 @@
 import { join } from "node:path";
+import { AssetCreator } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { KeyError, keySlot } from "../app/EncryptedKeys.ts";
 
 export { KeyError };
@@ -25,3 +27,21 @@ export const readKey = Effect.fnUntraced(function* (input: Project) {
   const value = yield* projectKey(input).read.pipe(Effect.mapError(failure));
   return value ?? (yield* failure());
 });
+
+const creatorSlot = ({ dataDirectory, projectId }: Project) =>
+  keySlot(join(dataDirectory, "publishing", "creators"), projectId);
+const isCreator = Schema.is(AssetCreator);
+
+/** Remembers which Roblox creator receives the project's assets. */
+export const writeCreator = ({ type, id }: AssetCreator, project: Project) =>
+  creatorSlot(project).write(`${type}:${id}`);
+
+export const readCreator = (project: Project) =>
+  creatorSlot(project).read.pipe(
+    Effect.map((value) => {
+      const [type, id] = value?.split(":") ?? [];
+      const creator = { type, id };
+      return isCreator(creator) ? creator : null;
+    }),
+    Effect.orElseSucceed(() => null),
+  );

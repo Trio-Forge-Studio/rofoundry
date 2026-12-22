@@ -21,7 +21,14 @@ import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as SqliteClient from "@effect/sql-sqlite-node/SqliteClient";
-import { type Connection, Hub, PluginError, RPC_PATH, STORY_PATH } from "@rofoundry/contracts";
+import {
+  type AssetRevision,
+  type Connection,
+  Hub,
+  PluginError,
+  RPC_PATH,
+  STORY_PATH,
+} from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -45,6 +52,7 @@ import * as BranchReview from "./worktrees/BranchReview.ts";
 import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
 import { problem } from "./threads/Conversation.ts";
 import * as Library from "./assets/Library.ts";
+import { acceptedMessage, commentMessage } from "./assets/Verdict.ts";
 import { assetTools, referenceTool } from "./assets/AssetTools.ts";
 import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate } from "./assets/Providers.ts";
@@ -131,14 +139,27 @@ export const layer = (
           ],
           memory,
         ).pipe(Effect.orDie));
-      const { verified, verifiedWorkspace, getProject, agents, syncRestarts, ...threads } =
+      const { verified, verifiedWorkspace, getProject, agents, syncRestarts, tell, ...threads } =
         yield* Threads.make(services, catalog.allows, approvals.pendingThreads, studio.release);
       yield* orchestrator.bind(agents);
       yield* Approvals.listen(approvals, verified);
       const assets = (id: Parameters<typeof getProject>[0]) =>
         getProject(id).pipe(Effect.map((project) => library.forProject(project.id)));
+      /** Wakes the thread that made the asset. A paused or deleted thread can read asset_list. */
+      const tellAccepted = (assetId: string, revision: AssetRevision) =>
+        revision.threadId
+          ? tell(revision.threadId, acceptedMessage(assetId, revision)).pipe(
+              Effect.catch(() => Effect.logWarning("Could not tell the thread about its asset.")),
+              Effect.forkIn(lifetime),
+              Effect.asVoid,
+            )
+          : Effect.void;
       yield* listenAssetUploads((input) =>
-        assets(input.projectId).pipe(Effect.flatMap((store) => store.upload(input))),
+        assets(input.projectId).pipe(
+          Effect.flatMap((store) => store.upload(input)),
+          Effect.tap((revision) => tellAccepted(input.assetId, revision)),
+          Effect.map(({ robloxId }) => robloxId),
+        ),
       );
       return {
         ...threads,
@@ -212,7 +233,19 @@ export const layer = (
         favoriteAsset: ({ projectId, assetId, value }) =>
           assets(projectId).pipe(Effect.flatMap((store) => store.favorite(assetId, value))),
         acceptAsset: ({ projectId, contribute, ...ref }) =>
-          assets(projectId).pipe(Effect.flatMap((store) => store.accept(ref, contribute))),
+          assets(projectId).pipe(
+            Effect.flatMap((store) => store.accept(ref, contribute)),
+            Effect.flatMap((revision) => tellAccepted(ref.assetId, revision)),
+          ),
+        commentAsset: ({ projectId, comment, ...ref }) =>
+          assets(projectId).pipe(
+            Effect.flatMap((store) => store.latest(ref)),
+            Effect.flatMap((revision) =>
+              revision.threadId
+                ? tell(revision.threadId, commentMessage(ref.assetId, revision, comment))
+                : Effect.fail(problem("No thread made this asset.")),
+            ),
+          ),
         watchMemory: ({ projectId }) =>
           Stream.unwrap(
             getProject(projectId).pipe(

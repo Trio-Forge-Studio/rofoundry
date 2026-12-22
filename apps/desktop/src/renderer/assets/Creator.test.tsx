@@ -66,6 +66,8 @@ function setup() {
   const atom = creatorState(game.id);
   const api: AssetsApi = {
     importImage: vi.fn(),
+    comment: vi.fn(),
+    creator: vi.fn(),
     rename: vi.fn(),
     assets: [],
     loading: false,

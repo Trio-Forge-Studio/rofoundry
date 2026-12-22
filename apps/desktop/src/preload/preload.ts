@@ -13,6 +13,7 @@ import {
   CHOOSE_ATTACHED_FOLDERS,
   ACCEPT_PUBLICATION,
   ACCEPT_ASSET_UPLOAD,
+  ASSET_CREATOR,
   API_KEY_SETTINGS,
   CONNECT_ELEVENLABS,
   SET_BADGE,
@@ -38,6 +39,8 @@ contextBridge.exposeInMainWorld("rofoundry", {
     ipcRenderer.invoke(ACCEPT_PUBLICATION, input),
   acceptAssetUpload: (input: unknown): Promise<unknown> =>
     ipcRenderer.invoke(ACCEPT_ASSET_UPLOAD, input),
+  assetCreator: (projectId: string): Promise<unknown> =>
+    ipcRenderer.invoke(ASSET_CREATOR, projectId),
   apiKeySettings: (input: unknown): Promise<unknown> => ipcRenderer.invoke(API_KEY_SETTINGS, input),
   connectElevenLabs: (input: unknown): Promise<unknown> =>
     ipcRenderer.invoke(CONNECT_ELEVENLABS, input),

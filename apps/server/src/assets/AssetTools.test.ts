@@ -365,6 +365,7 @@ it("lists bounded revision metadata, including older uploads, within the grant's
       creatorType: "user",
       creatorId: "1",
       apiKey: "fixture",
+      contribute: false,
     }),
   );
   const [newer] = await Effect.runPromise(
@@ -536,4 +537,26 @@ it("selects explicit, default or offline 3D generation and lists only available 
     });
     expect(generate).toHaveBeenCalledTimes(3);
   });
+});
+
+it("adds a version to the asset an agent revises, without another community search", async () => {
+  const { check, store, projectId, threadId, folder, settings, generate } = await fixture();
+  await check(async (gateway) => {
+    const turn = gateway.issue({ projectId, folder, threadId });
+    await call(turn, "asset_generate", { kind: "model", prompt: "Round table" });
+    const [first] = await Effect.runPromise(store.list);
+    settings.assetSourcing = "hybrid";
+    const revise = (kind: string) =>
+      call(turn, "asset_generate", { kind, prompt: "Square table", revises: first!.id });
+    expect(await revise("icon")).toMatchObject({ result: { isError: true } });
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(await revise("model")).toMatchObject({
+      result: {
+        structuredContent: { asset: { assetId: first!.id, version: 2, status: "review" } },
+      },
+    });
+  });
+  const assets = await Effect.runPromise(store.list);
+  expect(assets).toHaveLength(1);
+  expect(assets[0]!.revisions.map(({ prompt }) => prompt)).toEqual(["Square table", "Round table"]);
 });
