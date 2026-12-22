@@ -14,6 +14,7 @@ import {
   ThreadId,
 } from "@rofoundry/contracts";
 import { log } from "@rofoundry/contracts/diagnostics";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Latch from "effect/Latch";
@@ -38,10 +39,16 @@ const failure = (error: unknown) =>
 const io = <A>(run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: failure });
 
 const gib = 1024 ** 3;
-export const launchWarning = (availableBytes: number, thresholdGiB: number) =>
-  availableBytes < thresholdGiB * gib
-    ? `Free memory is below the Studio threshold of ${thresholdGiB} GiB.`
-    : null;
+/** A Studio without a tool call for this long gives way to a waiting thread. */
+const idleMs = 60_000;
+/** A thread that has waited this long takes the next Studio that is between two calls. */
+const patienceMs = 5 * 60_000;
+interface Ticket {
+  readonly threadId: string;
+  readonly since: number;
+  /** Set once the thread was told to wait. */
+  waited: boolean;
+}
 const execute = promisify(execFile);
 export async function workingSets(pids: number[]) {
   const result = new Map<number, number>();
@@ -81,51 +88,40 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const guard = yield* Semaphore.make(1);
   const thresholdFile = join(dataDirectory, "studio-memory-gib");
   let memoryThresholdGiB = yield* io(() => readFile(thresholdFile, "utf8")).pipe(
-    Effect.map(Number),
-    Effect.flatMap(Schema.decodeUnknownEffect(StudioMemoryThresholdGiB)),
+    Effect.map((saved) => (saved === "off" ? null : Number(saved))),
+    Effect.flatMap(Schema.decodeUnknownEffect(Schema.NullOr(StudioMemoryThresholdGiB))),
     Effect.orElseSucceed(() => defaultStudioMemoryThresholdGiB),
   );
   let multiplayer: Session | undefined;
-  const authorizeMultiplayer = Effect.fn("StudioHost.multiplayer")(function* (session: Session) {
-    if (options.canLaunch) yield* options.canLaunch(session.threadId);
-    if (live.get(session.threadId)?.session !== session || session.exited() || unavailable(session))
-      return yield* problem("The multiplayer Studio is no longer available.");
-    if (multiplayer) return yield* problem("Another multiplayer test is running.");
-    if (inLinuxEngine) yield* io(Linux.sample);
-    if (available() < memoryThresholdGiB * gib)
-      return yield* problem(
-        `Two-player Play requires ${memoryThresholdGiB} GiB free after opening Studio. Close another session first.`,
-      );
-    multiplayer = session;
-    return yield* Effect.succeed(
-      Effect.sync(() => {
-        if (multiplayer === session) multiplayer = undefined;
-      }),
-    );
-  }, guard.withPermits(1));
   const active = yield* Latch.make();
-  const live = new Map<string, { session: Session; folder: string }>();
+  const live = new Map<string, { session: Session; folder: string; openedByUser: boolean }>();
+  const queue: Ticket[] = [];
+  const uses = new Map<string, { calls: number; at: number }>();
+  /** Threads that lost an idle Studio to the queue and have not reopened one yet. */
+  const reclaimed = new Set<string>();
   const retiring = new WeakSet<Session>();
   const unavailable = (session: Session) => retiring.has(session) || session.unresponsive();
   const ready = (session: Session) =>
     unavailable(session) ? Effect.fail(problem(unresponsiveMessage)) : Effect.succeed(session);
   const compilers = new Map<string, Awaited<ReturnType<typeof createCompiler>>>();
   const sessions = new Map<string, StudioSession>();
+  const short = (availableBytes: number) =>
+    memoryThresholdGiB !== null && availableBytes < memoryThresholdGiB * gib;
   function snapshot(): StudioState {
     const availableBytes = available();
     return {
       sessions: [...sessions.values()],
       availableBytes,
       memoryThresholdGiB,
-      launchWarning: launchWarning(availableBytes, memoryThresholdGiB),
+      lowMemory: short(availableBytes),
     };
   }
   const state = yield* SubscriptionRef.make(snapshot());
   const publish = () => SubscriptionRef.set(state, snapshot());
   const setMemoryThreshold = Effect.fn("StudioHost.setMemoryThreshold")(
-    function* (value: number) {
+    function* (value: number | null) {
       yield* io(async () => {
-        await writeFile(thresholdFile + ".tmp", String(value));
+        await writeFile(thresholdFile + ".tmp", value === null ? "off" : String(value));
         await rename(thresholdFile + ".tmp", thresholdFile);
       });
       memoryThresholdGiB = value;
@@ -166,6 +162,95 @@ export const make = Effect.fn("StudioHost.make")(function* (
     for (const { session } of live.values())
       if (session.exited()) yield* retire(session).pipe(report);
   });
+  /**
+   * Whether the first thread in the queue can use more memory now. When memory is short, each call
+   * closes at most one idle Studio, so the next call sees what that freed. Once no other agent works
+   * in a Studio, waiting frees nothing more and the thread goes ahead.
+   */
+  const admit = Effect.fnUntraced(function* (ticket: Ticket) {
+    if (multiplayer || queue[0] !== ticket) return false;
+    if (inLinuxEngine) yield* io(Linux.sample);
+    if (!short(available())) return true;
+    const now = yield* Clock.currentTimeMillis;
+    const idle = now - ticket.since < patienceMs ? idleMs : 0;
+    const lastUse = (id: string) => uses.get(id) ?? { calls: 0, at: 0 };
+    const others = Array.from(live.values())
+      .filter(
+        ({ session, openedByUser }) =>
+          !openedByUser &&
+          !unavailable(session) &&
+          !queue.some(({ threadId, waited }) => waited && threadId === session.threadId),
+      )
+      .toSorted((a, b) => lastUse(a.session.threadId).at - lastUse(b.session.threadId).at);
+    let busy = false;
+    for (const { session } of others) {
+      const working = () => lastUse(session.threadId).calls > 0;
+      if (working() || now - lastUse(session.threadId).at < idle) {
+        busy = true;
+        continue;
+      }
+      if (yield* io(session.inUse).pipe(Effect.orElseSucceed(() => true))) continue;
+      if (!working()) {
+        yield* retire(session).pipe(
+          Effect.tap(() => Effect.sync(() => reclaimed.add(session.threadId))),
+          report,
+        );
+      }
+      return false;
+    }
+    return !busy;
+  });
+  /** Repeats `attempt` until it returns a value. The thread keeps its place in the queue meanwhile. */
+  const queued = <A>(
+    threadId: string,
+    attempt: (ticket: Ticket) => Effect.Effect<A | undefined, ThreadError>,
+  ) =>
+    Effect.acquireUseRelease(
+      Effect.map(Clock.currentTimeMillis, (since) => {
+        const ticket: Ticket = { threadId, since, waited: false };
+        queue.push(ticket);
+        return ticket;
+      }),
+      (ticket) =>
+        Effect.gen(function* () {
+          while (true) {
+            const result = yield* attempt(ticket);
+            if (result !== undefined) return result;
+            ticket.waited = true;
+            yield* Effect.interruptible(Effect.sleep("2 seconds"));
+          }
+        }),
+      (ticket) =>
+        Effect.suspend(() => {
+          queue.splice(queue.indexOf(ticket), 1);
+          if (
+            sessions.get(threadId)?.phase !== "queued" ||
+            queue.some((other) => other.threadId === threadId)
+          )
+            return Effect.void;
+          sessions.delete(threadId);
+          return publish();
+        }),
+    );
+  const authorizeMultiplayer = (session: Session) =>
+    queued(session.threadId, (ticket) =>
+      Effect.gen(function* () {
+        if (options.canLaunch) yield* options.canLaunch(session.threadId);
+        if (
+          live.get(session.threadId)?.session !== session ||
+          session.exited() ||
+          unavailable(session)
+        )
+          return yield* problem("The multiplayer Studio is no longer available.");
+        if (!(yield* admit(ticket))) return undefined;
+        multiplayer = session;
+        return yield* Effect.succeed(
+          Effect.sync(() => {
+            if (multiplayer === session) multiplayer = undefined;
+          }),
+        );
+      }).pipe(Effect.uninterruptible, guard.withPermits(1)),
+    ).pipe(Effect.withSpan("StudioHost.multiplayer"));
   const studioOptions = (workspace: Workspace, env: NodeJS.ProcessEnv) => ({
     dataDirectory,
     env,
@@ -201,68 +286,82 @@ export const make = Effect.fn("StudioHost.make")(function* (
     Effect.uninterruptible,
     guard.withPermits(1),
   );
-  const launch = Effect.fn("StudioHost.launch")(
-    function* (
-      workspace: Workspace,
-      confirmLowMemory = false,
-      prepared?: Effect.Success<ReturnType<typeof build>>,
-    ) {
-      if (options.canLaunch) yield* options.canLaunch(workspace.threadId);
+  const start = Effect.fn("StudioHost.launch")(function* (
+    { threadId: id, folder }: Workspace,
+    prepared?: Effect.Success<ReturnType<typeof build>>,
+  ) {
+    const threadId = ThreadId.make(id);
+    sessions.set(threadId, { threadId, phase: "starting" });
+    yield* publish();
+    return yield* Effect.gen(function* () {
+      const compiled =
+        prepared ?? (yield* build(dataDirectory, folder).pipe(Effect.mapError(failure)));
+      if (compiled.isError) return yield* problem("Fix the build errors before opening Studio.");
+      const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
+      const opening = studioOptions({ threadId, folder }, env);
+      const session = yield* io(() =>
+        inLinuxEngine ? Linux.linuxStudio(opening) : createStudio(opening, compilers.get(threadId)),
+      );
+      live.set(threadId, { session, folder, openedByUser: false });
+      yield* active.open;
+      sessions.set(threadId, {
+        threadId,
+        phase: "ready",
+        pid: session.studio.pid,
+        port: session.rojo.port,
+        version: session.companionVersion,
+      });
+      yield* publish();
+      return session;
+    }).pipe(
+      Effect.onError(() => {
+        sessions.delete(threadId);
+        return publish();
+      }),
+    );
+  });
+  /** Opens the thread's Studio, or returns nothing while its ticket has to wait. */
+  const tryLaunch = (
+    workspace: Workspace,
+    ticket?: Ticket,
+    prepared?: Effect.Success<ReturnType<typeof build>>,
+  ) =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make(workspace.threadId);
+      if (options.canLaunch) yield* options.canLaunch(threadId);
       yield* inspect;
-      const existing = live.get(workspace.threadId);
+      const existing = live.get(threadId);
       if (existing) {
         if (existing.folder !== workspace.folder)
           return yield* problem("This thread's worktree changed.");
         return yield* ready(existing.session);
       }
-      const threadId = ThreadId.make(workspace.threadId);
-      if (multiplayer)
+      if (multiplayer && !ticket)
         return yield* problem(
           "Wait for the multiplayer test to finish before opening another Studio.",
         );
-      yield* recover.pipe(report);
-      if (inLinuxEngine) yield* io(Linux.sample);
-      const warning = snapshot().launchWarning;
-      if (warning && !confirmLowMemory) return yield* problem(warning);
-      sessions.set(threadId, { threadId, phase: "starting" });
-      yield* publish();
-      return yield* Effect.gen(function* () {
-        const compiled =
-          prepared ??
-          (yield* build(dataDirectory, workspace.folder).pipe(Effect.mapError(failure)));
-        if (compiled.isError) return yield* problem("Fix the build errors before opening Studio.");
-        const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
-        const session = yield* io(() =>
-          inLinuxEngine
-            ? Linux.linuxStudio(studioOptions(workspace, env), confirmLowMemory, memoryThresholdGiB)
-            : createStudio(studioOptions(workspace, env), compilers.get(threadId)),
-        );
-        live.set(threadId, { session, folder: workspace.folder });
-        yield* active.open;
-        sessions.set(threadId, {
-          threadId,
-          phase: "ready",
-          pid: session.studio.pid,
-          port: session.rojo.port,
-          version: session.companionVersion,
-        });
-        yield* publish();
-        return session;
-      }).pipe(
-        Effect.onError(() => {
-          sessions.delete(threadId);
-          return publish();
-        }),
-      );
-    },
-    Effect.uninterruptible,
-    guard.withPermits(1),
-  );
-  const acquire = (workspace: Workspace, confirmLowMemory = false) =>
+      if (!ticket?.waited) yield* recover.pipe(report);
+      if (ticket && !(yield* admit(ticket))) {
+        if (sessions.get(threadId)?.phase !== "queued") {
+          sessions.set(threadId, { threadId, phase: "queued" });
+          yield* publish();
+        }
+        return undefined;
+      }
+      return yield* start(workspace, prepared);
+    }).pipe(Effect.uninterruptible, guard.withPermits(1));
+  const launch = (workspace: Workspace, prepared?: Effect.Success<ReturnType<typeof build>>) =>
+    queued(workspace.threadId, (ticket) => tryLaunch(workspace, ticket, prepared));
+  const acquire = (workspace: Workspace) =>
     Effect.suspend(() => {
       const existing = live.get(workspace.threadId);
-      if (!existing || existing.folder !== workspace.folder || existing.session.exited())
-        return launch(workspace, confirmLowMemory);
+      if (
+        !existing ||
+        existing.folder !== workspace.folder ||
+        existing.session.exited() ||
+        retiring.has(existing.session)
+      )
+        return launch(workspace);
       return Effect.gen(function* () {
         if (options.canLaunch) yield* options.canLaunch(workspace.threadId);
         if (live.get(workspace.threadId) !== existing)
@@ -270,6 +369,12 @@ export const make = Effect.fn("StudioHost.make")(function* (
         return yield* ready(existing.session);
       });
     });
+  /** Opens a Studio for the user. It skips the queue, and the queue never closes it. */
+  const open = Effect.fnUntraced(function* (workspace: Workspace) {
+    yield* tryLaunch(workspace);
+    const entry = live.get(workspace.threadId);
+    if (entry) entry.openedByUser = true;
+  });
   const close = Effect.fn("StudioHost.close")(
     function* (threadId: string | undefined) {
       if (threadId !== undefined) {
@@ -333,11 +438,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
   const strings = Schema.Array(Schema.String);
   const query = { path: strings, properties: Schema.optionalKey(strings) };
   const tools: Tool[] = [
-    playtestTool(
-      dataDirectory,
-      (workspace, compiled) => launch(workspace, false, compiled),
-      authorizeMultiplayer,
-    ),
+    playtestTool(dataDirectory, launch, authorizeMultiplayer),
     auditTool(acquire),
     {
       name: "studio_query",
@@ -408,22 +509,43 @@ export const make = Effect.fn("StudioHost.make")(function* (
       ? entry.session
       : undefined;
   };
-  const notify = (tool: Tool): Tool => ({
+  const reopenedNote =
+    "The hub closed this thread's idle Studio for another thread and reopened it from the worktree. Earlier studio_run changes are gone.";
+  const track = (threadId: string, change: 1 | -1) =>
+    Effect.map(Clock.currentTimeMillis, (at) => {
+      uses.set(threadId, { calls: (uses.get(threadId)?.calls ?? 0) + change, at });
+    });
+  const managed = (tool: Tool): Tool => ({
     ...tool,
     run: (workspace, args) =>
-      tool.run(workspace, args).pipe(
+      Effect.acquireUseRelease(
+        track(workspace.threadId, 1),
+        () => tool.run(workspace, args),
+        () => track(workspace.threadId, -1),
+      ).pipe(
         Effect.catchIf(
           (error) => error.message === unresponsiveMessage || error.message === timeoutMessage,
           (error) =>
             Effect.succeed({ isError: true, structuredContent: { message: error.message } }),
         ),
+        Effect.map((result) =>
+          live.has(workspace.threadId) && reclaimed.delete(workspace.threadId)
+            ? {
+                ...result,
+                structuredContent: Object.assign({}, result.structuredContent, {
+                  note: reopenedNote,
+                }),
+              }
+            : result,
+        ),
       ),
   });
   return {
-    tools: tools.map(notify),
+    tools: tools.map(managed),
     setMemoryThreshold,
     snapshot,
     acquire,
+    open,
     close,
     connected,
     startCompiler,

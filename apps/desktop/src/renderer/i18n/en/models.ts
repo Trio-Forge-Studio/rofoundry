@@ -134,11 +134,12 @@ export const models = {
   defaultKeysHint: "Encrypted on this device. Project keys take precedence.",
   checkingKeys: "Checking keys…",
   readKeysError: "Could not read the API key settings.",
+  limitStudio: "Limit Studio when memory is low",
   threshold: "Studio memory threshold",
   gib: "GiB",
   save: "Save",
   memoryHelp: (threshold: string) =>
-    `Free memory needed for automatic launches and two-player tests. Default ${threshold} GiB.`,
+    `Below this much free memory, agents take turns with Studio. Default ${threshold} GiB.`,
   positiveNumber: "Enter a number greater than zero.",
   thresholdError: "Could not save the threshold. Try again.",
   switchError: "Could not switch. Finish any uploads and refresh the list.",

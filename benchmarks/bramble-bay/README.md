@@ -41,6 +41,6 @@ Each verification run prints its own report path. Compare the source digest, too
 
 Run `pnpm run benchmark:m1` on Windows. The probe opens a separate game in a temporary profile and syncs a unique marker. A child process runs the Bramble Bay checks with both thread Studios open. A sequential run fails this check.
 
-Three Studios can exhaust physical memory. Use `pnpm run benchmark:m1 --confirm-low-memory` only if you accept the launch warning and possible Windows slowdown.
+Three Studios can exhaust physical memory. Use `pnpm run benchmark:m1 --confirm-low-memory` only if you accept a possible Windows slowdown.
 
 Look for `studioMode: 'parallel'` and `verifiedMapReview: true` in the Bramble Bay output. Its report covers the two thread Studios. After both exit, the probe must read its original marker, capture its viewport and close its own Studio. The full command succeeds when it prints `Forge stopped. Studio PID exited.` and exits with code zero.

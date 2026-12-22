@@ -43,21 +43,12 @@ export async function syncBuild(folder: string) {
   await open.get(folder)?.();
 }
 
-export async function linuxStudio(
-  options: StudioOptions,
-  confirmLowMemory: boolean,
-  memoryThresholdGiB: number,
-): Promise<Session> {
+export async function linuxStudio(options: StudioOptions): Promise<Session> {
   const { threadId, worktree, env } = options;
   const config = join(worktree, "default.project.json");
   const project = await readFile(config, "utf8");
   let previous = await collect(worktree);
-  const remote = await host(
-    native,
-    "open",
-    [project, delta(new Map(), previous), confirmLowMemory, memoryThresholdGiB],
-    threadId,
-  );
+  const remote = await host(native, "open", [project, delta(new Map(), previous)], threadId);
   const send = <T>(
     schema: Schema.Codec<T, unknown>,
     method: HostRequest["method"],
@@ -150,6 +141,7 @@ export async function linuxStudio(
         throw new WslError({ message: "Wait for an error-free Linux build." });
       return String(stamp);
     },
+    inUse: () => send(Schema.Boolean, "inUse"),
     query: (request) => send(studioResults.query, "query", request),
     run: (code) => send(studioResults.run, "run", code),
     logs: (limit) => send(studioResults.logs, "logs", limit ?? 100),

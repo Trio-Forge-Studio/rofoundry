@@ -33,7 +33,7 @@ function buttons(
         sessions,
         availableBytes: 1024,
         memoryThresholdGiB: 4.5,
-        launchWarning: "Low memory",
+        lowMemory: true,
       })
     : AsyncResult.initial();
   const registry = AtomRegistry.make({
@@ -66,6 +66,12 @@ it("offers close and recovery when the current Studio stops responding, even on 
   expect(button("Close Studio")).toContain("Studio is not responding");
   expect(button("Map edits")).toContain("disabled");
   expect(button("Pause thread")).not.toContain("disabled");
+});
+
+it("lets the user open the Studio of a thread that waits in the queue", () => {
+  const button = buttons([{ threadId: thread.id, phase: "queued" }]);
+  expect(button("Studio queued · Open now")).not.toContain("disabled");
+  expect(button("Studio queued · Open now")).toContain("below the Studio threshold");
 });
 
 it("does not block a healthy thread when another Studio stops responding", () => {

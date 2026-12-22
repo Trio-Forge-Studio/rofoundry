@@ -1,6 +1,9 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { AgentEvent, AgentInput, Steer } from "./Agent.ts";
 import { exchange } from "./Codex.ts";
+
+const post = vi.hoisted(() => vi.fn());
+vi.mock("../mcp/GatewayClient.ts", () => ({ post }));
 
 const threadId = "session-one",
   turnId = "turn-one";
@@ -42,19 +45,18 @@ function fixture() {
     ask,
     onEvent: (e) => events.push(e),
   };
-  const fetch = vi
-    .fn()
+  post
+    .mockReset()
     .mockResolvedValueOnce(
-      Response.json({
+      JSON.stringify({
         result: {
           tools: [{ name: "build", description: "Build", inputSchema: { type: "object" } }],
         },
       }),
     )
     .mockResolvedValueOnce(
-      Response.json({ result: { content: [{ type: "text", text: "Built" }] } }),
+      JSON.stringify({ result: { content: [{ type: "text", text: "Built" }] } }),
     );
-  vi.stubGlobal("fetch", fetch);
   const stream = (lines: AsyncIterable<string>, patch: Partial<AgentInput> = {}) =>
     exchange({ ...input, ...patch }, controller.signal, lines, (message) => sent.push(message));
   const run = (frames: unknown[], patch: Partial<AgentInput> = {}) =>
@@ -64,11 +66,8 @@ function fixture() {
       })(),
       patch,
     );
-  return { events, sent, ask, fetch, run, stream, controller };
+  return { events, sent, ask, run, stream, controller };
 }
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 it("finishes a failed command without replaying it or its output", async () => {
   const { events, run } = fixture();
   const command = 'powershell.exe -Command "Resolve-Path ."';
@@ -93,7 +92,7 @@ it("does not report a session until Codex accepts the prompt", async () => {
 });
 
 it("binds tools to the active turn and streams without replaying the completed item", async () => {
-  const { events, sent, ask, fetch, run } = fixture();
+  const { events, sent, ask, run } = fixture();
   const call = notify("item/tool/call", { tool: "build", arguments: {} });
   await run([
     ...startup,
@@ -115,7 +114,7 @@ it("binds tools to the active turn and streams without replaying the completed i
     { type: "toolCompleted", id: "e" },
   ]);
   expect(ask).toHaveBeenCalledOnce();
-  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(post).toHaveBeenCalledTimes(2);
   expect(sent).toContainEqual(
     expect.objectContaining({
       method: "thread/start",
@@ -143,7 +142,7 @@ it("binds tools to the active turn and streams without replaying the completed i
   expect(JSON.stringify(sent)).not.toContain(token);
 });
 it("resumes the same thread, denies tools and commands, and refuses unknown approvals", async () => {
-  const { run, ask, sent, fetch } = fixture();
+  const { run, ask, sent } = fixture();
   ask.mockResolvedValue(false);
   await run(
     [
@@ -163,7 +162,7 @@ it("resumes the same thread, denies tools and commands, and refuses unknown appr
   );
   expect(sent).toContainEqual({ id: 21, result: { decision: "decline" } });
   expect(sent).toContainEqual({ id: 22, error: expect.anything() });
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(post).toHaveBeenCalledOnce();
 });
 it("stops before the model request when the provider cannot isolate this thread", async () => {
   const { run, sent } = fixture();
@@ -193,7 +192,7 @@ it("sends attached images to Codex as data URLs after the prompt", async () => {
   );
 });
 it("cancellation during approval never invokes the tool", async () => {
-  const { run, ask, controller, fetch } = fixture();
+  const { run, ask, controller } = fixture();
   ask.mockImplementation(async () => {
     controller.abort();
     return true;
@@ -201,7 +200,7 @@ it("cancellation during approval never invokes the tool", async () => {
   await expect(
     run([...startup, { id: 31, ...notify("item/tool/call", { tool: "build" }) }]),
   ).rejects.toThrow();
-  expect(fetch).toHaveBeenCalledOnce();
+  expect(post).toHaveBeenCalledOnce();
 });
 
 it("counts each model response once, excluding cached input from fresh input and ignoring other turns", async () => {
@@ -236,7 +235,7 @@ for (const resume of [false, true]) {
   ] as const)(
     `${resume ? "resume" : "start"} applies %s and keeps approvals bound to the turn`,
     async (mode, sandbox, type, approvalPolicy, approvalsReviewer) => {
-      const { run, ask, sent, fetch } = fixture();
+      const { run, ask, sent } = fixture();
       ask.mockResolvedValue(false);
       await run(
         [
@@ -267,7 +266,7 @@ for (const resume of [false, true]) {
         result: { decision: mode === "full" ? "accept" : "decline" },
       });
       expect(ask).toHaveBeenCalledTimes(mode === "full" ? 0 : 2);
-      expect(fetch).toHaveBeenCalledTimes(mode === "full" ? 2 : 1);
+      expect(post).toHaveBeenCalledTimes(mode === "full" ? 2 : 1);
     },
   );
 }

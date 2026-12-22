@@ -380,7 +380,7 @@ export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError"
 export const StudioSession = Schema.Struct({
   memoryBytes: Schema.optionalKey(Schema.Finite),
   threadId: ThreadId,
-  phase: Schema.Literals(["starting", "ready", "unresponsive"]),
+  phase: Schema.Literals(["queued", "starting", "ready", "unresponsive"]),
   pid: Schema.optionalKey(Schema.Int),
   port: Schema.optionalKey(Schema.Int),
   version: Schema.optionalKey(Schema.String),
@@ -391,8 +391,9 @@ export const defaultStudioMemoryThresholdGiB = 4.5;
 export const StudioState = Schema.Struct({
   sessions: Schema.Array(StudioSession),
   availableBytes: Schema.Finite,
-  memoryThresholdGiB: StudioMemoryThresholdGiB,
-  launchWarning: Schema.NullOr(Schema.String),
+  /** Null when free memory does not limit Studio. */
+  memoryThresholdGiB: Schema.NullOr(StudioMemoryThresholdGiB),
+  lowMemory: Schema.Boolean,
 });
 export type StudioState = typeof StudioState.Type;
 
@@ -672,14 +673,14 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("watchStudio", { stream: true, success: StudioState }),
   Rpc.make("setStudioMemoryThreshold", {
-    payload: { memoryThresholdGiB: StudioMemoryThresholdGiB },
+    payload: { memoryThresholdGiB: Schema.NullOr(StudioMemoryThresholdGiB) },
     error: ThreadError,
   }),
   Rpc.make("studioPlugin", { success: StudioPlugin, error: PluginError }),
   Rpc.make("installStudioPlugin", { error: PluginError }),
   Rpc.make("setStudioPanel", { payload: { open: Schema.Boolean }, error: PluginError }),
   Rpc.make("openStudio", {
-    payload: { ...thread, confirmLowMemory: Schema.optionalKey(Schema.Boolean) },
+    payload: thread,
     error: ThreadError,
   }),
   Rpc.make("closeStudio", { payload: thread, error: ThreadError }),

@@ -13,6 +13,7 @@ import {
   BookOpen,
   ChevronDown,
   CirclePause,
+  Clock,
   CornerDownRight,
   History,
   LoaderCircle,
@@ -139,6 +140,7 @@ function StudioIndicator({ phase }: { readonly phase: StudioSession["phase"] }) 
   const t = useMessages().threads;
   if (phase === "unresponsive")
     return <TriangleAlert className="shrink-0" size={14} aria-label={t.unresponsive} />;
+  if (phase === "queued") return <Clock className="shrink-0" size={14} aria-label={t.queued} />;
   if (phase === "starting")
     return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label={t.opening} />;
   return <span className="studio-ready shrink-0" title={t.active} />;

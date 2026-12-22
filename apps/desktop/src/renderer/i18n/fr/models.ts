@@ -142,11 +142,12 @@ export const models = {
   defaultKeysHint: "Clés chiffrées sur cet appareil. Les clés du projet ont priorité.",
   checkingKeys: "Vérification des clés…",
   readKeysError: "Impossible de lire les paramètres des clés API.",
+  limitStudio: "Limiter Studio quand la mémoire manque",
   threshold: "Seuil de mémoire pour Studio",
   gib: "Gio",
   save: "Enregistrer",
   memoryHelp: (threshold: string) =>
-    `Mémoire libre requise pour le lancement automatique et les tests à deux joueurs. Par défaut, ${threshold} Gio.`,
+    `Si la mémoire libre passe sous ce seuil, les agents utilisent Studio à tour de rôle. Par défaut, ${threshold} Gio.`,
   positiveNumber: "Saisissez un nombre supérieur à zéro.",
   thresholdError: "Impossible d’enregistrer le seuil. Réessayez.",
   switchError:

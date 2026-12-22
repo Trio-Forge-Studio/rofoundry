@@ -20,10 +20,12 @@ import {
   isOpus56,
   runWithSuggestion,
   type Steer,
+  studioGuidance,
   TextProblem,
   type TextRequest,
   validGateway,
 } from "./Agent.ts";
+import { toolCallMs } from "../mcp/GatewayClient.ts";
 import { binary, claudeEnvironment } from "./Binaries.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
 
@@ -59,8 +61,7 @@ const policies = {
   { permissionMode: Options["permissionMode"]; ask: readonly string[] }
 >;
 
-const guidance =
-  "Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the rofoundry MCP tools for builds and Studio operations. Only request staging publication when the user asks.";
+const guidance = `Read CLAUDE.md and AGENTS.md in this worktree. Find project skills at .claude/skills/<name>/SKILL.md and use Read for the ones relevant to the task. Use the rofoundry MCP tools for builds and Studio operations. ${studioGuidance} Only request staging publication when the user asks.`;
 
 /**
  * Fixes for behavior seen on Opus 5.6, adapted from Anthropic's prompting guide for that model: no
@@ -413,7 +414,12 @@ export const run = (input: AgentInput) =>
             strictMcpConfig: true,
             mcpServersDelivery: "initialize",
             mcpServers: {
-              rofoundry: { type: "http", url, headers: { Authorization: `Bearer ${token}` } },
+              rofoundry: {
+                type: "http",
+                url,
+                headers: { Authorization: `Bearer ${token}` },
+                timeout: toolCallMs,
+              },
             },
           },
         });

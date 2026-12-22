@@ -18,6 +18,7 @@ export const HostRequest = Schema.Struct({
     "plugin",
     "repair",
     "panel",
+    "inUse",
     "query",
     "logs",
     "run",

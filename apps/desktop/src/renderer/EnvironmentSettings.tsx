@@ -14,55 +14,69 @@ import {
   studioAtom,
   threadActivityAtom,
 } from "./atoms.ts";
+import { Toggle } from "./ProviderControls.tsx";
 
 const distributions = Atom.make(Effect.promise(() => window.rofoundry.listWsl().catch(() => [])));
 
-function StudioMemorySetting({ saved }: { saved: number }) {
+function StudioMemorySetting({ saved }: { saved: number | null }) {
   const { models: t, tag } = useMessages();
   const save = useAtomSet(setStudioMemoryThresholdAtom, { mode: "promiseExit" });
-  const [draft, setDraft] = useState(String(saved));
+  const [draft, setDraft] = useState(String(saved ?? defaultStudioMemoryThresholdGiB));
   const [status, setStatus] = useState<"idle" | "saving" | "failed">("idle");
   const value = Number(draft);
   const valid = Schema.is(StudioMemoryThresholdGiB)(value);
   const disabled = !valid || value === saved || status === "saving";
+  const store = async (next: number | null) => {
+    setStatus("saving");
+    setStatus(Exit.isFailure(await save(next)) ? "failed" : "idle");
+  };
   return (
     <form
       className="setting-group mt-6"
-      onSubmit={async (event) => {
+      onSubmit={(event) => {
         event.preventDefault();
-        if (disabled) return;
-        setStatus("saving");
-        setStatus(Exit.isFailure(await save(value)) ? "failed" : "idle");
+        if (!disabled) void store(value);
       }}
     >
-      <div className="pref-line flex-wrap gap-y-2">
-        <div className="min-w-0 flex-1 basis-60">
-          <strong>{t.threshold}</strong>
-          <p id="studio-memory-help">
-            {t.memoryHelp(defaultStudioMemoryThresholdGiB.toLocaleString(tag))}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            aria-label={t.threshold}
-            aria-describedby="studio-memory-help"
-            aria-invalid={!valid}
-            className="w-24 flex-none py-1"
-            type="number"
-            step="any"
-            value={draft}
-            disabled={status === "saving"}
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setStatus("idle");
-            }}
-          />
-          {t.gib}
-          <button type="submit" className="secondary" disabled={disabled}>
-            {t.save}
-          </button>
-        </div>
+      <div className="pref-line">
+        <strong>{t.limitStudio}</strong>
+        <Toggle
+          label={t.limitStudio}
+          checked={saved !== null}
+          disabled={status === "saving"}
+          set={(on) => void store(on ? defaultStudioMemoryThresholdGiB : null)}
+        />
       </div>
+      {saved !== null && (
+        <div className="pref-line flex-wrap gap-y-2">
+          <div className="min-w-0 flex-1 basis-60">
+            <strong>{t.threshold}</strong>
+            <p id="studio-memory-help">
+              {t.memoryHelp(defaultStudioMemoryThresholdGiB.toLocaleString(tag))}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              aria-label={t.threshold}
+              aria-describedby="studio-memory-help"
+              aria-invalid={!valid}
+              className="w-24 flex-none py-1"
+              type="number"
+              step="any"
+              value={draft}
+              disabled={status === "saving"}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setStatus("idle");
+              }}
+            />
+            {t.gib}
+            <button type="submit" className="secondary" disabled={disabled}>
+              {t.save}
+            </button>
+          </div>
+        </div>
+      )}
       {!valid && (
         <p className="px-4 py-2 text-danger" role="alert">
           {t.positiveNumber}

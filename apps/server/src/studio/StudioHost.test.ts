@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { assert, it } from "@effect/vitest";
 import { StudioMemoryThresholdGiB } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vitest";
 import { problem } from "../threads/Conversation.ts";
 import { make } from "../threads/StudioHost.ts";
+import { StudioError } from "./Companion.ts";
 
 const launch = vi.hoisted(() => vi.fn());
 const compiler = vi.hoisted(() => vi.fn());
@@ -50,7 +52,31 @@ const session = () => ({
   close: vi.fn(async () => {}),
   exited: vi.fn(() => false),
   unresponsive: vi.fn(() => false),
+  inUse: vi.fn(async () => false),
 });
+const another = (folder: string) => ({
+  ...session(),
+  threadId: randomUUID(),
+  folder,
+  run: vi.fn(async (_code: string) => ({ output: folder })),
+});
+type Host = Effect.Success<ReturnType<typeof make>>;
+const run = (host: Host, { threadId, folder }: typeof workspace) =>
+  host.tools
+    .find((tool) => tool.name === "studio_run")!
+    .run({ threadId, folder }, { code: "return 1" })
+    .pipe(Effect.map((result) => result.structuredContent));
+const shown = (host: Host) => host.snapshot().sessions.map(({ phase }) => phase);
+/** Advances the clock until the fiber ends, letting real promises settle in between. */
+const settle = <A, E>(fiber: Fiber.Fiber<A, E>) =>
+  Effect.gen(function* () {
+    while (!fiber.pollUnsafe()) {
+      yield* TestClock.adjust("1 second");
+      yield* Effect.promise(() => setImmediate());
+    }
+    return yield* Fiber.join(fiber);
+  });
+const lowMemory = { available: () => 2 * 1024 ** 3, sample: async () => new Map() };
 
 const multiplayerSession = () => ({
   ...session(),
@@ -75,7 +101,7 @@ it("rejects nonpositive and nonfinite Studio memory thresholds", () => {
   }
 });
 
-it.effect("saving a threshold updates the launch warning immediately and survives restart", () =>
+it.effect("a saved memory limit applies immediately and survives a restart, even when off", () =>
   Effect.gen(function* () {
     const home = yield* profile;
     const options = { available: () => 5 * 1024 ** 3 };
@@ -83,51 +109,122 @@ it.effect("saving a threshold updates the launch warning immediately and survive
       Effect.gen(function* () {
         const host = yield* make(home, options);
         const state = host.watch.pipe(Stream.take(1), Stream.runCollect);
-        expect((yield* state)[0]).toMatchObject({ memoryThresholdGiB: 4.5, launchWarning: null });
+        expect((yield* state)[0]).toMatchObject({ memoryThresholdGiB: 4.5, lowMemory: false });
         yield* host.setMemoryThreshold(5.5);
-        expect((yield* state)[0]?.launchWarning).toContain("5.5 GiB");
-        expect((yield* Effect.flip(host.acquire(workspace))).reason).toContain("5.5 GiB");
+        expect((yield* state)[0]?.lowMemory).toBe(true);
+      }),
+    );
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const host = yield* make(home, options);
+        expect(host.snapshot()).toMatchObject({ memoryThresholdGiB: 5.5, lowMemory: true });
+        yield* host.setMemoryThreshold(null);
       }),
     );
     const reopened = yield* make(home, options);
-    expect((yield* Effect.flip(reopened.acquire(workspace))).reason).toContain("5.5 GiB");
-    yield* reopened.setMemoryThreshold(5);
-    launch.mockReset().mockResolvedValueOnce(session());
-    yield* reopened.acquire(workspace);
-    expect(launch).toHaveBeenCalledOnce();
+    expect(reopened.snapshot()).toMatchObject({ memoryThresholdGiB: null, lowMemory: false });
   }),
 );
 
-it.effect(
-  "two-player Play rechecks the configured free memory threshold after opening Studio",
-  () =>
-    Effect.gen(function* () {
-      let free = 9 * 1024 ** 3;
-      const host = yield* make(yield* profile, {
-        available: () => free,
-        sample: async () => new Map(),
-      });
-      yield* host.setMemoryThreshold(6);
-      const first = multiplayerSession();
-      launch.mockReset().mockImplementationOnce(async () => {
-        free = 6 * 1024 ** 3 - 1;
-        return first;
-      });
-      const tool = host.tools.find((t) => t.name === "playtest")!;
-      const play = () => tool.run(workspace, { scenario: "duo" });
-      expect((yield* play()).structuredContent).toMatchObject({
-        verdict: "INCONCLUSIVE",
-        reasons: [{ code: "queue-failed", message: expect.stringMatching(/6 GiB/) }],
-      });
-      expect(first.play).not.toHaveBeenCalled();
-      free = 6 * 1024 ** 3;
-      yield* play();
-      expect(first.play).toHaveBeenCalledOnce();
-      expect(launch).toHaveBeenCalledOnce();
-    }),
+it.effect("agents take turns with Studio when memory is short", () =>
+  Effect.gen(function* () {
+    const host = yield* make("home", lowMemory);
+    const [a, b] = [another("a"), another("b")];
+    const reopened = { ...another("a"), threadId: a.threadId };
+    launch
+      .mockReset()
+      .mockResolvedValueOnce(a)
+      .mockResolvedValueOnce(b)
+      .mockResolvedValueOnce(reopened);
+    expect(yield* run(host, a)).toEqual({ output: "a" });
+    const waiting = yield* Effect.forkScoped(run(host, b));
+    yield* TestClock.adjust("50 seconds");
+    expect(shown(host)).toEqual(["ready", "queued"]);
+    expect(a.close).not.toHaveBeenCalled();
+    yield* TestClock.adjust("15 seconds");
+    expect(a.close).toHaveBeenCalledOnce();
+    expect(yield* Fiber.join(waiting)).toEqual({ output: "b" });
+    expect(shown(host)).toEqual(["ready"]);
+
+    const back = yield* Effect.forkScoped(run(host, a));
+    yield* TestClock.adjust("70 seconds");
+    expect(b.close).toHaveBeenCalledOnce();
+    expect(yield* Fiber.join(back)).toMatchObject({
+      output: "a",
+      note: expect.stringContaining("studio_run changes are gone"),
+    });
+    expect(yield* run(host, a)).toEqual({ output: "a" });
+  }),
 );
 
-it.effect("two-player Play blocks other rounds and new Studios until the failed round ends", () =>
+it.effect("a waiting thread never closes a Studio that the user opened or uses", () =>
+  Effect.gen(function* () {
+    const host = yield* make("home", lowMemory);
+    const [opened, used, playing, next] = ["opened", "used", "playing", "next"].map(another);
+    assert(opened && used && playing && next);
+    used.inUse.mockResolvedValue(true);
+    playing.inUse.mockRejectedValue(new StudioError({ message: "Studio is not in edit mode" }));
+    launch
+      .mockReset()
+      .mockResolvedValueOnce(opened)
+      .mockResolvedValueOnce(used)
+      .mockResolvedValueOnce(playing)
+      .mockResolvedValueOnce(next);
+    yield* host.open(opened);
+    for (const studio of [used, playing, next]) {
+      const waiting = yield* Effect.forkScoped(run(host, studio));
+      expect(yield* settle(waiting)).toEqual({ output: studio.folder });
+    }
+    expect(shown(host)).toEqual(["ready", "ready", "ready", "ready"]);
+    expect(opened.close).not.toHaveBeenCalled();
+  }),
+);
+
+it.effect("a long wait takes a busy thread's Studio only between two of its calls", () =>
+  Effect.gen(function* () {
+    const host = yield* make("home", lowMemory);
+    const [a, b] = [another("a"), another("b")];
+    launch.mockReset().mockResolvedValueOnce(a).mockResolvedValueOnce(b);
+    yield* run(host, a);
+    const waiting = yield* Effect.forkScoped(run(host, b));
+    for (let i = 0; i < 9; i++) {
+      yield* TestClock.adjust("30 seconds");
+      yield* run(host, a);
+    }
+    const finish = Promise.withResolvers<{ output: string }>();
+    a.run.mockReturnValueOnce(finish.promise);
+    const working = yield* Effect.forkScoped(run(host, a));
+    yield* TestClock.adjust("2 minutes");
+    expect(a.close).not.toHaveBeenCalled();
+    finish.resolve({ output: "done" });
+    expect(yield* Fiber.join(working)).toEqual({ output: "done" });
+    yield* TestClock.adjust("4 seconds");
+    expect(yield* Fiber.join(waiting)).toEqual({ output: "b" });
+    expect(a.close).toHaveBeenCalledOnce();
+  }),
+);
+
+it.effect("a stopped call leaves the queue, and the user can open a waiting thread's Studio", () =>
+  Effect.gen(function* () {
+    const host = yield* make("home", lowMemory);
+    const [a, b, c] = [another("a"), another("b"), another("c")];
+    launch.mockReset().mockResolvedValueOnce(a).mockResolvedValueOnce(c);
+    yield* run(host, a);
+    const stopped = yield* Effect.forkScoped(run(host, b));
+    const waiting = yield* Effect.forkScoped(run(host, c));
+    yield* TestClock.adjust("4 seconds");
+    expect(shown(host)).toEqual(["ready", "queued", "queued"]);
+    yield* Fiber.interrupt(stopped);
+    expect(shown(host)).toEqual(["ready", "queued"]);
+    yield* host.open(c);
+    yield* TestClock.adjust("2 seconds");
+    expect(yield* Fiber.join(waiting)).toEqual({ output: "c" });
+    expect(a.close).not.toHaveBeenCalled();
+    expect(launch).toHaveBeenCalledTimes(2);
+  }),
+);
+
+it.effect("two-player rounds and new Studios wait until the current round ends", () =>
   Effect.gen(function* () {
     const host = yield* make("home", {
       available: () => 9 * 1024 ** 3,
@@ -135,7 +232,7 @@ it.effect("two-player Play blocks other rounds and new Studios until the failed 
     });
     const first = multiplayerSession();
     const second = { ...multiplayerSession(), threadId: randomUUID(), folder: "second" };
-    const third = { ...session(), threadId: randomUUID(), folder: "third" };
+    const third = another("third");
     launch
       .mockReset()
       .mockResolvedValueOnce(first)
@@ -153,22 +250,45 @@ it.effect("two-player Play blocks other rounds and new Studios until the failed 
     const tool = host.tools.find((t) => t.name === "playtest")!;
     const active = yield* Effect.forkScoped(tool.run(workspace, { scenario: "duo" }));
     yield* Effect.promise(() => polling.promise);
-    const another = () => tool.run(second, { scenario: "duo" });
-    expect((yield* another()).structuredContent).toMatchObject({
-      verdict: "INCONCLUSIVE",
-      reasons: [{ code: "queue-failed", message: expect.stringMatching(/Another multiplayer/) }],
-    });
+    const round = yield* Effect.forkScoped(tool.run(second, { scenario: "duo" }));
+    const opening = yield* Effect.forkScoped(run(host, third));
+    yield* TestClock.adjust("10 seconds");
     expect(second.play).not.toHaveBeenCalled();
-    assert.match((yield* Effect.flip(host.acquire(third, true))).reason, /multiplayer/);
-    expect(launch).toHaveBeenCalledTimes(2);
+    expect(shown(host)).toEqual(["ready", "ready", "queued"]);
+    assert.match((yield* Effect.flip(host.open(third))).reason, /multiplayer/);
     finish.resolve();
     expect((yield* Fiber.join(active)).structuredContent).toMatchObject({
       reasons: [{ code: "studio-tool-failed", message: "Client disconnected." }],
     });
-    yield* another();
+    yield* TestClock.adjust("4 seconds");
+    yield* Fiber.join(round);
     expect(second.play).toHaveBeenCalledOnce();
-    yield* host.acquire(third);
-    expect(launch).toHaveBeenCalledTimes(3);
+    yield* TestClock.adjust("4 seconds");
+    expect(yield* Fiber.join(opening)).toEqual({ output: "third" });
+  }),
+);
+
+it.effect("two threads that both wait for a two-player round do not block each other", () =>
+  Effect.gen(function* () {
+    let free = 9 * 1024 ** 3;
+    const host = yield* make("home", { available: () => free, sample: async () => new Map() });
+    const first = multiplayerSession();
+    const second = { ...multiplayerSession(), threadId: randomUUID(), folder: "second" };
+    launch.mockReset().mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    yield* host.acquire(workspace);
+    yield* host.acquire(second);
+    free = 2 * 1024 ** 3;
+    const tool = host.tools.find((t) => t.name === "playtest")!;
+    const rounds = yield* Effect.forkScoped(
+      Effect.all(
+        [tool.run(workspace, { scenario: "duo" }), tool.run(second, { scenario: "duo" })],
+        { concurrency: "unbounded" },
+      ),
+    );
+    yield* settle(rounds);
+    expect(first.play).toHaveBeenCalledOnce();
+    expect(second.play).toHaveBeenCalledOnce();
+    expect(second.close).not.toHaveBeenCalled();
   }),
 );
 
@@ -237,7 +357,7 @@ it.effect("paused threads cannot launch, use an existing Studio or start a compi
     });
     launch.mockReset().mockResolvedValueOnce(session());
     compiler.mockReset();
-    assert.equal((yield* Effect.flip(host.acquire(workspace, true))).reason, "Paused");
+    assert.equal((yield* Effect.flip(host.open(workspace))).reason, "Paused");
     assert.equal((yield* Effect.flip(host.startCompiler(workspace))).reason, "Paused");
     assert.equal(compiler.mock.calls.length, 0);
     assert.equal(launch.mock.calls.length, 0);
@@ -353,64 +473,55 @@ it.effect("startup recovers a recorded session before the next Studio opens", ()
   }),
 );
 
-it.effect(
-  "two worktrees keep independent sessions and a memory warning only blocks new launches",
-  () =>
-    Effect.gen(function* () {
-      let free = 9 * 1024 ** 3;
-      const host = yield* make("home", {
-        available: () => free,
-        sample: async () =>
-          new Map([
-            [123, 2000],
-            [124, 3000],
-          ]),
-      });
-      const a = session(),
-        b = {
-          ...session(),
-          threadId: randomUUID(),
-          folder: "other",
-          studio: { pid: 124 },
-          run: vi.fn(async (_code: string) => ({ output: "second" })),
-        };
-      launch.mockReset().mockResolvedValueOnce(a).mockResolvedValueOnce(b);
-      yield* host.acquire(workspace);
-      yield* host.acquire(b);
-      const tool = host.tools.find((t) => t.name === "studio_run")!;
-      const responses = yield* Effect.all(
-        [tool.run(workspace, { code: "return 1" }), tool.run(b, { code: "return 2" })],
-        { concurrency: "unbounded" },
-      );
-      assert.deepEqual(
-        responses.map((r) => r.structuredContent.output),
-        ["first", "second"],
-      );
-      assert.deepEqual(a.run.mock.calls, [["return 1"]]);
-      assert.deepEqual(b.run.mock.calls, [["return 2"]]);
-      yield* TestClock.adjust("9 seconds");
-      const [status] = yield* Stream.runCollect(host.watch.pipe(Stream.take(1)));
-      assert.deepEqual(
-        status?.sessions.map((s) => s.memoryBytes),
-        [2000, 3000],
-      );
-      free = 2 * 1024 ** 3;
-      assert.match(
-        (yield* Effect.flip(host.acquire({ threadId: randomUUID(), folder: "third" }))).reason,
-        /memory/,
-      );
-      assert.equal(launch.mock.calls.length, 2);
-      assert.strictEqual((yield* host.acquire(workspace)).close, a.close);
-      yield* host.close(b.threadId);
-      assert.equal(b.close.mock.calls.length, 1);
-      assert.equal(a.close.mock.calls.length, 0);
-      launch.mockResolvedValueOnce(b);
-      yield* host.acquire(b, true);
-      assert.equal(launch.mock.calls.length, 3);
-      assert.strictEqual((yield* host.acquire(workspace)).close, a.close);
-      assert.match(
-        (yield* Effect.flip(host.acquire({ ...workspace, folder: "other" }))).reason,
-        /worktree changed/,
-      );
-    }),
+it.effect("two worktrees keep independent sessions", () =>
+  Effect.gen(function* () {
+    const host = yield* make("home", {
+      available: () => 9 * 1024 ** 3,
+      sample: async () =>
+        new Map([
+          [123, 2000],
+          [124, 3000],
+        ]),
+    });
+    const a = session(),
+      b = {
+        ...session(),
+        threadId: randomUUID(),
+        folder: "other",
+        studio: { pid: 124 },
+        run: vi.fn(async (_code: string) => ({ output: "second" })),
+      };
+    launch.mockReset().mockResolvedValueOnce(a).mockResolvedValueOnce(b);
+    yield* host.acquire(workspace);
+    yield* host.acquire(b);
+    const tool = host.tools.find((t) => t.name === "studio_run")!;
+    const responses = yield* Effect.all(
+      [tool.run(workspace, { code: "return 1" }), tool.run(b, { code: "return 2" })],
+      { concurrency: "unbounded" },
+    );
+    assert.deepEqual(
+      responses.map((r) => r.structuredContent.output),
+      ["first", "second"],
+    );
+    assert.deepEqual(a.run.mock.calls, [["return 1"]]);
+    assert.deepEqual(b.run.mock.calls, [["return 2"]]);
+    yield* TestClock.adjust("9 seconds");
+    const [status] = yield* Stream.runCollect(host.watch.pipe(Stream.take(1)));
+    assert.deepEqual(
+      status?.sessions.map((s) => s.memoryBytes),
+      [2000, 3000],
+    );
+    assert.strictEqual((yield* host.acquire(workspace)).close, a.close);
+    yield* host.close(b.threadId);
+    assert.equal(b.close.mock.calls.length, 1);
+    assert.equal(a.close.mock.calls.length, 0);
+    launch.mockResolvedValueOnce(b);
+    yield* host.acquire(b);
+    assert.equal(launch.mock.calls.length, 3);
+    assert.strictEqual((yield* host.acquire(workspace)).close, a.close);
+    assert.match(
+      (yield* Effect.flip(host.acquire({ ...workspace, folder: "other" }))).reason,
+      /worktree changed/,
+    );
+  }),
 );
