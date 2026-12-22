@@ -1240,6 +1240,17 @@ export const make = Effect.fn("Threads.make")(function* (
     (action, { projectId }, _launch?: Launch) => holdWork(projectId, 1, action),
   );
 
+  /** A subagent takes the permission mode of its parent's latest turn over the one in `input`. */
+  const launchFromThread = Effect.fn("Threads.launchFromThread")(function* (
+    input: FirstTurn,
+    launch: Launch,
+  ) {
+    if (!launch.parentThreadId) return yield* prepareThread(input, launch);
+    const parent = yield* getThread(launch.parentThreadId, input.projectId);
+    const { mode = input.mode } = yield* lastOptions(parent).pipe(Effect.mapError(storageError));
+    return yield* prepareThread({ ...input, ...(mode && { mode }) }, launch);
+  });
+
   const watchThread = ({ threadId }: { threadId: ThreadId }) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -1498,7 +1509,7 @@ export const make = Effect.fn("Threads.make")(function* (
       `.pipe(Effect.mapError(() => problem("Could not search thread messages."))),
     startThread: (input: FirstTurn) => prepareThread(input),
     agents: {
-      launch: (input: FirstTurn, launch: Launch) => prepareThread(input, launch),
+      launch: launchFromThread,
       sendFromThread,
       listAgents,
       readThread,
