@@ -97,20 +97,23 @@ export function sheetTimes({ duration, tracks }: AnimationClip) {
 
 function drawCell(boxes: readonly Box[], camera: ReturnType<typeof sheetCamera>) {
   const { width, height } = canvas;
-  const pixels = new Uint8Array(width * height * 4);
-  for (let i = 0; i < pixels.length; i += 4) pixels.set([...background, 255], i);
+  const pixels = Buffer.alloc(width * height * 4, Buffer.from([...background, 255]));
   const nearest = new Float32Array(width * height).fill(Infinity);
 
+  // A sheet tests millions of pixels while the server waits, so the loop allocates nothing.
   function triangle(points: readonly ReturnType<typeof camera.project>[], color: Vector) {
     const [a, b, c] = [points[0]!, points[1]!, points[2]!];
+    const [red, green, blue] = color;
     const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
     if (Math.abs(area) < 1e-6) return;
     const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
     const toY = Math.min(height - 1, Math.ceil(Math.max(...ys)));
     const toX = Math.min(width - 1, Math.ceil(Math.max(...xs)));
+    const fromX = Math.max(0, Math.floor(Math.min(...xs)));
     for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= toY; y++) {
-      for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= toX; x++) {
-        const [px, py] = [x + 0.5, y + 0.5];
+      const py = y + 0.5;
+      for (let x = fromX; x <= toX; x++) {
+        const px = x + 0.5;
         const v = ((px - a.x) * (c.y - a.y) - (c.x - a.x) * (py - a.y)) / area;
         const w = ((b.x - a.x) * (py - a.y) - (px - a.x) * (b.y - a.y)) / area;
         if (v < 0 || w < 0 || v + w > 1) continue;
@@ -118,7 +121,9 @@ function drawCell(boxes: readonly Box[], camera: ReturnType<typeof sheetCamera>)
         const pixel = y * width + x;
         if (depth >= nearest[pixel]!) continue;
         nearest[pixel] = depth;
-        pixels.set(color, pixel * 4);
+        pixels[pixel * 4] = red;
+        pixels[pixel * 4 + 1] = green;
+        pixels[pixel * 4 + 2] = blue;
       }
     }
   }

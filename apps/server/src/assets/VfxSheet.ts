@@ -113,18 +113,26 @@ function drawCell(
   const pixels = new Float32Array(width * height * 3);
   for (let i = 0; i < pixels.length; i++) pixels[i] = background[i % 3]!;
 
-  function blend(pixel: number, color: Vector, alpha: number, emission: number) {
+  // The pixel loops run millions of times while the server waits, so they allocate nothing.
+  function blend(
+    pixel: number,
+    red: number,
+    green: number,
+    blue: number,
+    alpha: number,
+    emission: number,
+  ) {
     const keep = 1 - alpha * (1 - emission);
-    for (const c of [0, 1, 2] as const) {
-      const i = pixel * 3 + c;
-      pixels[i] = Math.min(255, pixels[i]! * keep + color[c] * alpha);
-    }
+    const i = pixel * 3;
+    pixels[i] = Math.min(255, pixels[i]! * keep + red * alpha);
+    pixels[i + 1] = Math.min(255, pixels[i + 1]! * keep + green * alpha);
+    pixels[i + 2] = Math.min(255, pixels[i + 2]! * keep + blue * alpha);
   }
 
   // Keep the strongest segment per pixel, so joints and overlapping keys are not drawn twice.
   function ribbons(strips: readonly (readonly FramePoint[])[], emission: number) {
     const alphas = new Float32Array(width * height);
-    const colors = new Map<number, Vector>();
+    const colors = new Float64Array(width * height * 3);
     for (const points of strips) {
       const projected = points.map(({ position, size, opacity, color }) =>
         Object.assign(project(position), { size, opacity, color: channels(color) }),
@@ -140,30 +148,38 @@ function drawCell(
         const fromX = Math.max(0, Math.floor(Math.min(a.x, b.x) - reach));
         const toX = Math.min(width - 1, Math.ceil(Math.max(a.x, b.x) + reach));
         for (let y = fromY; y <= toY; y++) {
+          const py = y + 0.5 - a.y;
           for (let x = fromX; x <= toX; x++) {
-            const [px, py] = [x + 0.5 - a.x, y + 0.5 - a.y];
+            const px = x + 0.5 - a.x;
             const t = lengthSquared
               ? Math.min(1, Math.max(0, (px * dx + py * dy) / lengthSquared))
               : 0;
             const half = mix(ra, rb, t);
             // Widen a line thinner than a pixel and dim it by the same factor.
             const drawn = Math.max(half, 0.7);
-            const edge = Math.hypot(px - t * dx, py - t * dy) / drawn;
+            const ox = px - t * dx;
+            const oy = py - t * dy;
+            const away = ox * ox + oy * oy;
+            if (away >= drawn * drawn) continue;
+            const edge = Math.sqrt(away) / drawn;
             const alpha =
               mix(a.opacity, b.opacity, t) * (half / drawn) * (1 - smoothstep(0.72, 1, edge));
             const pixel = y * width + x;
             if (alpha <= alphas[pixel]!) continue;
             alphas[pixel] = alpha;
-            colors.set(pixel, [
-              mix(a.color[0], b.color[0], t),
-              mix(a.color[1], b.color[1], t),
-              mix(a.color[2], b.color[2], t),
-            ]);
+            colors[pixel * 3] = mix(a.color[0], b.color[0], t);
+            colors[pixel * 3 + 1] = mix(a.color[1], b.color[1], t);
+            colors[pixel * 3 + 2] = mix(a.color[2], b.color[2], t);
           }
         }
       }
     }
-    for (const [pixel, color] of colors) blend(pixel, color, alphas[pixel]!, emission);
+    for (let pixel = 0; pixel < alphas.length; pixel++) {
+      const alpha = alphas[pixel]!;
+      if (alpha === 0) continue;
+      const i = pixel * 3;
+      blend(pixel, colors[i]!, colors[i + 1]!, colors[i + 2]!, alpha, emission);
+    }
   }
 
   function sprites(
@@ -183,7 +199,7 @@ function drawCell(
       budget.screens -= cost;
       const reach = half * Math.SQRT2;
       const [cos, sin] = [Math.cos(point.rotation), Math.sin(point.rotation)];
-      const color = channels(point.color);
+      const [red, green, blue] = channels(point.color);
       for (
         let y = Math.max(0, Math.floor(at.y - reach));
         y <= Math.min(height - 1, Math.ceil(at.y + reach));
@@ -194,12 +210,14 @@ function drawCell(
           x <= Math.min(width - 1, Math.ceil(at.x + reach));
           x++
         ) {
-          const [dx, dy] = [(x + 0.5 - at.x) / half, (at.y - y - 0.5) / half];
+          const dx = (x + 0.5 - at.x) / half;
+          const dy = (at.y - y - 0.5) / half;
           const u = Math.floor(((dx * cos + dy * sin + 1) / 2) * maskSize);
           const v = Math.floor(((dy * cos - dx * sin + 1) / 2) * maskSize);
           if (u < 0 || v < 0 || u >= maskSize || v >= maskSize) continue;
           const alpha = mask[v * maskSize + u]! * point.opacity;
-          if (alpha > 0.002) blend(y * width + x, color, alpha, layer.lightEmission ?? 0);
+          if (alpha > 0.002)
+            blend(y * width + x, red, green, blue, alpha, layer.lightEmission ?? 0);
         }
       }
     }
