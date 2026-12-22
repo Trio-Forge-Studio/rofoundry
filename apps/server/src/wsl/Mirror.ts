@@ -1,54 +1,45 @@
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import * as Schema from "effect/Schema";
 import { WslError } from "./Setup.ts";
 
-export const roots = [
-  "out",
-  "include",
-  "map",
-  "vfx",
-  "animations",
-  "node_modules/@rbxts",
-  "node_modules/@flamework",
-];
 const supported = /\.(?:lua|luau|json|txt|rbxm|rbxmx|csv|toml)$/i;
 const validPart = (s: string) =>
   s.length > 0 && !/[. ]$|[<>:"\\|?*\p{Cc}]|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/iu.test(s);
-export function validPath(path: string) {
+const projectFile = (path: string) => path.toLowerCase().endsWith(".project.json");
+export const isFile = (path: string) => supported.test(path) && !projectFile(path);
+export function validPath(path: string, roots: ReadonlyArray<string>) {
   return (
-    roots.some((r) => path.startsWith(r + "/")) &&
+    roots.some((root) => path === root || path.startsWith(root + "/")) &&
     path.split("/").every(validPart) &&
-    supported.test(path) &&
-    !path.toLowerCase().endsWith(".project.json")
+    isFile(path)
   );
 }
 
-export async function collect(folder: string) {
+export async function collect(folder: string, roots: ReadonlyArray<string>) {
   const files = new Map<string, string>();
+  const add = async (path: string) => {
+    if (!isFile(path)) return;
+    if (!validPath(path, roots))
+      throw new WslError({ message: "Unsupported Studio file: " + path });
+    files.set(path, (await readFile(join(folder, path))).toString("base64"));
+  };
   await Promise.all(
-    roots.map(async (name) => {
-      const base = join(folder, name);
-      const entries = await readdir(base, { recursive: true, withFileTypes: true }).catch(
-        (error: NodeJS.ErrnoException) => {
-          // Games made before these folders synced do not have them.
-          if ((name === "vfx" || name === "animations") && error.code === "ENOENT") return [];
-          throw error;
-        },
-      );
+    roots.map(async (root) => {
+      const base = join(folder, root);
+      const info = await stat(base).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT")
+          throw new WslError({ message: `The Rojo project maps "${root}", which does not exist.` });
+        throw error;
+      });
+      if (!info.isDirectory()) return add(root);
+      const entries = await readdir(base, { recursive: true, withFileTypes: true });
       await Promise.all(
-        entries.map(async (entry) => {
-          const file = join(entry.parentPath, entry.name);
-          const path = relative(folder, file).split(sep).join("/");
-          if (
-            !entry.isFile() ||
-            !supported.test(path) ||
-            path.toLowerCase().endsWith(".project.json")
-          )
-            return;
-          if (!validPath(path)) throw new WslError({ message: "Unsupported Studio file: " + path });
-          files.set(path, (await readFile(file)).toString("base64"));
-        }),
+        entries
+          .filter((entry) => entry.isFile())
+          .map((entry) =>
+            add(relative(folder, join(entry.parentPath, entry.name)).split(sep).join("/")),
+          ),
       );
     }),
   );
@@ -65,9 +56,9 @@ export function delta(before: Map<string, string>, after: Map<string, string>) {
 }
 
 const changes = Schema.Array(Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)]));
-export async function applyFiles(folder: string, input: unknown) {
+export async function applyFiles(folder: string, roots: ReadonlyArray<string>, input: unknown) {
   const batch = Schema.decodeUnknownSync(changes)(input);
-  if (!batch.every(([file]) => validPath(file)))
+  if (!batch.every(([file]) => validPath(file, roots)))
     throw new WslError({ message: "Invalid Studio mirror path." });
   await Promise.all(
     batch
@@ -84,21 +75,20 @@ export async function applyFiles(folder: string, input: unknown) {
   );
 }
 
+/** Points a Rojo project at the mirror, and lists the paths it maps so both sides copy only those. */
 export function mirrorProject(input: unknown) {
   if (typeof input !== "string") throw new WslError({ message: "Missing Rojo project." });
-  return JSON.stringify(
+  const roots = new Set<string>();
+  const project = JSON.stringify(
     JSON.parse(input, (key: string, value: unknown) => {
       if (key !== "$path") return value;
-      if (
-        typeof value !== "string" ||
-        !roots.some((root) => value === root || value.startsWith(root + "/")) ||
-        !value.split("/").every(validPart)
-      )
+      if (typeof value !== "string" || !value.split("/").every(validPart) || projectFile(value))
         throw new WslError({
-          message:
-            "WSL supports Rojo paths under the starter's output, map, effects, animations and runtime folders.",
+          message: `WSL cannot open the Rojo path ${JSON.stringify(value)}. Use a file or folder inside the game, such as "models".`,
         });
+      roots.add(value);
       return "mirror/" + value;
     }),
   );
+  return { project, roots: [...roots] };
 }

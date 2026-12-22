@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { OpenSession, type createStudio, type StudioOptions } from "../studio/Studio.ts";
 import { companionVersion, studioResults } from "../studio/Companion.ts";
 import { host, type HostRequest } from "./Channel.ts";
-import { collect, delta } from "./Mirror.ts";
+import { collect, delta, mirrorProject } from "./Mirror.ts";
 import { WslError } from "./Setup.ts";
 
 type Session = Awaited<ReturnType<typeof createStudio>>;
@@ -47,7 +47,8 @@ export async function linuxStudio(options: StudioOptions): Promise<Session> {
   const { threadId, worktree, env } = options;
   const config = join(worktree, "default.project.json");
   const project = await readFile(config, "utf8");
-  let previous = await collect(worktree);
+  const { roots } = mirrorProject(project);
+  let previous = await collect(worktree, roots);
   const remote = await host(native, "open", [project, delta(new Map(), previous)], threadId);
   const send = <T>(
     schema: Schema.Codec<T, unknown>,
@@ -64,7 +65,7 @@ export async function linuxStudio(options: StudioOptions): Promise<Session> {
       if (closed) return;
       if ((await readFile(config, "utf8")) !== project)
         throw new WslError({ message: "Reopen Studio after changing the Rojo project." });
-      const next = await collect(worktree);
+      const next = await collect(worktree, roots);
       const changes = delta(previous, next);
       if (changes.length) {
         await send(Schema.Void, "sync", changes);
