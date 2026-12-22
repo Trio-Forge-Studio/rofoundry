@@ -149,6 +149,8 @@ function follow(pin: Pin, changes: ChangeDesc, placement: Placement | undefined)
   return { ...pin, from: at, to: at };
 }
 
+const heard = ({ preview }: Dictating) => !!(preview.committed + preview.tentative).trim();
+
 interface Shown {
   readonly jobs: readonly Dictating[];
   readonly pins: ReadonlyMap<DictationId, Pin>;
@@ -185,12 +187,14 @@ export const dictationPreview = StateField.define<Shown>({
     EditorView.decorations.compute([field, "doc", "selection"], (state) => {
       const { jobs, pins } = state.field(field);
       if (!jobs.length) return Decoration.none;
-      const head = state.selection.main.head;
-      // A text that cleans sits at its pin, before the cursor. A recording follows the cursor.
+      const { head, empty } = state.selection.main;
+      // A text that cleans sits at its pin, before the cursor. A recording follows the cursor,
+      // which sits after the words heard so far, and before the hint while there are none.
+      const last = empty ? jobs.findLastIndex(heard) : -1;
       const widgets = jobs
         .map((job, index) => {
           const pin = job.phase === "cleaning" ? pins.get(job.id) : undefined;
-          const side = job.phase === "cleaning" ? index - 1000 : index + 1;
+          const side = job.phase === "cleaning" || index <= last ? index - 1000 : index + 1;
           return { job, at: pin?.to ?? head, side };
         })
         .toSorted((a, b) => a.at - b.at || a.side - b.side);
@@ -477,7 +481,11 @@ export function PromptEditor({
     [dictation, draftKey],
   );
   useLayoutEffect(() => {
-    editor.current?.dispatch({ effects: showDictation.of(spoken) });
+    const view = editor.current;
+    if (!view) return;
+    // The words push the cursor along, so the composer scrolls with them as it does for typing.
+    const follows = spoken.some((job) => job.phase !== "cleaning" && heard(job));
+    view.dispatch({ effects: showDictation.of(spoken), scrollIntoView: follows });
   }, [spoken]);
   return (
     <div
