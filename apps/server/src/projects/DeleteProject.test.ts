@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assert, it } from "@effect/vitest";
@@ -26,7 +26,7 @@ const layer = ProjectStore.layer.pipe(
 /** A registered project on disk with two worktree folders. */
 const fixture = Effect.gen(function* () {
   const root = yield* Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "delete-"))),
+    Effect.promise(async () => mkdtemp(join(await realpath(tmpdir()), "delete-"))),
     (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true, maxRetries: 10 })),
   );
   const home = join(root, "data");
