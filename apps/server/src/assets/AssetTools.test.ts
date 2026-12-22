@@ -299,20 +299,25 @@ it("shares the verified preview and import flow and keeps moderation out of agen
         }),
       }),
     );
-    expect(await stage()).toMatchObject(denied);
     await search();
-    expect(await stage({ rejection: "Wrong color" })).toMatchObject({ result: { isError: false } });
-    expect(await stage({ rejection: "Replay" })).toMatchObject(denied);
+    expect(await stage()).toMatchObject(denied);
+    generate.mockRejectedValueOnce(new Error("Generator unavailable"));
+    expect(await stage({ rejection: "Wrong color" })).toMatchObject(denied);
+    const batch = ["Wrong color", "Wrong shape"].map((rejection) => stage({ rejection }));
+    for (const result of await Promise.all(batch))
+      expect(result).toMatchObject({ result: { isError: false } });
     settings.assetSourcing = "catalog";
     expect(await stage()).toMatchObject(denied);
     await search();
     approved = false;
     expect(await propose()).toMatchObject(denied);
-    expect(generate).toHaveBeenCalledTimes(1);
+    approved = true;
+    expect(await propose()).toMatchObject({ result: { isError: false } });
+    expect(generate).toHaveBeenCalledTimes(3);
   });
 });
 
-it("permits one explicit hybrid generation after a failed lookup and skips unsupported kinds", async () => {
+it("permits hybrid generation for the whole turn after a failed lookup and skips unsupported kinds", async () => {
   const { check, settings, projectId, threadId, folder, generate } = await fixture();
   settings.assetSourcing = "hybrid";
   await check(async (gateway) => {
@@ -323,7 +328,12 @@ it("permits one explicit hybrid generation after a failed lookup and skips unsup
     expect(generate).not.toHaveBeenCalled();
     const stage = (kind: string) => call(turn, "asset_generate", { kind, prompt: "Blue gem" });
     expect(await stage("icon")).toMatchObject({ result: { isError: false } });
-    expect(await stage("icon")).toMatchObject({ result: { isError: true } });
+    expect(await stage("icon")).toMatchObject({ result: { isError: false } });
+    expect(await stage("image")).toMatchObject({ result: { isError: true } });
+    const next = gateway.issue({ projectId, threadId, folder });
+    expect(await call(next, "asset_generate", { kind: "icon", prompt: "Blue gem" })).toMatchObject({
+      result: { isError: true },
+    });
     expect(await stage("thumbnail")).toMatchObject({ result: { isError: false } });
     settings.assetSourcing = "catalog";
     expect(await stage("thumbnail")).toMatchObject({ result: { isError: true } });

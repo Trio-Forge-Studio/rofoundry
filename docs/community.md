@@ -56,13 +56,13 @@ A creator submission starts as `pending`. A different account with administrator
 
 Choose **Settings > Providers > How agents get assets**. The local server enforces the choice on agent calls. Creators can still use the manual tools.
 
-| Mode             | Behavior                                                                                                                                                                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Hybrid (default) | Search first for icons, images, models and sound effects. Import a match or explain why the results do not fit when requesting generation. A search with no results or a failed lookup allows one explicit generation request. Music and thumbnails go straight to generation. |
-| Search only      | Search, preview and import community items. All agent generation is disabled, including music and thumbnails.                                                                                                                                                                  |
-| Generate only    | Generate assets directly. Agent community search, preview and import are disabled.                                                                                                                                                                                             |
+| Mode             | Behavior                                                                                                                                                                                                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hybrid (default) | Search first for icons, images, models and sound effects. Import a match or explain why the results do not fit when requesting generation. A search with no results or a failed lookup allows generation without an explanation. Music and thumbnails go straight to generation. |
+| Search only      | Search, preview and import community items. All agent generation is disabled, including music and thumbnails.                                                                                                                                                                    |
+| Generate only    | Generate assets directly. Agent community search, preview and import are disabled.                                                                                                                                                                                               |
 
-Search results are scoped to one agent turn and asset kind. An import or a hybrid generation request consumes that search. An agent must search again for the next asset of that kind.
+Search results are scoped to one agent turn and asset kind. One search lets the agent import and generate any number of assets of that kind until the turn ends. Further searches add to the results. Each match can be imported once per search, and a failed import can be retried.
 
 ### Try the local catalog
 
