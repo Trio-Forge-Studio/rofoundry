@@ -215,7 +215,7 @@ Codex registers dynamic tools when it creates a session. Older Codex sessions ca
 
 Call `orchestrator_capabilities` to discover available provider and model IDs. The server checks connected accounts and applies the desktop's enabled providers, custom IDs and hidden models. The agent receives no account details or credentials. A custom ID still needs support from the provider.
 
-Use `thread_launch` for independent work and `delegate_task` for a subagent. Both take `provider`, `model` and `task`. Each starts a new conversation in a separate Git worktree at the project repository's current commit. Include the context the recipient needs in the task. Uncommitted edits and the caller's conversation stay in the original thread.
+Use `thread_launch` for independent work and `delegate_task` for a subagent. Both take `provider`, `model` and `task`. Each starts a new conversation in a separate Git worktree at the project repository's current commit. Include the context the recipient needs in the task. A subagent starts with the permission mode of its parent's current turn, so a parent with Full access starts subagents with Full access. A thread from `thread_launch` starts Supervised. Uncommitted edits and the caller's conversation stay in the original thread.
 
 Use `thread_list` to find recipients. Call `thread_send` with `threadId` and `message`. An idle recipient starts a new turn. A busy recipient handles messages in order after its current turn. Each turn uses the recipient's own session and last saved permissions. A message to a thread with Full access can run commands and edit files without another prompt. Open a thread with a pause icon to answer its permission request.
 

@@ -202,6 +202,39 @@ it("names an agent's worktree with the desktop text model while retaining its co
     }).pipe(Effect.scoped, Effect.provide(database)),
   ));
 
+it("gives subagents their parent's current permission mode and keeps launched threads supervised", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const { threads, call, caller, connect } = yield* setup(({ prompt }) =>
+        prompt === "Parent" ? Effect.never : Effect.succeed("session"),
+      );
+      const start = (
+        tool: "delegate_task" | "thread_launch",
+        from: typeof call,
+      ): Effect.Effect<ThreadId> =>
+        from(tool, target).pipe(
+          Effect.map((response) => launched(response).result.structuredContent.threadId),
+        );
+      const mode = (threadId: ThreadId) =>
+        threads
+          .verified(threadId, projectId)
+          .pipe(Effect.map((thread) => thread.initialOptions?.mode));
+      expect(yield* mode(yield* start("delegate_task", call))).toBe("ask");
+      yield* idle(threads, caller.id);
+      for (const parentMode of ["acceptEdits", "auto", "full", "ask"] as const) {
+        const parent = yield* threads.createThread({ projectId, title: parentMode });
+        yield* threads.sendMessage({ threadId: parent.id, prompt: "Before", mode: "acceptEdits" });
+        yield* idle(threads, parent.id);
+        yield* threads.sendMessage({ threadId: parent.id, prompt: "Parent", mode: parentMode });
+        const child = yield* start("delegate_task", connect(parent));
+        expect(yield* mode(child)).toBe(parentMode);
+        const nested = yield* start("delegate_task", connect(yield* threads.verified(child)));
+        expect(yield* mode(nested)).toBe(parentMode);
+        expect(yield* mode(yield* start("thread_launch", connect(parent)))).toBe("ask");
+      }
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  ));
+
 it("queues a completion behind its parent and resumes the parent's own session once", () =>
   Effect.runPromise(
     Effect.gen(function* () {
