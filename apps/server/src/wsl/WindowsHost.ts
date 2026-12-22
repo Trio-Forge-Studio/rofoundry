@@ -15,12 +15,12 @@ import { installPlugin, studioPlugin, setOpenPanel } from "../studio/Plugin.ts";
 import { snapshot } from "../resources/Processes.ts";
 import { applyPreset } from "../resources/Workload.ts";
 import { workingSets } from "../threads/StudioHost.ts";
-import { applyFiles, mirrorProject, roots } from "./Mirror.ts";
+import { applyFiles, isFile, mirrorProject } from "./Mirror.ts";
 import type { HostRequest } from "./Channel.ts";
 import { WslError } from "./Setup.ts";
 import { openUrl } from "../account/Browser.ts";
 
-type Session = Awaited<ReturnType<typeof createStudio>>;
+type Session = Awaited<ReturnType<typeof createStudio>> & { roots: ReadonlyArray<string> };
 const failure = (message: string) => new WslError({ message });
 const blenderInput = Schema.decodeUnknownSync(Schema.Tuple([BlenderJob]), {
   onExcessProperty: "error",
@@ -86,7 +86,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
     const current = sessions.get(thread);
     if (method === "open") {
       if (current) throw failure("This thread already owns a Studio.");
-      const project = mirrorProject(args[0]);
+      const { project, roots } = mirrorProject(args[0]);
       await mkdir(worktree, { recursive: true });
       await Promise.all(
         ["package.json", "bun.lock", "bunfig.toml"].map((file) =>
@@ -99,8 +99,13 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
       );
       await writeFile(join(worktree, "default.project.json"), project);
       await rm(mirror, { recursive: true, force: true });
-      await Promise.all(roots.map((dir) => mkdir(join(mirror, dir), { recursive: true })));
-      await applyFiles(mirror, args[1]);
+      // An empty folder sends no files, but Rojo still needs it to exist.
+      await Promise.all(
+        roots
+          .filter((path) => !isFile(path))
+          .map((path) => mkdir(join(mirror, path), { recursive: true })),
+      );
+      await applyFiles(mirror, roots, args[1]);
       await promisify(execFile)("git", ["init", "--quiet"], { cwd: worktree, windowsHide: true });
       const { env } = await Effect.runPromise(prepare(desktopHome, worktree));
       const opened = await createStudio({
@@ -111,7 +116,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
         pluginSource,
         desktop: process.env.ROFOUNDRY_STUDIO_HIDDEN === "1" ? "hidden" : "user",
       });
-      sessions.set(thread, opened);
+      sessions.set(thread, { ...opened, roots });
       const { threadId, sessionId, forgePid, studio, rojo, rojoSessionId, companionVersion } =
         opened;
       return { threadId, sessionId, forgePid, studio, rojo, rojoSessionId, companionVersion };
@@ -123,7 +128,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
         sessions.delete(thread);
         return undefined;
       case "sync":
-        return applyFiles(mirror, args[0]);
+        return applyFiles(mirror, current.roots, args[0]);
       default: {
         return Reflect.apply(current[method], current, args);
       }
