@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import type { Input } from "./Generate.ts";
 import { decodePng, encodePng } from "./ImagePng.ts";
-import { localImage, openAIImage } from "./Images.ts";
+import { googleImage, openAIImage } from "./Images.ts";
 
 const prompt = "Snowy mountain lake at sunset";
 const seed = 137;
@@ -14,15 +14,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
-});
-
-it("ends a generated title at a word boundary", async () => {
-  const image = await localImage({
-    kind: "icon",
-    prompt: "A tropical island with bright turquoise waterfalls cascading into the ocean",
-    seed,
-  });
-  expect(image.name).toBe("A tropical island with bright turquoise");
 });
 
 it("decodes opaque 8-bit RGB rows with an Up filter on the second row", () => {
@@ -43,42 +34,6 @@ it("applies transparency only to matching 8-bit RGB pixels", () => {
   expect(decodePng(transparentRgb)?.pixels).toEqual(
     new Uint8Array([10, 20, 30, 0, 40, 50, 60, 255]),
   );
-});
-
-it.each([
-  ["thumbnail", 1280, 720],
-  ["icon", 512, 512],
-  ["image", 1024, 1024],
-] as const)("renders a %s and a compact PNG preview offline", async (kind, width, height) => {
-  vi.stubGlobal("fetch", fetchMock);
-  const image = await localImage({ kind, prompt, seed });
-  expect(image).toMatchObject({ mime: "image/png", name: prompt });
-  expect(image.bytes.length).toBeLessThan(32 * 1024 * 1024);
-  expect(image.preview.length).toBeLessThanOrEqual(80 * 1024);
-  expect(image.preview).toMatch(/^data:image\/png;base64,/u);
-  const png = decodePng(image.bytes);
-  const preview = decodePng(Buffer.from(image.preview.split(",")[1]!, "base64"));
-  expect(png).toMatchObject({ width, height });
-  expect(preview!.width).toBeLessThan(width);
-  expect(preview!.height).toBeLessThan(height);
-  const colors = new Set<number>();
-  const pixels = png!.pixels;
-  for (let offset = 0; offset < pixels.length; offset += 400) {
-    colors.add((pixels[offset]! << 16) | (pixels[offset + 1]! << 8) | pixels[offset + 2]!);
-  }
-  expect(colors.size).toBeGreaterThan(100);
-  expect(fetchMock).not.toHaveBeenCalled();
-});
-
-it("repeats a seed and varies art with prompt and seed", async () => {
-  const input = { kind: "thumbnail", prompt, seed } as const;
-  const original = await localImage(input);
-  const repeated = await localImage(input);
-  const otherSeed = await localImage({ ...input, seed: seed + 1 });
-  const otherPrompt = await localImage({ ...input, prompt: "Neon purple Saturn in orbit" });
-  expect(repeated.bytes.equals(original.bytes)).toBe(true);
-  expect(otherSeed.bytes.equals(original.bytes)).toBe(false);
-  expect(otherPrompt.bytes.equals(original.bytes)).toBe(false);
 });
 
 it("decodes colors and alpha from a 1-bit indexed PNG", () => {
@@ -120,35 +75,6 @@ function reference(
   };
 }
 
-it("uses the reference pixels to move the focal point and tint the art", async () => {
-  const input = { kind: "thumbnail", prompt: "Lightning badge", seed } as const;
-  const left = await localImage({ ...input, reference: reference(false, [255, 200, 80]) });
-  const right = await localImage({ ...input, reference: reference(true, [255, 200, 80]) });
-  const cool = await localImage({ ...input, reference: reference(false, [80, 200, 255]) });
-  const measure = (bytes: Buffer) => {
-    const { width, height, pixels } = decodePng(bytes)!;
-    let total = 0;
-    let position = 0;
-    let warmth = 0;
-    for (let y = 0; y < height; y += 4) {
-      for (let x = 0; x < width; x += 4) {
-        const index = (y * width + x) * 4;
-        const red = pixels[index]!;
-        const green = pixels[index + 1]!;
-        const blue = pixels[index + 2]!;
-        const weight = ((red + green + blue) / (3 * 255)) ** 5;
-        position += (x / width) * weight;
-        warmth += (red - blue) * weight;
-        total += weight;
-      }
-    }
-    return { position: position / total, warmth: warmth / total };
-  };
-  const first = measure(left.bytes);
-  expect(measure(right.bytes).position - first.position).toBeGreaterThan(0.1);
-  expect(first.warmth - measure(cool.bytes).warmth).toBeGreaterThan(10);
-});
-
 it("preserves the transparent sample when scaling 2-bit grayscale to RGBA", () => {
   const gray = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABAgAAAACW50iwAAAAAnRSTlMAApidrBQAAAAKSURBVHicY5AGAAAdAByO9PUhAAAAAElFTkSuQmCC",
@@ -167,27 +93,26 @@ it("scales 16-bit grayscale and alpha independently", () => {
   expect(decodePng(gray)?.pixels).toEqual(new Uint8Array([0, 0, 0, 255, 128, 128, 128, 64]));
 });
 
-it("rejects malformed or non-image references and unsupported output kinds", async () => {
+it("rejects malformed or non-image references and unsupported output kinds before a request", async () => {
+  vi.stubGlobal("fetch", fetchMock);
   const valid = reference(false, [255, 200, 80]);
   const corrupt = Buffer.from(valid.bytes);
   corrupt[45] = corrupt[45]! ^ 1;
   const input = { kind: "icon", prompt, seed } as const;
-  await expect(
-    localImage({ ...input, reference: { ...valid, bytes: corrupt } }),
-  ).rejects.toMatchObject({ reason: "Choose a valid PNG image as the reference." });
-  await expect(
-    localImage({ ...input, reference: { ...valid, mime: "audio/wav" } }),
-  ).rejects.toMatchObject({ reason: "Choose a valid PNG image as the reference." });
-  await expect(localImage({ ...input, kind: "sound" })).rejects.toMatchObject({
-    reason: "Choose image, icon or thumbnail for image generation.",
-  });
-});
-
-it("returns a cancellation error when interrupted before local encoding", async () => {
-  const controller = new AbortController();
-  const rendering = localImage({ kind: "thumbnail", prompt, seed }, controller.signal);
-  controller.abort(new Error("private cancellation details"));
-  await expect(rendering).rejects.toMatchObject({ reason: "Image generation was cancelled." });
+  await Promise.all(
+    [openAIImage, googleImage].map(async (generate) => {
+      await expect(
+        generate("fixture-key", { ...input, reference: { ...valid, bytes: corrupt } }),
+      ).rejects.toMatchObject({ reason: "Choose a valid PNG image as the reference." });
+      await expect(
+        generate("fixture-key", { ...input, reference: { ...valid, mime: "audio/wav" } }),
+      ).rejects.toMatchObject({ reason: "Choose a valid PNG image as the reference." });
+      await expect(generate("fixture-key", { ...input, kind: "sound" })).rejects.toMatchObject({
+        reason: "Choose image, icon or thumbnail for image generation.",
+      });
+    }),
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 function providerResponse(width: number, height: number) {
@@ -276,4 +201,86 @@ it("propagates cancellation to the provider request and sanitizes its reason", a
   controller.abort(new Error("private cancellation details"));
   expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   await expect(response).rejects.toMatchObject({ reason: "Image generation was cancelled." });
+});
+
+it("ends a generated title at a word boundary", async () => {
+  providerResponse(1024, 1024);
+  const image = await openAIImage("fixture-key", {
+    kind: "icon",
+    prompt: "A tropical island with bright turquoise waterfalls cascading into the ocean",
+    seed,
+  });
+  expect(image.name).toBe("A tropical island with bright turquoise");
+});
+
+function googleReply(reply: unknown, status = 200) {
+  fetchMock.mockResolvedValue(Response.json(reply, { status }));
+  vi.stubGlobal("fetch", fetchMock);
+}
+
+it("asks Nano Banana for a PNG with the reference, skips its drafts and crops to 16:9", async () => {
+  const png = encodePng({
+    width: 1376,
+    height: 768,
+    pixels: new Uint8Array(1376 * 768 * 4).fill(255),
+  });
+  const inlineData = { mimeType: "image/png", data: png.toString("base64") };
+  googleReply({
+    candidates: [
+      {
+        finishReason: "STOP",
+        content: {
+          parts: [
+            { thought: true, inlineData: { mimeType: "image/png", data: "ZHJhZnQ=" } },
+            { text: "Here it is" },
+            { inlineData },
+          ],
+        },
+      },
+    ],
+  });
+  const asset = reference(false, [255, 200, 80]);
+  const image = await googleImage("fixture-key", {
+    kind: "thumbnail",
+    prompt,
+    seed,
+    reference: asset,
+  });
+  const [url, options] = fetchMock.mock.calls[0]!;
+  expect(url).toBe(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent",
+  );
+  expect(options?.headers).toMatchObject({ "x-goog-api-key": "fixture-key" });
+  const body = options?.body;
+  assert(typeof body === "string");
+  expect(JSON.parse(body)).toMatchObject({
+    contents: [
+      {
+        parts: [
+          { text: expect.stringContaining(prompt) },
+          { inlineData: { mimeType: "image/png", data: asset.bytes.toString("base64") } },
+        ],
+      },
+    ],
+    generationConfig: {
+      imageConfig: { aspectRatio: "16:9" },
+      responseFormat: { image: { mimeType: "IMAGE_PNG" } },
+    },
+  });
+  expect(image.model).toBe("gemini-nano-banana-3");
+  expect(decodePng(image.bytes)).toMatchObject({ width: 1360, height: 765 });
+});
+
+it.each([
+  [{ promptFeedback: { blockReason: "SAFETY" } }, 200, "Google returned no image (SAFETY)"],
+  [{ candidates: [{ finishReason: "NO_IMAGE" }] }, 200, "Google returned no image (NO_IMAGE)"],
+  [{ candidates: [{ finishReason: "STOP" }] }, 200, "did not return valid PNG"],
+  [{ error: { message: "API key not valid. Private detail" } }, 400, "rejected the API key"],
+  [{ error: { message: "Private detail" } }, 400, "failed (HTTP 400)"],
+  [{ error: { message: "Private detail" } }, 429, "quota limit"],
+])("explains the Google reply %j with status %i", async (reply, status, reason) => {
+  googleReply(reply, status);
+  const result = googleImage("fixture-key", { kind: "icon", prompt, seed });
+  await expect(result).rejects.toMatchObject({ reason: expect.stringContaining(reason) });
+  await expect(result).rejects.not.toThrow(/Private detail/);
 });

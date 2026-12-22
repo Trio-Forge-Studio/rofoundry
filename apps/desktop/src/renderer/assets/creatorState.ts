@@ -18,10 +18,10 @@ export type CreatorStart = { nonce: number; kind: AssetKind; asset?: Asset };
 export const batchSizes = [1, 2, 4, 8] as const;
 export const maxKept = 64;
 export const generators = {
-  thumbnail: ["local", "chatgpt", "openai"],
-  icon: ["local", "chatgpt", "openai"],
-  image: ["local", "chatgpt", "openai"],
-  model: ["blender"],
+  thumbnail: ["chatgpt", "openai", "google"],
+  icon: ["chatgpt", "openai", "google"],
+  image: ["chatgpt", "openai", "google"],
+  model: ["agent"],
   sound: ["elevenlabs"],
   music: ["elevenlabs"],
 } as const satisfies Record<AssetKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
@@ -66,11 +66,7 @@ export const creatorState = Atom.family((_id: ProjectId) =>
 
 export function canReference(kind: AssetKind, generator: AssetGenerator) {
   if (kind === "model" || kind === "sound" || kind === "music") return false;
-  return generator === "local" || generator === "chatgpt" || generator === "openai";
-}
-
-export function online(generator: AssetGenerator) {
-  return generator !== "local" && generator !== "blender";
+  return generator === "chatgpt" || generator === "openai" || generator === "google";
 }
 
 export async function generateBatch(
@@ -79,13 +75,9 @@ export async function generateBatch(
 ) {
   const results: AssetSample[] = [];
   try {
-    if (online(request.generator)) {
-      await Array.fromAsync({ length: request.count }, async () => {
-        results.push(...(await generate({ ...request, count: 1 })));
-      });
-    } else {
-      results.push(...(await generate(request)));
-    }
+    await Array.fromAsync({ length: request.count }, async () => {
+      results.push(...(await generate({ ...request, count: 1 })));
+    });
     return { results, error: results.length ? "" : registry.get(messagesAtom).assets.noVariations };
   } catch (cause) {
     const reason =
@@ -112,8 +104,8 @@ export function sessionFor(state: Creation, key = sessionKey(state)): CreationSe
     state.sessions[key] ?? {
       prompt: source?.prompt ?? "",
       generator,
-      count: kind === "model" || online(generator) ? 1 : 4,
-      reference: source && generator === "local" && canReference(kind, generator) ? source : null,
+      count: 1,
+      reference: null,
       batches: [],
       selected: source?.id ?? null,
       kept: [],
@@ -149,11 +141,9 @@ export function makeRequest(
   model?: TextModel,
 ): AssetRequest {
   const selection =
-    kind !== "model"
-      ? { kind, generator: session.generator }
-      : model
-        ? { kind, generator: "agent" as const, model }
-        : { kind, generator: "blender" as const };
+    kind === "model" || session.generator === "agent"
+      ? { kind: "model" as const, generator: "agent" as const, ...(model && { model }) }
+      : { kind, generator: session.generator };
   return {
     ...selection,
     prompt: session.prompt.trim(),

@@ -12,6 +12,10 @@ import {
   type AssetDirectory,
 } from "./WorktreeAssetFiles.ts";
 
+/** Tells an agent that it can have another model write the file. A child has its own worktree. */
+export const anyModel = (tool: string) =>
+  `Write the file yourself, or have any model from orchestrator_capabilities write it with delegate_task. A child agent works in its own worktree, so ask it to check its file with ${tool} and to reply with the complete JSON. Then write that JSON to the same path here and run ${tool} yourself.`;
+
 const maxBytes = 256 * 1024;
 const maxFiles = 32;
 const maxEntries = 1024;

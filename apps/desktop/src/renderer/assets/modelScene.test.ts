@@ -75,11 +75,14 @@ it("reads the embedded geometry in a binary glTF asset", async () => {
   expect(frameModel(model, "meshy").triangles).toBe(1);
 });
 
-it("restores Blender's linear FBX colors just once for shared materials", () => {
-  const basalt = new Color("#3e5061");
-  const material = new MeshPhongMaterial({ color: basalt.clone().convertSRGBToLinear() });
-  const group = new Group();
-  group.add(new Mesh(new BoxGeometry(), material), new Mesh(new BoxGeometry(), material));
-  frameModel(group, "blender");
-  expect(material.color.getHexString()).toBe("3e5061");
-});
+it.each(["agent", "blender"] as const)(
+  "restores the linear FBX colors of a %s model just once for shared materials",
+  (generator) => {
+    const basalt = new Color("#3e5061");
+    const material = new MeshPhongMaterial({ color: basalt.clone().convertSRGBToLinear() });
+    const group = new Group();
+    group.add(new Mesh(new BoxGeometry(), material), new Mesh(new BoxGeometry(), material));
+    frameModel(group, generator);
+    expect(material.color.getHexString()).toBe("3e5061");
+  },
+);

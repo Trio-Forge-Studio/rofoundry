@@ -11,6 +11,8 @@ export interface Input {
   };
   /** The script behind the 3D model that this one revises. */
   readonly previous?: string;
+  /** The script that the thread's own agent wrote for a 3D model. */
+  readonly script?: string;
 }
 export interface Output {
   readonly bytes: Buffer;

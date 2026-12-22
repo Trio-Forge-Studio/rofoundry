@@ -5,6 +5,7 @@ import {
   AssetRef,
   AssetRevision,
   CommunityKind,
+  ImageGenerator,
   isWorktreeKind,
   CommunityQuery,
   type AssetSourcing,
@@ -19,6 +20,7 @@ import type { Tool, ToolResult, Workspace } from "../mcp/Gateway.ts";
 import { problem } from "../threads/Conversation.ts";
 import type { make } from "./Library.ts";
 import { inspectionViews } from "./BlenderProp.ts";
+import { BlenderScript, scriptGuide } from "./Script.ts";
 import { ReferenceQuery } from "@rofoundry/contracts/cloud";
 import type * as Account from "../account/Account.ts";
 
@@ -76,6 +78,40 @@ function metadata(asset: Asset, revision: AssetRevision) {
     },
   };
 }
+
+type Store = ReturnType<ReturnType<typeof make>["forProject"]>;
+type Request = Parameters<Store["generate"]>[0];
+
+/** Uses the requested generator, then the one behind `prior`, then the first connected one. */
+const generateImage = Effect.fnUntraced(function* (
+  store: Store,
+  request: Pick<Request, "kind" | "prompt">,
+  threadId: ThreadId,
+  requested: ImageGenerator | undefined,
+  prior: AssetRevision | undefined,
+) {
+  const connected = yield* store.imageGenerators;
+  const [first] = connected;
+  if (!first)
+    return yield* problem(
+      "No image generator is connected. Ask the creator to sign in to Codex with ChatGPT in Settings → Providers → Codex, or to add an OpenAI or Google Gemini API key in Settings → Connectors.",
+    );
+  if (requested && !connected.includes(requested))
+    return yield* problem(
+      `The ${requested} generator is not connected. Connected: ${connected.join(", ")}.`,
+    );
+  const generator = requested ?? connected.find((item) => item === prior?.generator) ?? first;
+  const others = connected.filter((item) => item !== generator);
+  return yield* store
+    .generate({ ...request, count: 1, generator }, threadId)
+    .pipe(
+      Effect.mapError((error) =>
+        others.length
+          ? problem(`${error.reason} Other connected generators: ${others.join(", ")}.`)
+          : error,
+      ),
+    );
+});
 
 // The matches of each kind searched this turn that are not imported yet.
 type Searches = Map<string, Set<string>>;
@@ -263,23 +299,61 @@ export function assetTools(
         }),
     ),
     tool(
+      "asset_script",
+      "Learn how to write the Blender script for a 3D model yourself. Pass an asset ID to also get the stored script of that model, so you can edit it.",
+      {
+        assetId: Schema.optionalKey(AssetId),
+        version: Schema.optionalKey(AssetRef.fields.version),
+      },
+      (store, { assetId, version }) =>
+        Effect.gen(function* () {
+          if (!assetId) return { structuredContent: { instructions: scriptGuide } };
+          const asset = (yield* store.list).find((item) => item.id === assetId);
+          const revision = version
+            ? asset?.revisions.find((item) => item.version === version)
+            : asset?.revisions[0];
+          if (revision?.kind !== "model")
+            return yield* problem("Choose a 3D model and version from asset_list.");
+          const script = yield* store.readScript(revision.id);
+          return {
+            structuredContent: {
+              instructions: scriptGuide,
+              assetId,
+              version: revision.version,
+              script: script ?? null,
+            },
+          };
+        }),
+    ),
+    tool(
       "asset_generate",
-      "Stage one asset for review. In hybrid mode search community assets of that kind once per turn first and explain why any matches do not fit in rejection. Only kind=model accepts model {provider, model, effort?} to write a Blender script. Omit it for the default 3D model or offline Blender presets if unset. Images use local presets. Sound and music require a saved ElevenLabs key. To act on feedback, pass revises with the asset ID and a complete new prompt, which adds a version. A model written by a script keeps that script when you revise it, so say what to fix and what to keep. Look at each 3D model with asset_inspect and revise what looks wrong before you end your turn. The creator decides in Assets. Their decision arrives as a message in this thread, with the Roblox ID once accepted, so end your turn instead of waiting for it. A model ID is a Model asset, not a MeshId: load it on the server with InsertService.LoadAsset.",
+      "Stage one asset for review. In hybrid mode search community assets of that kind once per turn first and explain why any matches do not fit in rejection. A 3D model comes from a Blender script. Write it yourself and pass it as script after reading asset_script, or pass model {provider, model, effort?} to have any model from orchestrator_capabilities write it. Omit both to use the creator's default 3D model. Thumbnails, icons and images come from a real image model, so describe the subject, style, colors and background in full. Omit generator to use the best connected one: chatgpt (ChatGPT plan), openai (GPT Image API key) or google (Nano Banana API key). If it fails, for example at a plan limit, call again with another connected generator from the error. Never draw a placeholder instead. Sound and music require a saved ElevenLabs key. To act on feedback, pass revises with the asset ID and a complete new prompt, which adds a version. A model that revises a 3D asset edits its stored script, so say what to fix and what to keep. Look at each 3D model with asset_inspect and revise what looks wrong before you end your turn. The creator decides in Assets. Their decision arrives as a message in this thread, with the Roblox ID once accepted, so end your turn instead of waiting for it. A model ID is a Model asset, not a MeshId: load it on the server with InsertService.LoadAsset.",
       {
         kind: AssetKind,
         prompt: AssetPrompt,
         model: Schema.optionalKey(TextModel),
+        script: Schema.optionalKey(BlenderScript),
+        generator: Schema.optionalKey(ImageGenerator),
         rejection: Schema.optionalKey(AssetPrompt),
         revises: Schema.optionalKey(AssetId),
       },
-      (store, { kind, prompt, model, rejection, revises }, threadId, searches) =>
+      (store, { kind, prompt, model, script, generator, rejection, revises }, threadId, searches) =>
         Effect.gen(function* () {
           const prior = revises
             ? (yield* store.list).find((asset) => asset.id === revises)
             : undefined;
           if (revises && prior?.kind !== kind)
             return yield* problem("Choose an asset of the same kind from asset_list to revise.");
-          if (model && kind !== "model") return yield* problem("Only 3D assets accept a model.");
+          if ((model || script) && kind !== "model")
+            return yield* problem("Only 3D assets accept a model or a script.");
+          if (model && script) return yield* problem("Pass either a model or your own script.");
+          if (kind === "model" && !model && !script && !library.scriptModel)
+            return yield* problem(
+              "The creator set no default 3D model. Write the Blender script yourself after reading asset_script, or pass model with a provider and model from orchestrator_capabilities.",
+            );
+          const image = kind === "image" || kind === "icon" || kind === "thumbnail";
+          if (generator && !image)
+            return yield* problem("Only thumbnails, icons and images accept a generator.");
           if (settings.assetSourcing === "catalog")
             return yield* problem(
               "Search only is enabled. Use community_search and community_import.",
@@ -295,23 +369,21 @@ export function assetTools(
                 "Import a match or provide a rejection explaining why none fit.",
               );
           }
-          const [sample] = yield* store.generate(
-            kind === "model" && (model || library.scriptModel)
-              ? { kind, prompt, count: 1, generator: "agent", ...(model && { model }) }
-              : {
-                  kind,
-                  prompt,
-                  count: 1,
-                  generator:
-                    kind === "model"
-                      ? "blender"
-                      : kind === "sound" || kind === "music"
-                        ? "elevenlabs"
-                        : "local",
-                },
-            threadId,
-            prior?.revisions[0].id,
-          );
+          const [sample] = image
+            ? yield* generateImage(
+                store,
+                { kind, prompt },
+                threadId,
+                generator,
+                prior?.revisions[0],
+              )
+            : yield* store.generate(
+                kind === "model"
+                  ? { kind, prompt, count: 1, generator: "agent", ...(model && { model }) }
+                  : { kind, prompt, count: 1, generator: "elevenlabs" },
+                threadId,
+                { revises: prior?.revisions[0].id, written: script },
+              );
           if (!sample) return yield* problem("No asset was generated.");
           const [asset] = yield* store.save([
             prior

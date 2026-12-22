@@ -46,7 +46,7 @@ export const settings = {
   textModel: "Modèle de texte",
   textHint: "Nomme les discussions et les arbres de travail.",
   scriptModel: "Modèle 3D",
-  scriptHint: "Laissez vide pour utiliser les préréglages hors ligne de Blender.",
+  scriptHint: "Par défaut pour les ressources 3D.",
   assetSourcing: "Comment les agents obtiennent les ressources",
   sourcingOptions: {
     catalog: "Recherche uniquement",

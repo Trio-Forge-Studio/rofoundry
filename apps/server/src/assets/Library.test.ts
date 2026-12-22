@@ -20,7 +20,7 @@ import { uploadRobloxAsset } from "./RobloxAssets.ts";
 import { validateCommunityFile } from "./CommunityFile.ts";
 
 const run = Effect.runPromise;
-const request = { kind: "icon", generator: "local", prompt: "Rising tide", count: 1 } as const;
+const request = { kind: "icon", generator: "openai", prompt: "Rising tide", count: 1 } as const;
 async function setup() {
   const home = await mkdtemp(join(tmpdir(), "rofoundry-assets-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
@@ -33,6 +33,7 @@ async function setup() {
       upload,
       contribute,
       inspect: () => Promise.reject(new Error("unused")),
+      keyedImageGenerators: () => Promise.reject(new Error("unused")),
       generate: async (_generator, input) => ({
         bytes: Buffer.from(String(input.seed)),
         name: "Tide",
@@ -218,6 +219,24 @@ it("contributes only newly accepted, eligible files when sharing is enabled", as
   );
 });
 
+it.each(["local", "blender"] as const)(
+  "keeps saved %s presets readable, out of the community and out of new requests",
+  async (generator) => {
+    const { draft, scope, restart, projectId, propose, contribute } = await setup();
+    const asset = await draft();
+    const preset: Asset = {
+      ...asset,
+      revisions: [{ ...asset.revisions[0], generator }],
+    };
+    await writeFile(join(scope, "catalog.json"), JSON.stringify([preset]));
+    const store = restart().forProject(projectId);
+    expect(await run(store.list)).toEqual([preset]);
+    await run(store.accept(propose(preset), true));
+    expect(contribute).not.toHaveBeenCalled();
+    expect(Schema.is(AssetRequest)({ ...request, generator })).toBe(false);
+  },
+);
+
 it("loads a catalog with a saved Meshy model after restart", async () => {
   const { draft, scope, restart, projectId } = await setup();
   const asset = await draft();
@@ -240,7 +259,7 @@ it("only accepts model selections on agent 3D requests", () => {
   expect(decode({ ...agent, model }).model).toEqual(model);
   for (const invalid of [
     { ...request, model },
-    { ...agent, generator: "blender", model },
+    { ...agent, generator: "openai", model },
     { ...agent, kind: "icon" },
   ])
     expect(() => decode(invalid)).toThrow(Schema.SchemaError);
@@ -256,7 +275,7 @@ it("asks for a 3D model when an agent request has no choice or default", async (
 
 it("rejects new Meshy model requests", () => {
   const model = { ...request, kind: "model" };
-  expect(Schema.is(AssetRequest)({ ...model, generator: "blender" })).toBe(true);
+  expect(Schema.is(AssetRequest)({ ...model, generator: "agent" })).toBe(true);
   expect(Schema.is(AssetRequest)({ ...model, generator: "meshy" })).toBe(false);
 });
 
@@ -399,6 +418,7 @@ it("stops a generation and never writes to the folder of a deleted project again
     catalog: agentCatalog(),
     upload: vi.fn(),
     inspect: vi.fn(),
+    keyedImageGenerators: vi.fn(),
     generate: (_generator, _input, signal) => {
       started.resolve(signal);
       return new Promise(() => {});

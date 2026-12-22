@@ -45,7 +45,7 @@ export const settings = {
   textModel: "Text model",
   textHint: "Names threads and worktrees.",
   scriptModel: "3D model",
-  scriptHint: "Leave unset to use offline Blender presets.",
+  scriptHint: "Default for 3D assets.",
   assetSourcing: "How agents get assets",
   sourcingOptions: { catalog: "Search only", hybrid: "Hybrid", generate: "Generate only" },
   sourcingHints: {

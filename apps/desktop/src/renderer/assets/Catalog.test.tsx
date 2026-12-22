@@ -38,7 +38,7 @@ function revision(values: Partial<AssetRevision> = {}): AssetRevision {
     kind: "icon",
     name: "Jade gem",
     prompt: "Green gem",
-    generator: "local",
+    generator: "openai",
     model: "Gem preset",
     seed: 1,
     mime: "image/png",

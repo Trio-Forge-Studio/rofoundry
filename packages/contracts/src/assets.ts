@@ -5,7 +5,9 @@ import { NativeVfx, rbxmMime } from "./rbxm.ts";
 
 export const AssetKind = Schema.Literals(["thumbnail", "icon", "image", "model", "sound", "music"]);
 export type AssetKind = typeof AssetKind.Type;
-const generators = ["local", "chatgpt", "openai", "blender", "elevenlabs"] as const;
+export const ImageGenerator = Schema.Literals(["chatgpt", "openai", "google"]);
+export type ImageGenerator = typeof ImageGenerator.Type;
+const generators = [...ImageGenerator.literals, "elevenlabs"] as const;
 export const AssetGenerator = Schema.Literals([...generators, "agent"]);
 export type AssetGenerator = typeof AssetGenerator.Type;
 export const vfxMime = "application/vnd.rofoundry.vfx+json";
@@ -67,7 +69,11 @@ export const AssetSample = Schema.Struct({
   kind: AssetKind,
   name: AssetName,
   prompt: AssetPrompt,
-  generator: Schema.Union([AssetGenerator, Schema.Literals(["meshy", "community", "import"])]),
+  // Saved assets can still come from "local", "blender" and "meshy", which no longer generate.
+  generator: Schema.Union([
+    AssetGenerator,
+    Schema.Literals(["local", "blender", "meshy", "community", "import"]),
+  ]),
   communityId: Schema.optionalKey(AssetId),
   nativeVfx: Schema.optionalKey(NativeVfx),
   sourceUrl: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
@@ -97,6 +103,8 @@ export function canContribute(revision: AssetRevision) {
     revision.generator !== "import" &&
     revision.generator !== "community" &&
     revision.generator !== "meshy" &&
+    revision.generator !== "local" &&
+    revision.generator !== "blender" &&
     (revision.kind === "icon" ||
       revision.kind === "image" ||
       revision.kind === "model" ||

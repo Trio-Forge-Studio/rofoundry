@@ -20,8 +20,14 @@ vi.mock(import("./Channel.ts"), async (original) => ({
 }));
 vi.mock("../assets/Models.ts", () => ({ blenderModel: vi.fn(), inspectModel: vi.fn() }));
 
-const request = { type: "preset", prompt: "teal crystals", seed: 7 };
-const input = { ...request, kind: "model", projectId: ProjectId.make(randomUUID()) } as const;
+const request = { script: "import bpy", seed: 7 };
+const base = {
+  kind: "model",
+  prompt: "teal crystals",
+  seed: 7,
+  projectId: ProjectId.make(randomUUID()),
+} as const;
+const input = { ...base, script: request.script };
 const output = {
   bytes: Buffer.from([0, 128, 255]),
   mime: "model/fbx",
@@ -30,7 +36,7 @@ const output = {
   preview: "data:image/png;base64,AA==",
 } as const;
 
-it("accepts only validated preset and script jobs for a Windows render without a Studio session", async () => {
+it("accepts only validated script jobs for a Windows render without a Studio session", async () => {
   const home = await mkdtemp(join(tmpdir(), "rofoundry-host-"));
   try {
     const windows = await windowsHost(home, home, home);
@@ -45,41 +51,44 @@ it("accepts only validated preset and script jobs for a Windows render without a
       );
     await expect(render({ ...request, seed: "7" })).rejects.toThrow(Schema.SchemaError);
     await expect(render({ ...request, path: "other.py" })).rejects.toThrow(Schema.SchemaError);
-    const script = { type: "script", script: "import bpy", seed: 5 };
     await Promise.all(
       [
-        { ...script, seed: 0 },
-        { ...script, script: "a".repeat(65537) },
-        { ...script, prompt: "bad" },
-        { ...request, script: "bad" },
+        { ...request, seed: 0 },
+        { ...request, script: "a".repeat(65537) },
+        { ...request, prompt: "bad" },
+        { seed: 7 },
       ].map((bad) => expect(render(bad)).rejects.toThrow(Schema.SchemaError)),
     );
-    vi.mocked(blenderModel).mockResolvedValueOnce(output).mockResolvedValueOnce(output);
-    await expect(render(script)).resolves.toEqual({ ...output, bytes: "AID/" });
-    expect(blenderModel).toHaveBeenCalledWith(script, expect.any(AbortSignal));
+    vi.mocked(blenderModel).mockResolvedValueOnce(output);
     await expect(render(request)).resolves.toEqual({ ...output, bytes: "AID/" });
+    expect(blenderModel).toHaveBeenCalledWith(request, expect.any(AbortSignal));
   } finally {
     await rm(home, { recursive: true, force: true });
   }
 });
 
-it("sends only the preset job and recovers the binary model", async () => {
+it("sends only the agent's script and recovers the binary model", async () => {
   vi.mocked(host).mockImplementationOnce(async (schema, method, args) => {
     expect(method).toBe("blender");
     expect(args).toEqual([request]);
     return Schema.decodeSync(schema)({ ...output, bytes: "AID/" });
   });
-  await expect(generate("blender", input, new AbortController().signal)).resolves.toEqual(output);
+  await expect(generate("agent", input, new AbortController().signal)).resolves.toEqual({
+    ...output,
+    name: input.prompt,
+    model: "Blender · thread agent",
+    script: request.script,
+  });
 });
 
 it("keeps cancelled requests and unsupported references off the Windows channel", async () => {
   vi.mocked(host).mockClear();
-  await expect(generate("blender", input, AbortSignal.abort())).rejects.toThrow(
+  await expect(generate("agent", input, AbortSignal.abort())).rejects.toThrow(
     "Blender was cancelled.",
   );
-  const reference = { ...request, bytes: output.bytes, mime: output.mime };
+  const reference = { ...base, bytes: output.bytes, mime: output.mime };
   await expect(
-    generate("blender", { ...input, reference }, new AbortController().signal),
+    generate("agent", { ...input, reference }, new AbortController().signal),
   ).rejects.toThrow("Blender model generation requires a text prompt alone.");
   expect(host).not.toHaveBeenCalled();
 });
@@ -87,7 +96,7 @@ it("keeps cancelled requests and unsupported references off the Windows channel"
 it("preserves the Windows installation advice as a thread error", async () => {
   const message = "Install Blender 5.3 and add blender to PATH.";
   vi.mocked(host).mockRejectedValueOnce(new WslError({ message }));
-  await expect(generate("blender", input, new AbortController().signal)).rejects.toEqual(
+  await expect(generate("agent", input, new AbortController().signal)).rejects.toEqual(
     new ThreadError({ reason: message }),
   );
 });
@@ -95,7 +104,7 @@ it("preserves the Windows installation advice as a thread error", async () => {
 it("discards a Windows render if the caller cancelled while waiting", async () => {
   const controller = new AbortController();
   vi.mocked(host).mockResolvedValueOnce({ ...output, bytes: "AID/" });
-  const result = generate("blender", input, controller.signal);
+  const result = generate("agent", input, controller.signal);
   controller.abort();
   await expect(result).rejects.toThrow("Blender was cancelled.");
 });
@@ -134,7 +143,7 @@ it("sends a stored model to Windows for inspection and accepts nothing else", as
 });
 
 const choice = { provider: "codex", model: "custom", effort: "high" } as const;
-const requestAI = { ...input, agent: { cwd: "home", model: choice } };
+const requestAI = { ...base, agent: { cwd: "home", model: choice } };
 
 it("repairs once on Linux and sends only the script job to Windows", async () => {
   const write = vi
@@ -156,9 +165,7 @@ it("repairs once on Linux and sends only the script job to Windows", async () =>
       previous: "bad",
       error: "Blender script: SyntaxError",
     });
-    expect(vi.mocked(host).mock.calls.at(-1)?.[2]).toEqual([
-      { type: "script", script: "import bpy", seed: 7 },
-    ]);
+    expect(vi.mocked(host).mock.calls.at(-1)?.[2]).toEqual([{ script: "import bpy", seed: 7 }]);
   } finally {
     write.mockRestore();
   }
@@ -176,10 +183,10 @@ it("edits the previous script for a revision and keeps it through a repair", asy
       script: "import bpy",
     });
     const inputs = write.mock.calls.map(([, { input: text }]) => JSON.parse(text));
-    const base = { prompt: input.prompt, seed: 7, previous: "import math" };
+    const revised = { prompt: input.prompt, seed: 7, previous: "import math" };
     expect(inputs).toEqual([
-      base,
-      { ...base, error: expect.stringContaining("Expected one Python script") },
+      revised,
+      { ...revised, error: expect.stringContaining("Expected one Python script") },
     ]);
   } finally {
     write.mockRestore();

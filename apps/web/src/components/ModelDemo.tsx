@@ -260,7 +260,7 @@ export function ModelDemo({ className }: { className?: string }) {
           <div className="creator-prompttools">
             <div className="creator-grow" />
             <span className="creator-button creator-select">
-              {t.blenderPresets} <ChevronDown size={14} />
+              Opus 5.5 <ChevronDown size={14} />
             </span>
             <span className="creator-button creator-select">
               {t.results(1)} <ChevronDown size={14} />

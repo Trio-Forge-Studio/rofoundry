@@ -15,9 +15,8 @@ from mathutils import Vector
 if "%d.%d" % bpy.app.version[:2] != "${blenderVersion}":
     os._exit(78)
 
-preset, color, seed = sys.argv[sys.argv.index("--") + 1:]
+seed = sys.argv[sys.argv.index("--") + 1]
 output = os.path.dirname(os.path.abspath(__file__))
-rng = random.Random(int(seed))
 with open(os.path.join(output, "version.txt"), "w", encoding="utf-8") as file:
     file.write("%d.%d.%d" % bpy.app.version)
 bpy.ops.object.select_all(action="SELECT")
@@ -56,167 +55,6 @@ def box(name, pos, size, mat, bevel=0.035):
 
 
 `;
-const presets = String.raw`
-palette = {
-    "amber": ("dc984d", "a76135", "facb70"),
-    "green": ("4d9870", "29644d", "a6ca71"),
-    "blue": ("6b93c4", "465a98", "abd6dd"),
-    "teal": ("47aba7", "29717c", "a7e4ca"),
-    "red": ("cf6249", "8f403b", "ffaa7e"),
-    "purple": ("a57bb8", "654c8b", "e1addf"),
-    "gray": ("8b91a1", "5a6475", "c4cbd2"),
-}
-defaults = {
-    "crate": ("amber",),
-    "barrel": ("amber", "red"),
-    "pine": ("green", "teal"),
-    "mushroom": ("red", "amber", "purple"),
-    "crystal": ("teal", "blue", "purple"),
-    "rock": ("gray", "gray", "purple"),
-}
-base_color, shade_color, accent_color = palette[color or rng.choice(defaults[preset])]
-base = material("Main", base_color)
-shade = material("Shade", shade_color)
-accent = material("Accent", accent_color)
-wood = material("Dark wood", "674638")
-steel = material("Forged metal", "44586a", 0.42)
-brass = material("Hardware", "cfab68", 0.48)
-ivory = material("Ivory", "efd1a5")
-
-
-def cone(name, pos, bottom, top, depth, sides, mat):
-    bpy.ops.mesh.primitive_cone_add(
-        vertices=sides, radius1=bottom, radius2=top, depth=depth, location=pos)
-    return finish(name, mat)
-
-
-def stone(name, pos, size, mat, grounded=False):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=1, location=pos)
-    obj = finish(name, mat)
-    obj.scale = size
-    obj.rotation_euler.z = rng.uniform(0, math.tau)
-    if grounded:
-        for vertex in obj.data.vertices:
-            vertex.co.z = max(vertex.co.z, -pos[2] / size[2])
-
-
-def band(name, rings, sides, mat, face_mat=None):
-    verts = [(r * math.cos(i * math.tau / sides), r * math.sin(i * math.tau / sides), z)
-             for z, r in rings for i in range(sides)]
-    faces = [tuple(reversed(range(sides)))]
-    for row in range(len(rings) - 1):
-        for i in range(sides):
-            j = (i + 1) % sides
-            faces.append((row * sides + i, row * sides + j,
-                          (row + 1) * sides + j, (row + 1) * sides + i))
-    faces.append(tuple(range(len(verts) - sides, len(verts))))
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(verts, [], faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    mesh.materials.append(mat)
-    if face_mat is not None:
-        mesh.materials.append(face_mat)
-        for polygon in list(mesh.polygons)[1:-1]:
-            polygon.material_index = int((polygon.index - 1) % sides % 3 == 0)
-    return obj
-
-
-def crate():
-    width = rng.uniform(1.48, 1.83)
-    box("Inner case", (0, 0, 0.72), (width - 0.07, 1.34, 1.41), shade)
-    for z in (0.25, 0.72, 1.19):
-        plank = rng.choice((base, base, accent))
-        for side in (-1, 1):
-            box("Face plank", (0, side * 0.70, z), (width, 0.12, 0.45), plank)
-            box("Side plank", (side * width / 2, 0, z), (0.12, 1.40, 0.45), plank)
-    for z in (0.12, 1.33):
-        box("Crate frame", (0, 0, z), (width + 0.2, 1.62, 0.24), wood)
-    for x in (-width * 0.31, width * 0.31):
-        box("Front brace", (x, -0.78, 0.72), (0.17, 0.13, 1.42), shade)
-        box("Back brace", (x, 0.78, 0.72), (0.17, 0.13, 1.42), shade)
-        for z in (0.26, 1.19):
-            bolt = cone("Rivet", (x, -0.85, z), 0.052, 0.04, 0.035, 6, brass)
-            bolt.rotation_euler.x = math.pi / 2
-    for y in (-0.46, 0, 0.46):
-        box("Lid board", (0, y, 1.46), (width + 0.03, 0.44, 0.11), base, 0.022)
-
-
-def barrel():
-    radius = rng.uniform(0.65, 0.83)
-    sides = rng.choice((10, 12, 14))
-    band("Staves", [(0, radius * 0.8), (0.22, radius * 0.91), (0.78, radius),
-                   (1.34, radius * 0.91), (1.55, radius * 0.8)], sides, base, shade)
-    for z, r in ((0.23, radius * 0.96), (1.33, radius * 0.96)):
-        band("Forged hoop", [(z - 0.09, r * 0.98), (z - 0.05, r),
-                             (z + 0.05, r), (z + 0.09, r * 0.98)], sides, steel)
-    cone("Lid", (0, 0, 1.55), radius * 0.72, radius * 0.72, 0.08, sides, shade)
-    box("Lid strap", (0, 0, 1.615), (radius * 1.2, 0.13, 0.09), brass)
-
-
-def pine():
-    h = rng.uniform(0.92, 1.19)
-    cone("Trunk", (0, 0, 0.48 * h), 0.20, 0.13, 0.96 * h, 7, wood)
-    for i, (z, r, depth) in enumerate(((0.98, 0.93, 1.08), (1.53, 0.73, 1.01),
-                                       (2.03, 0.54, 0.97), (2.46, 0.34, 0.83))):
-        layer = cone("Needle tier", (0, 0, z * h), r, 0.02, depth * h, 7,
-                     (shade, base, base, accent)[i])
-        layer.rotation_euler.z = rng.uniform(0, 0.9)
-    for i in range(3):
-        angle = i * math.tau / 3 + 0.3
-        root = cone("Root", (math.cos(angle) * 0.18, math.sin(angle) * 0.18, 0.12),
-                    0.115, 0.055, 0.37, 5, wood)
-        root.rotation_euler = (0, -0.93, angle)
-
-
-def mushroom():
-    def cap(x, y, scale):
-        cone("Stem", (x, y, 0.45 * scale), 0.22 * scale, 0.15 * scale, 0.90 * scale, 8, ivory)
-        dome = band("Cap", [(0.70 * scale, 0.26 * scale), (0.82 * scale, 0.64 * scale),
-                            (0.94 * scale, 0.72 * scale), (1.22 * scale, 0.50 * scale),
-                            (1.36 * scale, 0.23 * scale)], 10, base, shade)
-        dome.location = (x, y, 0)
-        for i in range(5):
-            angle = i * math.tau / 5 + rng.uniform(-0.15, 0.15)
-            radius = rng.uniform(0.27, 0.44)
-            spot = rng.uniform(0.065, 0.113) * scale
-            stone("Cap spot", (x + math.cos(angle) * radius * scale,
-                               y + math.sin(angle) * radius * scale, (1.46 - radius * 0.54) * scale),
-                  (spot, spot, spot * 0.43), ivory)
-    cap(-0.26, 0.10, rng.uniform(1.14, 1.35))
-    cap(0.47, -0.28, rng.uniform(0.62, 0.79))
-
-
-def crystal():
-    h = rng.uniform(1.52, 1.84)
-    stone("Rock base", (0, 0, 0.25), (0.93, 0.77, 0.41), material("Basalt", "3e5061"), grounded=True)
-    for x, y, radius, height, tilt, mat in (
-        (0.04, 0.06, 0.32, h, 0.13, base),
-        (-0.39, 0.03, 0.21, h * 0.68, -0.43, accent),
-        (0.30, -0.27, 0.17, h * 0.57, 0.45, shade),
-        (0.19, 0.37, 0.18, h * 0.72, 0.25, base),
-    ):
-        shard = band("Crystal", [(0, radius * 0.77), (height * 0.72, radius),
-                                  (height, radius * 0.035)], 6, mat, accent)
-        shard.location = (x, y, 0.32)
-        shard.rotation_euler = (rng.uniform(-0.24, 0.24), tilt, rng.uniform(0, 0.9))
-
-
-def rock():
-    for x, y, z, size, mat in (
-        (-0.18, 0.03, 0.50, (0.92, 0.78, rng.uniform(0.63, 0.83)), base),
-        (0.42, 0.23, 0.28, (0.66, 0.57, 0.44), shade),
-        (0.32, -0.58, 0.13, (0.36, 0.32, 0.19), accent),
-    ):
-        stone("Boulder", (x, y, z), size, mat, grounded=True)
-
-
-{"crate": crate, "barrel": barrel, "pine": pine, "mushroom": mushroom,
- "crystal": crystal, "rock": rock}[preset]()
-
-`;
-
 const validate = String.raw`
 def validate():
     meshes = list(bpy.context.scene.objects)
@@ -234,8 +72,7 @@ def validate():
 
 
 try:
-    if not preset:
-        build_script()
+    build_script()
     meshes = validate()
 except Exception as error:
     with open(os.path.join(output, "error.txt"), "w", encoding="utf-8") as file:
@@ -316,11 +153,7 @@ const preview = String.raw`
 shoot("preview", (4.5, -6.5, 3.45 + height * 0.4), 192)
 `;
 
-export function blenderProp(script: boolean) {
-  return (
-    setup + (script ? blenderScript : presets) + validate + ground + exportFbx + stage + preview
-  );
-}
+export const blenderProp = setup + blenderScript + validate + ground + exportFbx + stage + preview;
 
 /** The order of the images on an inspection sheet, left to right, then top to bottom. */
 export const inspectionViews = ["front", "side", "back", "top"] as const;

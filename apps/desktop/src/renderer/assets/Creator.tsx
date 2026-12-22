@@ -1,6 +1,7 @@
 import { useMessages } from "../i18n/runtime.ts";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { type Asset, AssetKind, type AssetSample, type Project } from "@rofoundry/contracts";
+import { generationProviders } from "@rofoundry/contracts/ipc";
 import {
   Bookmark,
   BookmarkCheck,
@@ -36,7 +37,6 @@ import {
   creatorState,
   generators,
   generateBatch,
-  online,
   type SessionGenerator,
   makeRequest,
   maxKept,
@@ -150,7 +150,7 @@ function KeepButton({
 export function Creator({ project, api, active, start, onCatalog }: Props) {
   const t = useMessages();
   const registry = useContext(RegistryContext);
-  const labels = { ...t.assets.generators, blender: t.assets.blenderPresets };
+  const labels = t.assets.generators;
   const atom = creatorState(project.id);
   const state = useAtomValue(atom);
   const { kind, revision, tray } = state;
@@ -159,9 +159,8 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
   const key = sessionKey(state);
   const session = sessionFor(state);
   const scriptModel = availableScriptModel(usePreferences());
-  const agent = kind === "model" && !!scriptModel;
-  const provider =
-    session.generator === "openai" || session.generator === "elevenlabs" ? session.generator : null;
+  const needsModel = kind === "model" && !scriptModel;
+  const provider = generationProviders.find((value) => value === session.generator);
   const keys = useApiKeyStatus(project.id, !!provider && active);
   const source = provider && keys?.ok ? keys.sources[provider] : undefined;
   const needsKey = !!provider && (!source || source === "missing");
@@ -258,7 +257,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
     if (sessionKey(current) !== key) return;
     const from = sessionFor(current);
     const request = makeRequest(current.kind, from, scriptModel);
-    if (!request.prompt || from.pending || needsKey) return;
+    if (!request.prompt || from.pending || needsKey || needsModel) return;
     writeSession(key, (old) => ({ ...old, pending: "generate", error: "" }));
     const { results: samples, error } = await generateBatch(request, api.generate);
     const first = samples[0];
@@ -855,7 +854,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
             <textarea
               ref={field}
               aria-label={t.assets.generationPrompt}
-              placeholder={agent ? t.assets.modelPrompt : t.assets.placeholders[kind]}
+              placeholder={t.assets.placeholders[kind]}
               value={prompt}
               rows={2}
               maxLength={2000}
@@ -924,7 +923,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                     edit({
                       generator,
                       reference: null,
-                      count: online(generator) ? 1 : 4,
+                      count: 1,
                       error: "",
                     })
                   }
@@ -948,7 +947,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 className="creator-primary"
                 title={t.assets.generateKey}
                 aria-keyshortcuts="Control+Enter Meta+Enter"
-                disabled={!!pending || !prompt.trim() || needsKey}
+                disabled={!!pending || !prompt.trim() || needsKey || needsModel}
               >
                 {pending === "generate" ? (
                   <LoaderCircle className="animate-spin" size={15} />
@@ -958,17 +957,23 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 {pending === "generate" ? t.assets.generating : t.assets.generate}
               </button>
             </div>
-            {needsKey ? (
+            {needsModel ? (
+              <p className="creator-subtle mt-2" role="status">
+                {t.models.choose3d}
+              </p>
+            ) : needsKey ? (
               <p className="creator-subtle mt-2" role="status">
                 {!keys ? t.assets.checkingKeys : !keys.ok ? t.assets.keyError : t.assets.addKey}
               </p>
             ) : (
-              online(session.generator) && (
+              kind !== "model" && (
                 <p className="creator-subtle mt-2">
                   {t.assets.recipient(
                     session.generator === "openai" || session.generator === "chatgpt"
                       ? "OpenAI"
-                      : labels[session.generator],
+                      : session.generator === "google"
+                        ? "Google"
+                        : labels[session.generator],
                     !!reference,
                   )}{" "}
                   {session.generator === "chatgpt"

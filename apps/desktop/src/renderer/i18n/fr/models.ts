@@ -71,7 +71,7 @@ export const models = {
   effort: (name: string) => "Effort de raisonnement pour " + name,
   favorite: (name: string) => "Ajouter " + name + " aux favoris",
   scriptModel: "Modèle 3D",
-  blender: "Préréglages de Blender",
+  notSet: "Non défini",
   textModel: "Modèle de texte",
   automatic: "Automatique",
   cleanupModel: "Modèle de correction",
@@ -101,6 +101,7 @@ export const models = {
   enable: (name: string) => "Activer " + name,
   keyDescription: {
     openai: "Miniatures, icônes et images",
+    google: "Miniatures, icônes et images",
     elevenlabs: "Effets sonores et musique",
   },
   replaceKey: "Remplacer",

@@ -9,7 +9,7 @@ import {
 import { ArrowUpRight, Check, KeyRound, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const providers = { openai: "OpenAI", elevenlabs: "ElevenLabs" };
+const providers = { openai: "OpenAI", google: "Google Gemini", elevenlabs: "ElevenLabs" };
 const changes = new EventTarget();
 
 export function useApiKeyStatus(projectId: ProjectId | null, enabled = true) {

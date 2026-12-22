@@ -99,13 +99,14 @@ function setup() {
   return { registry, atom, render, api };
 }
 
-it("offers the offline and optional generators on an empty board without preloading files", () => {
+it("offers a real image generator on an empty board without preloading files", () => {
   const { render, api } = setup();
   const html = render();
   expect(html).toContain("Your first batch will appear here");
-  expect(html).toContain("Local preset");
+  expect(html).toContain("GPT Image · ChatGPT plan");
+  expect(html).not.toContain("Local preset");
   expect(html.match(/data-slot="select-trigger"/g)).toHaveLength(2);
-  expect(html).toContain("4 results");
+  expect(html).toContain("1 result");
   expect(html).not.toContain("<select");
   expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>/);
   expect(html).not.toContain("<img");
@@ -154,7 +155,7 @@ it("prepares revision inputs from the selected version and saves only one replac
   const revision = sessionFor(state);
   expect(sessionKey(state)).toBe(`${target.id}:3`);
   expect(revision.selected).toBe(original.id);
-  expect(revision.reference?.id).toBe(original.id);
+  expect(revision.generator).toBe("chatgpt");
   expect(revision.kept).toEqual([]);
 
   const first = sample();
@@ -166,7 +167,7 @@ it("prepares revision inputs from the selected version and saves only one replac
   ]);
 });
 
-it("sends a pinned local image reference and trims the prompt for the selected batch size", () => {
+it("sends a pinned image reference and trims the prompt for the selected batch size", () => {
   const { registry, atom } = setup();
   const ref = sample();
   const session = {
@@ -178,12 +179,13 @@ it("sends a pinned local image reference and trims the prompt for the selected b
   };
   expect(makeRequest("thumbnail", session)).toEqual({
     kind: "thumbnail",
-    generator: "local",
+    generator: "chatgpt",
     count: 8,
     prompt: "Coast at sunrise",
     reference: ref.id,
   });
-  expect(makeRequest("thumbnail", { ...session, generator: "openai" }).reference).toBe(ref.id);
+  for (const generator of ["openai", "google"] as const)
+    expect(makeRequest("thumbnail", { ...session, generator }).reference).toBe(ref.id);
   expect(makeRequest("music", session)).not.toHaveProperty("reference");
 });
 
@@ -375,13 +377,10 @@ it("picks the 3D generator from the model picker alone and offers one result", (
   const html = render();
   expect(html).toContain('aria-label="3D model"');
   expect(html).not.toContain('aria-label="Generator"');
-  expect(html).toContain("Describe a crate");
+  expect(html).toContain("Choose an available 3D model.");
   expect(html).not.toContain("default for threads");
   const model = { provider: "claude", model: "custom", effort: "high" } as const;
   expect(makeRequest("model", session, model)).toMatchObject({ model, generator: "agent" });
-  const presets = makeRequest("model", session);
-  expect(presets).toMatchObject({ generator: "blender" });
-  expect(presets).not.toHaveProperty("model");
   expect(makeRequest("sound", { ...session, generator: "elevenlabs" }, model)).not.toHaveProperty(
     "model",
   );

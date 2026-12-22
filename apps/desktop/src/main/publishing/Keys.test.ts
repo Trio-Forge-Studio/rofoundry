@@ -52,12 +52,12 @@ it("inherits per-provider defaults, isolates overrides and returns only status t
   expect(await read(a)).toBeNull();
   expect(await set(null, "default-secret")).toEqual({
     ok: true,
-    sources: { openai: "default", elevenlabs: "missing" },
+    sources: { openai: "default", google: "missing", elevenlabs: "missing" },
   });
   expect(await read(a)).toBe("default-secret");
   expect(await set(a, "override-secret")).toEqual({
     ok: true,
-    sources: { openai: "override", elevenlabs: "missing" },
+    sources: { openai: "override", google: "missing", elevenlabs: "missing" },
   });
   await set(null, "new-default");
   expect(await read(a)).toBe("override-secret");

@@ -32,7 +32,7 @@ export function ModelSetting({
   );
   const [label, resetLabel] =
     scope === "script"
-      ? [t.scriptModel, t.blender]
+      ? [t.scriptModel, t.notSet]
       : scope === "text"
         ? [t.textModel, t.automatic]
         : scope === "cleanup"

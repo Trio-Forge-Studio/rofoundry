@@ -14,12 +14,22 @@ import {
   communityPath,
 } from "@rofoundry/contracts/community";
 import * as Schema from "effect/Schema";
-import { drawImage } from "../../server/src/assets/ImageArt.ts";
 import { encodePng } from "../../server/src/assets/ImagePng.ts";
 import { desktopDirectory, ensureElectron, repositoryRoot } from "./electron.ts";
 
 export const fixtureOrigin = "http://127.0.0.1:41739";
 export const fixtureEmail = "artist@example.test";
+
+/** A small test image with its own colors for each sample. */
+function gradient(index: number) {
+  const size = 256;
+  const pixels = Uint8Array.from({ length: size * size * 4 }, (_, i) => {
+    const row = Math.floor(i / 4 / size);
+    const column = Math.floor(i / 4) % size;
+    return [(index * 53 + row / 2) % 256, (index * 97 + column / 2) % 256, 160, 255][i % 4]!;
+  });
+  return encodePng({ width: size, height: size, pixels });
+}
 
 const samples = [
   ["icon", "Ocean Crystal", "blue gem treasure"],
@@ -65,7 +75,7 @@ function seedCatalog() {
       imported: false,
     }));
   const images = samples.map(([kind, name, tags], index) => {
-    const data = encodePng(drawImage({ kind, prompt: name, seed: index }, undefined));
+    const data = gradient(index);
     const item = CommunityItem.make({
       id: randomUUID(),
       kind,
