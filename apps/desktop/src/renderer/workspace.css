@@ -66,10 +66,119 @@
   }
 }
 
-.thread-user,
 .thread-note {
   white-space: pre-wrap;
   text-wrap: pretty;
+}
+
+.sent-markdown {
+  text-wrap: pretty;
+  & :is(p, li, h1, h2, h3, h4, h5, h6) {
+    white-space: pre-wrap;
+  }
+  /* The line break after a hard break already shows. */
+  & br {
+    display: none;
+  }
+  & :not(pre) > code {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    color: inherit;
+  }
+}
+
+.message-fold {
+  & > button {
+    display: none;
+    margin: 0.375rem -0.25rem -0.25rem auto;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+  }
+  &[data-tall] > button {
+    display: flex;
+  }
+  &[data-tall]:not([data-open]) > .message-fold-view {
+    max-height: 11rem;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, black calc(100% - 1.75rem), transparent);
+  }
+}
+
+.thread-user-copy {
+  position: absolute;
+  right: 100%;
+  bottom: 0.25rem;
+  margin-right: 0.25rem;
+  opacity: 0;
+  .thread-user:is(:hover, :focus-within) > & {
+    opacity: 1;
+  }
+}
+
+.agent-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.agent-message-bubble {
+  max-width: 80%;
+  border-radius: 1rem;
+  background: var(--color-bubble);
+  color: var(--color-bubble-ink);
+  [data-open] > & {
+    width: 100%;
+  }
+  & > button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border-radius: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    & > svg {
+      opacity: 0.65;
+      transition: rotate 150ms;
+      &[data-status] {
+        opacity: 1;
+      }
+      &[data-status="completed"] {
+        color: var(--color-success);
+      }
+      &[data-status="failed"] {
+        color: var(--color-danger);
+      }
+    }
+    &[aria-expanded="true"] > svg:last-child {
+      rotate: 180deg;
+    }
+  }
+}
+
+.agent-message-sender {
+  flex-shrink: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.65;
+}
+
+.agent-message-body {
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.25rem 0.75rem 0.75rem;
+}
+
+.agent-message-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-right: 0.25rem;
+  color: var(--color-muted);
+  font-size: 0.75rem;
 }
 
 .thread-reply {
@@ -670,7 +779,8 @@
   .thread-tools > button:not(.toolbar) span {
     display: none;
   }
-  .thread-user {
+  .thread-user,
+  .agent-message-bubble {
     max-width: 94%;
   }
 }

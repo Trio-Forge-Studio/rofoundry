@@ -89,6 +89,22 @@ export function noticeLabel(text: string, t: Messages["threads"]) {
   return text;
 }
 
+const taskStatuses = ["completed", "failed", "interrupted"] as const;
+const taskReport = /^Delegated task (\S+) \[(\w+)\](?:\n([\s\S]*)|\. Use task_status with .*)?$/;
+
+/** Splits the report the hub sends to a parent thread into the task's status and its text. */
+export function agentReport({ text, senderThreadId }: Message) {
+  const [, id, ending, body = ""] = taskReport.exec(text) ?? [];
+  const status = taskStatuses.find((known) => known === ending);
+  return status && id === senderThreadId ? { status, text: body } : { status: undefined, text };
+}
+
+/** The first line of a message as plain words, for a row that has space for one line. */
+export function firstLine(text: string) {
+  const line = text.split("\n").find((candidate) => candidate.trim()) ?? "";
+  return line.trim().replaceAll(/^(?:#{1,6}|[-*>])\s+|\*\*|`/g, "");
+}
+
 type Activity = { id: string; kind: "activity"; events: Message[] };
 export type StandaloneMessage = Message & { kind: Exclude<Message["kind"], "file" | "tool"> };
 
