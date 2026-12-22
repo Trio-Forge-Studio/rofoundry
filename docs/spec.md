@@ -163,7 +163,7 @@ Provider settings apply to all projects in the local profile. The desktop uses t
 
 Ctrl+Shift+U opens Usage. Limits come from the connected accounts. Cost and Tokens summarize the selected providers’ local CLI sessions across projects. The server reads session files on demand and returns hourly token counts and model names. Conversation content stays out of these reports. Turning off usage access excludes that provider from new reports. The desktop shares account data between settings and limits, and shares each history period between cost and tokens. It keeps unused results for five minutes and refreshes results older than two minutes in the background on return. Refresh requests new data immediately.
 
-The cost view estimates standard API prices using a [models.dev](https://models.dev/api.json) snapshot from 11 December 2026. Rates in `prices.json` are USD per million uncached input, cache read, cache write and output tokens, in that order. Estimates exclude speed and long-context premiums and do not represent subscription charges. Unknown models contribute tokens only.
+The cost view estimates standard API prices using a [models.dev](https://models.dev/api.json) snapshot from 11 December 2026. Opus 5.6 and Sonnet 5.6 use the prices Anthropic published on 21 December. Rates in `prices.json` are USD per million uncached input, cache read, cache write and output tokens, in that order. Estimates exclude speed and long-context premiums and do not represent subscription charges. Unknown models contribute tokens only.
 
 ### Projects
 

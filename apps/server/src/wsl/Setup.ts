@@ -18,7 +18,7 @@ export const profileId = (home: string) =>
 const renderer = "apps/desktop/dist-electron/rur";
 const rendererHome = (digest: string) => "rur-0.32.0-" + digest;
 
-export const runtimeHome = "runtime-24.23.0-0.177.1-0.3.341-0.6.0-3.5.0";
+export const runtimeHome = "runtime-24.23.0-0.177.1-0.3.354-0.6.0-3.5.0";
 export const setup = `set -eu
 umask 077
 fail() { echo "Rofoundry: $1" >&2; exit 1; }
@@ -51,8 +51,8 @@ if [ ! -d "$tools" ]; then
   download https://nodejs.org/dist/v24.23.0/node-v24.23.0-linux-x64.tar.xz
   echo "2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369  $stage/archive" | sha256sum -c --status || fail "Node archive checksum mismatch."
   tar xf "$stage/archive" --strip-components=2 -C "$stage/tools" node-v24.23.0-linux-x64/bin/node
-  package @anthropic-ai/claude-agent-sdk claude-agent-sdk-0.3.341 '9GtZkaI4F8a9l9PwbpVuVge9APCz60EfLYSHCeVH8QaBq9WYtvPlLRasBFqTrD7MetGCnQQgf0uuHCaFA0n4nA=='
-  package @anthropic-ai/claude-agent-sdk-linux-x64 claude-agent-sdk-linux-x64-0.3.341 '7gEHGizE/TRsx8PBGa3IPx0ix+ClA57l/dBkz1SPRvJHsvTZE5ShvmGuyro2uHxgjh3nNZn2/BK4Y+LvwaOdfA=='
+  package @anthropic-ai/claude-agent-sdk claude-agent-sdk-0.3.354 '9lk05vJUrtQyb0O/iGxMuKXc6gOdb0oeqO1VJ5KlahWN9gez7NziMxHI4ktzptQLwPZ2GknYTCNRd4CC4BWeKg=='
+  package @anthropic-ai/claude-agent-sdk-linux-x64 claude-agent-sdk-linux-x64-0.3.354 'Dv0LNd5ZGu7gWVYJfYfEvtZjcem+LZMc729cNMt3HazWuWOXDqkyTQ/j87IGvnTmf1CCe8P6T8AN1CRTREClcA=='
   package @openai/codex codex-0.177.1-linux-x64 'Mc+UOWLJuphmX1b19+VbfEF1nGslYIhrI5Rpn69LRFDmadZiC3GyfcV76y7VbT/7mh8/Kvkz9RRvtkceho5VGQ=='
   package transcribe-cpp transcribe-cpp-0.6.0 'tWm0W3i+Z6momq8xEV303TdD2tUCfg7OCeZBZ/C3X/8YmQVE7ncjYkwFtYNAuigrT7/uOQQp7NP5A76VKZn0HQ=='
   package @transcribe-cpp/linux-x64-cpu-vulkan linux-x64-cpu-vulkan-0.6.0 'e263U+LEvahKQS907B+/gKymIQf0Znl8VzkD2VpJlkzYCj1W6dIkzr7qZcoy/EmKgmEg2g0xqapTZ0OrudIbUA=='
