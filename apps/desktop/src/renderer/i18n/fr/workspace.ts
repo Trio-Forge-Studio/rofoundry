@@ -199,6 +199,7 @@ export const workspace = {
   previousImage: "Image précédente",
   nextImage: "Image suivante",
   imageUnavailable: "Image indisponible",
+  previewUnavailable: "Aperçu indisponible",
   imageProblems: {
     type: "PNG, JPEG, GIF ou WebP uniquement",
     size: "Image de plus de 50 Mo",

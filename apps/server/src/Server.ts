@@ -14,6 +14,7 @@ import * as MapEdits from "./threads/MapEdits.ts";
 import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
 import { changes } from "./threads/Changes.ts";
+import * as FilePreviews from "./threads/FilePreviews.ts";
 import * as Stories from "./threads/Stories.ts";
 import * as Crypto from "node:crypto";
 import * as Http from "node:http";
@@ -356,6 +357,10 @@ export const layer = (
                 ? Effect.fail(problem("Resume this thread before editing the map."))
                 : maps(thread, action),
             ),
+          ),
+        previewFile: ({ threadId, path, folders }) =>
+          verified(threadId).pipe(
+            Effect.flatMap(({ folder }) => FilePreviews.read(folder, path, folders)),
           ),
         threadChanges: ({ threadId }) => verified(threadId).pipe(Effect.flatMap(changes)),
         studioPlugin: () =>

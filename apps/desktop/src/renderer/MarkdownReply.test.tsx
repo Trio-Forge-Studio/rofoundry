@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 import { createReplyRenderer, MarkdownReply } from "./MarkdownReply.tsx";
 import { createCodeRenderer } from "./HighlightedCode.tsx";
-import { FileIconSprite, MessageText } from "./FileChip.tsx";
+import { FileIconSprite, mentionedFolders, MessageText, OpenFile } from "./FileChip.tsx";
 
 it("uses the matching Trees artwork for filenames in replies without changing code samples", () => {
   const text =
@@ -123,6 +123,46 @@ it("leaves an address the main process refuses as plain text", () => {
     expect(html).not.toContain("<a ");
     expect(html).toContain("https://accounts.roblox.com@evil.example/login");
   }
+});
+
+it("opens the files a reply names, links or embeds", () => {
+  const files = (text: string) => {
+    const html = renderToStaticMarkup(
+      <OpenFile value={() => undefined}>{createReplyRenderer()(text, false)}</OpenFile>,
+    );
+    return Array.from(
+      html.matchAll(/<button[^>]* data-file="([^"]*)"[^>]*>.*?<\/svg>([^<]*)<\/button>/g),
+      ([, path, label]) => [path, label],
+    );
+  };
+  expect(files("- `dragons.png` (front view)\n\nEdit src/main.ts.")).toEqual([
+    ["dragons.png", "dragons.png"],
+    ["src/main.ts", "src/main.ts"],
+  ]);
+  expect(
+    files(
+      "[`props.png`](/tmp/my%20sheets/props.png), [the script](src/Coins.luau:42), " +
+        "[line 3](<C:\\game\\a.ts#L3>) and ![Dragons](dragons.png)",
+    ),
+  ).toEqual([
+    ["/tmp/my sheets/props.png", "props.png"],
+    ["src/Coins.luau", "the script"],
+    ["C:\\game\\a.ts", "line 3"],
+    ["dragons.png", "Dragons"],
+  ]);
+  // A web link keeps its page, and the viewer cannot show a place file.
+  expect(files("[`main.ts`](https://example.com/main.ts) and Game.rbxl")).toEqual([]);
+  expect(
+    files("[a](//evil.example/a.png) [b](file:///C:/b.png) ![c](https://x.example/c.png)"),
+  ).toEqual([]);
+});
+
+it("finds the folders of a reply, where the files it only names may be", () => {
+  expect(
+    mentionedFolders(
+      "Files are in `/tmp/models-preview/`:\n- `a.png`\n\nSee src/ui/Shop.luau, C:\\art\\out. Not https://example.com/x/",
+    ),
+  ).toEqual(["/tmp/models-preview/", "src/ui/", "C:\\art\\out"]);
 });
 
 function codeText(html: string) {

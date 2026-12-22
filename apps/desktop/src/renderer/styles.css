@@ -136,6 +136,14 @@
     }
   }
 
+  button.file-chip {
+    text-align: start;
+    user-select: text;
+    &:hover {
+      background: color-mix(in srgb, currentColor 14%, transparent);
+    }
+  }
+
   [data-file-type="typescript"],
   [data-file-type="markdown"] {
     --file-color: light-dark(#1766bd, #70b5ff);
