@@ -12,6 +12,7 @@ import type {
   PublishTarget,
   QueuedMessage,
   ResourcePreset,
+  ResourceState,
   StartThreadInput,
   TurnInput,
 } from "@rofoundry/contracts";
@@ -23,6 +24,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 
 import type { UpdateSnapshot, UpdateTrack } from "../shared/updates.ts";
@@ -164,16 +166,30 @@ export const deleteProjectAtom = runtime.fn((projectId: ProjectId, { registry })
   ),
 );
 
-export const resourcesAtom = runtime.atom(
-  Stream.unwrap(Session.useSync(({ client }) => client.watchResources())),
-);
-export const resourcePresetAtom = runtime.atom(
-  Session.use(({ client }) => client.resourcePreset()),
-);
-export const setResourcePresetAtom = runtime.fn((preset: ResourcePreset, { registry }) =>
-  Session.use(({ client }) => client.setResourcePreset({ preset })).pipe(
-    Effect.andThen(Effect.sync(() => registry.refresh(resourcePresetAtom))),
+const lastResourcesAtom = Atom.make<ResourceState | undefined>(undefined).pipe(Atom.keepAlive);
+const liveResourcesAtom = runtime.atom((get) =>
+  Stream.unwrap(Session.useSync(({ client }) => client.watchResources())).pipe(
+    Stream.tap((state) => Effect.sync(() => get.set(lastResourcesAtom, state))),
   ),
+);
+/** The server samples only while this is mounted, so it shows the last sample until a new one. */
+export const resourcesAtom = Atom.make((get) => {
+  const live = get(liveResourcesAtom);
+  const last = get.once(lastResourcesAtom);
+  return last && AsyncResult.isInitial(live) ? AsyncResult.success(last, { waiting: true }) : live;
+});
+export const resourcePresetAtom = runtime
+  .atom(Session.use(({ client }) => client.resourcePreset()))
+  .pipe(Atom.optimistic, Atom.keepAlive);
+/** Shows the preset at once, and goes back to the saved one when the server refuses it. */
+export const setResourcePresetAtom = resourcePresetAtom.pipe(
+  Atom.optimisticFn({
+    reducer: (_, preset: ResourcePreset) => AsyncResult.success(preset),
+    fn: runtime.fn((preset: ResourcePreset) =>
+      Session.use(({ client }) => client.setResourcePreset({ preset })),
+    ),
+  }),
+  Atom.keepAlive,
 );
 
 export const exchangeRatesAtom = runtime

@@ -48,7 +48,6 @@ function Presets() {
             key={id}
             className="flex flex-1 items-center justify-center gap-2 py-1.5 text-[13px]"
             aria-pressed={id === current}
-            disabled={request.waiting}
             onClick={() => choose(id)}
           >
             <Icon size={15} /> {t.presets[id]}
@@ -152,7 +151,8 @@ function Activity({ projects }: { projects: readonly Project[] }) {
           text={used(computer.memoryBytes, computer.totalBytes)}
         />
       </div>
-      <table className="w-full table-fixed text-[13px] tabular-nums [&_:is(td,th):not(:first-child)]:text-right">
+      {/* The last row reaches the dialog's edge, so its padding centers it below the line. */}
+      <table className="-mb-5 w-full table-fixed text-[13px] tabular-nums [&_:is(td,th):not(:first-child)]:text-right [&>tbody:last-child_td]:py-3.5">
         <thead className="text-xs text-muted [&_th]:pb-2 [&_th]:font-normal">
           <tr>
             <th className="text-left">
