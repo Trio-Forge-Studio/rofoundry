@@ -63,7 +63,7 @@ import {
 } from "./assets/Verdict.ts";
 import { assetTools, referenceTool } from "./assets/AssetTools.ts";
 import { listenAssetUploads } from "./assets/AssetApprovals.ts";
-import { generate } from "./assets/Providers.ts";
+import { generate, inspect } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
 import * as VfxFiles from "./assets/VfxFiles.ts";
@@ -124,6 +124,7 @@ export const layer = (
       const library = Library.make(dataDirectory, {
         catalog,
         generate,
+        inspect,
         upload: uploadRobloxAsset,
         contribute: (revision, data) =>
           account.contribute(revision, data).pipe(

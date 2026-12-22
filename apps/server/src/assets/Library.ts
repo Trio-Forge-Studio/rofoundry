@@ -27,12 +27,13 @@ import { problem } from "../threads/Conversation.ts";
 import { decodePng, imagePreview } from "./ImagePng.ts";
 import { communityPreview } from "./CommunityFile.ts";
 import type { agentCatalog } from "../providers/Providers.ts";
-import type { generate } from "./Providers.ts";
+import type { generate, inspect } from "./Providers.ts";
 import type { uploadRobloxAsset } from "./RobloxAssets.ts";
 import { uploadReceipt } from "./UploadReceipt.ts";
 
 type Providers = {
   generate: typeof generate;
+  inspect: typeof inspect;
   catalog: Pick<ReturnType<typeof agentCatalog>, "resolveScriptModel" | "scriptModel">;
   upload: typeof uploadRobloxAsset;
   contribute?: (revision: AssetRevision, data: Buffer) => Effect.Effect<void>;
@@ -75,7 +76,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
   /** Set while the project is deleted. Nothing may create its folder again. */
   let closed = false;
   let stop = Deferred.makeUnsafe<never, ThreadError>();
-  function path(id: string, extension: "json" | "bin") {
+  function path(id: string, extension: "json" | "bin" | "py") {
     if (!uuid(id)) throw problem("Invalid sample ID.");
     return join(directory, id + "." + extension);
   }
@@ -89,6 +90,15 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
     if (data.length !== sample.bytes || digest(data) !== sample.sha256)
       throw problem("This file changed since generation. Generate a new version.");
     return data;
+  }
+  /** Models made before scripts were kept, and imported ones, have none. */
+  async function script(id: string) {
+    try {
+      return (await read(path(id, "py"), 64 * 1024)).toString("utf8");
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+      throw error;
+    }
   }
   async function load() {
     if (closed) throw deleting;
@@ -147,13 +157,14 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
     await Array.fromAsync(revisions, (revision) => retain(revision.reference));
     await Array.fromAsync(await readdir(directory), async (file) => {
       const id = file.split(".")[0]!;
-      if (uuid(id) && !retained.has(id) && (file === id + ".bin" || file === id + ".json"))
+      if (uuid(id) && !retained.has(id) && ["bin", "json", "py"].some((e) => file === id + "." + e))
         await rm(join(directory, file));
     });
     cleaned = true;
   }).pipe(Effect.uninterruptible, lock.withPermits(1));
 
-  const generate = (request: AssetRequest, threadId?: ThreadId) =>
+  /** `revises` is the sample whose script a 3D model starts from. */
+  const generate = (request: AssetRequest, threadId?: ThreadId, revises?: string) =>
     Effect.gen(function* () {
       const choice =
         request.generator === "agent"
@@ -173,9 +184,12 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
               },
             }
           : {};
+        const previous = revises && choice ? await script(revises) : undefined;
+        // The script draws its random details from the seed, so a revision keeps it.
+        const kept = revises && previous ? (await metadata(revises)).seed : undefined;
         return Array.fromAsync({ length: count }, async () => {
           signal.throwIfAborted();
-          const seed = randomInt(1, 2 ** 31);
+          const seed = kept ?? randomInt(1, 2 ** 31);
           const output = await providers.generate(
             generator,
             {
@@ -184,6 +198,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
               prompt,
               seed,
               ...input,
+              ...(previous && { previous }),
               ...(choice && { agent: { cwd: directory, model: choice } }),
             },
             signal,
@@ -221,6 +236,8 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
             ...(reference ? { reference } : {}),
           });
           await writeFile(path(id, "bin"), data, { flag: "wx", mode: 0o600, signal });
+          if (output.script)
+            await writeFile(path(id, "py"), output.script, { flag: "wx", mode: 0o600, signal });
           await writeFile(path(id, "json"), JSON.stringify(sample), {
             flag: "wx",
             mode: 0o600,
@@ -448,11 +465,20 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
         }),
       ),
     );
+  const inspect = (id: string) =>
+    attempt(async (signal) => {
+      const sample = await metadata(id);
+      if (sample.mime !== "model/fbx" && sample.mime !== "model/gltf-binary")
+        throw problem("Only 3D models can be inspected.");
+      const data = (await bytes(sample)).toString("base64");
+      return providers.inspect({ mime: sample.mime, data }, signal);
+    });
   return {
     close,
     watch,
     list,
     generate,
+    inspect,
     save,
     importImage,
     renameAsset,

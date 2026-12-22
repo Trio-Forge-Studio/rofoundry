@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { ProjectId, ThreadError } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vitest";
-import { blenderModel } from "../assets/Models.ts";
-import { generate } from "../assets/Providers.ts";
+import { blenderModel, inspectModel } from "../assets/Models.ts";
+import { generate, inspect } from "../assets/Providers.ts";
 import { host, HostRequest } from "./Channel.ts";
 import { WslError } from "./Setup.ts";
 import { windowsHost } from "./WindowsHost.ts";
@@ -18,7 +18,7 @@ vi.mock(import("./Channel.ts"), async (original) => ({
   inLinuxEngine: true,
   host: vi.fn(),
 }));
-vi.mock("../assets/Models.ts", () => ({ blenderModel: vi.fn() }));
+vi.mock("../assets/Models.ts", () => ({ blenderModel: vi.fn(), inspectModel: vi.fn() }));
 
 const request = { type: "preset", prompt: "teal crystals", seed: 7 };
 const input = { ...request, kind: "model", projectId: ProjectId.make(randomUUID()) } as const;
@@ -75,7 +75,7 @@ it("sends only the preset job and recovers the binary model", async () => {
 it("keeps cancelled requests and unsupported references off the Windows channel", async () => {
   vi.mocked(host).mockClear();
   await expect(generate("blender", input, AbortSignal.abort())).rejects.toThrow(
-    "Blender generation was cancelled.",
+    "Blender was cancelled.",
   );
   const reference = { ...request, bytes: output.bytes, mime: output.mime };
   await expect(
@@ -85,7 +85,7 @@ it("keeps cancelled requests and unsupported references off the Windows channel"
 });
 
 it("preserves the Windows installation advice as a thread error", async () => {
-  const message = "Install Blender 5.3.0 and add blender to PATH.";
+  const message = "Install Blender 5.3 and add blender to PATH.";
   vi.mocked(host).mockRejectedValueOnce(new WslError({ message }));
   await expect(generate("blender", input, new AbortController().signal)).rejects.toEqual(
     new ThreadError({ reason: message }),
@@ -97,7 +97,40 @@ it("discards a Windows render if the caller cancelled while waiting", async () =
   vi.mocked(host).mockResolvedValueOnce({ ...output, bytes: "AID/" });
   const result = generate("blender", input, controller.signal);
   controller.abort();
-  await expect(result).rejects.toThrow("Blender generation was cancelled.");
+  await expect(result).rejects.toThrow("Blender was cancelled.");
+});
+
+it("sends a stored model to Windows for inspection and accepts nothing else", async () => {
+  const file = { mime: "model/fbx", data: "AID/" } as const;
+  const inspection = {
+    sheet: "AA==",
+    facts: {
+      meshes: 1,
+      triangles: 12,
+      largestMesh: { name: "Lid", triangles: 12 },
+      materials: 1,
+      size: [1, 2, 3],
+    },
+  } as const;
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-host-"));
+  try {
+    const windows = await windowsHost(home, home, home);
+    const send = (args: readonly unknown[]) =>
+      windows.handle(
+        HostRequest.make({ type: "host", id: randomUUID(), method: "inspectModel", args }),
+      );
+    vi.mocked(inspectModel).mockResolvedValueOnce(inspection);
+    vi.mocked(host).mockImplementationOnce(async (schema, method, args = []) => {
+      expect(method).toBe("inspectModel");
+      return Schema.decodeUnknownSync(schema)(await send(args));
+    });
+    await expect(inspect(file, new AbortController().signal)).resolves.toEqual(inspection);
+    await expect(send([{ ...file, mime: "image/png" }])).rejects.toThrow(Schema.SchemaError);
+    await expect(send([{ ...file, path: "C:/other.fbx" }])).rejects.toThrow(Schema.SchemaError);
+    expect(inspectModel).toHaveBeenCalledTimes(1);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 const choice = { provider: "codex", model: "custom", effort: "high" } as const;
@@ -125,6 +158,28 @@ it("repairs once on Linux and sends only the script job to Windows", async () =>
     });
     expect(vi.mocked(host).mock.calls.at(-1)?.[2]).toEqual([
       { type: "script", script: "import bpy", seed: 7 },
+    ]);
+  } finally {
+    write.mockRestore();
+  }
+});
+
+it("edits the previous script for a revision and keeps it through a repair", async () => {
+  const write = vi
+    .spyOn(providers.codex, "generateText")
+    .mockReturnValueOnce(Effect.succeed(""))
+    .mockReturnValueOnce(Effect.succeed("import bpy"));
+  vi.mocked(host).mockResolvedValueOnce({ ...output, bytes: "AID/" });
+  try {
+    const revision = { ...requestAI, previous: "import math" };
+    expect(await generate("agent", revision, new AbortController().signal)).toMatchObject({
+      script: "import bpy",
+    });
+    const inputs = write.mock.calls.map(([, { input: text }]) => JSON.parse(text));
+    const base = { prompt: input.prompt, seed: 7, previous: "import math" };
+    expect(inputs).toEqual([
+      base,
+      { ...base, error: expect.stringContaining("Expected one Python script") },
     ]);
   } finally {
     write.mockRestore();

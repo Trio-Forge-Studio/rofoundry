@@ -19,6 +19,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import * as Gateway from "../mcp/Gateway.ts";
 import { assetTools } from "./AssetTools.ts";
 import type { Input, Output } from "./Generate.ts";
+import type { ModelFile } from "./Script.ts";
 import { agentCatalog } from "../providers/Providers.ts";
 import { make } from "./Library.ts";
 import * as Account from "../account/Account.ts";
@@ -28,11 +29,18 @@ const preview = "data:image/png;base64,cHJldmlldw==";
 const assetName = "Wooden sign";
 const model = "local fixture";
 const robloxId = "12345";
+const facts = {
+  meshes: 2,
+  triangles: 40,
+  largestMesh: { name: "Top", triangles: 28 },
+  materials: 1,
+  size: [2, 2, 1],
+} as const;
 
 async function fixture(request?: typeof fetch) {
   const folder = await mkdtemp(join(tmpdir(), "rofoundry asset tools "));
   onTestFinished(() => rm(folder, { recursive: true, force: true, maxRetries: 3 }));
-  const generate = vi.fn((_generator: AssetRequest["generator"], input: Input) =>
+  const generate = vi.fn((_generator: AssetRequest["generator"], input: Input): Promise<Output> =>
     Promise.resolve({
       name: assetName,
       model,
@@ -47,6 +55,7 @@ async function fixture(request?: typeof fetch) {
     } satisfies Output),
   );
   const upload = vi.fn(() => Promise.resolve(robloxId));
+  const inspect = vi.fn((_file: ModelFile) => Promise.resolve({ sheet: "c2hlZXQ=", facts }));
   const catalog = agentCatalog(() =>
     Effect.succeed({
       status: "connected",
@@ -60,7 +69,7 @@ async function fixture(request?: typeof fetch) {
       ],
     }),
   );
-  const library = make(folder, { catalog, generate, upload });
+  const library = make(folder, { catalog, generate, inspect, upload });
   const community = Account.make({
     origin: "https://cloud.example",
     store: { read: Effect.succeed("session"), write: () => Effect.void, remove: Effect.void },
@@ -85,6 +94,7 @@ async function fixture(request?: typeof fetch) {
     settings,
     catalog,
     generate,
+    inspect,
     upload,
     store: library.forProject(projectId),
     projectId,
@@ -569,4 +579,53 @@ it("adds a version to the asset an agent revises, without another community sear
   const assets = await Effect.runPromise(store.list);
   expect(assets).toHaveLength(1);
   expect(assets[0]!.revisions.map(({ prompt }) => prompt)).toEqual(["Square table", "Round table"]);
+});
+
+it("shows an agent its stored model, then edits the script that made it", async () => {
+  const { check, store, catalog, projectId, threadId, folder, generate, inspect } = await fixture();
+  const access = { enabled: true, custom: [], hidden: [] };
+  const scriptModel = { provider: "codex", model: "visible" } as const;
+  await Effect.runPromise(
+    catalog.setAgentModels({ providers: { codex: access, claude: access }, scriptModel }),
+  );
+  const output = { name: assetName, model, mime: "model/fbx", preview } as const;
+  const versions = ["first", "second"].map((text) => Buffer.from(text));
+  generate
+    .mockResolvedValueOnce({ ...output, bytes: versions[0]!, script: "import math" })
+    .mockResolvedValueOnce({ ...output, bytes: versions[1]!, script: "import bpy" });
+  await check(async (gateway) => {
+    const turn = gateway.issue({ projectId, folder, threadId });
+    await call(turn, "asset_generate", { kind: "model", prompt: "Table" });
+    const [asset] = await Effect.runPromise(store.list);
+    const assetId = asset!.id;
+    await call(turn, "asset_generate", { kind: "model", prompt: "Taller", revises: assetId });
+    const [first, second] = generate.mock.calls.map(([, input]) => input);
+    expect(first).not.toHaveProperty("previous");
+    expect(second).toMatchObject({ previous: "import math", seed: first!.seed });
+
+    expect(await call(turn, "asset_inspect", { assetId })).toMatchObject({
+      result: {
+        structuredContent: {
+          assetId,
+          version: 2,
+          views: ["front", "side", "back", "top"],
+          ...facts,
+        },
+        content: expect.arrayContaining([
+          { type: "image", data: "c2hlZXQ=", mimeType: "image/png" },
+        ]),
+      },
+    });
+    await call(turn, "asset_inspect", { assetId, version: 1 });
+    expect(inspect.mock.calls.map(([file]) => file)).toEqual(
+      versions.toReversed().map((bytes) => ({ mime: "model/fbx", data: bytes.toString("base64") })),
+    );
+
+    await call(turn, "asset_generate", { kind: "icon", prompt: "Table" });
+    const [icon] = await Effect.runPromise(store.list);
+    const wrong = [{ assetId: icon!.id }, { assetId, version: 3 }, { assetId: randomUUID() }];
+    for (const result of await Promise.all(wrong.map((args) => call(turn, "asset_inspect", args))))
+      expect(result).toMatchObject({ result: { isError: true } });
+    expect(inspect).toHaveBeenCalledTimes(2);
+  });
 });

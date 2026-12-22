@@ -4,10 +4,10 @@ import { promisify } from "node:util";
 import { copyFile, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { ResourcePreset } from "@rofoundry/contracts";
-import { BlenderJob } from "../assets/Script.ts";
+import { BlenderJob, ModelFile } from "../assets/Script.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { blenderModel } from "../assets/Models.ts";
+import { blenderModel, inspectModel } from "../assets/Models.ts";
 import { prepare, provision } from "../toolchain/Toolchain.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { createStudio, recoverStudio } from "../studio/Studio.ts";
@@ -25,6 +25,9 @@ const failure = (message: string) => new WslError({ message });
 const blenderInput = Schema.decodeUnknownSync(Schema.Tuple([BlenderJob]), {
   onExcessProperty: "error",
 });
+const inspectionInput = Schema.decodeUnknownSync(Schema.Tuple([ModelFile]), {
+  onExcessProperty: "error",
+});
 
 export async function windowsHost(home: string, root: string, desktopHome: string) {
   const pluginSource = join(root, "apps/studio-plugin/Companion.lua");
@@ -37,6 +40,15 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
     const { env } = await Effect.runPromise(provision(desktopHome));
     await recoverStudio(home, env);
   }
+  async function render<T>(id: string, run: (signal: AbortSignal) => Promise<T>) {
+    const controller = new AbortController();
+    renders.set(id, controller);
+    try {
+      return await run(controller.signal);
+    } finally {
+      renders.delete(id);
+    }
+  }
   async function handle({ id, method, thread, session, args }: HostRequest) {
     switch (method) {
       case "cancelBlender":
@@ -44,14 +56,12 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
         return undefined;
       case "blender": {
         const [job] = blenderInput(args);
-        const controller = new AbortController();
-        renders.set(id, controller);
-        try {
-          const output = await blenderModel(job, controller.signal);
-          return { ...output, bytes: output.bytes.toString("base64") };
-        } finally {
-          renders.delete(id);
-        }
+        const output = await render(id, (signal) => blenderModel(job, signal));
+        return { ...output, bytes: output.bytes.toString("base64") };
+      }
+      case "inspectModel": {
+        const [file] = inspectionInput(args);
+        return render(id, (signal) => inspectModel(file, signal));
       }
       case "browse":
         return typeof args[0] === "string" && openUrl(args[0]);
