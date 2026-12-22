@@ -396,9 +396,6 @@ export const layer = (
         ...speechHandlers(speech),
         cleanupDictation: (input) => cleanup.clean(input),
         updateProject: ({ projectId, settings }) => projects.update(projectId, settings),
-        getProjectArtwork: ({ projectId }) => projects.getArtwork(projectId),
-        updateProjectArtwork: ({ projectId, artwork }) =>
-          projects.updateArtwork(projectId, artwork),
         serverInfo: () =>
           Effect.gen(function* () {
             const rows = yield* sql<{

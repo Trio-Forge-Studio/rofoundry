@@ -704,7 +704,6 @@ function ProjectShell({
               <WorkspaceSlot
                 key={current.id}
                 project={current}
-                onProjects={() => setDialog({ projectSettings: current.id })}
                 providers={() => setDialog("providers")}
               />
             </ProjectGate>

@@ -25,7 +25,6 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { studioAtom, threadActivityAtom } from "./atoms.ts";
-import { ProjectArtwork } from "./ProjectArtwork.tsx";
 import { ProjectMemory } from "./ProjectTools.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { threadAge, threadDays } from "./threadRows.ts";
@@ -42,11 +41,9 @@ type ThreadListProps = {
 
 export function ThreadHistory({
   project,
-  onProjects,
   ...list
 }: ThreadListProps & {
   readonly project: Project;
-  readonly onProjects: () => void;
 }) {
   const messages = useMessages();
   const t = messages.threads;
@@ -92,13 +89,6 @@ export function ThreadHistory({
                     {t.memory}
                   </button>
                 </div>
-                <ProjectArtwork
-                  projectId={project.id}
-                  onEdit={() => {
-                    setOpen(null);
-                    onProjects();
-                  }}
-                />
               </nav>
             </Popover.Popup>
           </Popover.Positioner>

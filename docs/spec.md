@@ -176,8 +176,6 @@ A project is one game. It has:
 
 Open **Settings > Projects** to change a project's display name or icon. Renaming a project leaves its folder and thread worktrees in place. In **Choose icon**, search the Lucide catalog and select a preset color or use the last swatch for a custom color. You can also choose an emoji from the grid or paste one. **Save icon** applies the preview. **Choose file** imports a logo and saves a copy with the project record. **Reset** restores the folder icon.
 
-New projects have no thread history artwork. In **Settings > Projects**, click **Choose artwork** to pick Sky castle, Alpine lake, or a PNG, JPEG, or WebP file up to 5 MiB. The desktop crops the image to 480 × 368 pixels and stores it in the local database. Turn off **Show thread history artwork** to hide the image without losing the selection. Choose **None** to clear the selection.
-
 Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows its available effort levels. The same choices apply to provider defaults and title settings. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
 
 The hub keeps its data in the user's app data folder: `%APPDATA%\Rofoundry` on Windows.

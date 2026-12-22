@@ -1,7 +1,6 @@
 import type { Messages } from "../en/index.ts";
 export const projects = {
-  empty:
-    "Créez un projet pour personnaliser son nom, son icône, l’illustration de l’historique des discussions et son modèle par défaut.",
+  empty: "Créez un projet pour personnaliser son nom, son icône et son modèle par défaut.",
   project: "Projet",
   settingsError: "Impossible d’enregistrer les paramètres du projet.",
   name: "Nom",
@@ -14,26 +13,6 @@ export const projects = {
   importLogo: "Importer le logo du projet",
   logoError:
     "Impossible d’importer ce logo. Choisissez un fichier PNG, JPEG ou WebP valide de 5 Mo maximum.",
-  artworkNames: {
-    none: "Aucune",
-    sky: "Château céleste",
-    peaks: "Lac alpin",
-    image: "Mon illustration",
-  },
-  editProjectArtwork: "Modifier l’illustration du projet",
-  editArtwork: "Modifier l’illustration",
-  loadArtworkError: "Impossible de charger l’illustration de l’historique des discussions.",
-  retry: "Réessayer",
-  loadingArtwork: "Chargement de l’illustration…",
-  artwork: "Illustration de l’historique des discussions",
-  chooseArtwork: "Choisir une illustration",
-  saveArtworkError:
-    "Impossible d’enregistrer l’illustration de l’historique des discussions. Réessayez.",
-  imageError:
-    "Impossible d’importer cette image. Choisissez un fichier PNG, JPEG ou WebP valide de 5 Mo maximum.",
-  importImage: "Importer une image",
-  importArtwork: "Importer l’illustration de l’historique des discussions",
-  showArtwork: "Afficher l’illustration de l’historique des discussions",
   invalidImage: "Choisissez un fichier PNG, JPEG ou WebP de 5 Mo maximum.",
   resizeError: "Impossible de redimensionner l’image.",
   iconTabs: {

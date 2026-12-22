@@ -39,7 +39,7 @@ export const archivedPresets = sqliteTable(
   (table) => [primaryKey({ columns: [table.projectId, table.name] })],
 );
 
-export const projectArtwork = sqliteTable("project_artwork", {
+export const archivedArtwork = sqliteTable("project_artwork", {
   projectId: text()
     .primaryKey()
     .references(() => projects.id, { onDelete: "cascade" }),

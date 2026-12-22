@@ -6,7 +6,7 @@ const signatures = new Map<string, (header: string) => boolean>([
 ]);
 export const imageTypes = Array.from(signatures.keys());
 
-export async function projectImage(file: File, kind: "logo" | "artwork") {
+export async function logoImage(file: File) {
   const matches = signatures.get(file.type);
   const t = registry.get(messagesAtom);
   const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
@@ -15,12 +15,11 @@ export async function projectImage(file: File, kind: "logo" | "artwork") {
   const image = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
-    canvas.width = kind === "logo" ? 64 : 480;
-    canvas.height = kind === "logo" ? 64 : 368;
+    canvas.width = 64;
+    canvas.height = 64;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error(t.projects.resizeError);
-    const fit = kind === "logo" ? Math.min : Math.max;
-    const scale = fit(canvas.width / image.width, canvas.height / image.height);
+    const scale = Math.min(canvas.width / image.width, canvas.height / image.height);
     const width = image.width * scale;
     const height = image.height * scale;
     ctx.imageSmoothingQuality = "high";
