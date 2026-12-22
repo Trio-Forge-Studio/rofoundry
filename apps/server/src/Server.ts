@@ -169,7 +169,7 @@ export const layer = (
         "file" in input
           ? verified(input.threadId, input.projectId).pipe(
               Effect.flatMap(({ folder }) =>
-                AnimationFiles.accept(folder, input, uploadRobloxAsset),
+                AnimationFiles.accept(dataDirectory, folder, input, uploadRobloxAsset),
               ),
               Effect.tap((id) => announce(input.threadId, acceptedAnimation(input.file, id))),
             )

@@ -148,6 +148,8 @@ const uploadOwner = {
   creatorType: Schema.Literals(["user", "group"]),
   creatorId: TargetId,
   apiKey: Schema.String.check(Schema.isPattern(/^[!-~]*$/)),
+  /** Sends the file again after an upload that nobody could confirm. */
+  again: Schema.optionalKey(Schema.Boolean),
 };
 
 export const AssetUploadInput = Schema.Struct({
@@ -178,7 +180,12 @@ export type UploadInput = typeof UploadInput.Type;
 
 export const AssetUploadResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), robloxId: Schema.String }),
-  Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
+  Schema.Struct({
+    ok: Schema.Literal(false),
+    message: Schema.String,
+    /** Roblox may already have the file, so only the creator can decide to send it again. */
+    uncertain: Schema.optionalKey(Schema.Boolean),
+  }),
 ]);
 export type AssetUploadResult = typeof AssetUploadResult.Type;
 

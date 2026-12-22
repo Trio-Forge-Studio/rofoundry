@@ -28,6 +28,8 @@ Rojo turns `animations/<slug>.animation.json` into a ModuleScript under `Replica
 
 The digest covers the parsed clip, so formatting and line endings do not matter. The message asks the agent to check that a feature plays the clip and that a playtest proved it. The agent then commits this file with the clip, and Rojo gives the ID to the game. After an edit, the published game keeps the accepted version and the viewer offers **Accept** again. Roblox cannot replace the content of an Animation, so each accepted version gets a new ID.
 
+A failed upload is safe to retry: see [Uploads](spec.md#uploads).
+
 Run `vp run verify:animation <output folder> [folder of .animation.json files]` to play clips in a hidden Studio. It compares every joint with the preview, fails above half a degree, and saves one image of the preview and one of the game for each clip. Keep its images out of the repository.
 
 ## Format 1

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -16,6 +16,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { agentCatalog } from "../providers/Providers.ts";
 import { make } from "./Library.ts";
 import { encodePng } from "./ImagePng.ts";
+import { uploadRobloxAsset } from "./RobloxAssets.ts";
 import { validateCommunityFile } from "./CommunityFile.ts";
 
 const run = Effect.runPromise;
@@ -24,7 +25,7 @@ async function setup() {
   const home = await mkdtemp(join(tmpdir(), "rofoundry-assets-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const projectId = ProjectId.make(randomUUID());
-  const upload = vi.fn(async () => "2345");
+  const upload = vi.fn<typeof uploadRobloxAsset>(async () => "2345");
   const contribute = vi.fn(() => Effect.void);
   const restart = () =>
     make(home, {
@@ -366,4 +367,24 @@ it("accepts and shares a draft in the same step as its upload, and keeps it acce
   expect((await run(store.list))[0]!.revisions[0].status).toBe("accepted");
   expect(await run(store.upload(input))).toMatchObject({ status: "uploaded", robloxId: "2345" });
   expect(contribute).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the Roblox ID when the catalog cannot be saved after the upload", async () => {
+  const { store, draft, propose, projectId, restart, scope, upload } = await setup();
+  const input = propose(await draft());
+  const catalog = join(scope, "catalog.json");
+  upload.mockImplementation(uploadRobloxAsset);
+  using fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    await rename(catalog, `${catalog}.kept`);
+    await mkdir(catalog);
+    return Response.json({ path: "operations/one", done: true, response: { assetId: 2345 } });
+  });
+  await expect(run(store.upload(input))).rejects.toThrow(/Could not access/);
+  await rm(catalog, { recursive: true });
+  await rename(`${catalog}.kept`, catalog);
+  expect(await run(restart().forProject(projectId).upload(input))).toMatchObject({
+    status: "uploaded",
+    robloxId: "2345",
+  });
+  expect(fetch).toHaveBeenCalledOnce();
 });

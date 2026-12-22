@@ -3,7 +3,7 @@ import type { AssetCreator } from "@rofoundry/contracts/ipc";
 import { Check, CircleCheck, Clapperboard } from "lucide-react";
 import { useState } from "react";
 import { useMessages } from "../../i18n/runtime.ts";
-import { CommentForm, Destination, message, UploadDialog, useCreator } from "../Review.tsx";
+import { CommentForm, Destination, UploadDialog, useCreator, useUpload } from "../Review.tsx";
 import type { AssetsApi } from "../useAssets.ts";
 
 export type ReviewApi = Pick<AssetsApi, "creator" | "uploadAnimation" | "commentAnimation">;
@@ -31,8 +31,6 @@ export function ClipReview({
   const [accepted, setAccepted] = useState({ sha256: "", animationId: "" });
   // The digest the creator saw when the dialog opened. The agent can save the file behind it.
   const [asked, ask] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const onRoblox =
     accepted.sha256 === sha256
       ? accepted.animationId
@@ -41,22 +39,14 @@ export function ClipReview({
         : undefined;
   const creator = useCreator(api, onRoblox === undefined);
 
-  async function upload(seen: string, target: AssetCreator, apiKey: string) {
+  async function upload(seen: string, target: AssetCreator, apiKey: string, again: boolean) {
     const clip = { threadId, file, sha256: seen };
-    const animationId = await api.uploadAnimation(clip, target, apiKey);
+    const animationId = await api.uploadAnimation(clip, target, apiKey, again);
     setAccepted({ sha256: seen, animationId });
   }
-  async function accept(target: AssetCreator) {
-    setError("");
-    setBusy(true);
-    try {
-      await upload(sha256, target, "");
-    } catch (cause) {
-      setError(message(cause, t.assets.operationFailed));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, error, uncertain, start } = useUpload(sha256, (...request) =>
+    upload(sha256, ...request),
+  );
 
   return (
     <div className="motion-review">
@@ -66,9 +56,14 @@ export function ClipReview({
             type="button"
             className="primary"
             disabled={busy || creator === undefined}
-            onClick={() => (creator ? void accept(creator) : ask(sha256))}
+            onClick={() => (creator ? void start(creator, "") : ask(sha256))}
           >
-            <Check size={15} /> {busy ? t.assets.uploading : t.assets.accept()}
+            <Check size={15} />{" "}
+            {busy
+              ? t.assets.uploading
+              : creator && uncertain(creator)
+                ? t.assets.uploadAgain
+                : t.assets.accept()}
           </button>
           {creator && (
             <Destination creator={creator} disabled={busy} onChange={() => ask(sha256)} />
@@ -89,7 +84,7 @@ export function ClipReview({
           preview={<Clapperboard className="m5-preview-placeholder" aria-hidden="true" />}
           submit={t.assets.acceptUpload}
           creator={creator ?? null}
-          upload={(target, apiKey) => upload(asked, target, apiKey)}
+          upload={(...request) => upload(asked, ...request)}
           close={() => ask(undefined)}
         />
       )}

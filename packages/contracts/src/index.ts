@@ -370,7 +370,7 @@ const ConversationUpdate = Schema.Struct({
 
 export class ThreadError extends Schema.TaggedError<ThreadError>()("ThreadError", {
   reason: Schema.String,
-  operation: Schema.optionalKey(Schema.Literals(["checkout", "importImage"])),
+  operation: Schema.optionalKey(Schema.Literals(["checkout", "importImage", "uncertainUpload"])),
 }) {
   override get message() {
     return this.reason;

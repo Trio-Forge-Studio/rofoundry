@@ -162,6 +162,7 @@ export const assets = {
   revise: "Revise",
   latest: "Latest",
   upload: "Upload to Roblox",
+  uploadAgain: "Upload again",
   previousRevision: "Viewing a previous revision.",
   contributeNote:
     "Accepting also sends this file to Rofoundry for community reuse. You can disable automatic contributions in Settings → General → Privacy.",

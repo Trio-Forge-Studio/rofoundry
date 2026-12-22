@@ -502,6 +502,15 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 
 Asset files live in the hub profile under `projects/<projectId>/assets`. The catalog is shared across worktrees. A new generation session reclaims unkept samples while retaining sources of saved revisions. The board and its shortlist are session state. Uploading creates an inventory asset. Applying thumbnails to the game page belongs to M6.
 
+#### Uploads
+
+Before the hub sends an asset or a clip to Roblox, it writes a receipt under `projects/<projectId>/uploads` in the profile. There is one receipt per version and creator, and it stays after the upload. A retry reads it first, also after a restart:
+
+- **Roblox gave an ID.** The hub uses that ID and sends nothing. This covers an upload whose ID could not be saved to the catalog or next to the clip.
+- **Roblox took the file but has not finished.** The hub asks for the result of the same operation.
+- **Roblox refused the file, or was unreachable.** The receipt is gone, so the retry sends the file.
+- **Nobody knows.** The answer was lost after the file left. The hub sends nothing until the creator checks Creator Dashboard and chooses **Upload again**. If the asset is already there, the hub cannot find its ID.
+
 **Assets → VFX** plays [agent-authored effects](vfx.md) from the selected thread's worktree. The desktop simulates particles, beams and trails from the same validated document the agent checks with `vfx_validate` and the game plays with `playVfx`. Studio remains the reference for in-game appearance.
 
 The desktop saves up to 512 WebP thumbnails in the profile’s IndexedDB for worktree effects, Community effects, rigs and animations, and FBX or GLB models without a saved PNG. It checks the source digest before fetching a Community file or rendering a thumbnail. A changed file gets a new thumbnail. The worktree list keeps the previous image visible during rendering. The interactive viewers still load the full asset.

@@ -38,7 +38,7 @@ it("routes validated private asset commands and removes its listener on scope ex
   const rejected = {
     ...command,
     nonce: randomUUID(),
-    input: { ...input, version: 2 },
+    input: { ...input, version: 2, again: true },
   };
   const animation: AnimationUploadInput = {
     projectId: input.projectId,
@@ -53,7 +53,9 @@ it("routes validated private asset commands and removes its listener on scope ex
   const upload = vi.fn((request: UploadInput) =>
     !("version" in request) || request.version === 1
       ? Effect.succeed("789")
-      : Effect.fail(new ThreadError({ reason: "Rejected " + request.apiKey })),
+      : Effect.fail(
+          new ThreadError({ operation: "uncertainUpload", reason: "Rejected " + request.apiKey }),
+        ),
   );
   using send = vi.spyOn(process, "send");
   const baseline = process.listenerCount("message");
@@ -90,7 +92,7 @@ it("routes validated private asset commands and removes its listener on scope ex
         {
           type: "asset-upload-result",
           nonce: rejected.nonce,
-          result: { ok: false, message: "Rejected [redacted]" },
+          result: { ok: false, message: "Rejected [redacted]", uncertain: true },
         },
         {
           type: "asset-upload-result",

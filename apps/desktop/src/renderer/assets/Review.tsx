@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
 import { useMessages } from "../i18n/runtime.ts";
 import { Select } from "../ui/select.tsx";
+import { UncertainUpload } from "./uncertainUpload.ts";
 import type { AssetsApi } from "./useAssets.ts";
 
 const validCreatorId = Schema.is(TargetId);
@@ -28,6 +29,36 @@ export function useCreator(api: Pick<AssetsApi, "creator">, enabled: boolean) {
     };
   }, [api, enabled]);
   return creator;
+}
+
+export type SendUpload = (creator: AssetCreator, apiKey: string, again: boolean) => Promise<void>;
+
+/** Sends a version again only when the creator asks after an upload nobody could confirm. */
+export function useUpload(version: string, send: SendUpload) {
+  const t = useMessages();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [uncertain, setUncertain] = useState("");
+  const target = ({ type, id }: AssetCreator) => `${version} ${type} ${id}`;
+  return {
+    busy,
+    error,
+    uncertain: (creator: AssetCreator) => uncertain === target(creator),
+    start: async (creator: AssetCreator, apiKey: string) => {
+      setError("");
+      setBusy(true);
+      try {
+        await send(creator, apiKey, uncertain === target(creator));
+        return true;
+      } catch (cause) {
+        setUncertain(cause instanceof UncertainUpload ? target(creator) : "");
+        setError(message(cause, t.assets.operationFailed));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+  };
 }
 
 export function Destination({
@@ -66,29 +97,16 @@ export function UploadDialog({
   preview: ReactNode;
   submit: string;
   creator: AssetCreator | null;
-  upload: (creator: AssetCreator, apiKey: string) => Promise<void>;
+  upload: SendUpload;
   close: () => void;
 }) {
   const t = useMessages();
   const [creatorType, setCreatorType] = useState<"user" | "group">(creator?.type ?? "user");
   const [creatorId, setCreatorId] = useState(creator?.id ?? "");
   const [apiKey, setApiKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const id = creatorId.trim();
-  const valid = validCreatorId(id);
-  async function start() {
-    setError("");
-    setBusy(true);
-    try {
-      await upload({ type: creatorType, id }, apiKey.trim());
-      close();
-    } catch (cause) {
-      setError(message(cause, t.assets.operationFailed));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, error, uncertain, start } = useUpload("", upload);
+  const target = { type: creatorType, id: creatorId.trim() };
+  const valid = validCreatorId(target.id);
   return (
     <Modal
       open
@@ -101,7 +119,7 @@ export function UploadDialog({
         className="m5-upload-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid && !busy) void start();
+          if (valid && !busy) void start(target, apiKey.trim()).then((done) => done && close());
         }}
       >
         <div className="m5-upload-preview">
@@ -132,7 +150,7 @@ export function UploadDialog({
             <input
               required
               inputMode="numeric"
-              aria-invalid={Boolean(id && !valid)}
+              aria-invalid={Boolean(target.id && !valid)}
               value={creatorId}
               onChange={(event) => setCreatorId(event.target.value)}
             />
@@ -158,7 +176,7 @@ export function UploadDialog({
             {t.assets.cancel}
           </button>
           <button type="submit" className="primary" disabled={!valid || busy}>
-            {busy ? t.assets.uploading : submit}
+            {busy ? t.assets.uploading : uncertain(target) ? t.assets.uploadAgain : submit}
           </button>
         </div>
       </form>

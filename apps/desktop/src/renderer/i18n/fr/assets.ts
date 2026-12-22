@@ -166,6 +166,7 @@ export const assets = {
   revise: "Modifier",
   latest: "Dernière version",
   upload: "Importer sur Roblox",
+  uploadAgain: "Importer à nouveau",
   previousRevision: "Vous consultez une version antérieure.",
   contributeNote:
     "Accepter envoie aussi ce fichier à Rofoundry pour que la communauté puisse le réutiliser. Désactivez les contributions automatiques dans Paramètres → Général → Confidentialité.",

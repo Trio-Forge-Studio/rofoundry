@@ -20,6 +20,7 @@ import { problem } from "../threads/Conversation.ts";
 import { animationSheet } from "./AnimationSheet.ts";
 import { playerSetup } from "./GamePlayer.ts";
 import { animationMime, type uploadRobloxAsset } from "./RobloxAssets.ts";
+import { uploadReceipt } from "./UploadReceipt.ts";
 import { type AssetDirectory, readRegularFile, safeDirectory } from "./WorktreeAssetFiles.ts";
 import { worktreeJsonFiles } from "./WorktreeJsonFiles.ts";
 
@@ -101,8 +102,9 @@ const displayName = (name: string) =>
 
 /** Uploads the exact clip that the creator saw, then records its ID next to the file. */
 export const accept = Effect.fn("AnimationFiles.accept")(function* (
+  home: string,
   folder: string,
-  { file, sha256, creatorType, creatorId, apiKey }: AnimationUploadInput,
+  { projectId, file, sha256, creatorType, creatorId, apiKey, again }: AnimationUploadInput,
   upload: typeof uploadRobloxAsset,
 ) {
   const entry = yield* find(folder, file);
@@ -120,7 +122,9 @@ export const accept = Effect.fn("AnimationFiles.accept")(function* (
           creatorType,
           creatorId,
           apiKey,
+          again,
         },
+        uploadReceipt(home, projectId, sha256, { type: creatorType, id: creatorId }),
         signal,
       ),
     catch: (cause) =>
