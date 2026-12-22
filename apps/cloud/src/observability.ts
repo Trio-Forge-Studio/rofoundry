@@ -11,6 +11,9 @@ export interface TraceEnv {
   AXIOM_INGEST_TOKEN?: string;
 }
 
+/** What a handler adds to its request's span. Never put user input or credentials in it. */
+export type SpanAttributes = Record<string, string>;
+
 export const traceHeaders = (env: TraceEnv) => ({
   "X-Axiom-Dataset": env.AXIOM_TRACES_DATASET ?? "",
   Authorization: `Bearer ${env.AXIOM_INGEST_TOKEN}`,
@@ -52,6 +55,7 @@ const exportRequest = Effect.fnUntraced(function* (
   status: number,
   start: number,
   end: number,
+  attributes: SpanAttributes,
 ) {
   const stage = env.ALCHEMY_STAGE;
   const environment = stage === "prod" ? "production" : "development";
@@ -81,20 +85,22 @@ const exportRequest = Effect.fnUntraced(function* (
   span.attribute("http.request.method", request.method);
   span.attribute("http.route", route);
   span.attribute("http.response.status_code", status);
+  for (const [key, value] of Object.entries(attributes)) span.attribute(key, value);
   span.end(BigInt(end) * 1_000_000n, Exit.void);
 });
 
 export function withTracing<Env extends TraceEnv>(
-  handle: (request: Request, env: Env) => Promise<Response>,
+  handle: (request: Request, env: Env, attributes: SpanAttributes) => Promise<Response>,
 ) {
   return async (request: Request, env: Env, ctx: ExecutionContext) => {
     const url = env.AXIOM_TRACES_URL;
-    if (!url) return handle(request, env);
+    const attributes: SpanAttributes = {};
+    if (!url) return handle(request, env, attributes);
 
     const start = Date.now();
     let status = 500;
     try {
-      const response = await handle(request, env);
+      const response = await handle(request, env, attributes);
       status = response.status;
       return response;
     } finally {
@@ -103,7 +109,7 @@ export function withTracing<Env extends TraceEnv>(
         status >= 400 && status < 500 && new URL(request.url).pathname === telemetryPath;
       if (!rejectedUpload) {
         ctx.waitUntil(
-          exportRequest(env, url, request, status, start, Date.now()).pipe(
+          exportRequest(env, url, request, status, start, Date.now(), attributes).pipe(
             Effect.scoped,
             Effect.provide([
               FetchHttpClient.layer,

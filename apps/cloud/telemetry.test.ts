@@ -35,13 +35,18 @@ test(
   async ({ onTestFinished }) => {
     const token = crypto.randomUUID();
     const batches: OtlpTracer.TraceData[] = [];
-    let mode: "ok" | "fail" | "timeout" = "ok";
+    // What Axiom answers to each upload in turn, then 200. The Worker's own spans always get 200.
+    let answers: (number | "timeout")[] = [];
+    const isWorker = (data: OtlpTracer.TraceData) =>
+      JSON.stringify(data.resourceSpans[0]?.resource).includes('"rofoundry-cloud"');
     const receiver = createServer(async (req, res) => {
       expect(req.url).toBe("/v1/traces");
       expect(req.headers.authorization).toBe("Bearer " + token);
       expect(req.headers["x-axiom-dataset"]).toBe("local-traces");
-      batches.push(JSON.parse(await text(req)));
-      if (mode !== "timeout") res.writeHead(mode === "fail" ? 500 : 200).end();
+      const data: OtlpTracer.TraceData = JSON.parse(await text(req));
+      batches.push(data);
+      const answer = isWorker(data) ? 200 : (answers.shift() ?? 200);
+      if (answer !== "timeout") res.writeHead(answer).end();
     }).listen(0, "127.0.0.1");
     await once(receiver, "listening");
     onTestFinished(() => {
@@ -129,10 +134,42 @@ test(
     ]);
     expect(batches[1]?.resourceSpans[0]?.scopeSpans[0]?.spans[0]?.name).toBe("POST /v1/telemetry");
 
-    mode = "fail";
-    expect((await post(batch)).status).toBe(502);
-    mode = "timeout";
-    expect((await post(batch)).status).toBe(502);
+    async function forwarded(...next: typeof answers) {
+      batches.length = 0;
+      answers = next;
+      const { status } = await post(batch);
+      await expect.poll(() => batches.filter(isWorker)).toHaveLength(1);
+      const request = batches.find(isWorker)?.resourceSpans[0]?.scopeSpans[0]?.spans[0];
+      return {
+        status,
+        uploads: batches.filter((data) => !isWorker(data)).length,
+        failures: request?.attributes.find(({ key }) => key === "telemetry.forward.failures")
+          ?.value,
+      };
+    }
+    expect(await forwarded()).toEqual({ status: 200, uploads: 1, failures: undefined });
+    expect(await forwarded(503)).toEqual({
+      status: 200,
+      uploads: 2,
+      failures: { stringValue: "503" },
+    });
+    expect(await forwarded(500, 503)).toEqual({
+      status: 502,
+      uploads: 2,
+      failures: { stringValue: "500,503" },
+    });
+    expect(await forwarded(401)).toEqual({
+      status: 502,
+      uploads: 1,
+      failures: { stringValue: "401" },
+    });
+    const start = Date.now();
+    expect(await forwarded("timeout", "timeout")).toEqual({
+      status: 502,
+      uploads: 2,
+      failures: { stringValue: "timeout,timeout" },
+    });
+    expect(Date.now() - start).toBeLessThan(10_000);
   },
 );
 

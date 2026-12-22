@@ -52,7 +52,7 @@ The website speaks English and French, like the desktop app. English pages have 
 - **Accounts.** A new account must open the emailed verification link before it can sign in. The device client id is `rofoundry-desktop`. The Worker rejects any other. Codes expire after 10 minutes.
 - **Email.** `apps/cloud/src/email.ts` sends through the provider that `EMAIL_PROVIDER` names: `cloudflare` uses a `send_email` binding named `EMAIL`, and `resend` calls Resend's HTTP API with `RESEND_API_KEY`. A failed send fails the request with a 502. [Deploying the cloud Worker](cloud-deploy.md#email) says which stage uses which.
 - **Configuration.** The Worker reads `BASE_URL`, `SITE_URL`, `BETTER_AUTH_SECRET`, `EMAIL_FROM` and `EMAIL_PROVIDER`. `apps/cloud/.env.example` lists them. Better Auth's base URL is `SITE_URL`, so email links open the site, which forwards them to the API. The API redirects to `SITE_URL` after verification or a password reset request. The site's pages call only their own host. The site's Worker forwards the API routes to the cloud Worker, so the session cookie belongs to the site's host and the API needs no CORS for the site. [The website](cloud-deploy.md#the-website) gives the routes and the origin. The forwarded request keeps the browser's `Origin`, which Better Auth and `/v1/purchase` check against `SITE_URL`. `www.rofoundry.com` answers with a 301 to `rofoundry.com`. The desktop calls the API directly with a bearer token.
-- **Tracing.** The Worker exports one `rofoundry-cloud` span per request, except for 4xx responses on the telemetry route. A valid W3C `traceparent` links it to the caller. Spans record the HTTP method, route and status. Auth routes share `/api/auth/*` and unknown paths use `/*` to keep tokens and identifiers out of traces. The Worker flushes through `waitUntil` after handling the request.
+- **Tracing.** The Worker exports one `rofoundry-cloud` span per request, except for 4xx responses on the telemetry route. A valid W3C `traceparent` links it to the caller. Spans record the HTTP method, route and status, and [why a telemetry upload failed](#desktop-telemetry). Auth routes share `/api/auth/*` and unknown paths use `/*` to keep tokens and identifiers out of traces. The Worker flushes through `waitUntil` after handling the request.
 - **Trace configuration.** [Alchemy binds an Axiom dataset to production](cloud-deploy.md#axiom). The resource attribute `deployment.environment.name` is `production` on `prod` and `development` elsewhere. Local export is off by default. To enable it, set `AXIOM_TRACES_URL` to an OTLP HTTP traces endpoint, `AXIOM_TRACES_DATASET` to the dataset name and `AXIOM_INGEST_TOKEN` to its ingest token. Leave the URL unset to disable export.
 
 To run it:
@@ -120,13 +120,15 @@ To try it locally, start the Worker with `vp run @rofoundry/cloud#dev`. It print
 
 The Worker builds OTLP JSON from the decoded fields and uses its own ingest token. One resource identifies `rofoundry-main`, `rofoundry-renderer` or `rofoundry-server`, the app version, instance ID, platform and release channel. The channel determines the desktop environment (`production` for stable and canary, `development` for dev). The Worker stage determines the destination dataset. Each span keeps its trace and parent IDs, name, kind, timing and outcome. A failure sets the OTLP error status.
 
+The Worker gives Axiom four seconds to answer. After a 5xx, a timeout or a failed connection it waits 250 ms and tries once more, which fits in the 10 seconds the desktop waits. A timed-out upload may still have arrived, so its spans can appear twice. When an attempt fails, the request's own span gets `telemetry.forward.failures`, even if the retry succeeds. It lists each attempt's HTTP status, `timeout` or `network`, for example `timeout,503`.
+
 | Response | Meaning                                                                                                  |
 | -------- | -------------------------------------------------------------------------------------------------------- |
 | 200      | Axiom accepted the upload, or the Worker validated and discarded it because `AXIOM_TRACES_URL` is unset. |
 | 400      | Invalid JSON, a schema mismatch including unknown batch or span fields, or a `dev` batch on `prod`.      |
 | 413      | The declared or streamed body exceeds 1 MiB (1,048,576 bytes).                                           |
 | 429      | The client exceeded the limit. `Retry-After` asks it to wait 60 seconds.                                 |
-| 502      | Axiom refused the upload, the connection failed or no response arrived within five seconds.              |
+| 502      | Axiom refused the upload, the connection failed or no response arrived in time.                          |
 
 ### Before launch
 
