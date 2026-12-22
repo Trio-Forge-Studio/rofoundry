@@ -1,5 +1,5 @@
 import { useMessages } from "./i18n/runtime.ts";
-import { createHtmlSession } from "@pierre/words";
+import { createHtmlSession, renderToHtml } from "@pierre/words";
 import { fromHtml } from "hast-util-from-html";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 import { toJsxRuntime, type Components, type ExtraProps } from "hast-util-to-jsx-runtime";
@@ -12,6 +12,7 @@ import {
   Suspense,
   use,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -57,7 +58,15 @@ const mathAttributes = {
 } satisfies Schema["attributes"];
 const tagNames = [...(defaultSchema.tagNames ?? []), ...Object.keys(mathAttributes)];
 
-function CopyButton({ value, code = false }: { value: string; code?: boolean }) {
+export function CopyButton({
+  value,
+  code = false,
+  className = code ? "toolbar" : "icon mt-1 -ml-1 size-6",
+}: {
+  value: string;
+  code?: boolean;
+  className?: string;
+}) {
   const t = useMessages().threads;
   const [status, setStatus] = useState<"copied" | "copyFailed">();
   const feedback = status && t[status];
@@ -65,7 +74,7 @@ function CopyButton({ value, code = false }: { value: string; code?: boolean }) 
   return (
     <button
       type="button"
-      className={code ? "toolbar" : "icon mt-1 -ml-1 size-6"}
+      className={className}
       aria-label={label}
       title={label}
       onBlur={() => setStatus(undefined)}
@@ -158,6 +167,7 @@ function MermaidDiagram({ code }: { code: string }) {
   );
 }
 
+type RootContent = Extract<ReturnType<typeof sanitize>, { type: "root" }>["children"][number];
 type Element = NonNullable<ExtraProps["node"]>;
 /** What an element reads as. An image reads as its `alt`, which is all the reply shows of it. */
 const textOf = (node: Element | Element["children"][number]): string =>
@@ -256,6 +266,35 @@ const components: Partial<Components> = {
   ),
 };
 
+type TextRenderer = (text: string) => ReactNode;
+const SentText = createContext<TextRenderer>((text) => <MessageText text={text} />);
+
+function sent(Tag: "p" | "li" | "strong" | "em" | "del" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
+  return function SentElement({ children }: { children?: ReactNode }) {
+    const renderText = use(SentText);
+    return (
+      <Tag>
+        {Children.map(children, (child) => (typeof child === "string" ? renderText(child) : child))}
+      </Tag>
+    );
+  };
+}
+
+const sentComponents: Partial<Components> = {
+  ...components,
+  p: sent("p"),
+  li: sent("li"),
+  strong: sent("strong"),
+  em: sent("em"),
+  del: sent("del"),
+  h1: sent("h1"),
+  h2: sent("h2"),
+  h3: sent("h3"),
+  h4: sent("h4"),
+  h5: sent("h5"),
+  h6: sent("h6"),
+};
+
 function blocks(html: string, offset: number) {
   const paragraph = /^<p>([^<&\0\r]+)<\/p>\n$/.exec(html);
   if (paragraph) {
@@ -270,6 +309,17 @@ function blocks(html: string, offset: number) {
       </Fragment>,
     ];
   }
+  return elements(html, offset, components);
+}
+
+/** Tags written on their own lines come out as bare text between the blocks. */
+function wrapText(node: RootContent): RootContent {
+  if (node.type !== "text" || !node.value.trim()) return node;
+  const value = node.value.replace(/^\n+|\n+$/g, "");
+  return { type: "element", tagName: "p", properties: {}, children: [{ type: "text", value }] };
+}
+
+function elements(html: string, offset: number, tags: Partial<Components>) {
   const tree = sanitize(fromHtml(html, { fragment: true }), {
     tagNames,
     // A drive reads as a scheme here. WebLink and linkedFile refuse the schemes that must not open.
@@ -290,7 +340,7 @@ function blocks(html: string, offset: number) {
   // Keep each block mounted when Words moves it from the pending tail to the completed prefix.
   return nodes.map((node) => (
     <Fragment key={offset + (node.position?.start.offset ?? 0)}>
-      {toJsxRuntime(node, { Fragment, jsx, jsxs, components, passNode: true })}
+      {toJsxRuntime(wrapText(node), { Fragment, jsx, jsxs, components: tags, passNode: true })}
     </Fragment>
   ));
 }
@@ -335,6 +385,36 @@ export function MarkdownReply({ text, streaming }: { text: string; streaming: bo
     <div className="reply-markdown">
       <Streaming value={streaming}>{render(text, streaming)}</Streaming>
       {!streaming && <CopyButton value={text} />}
+    </div>
+  );
+}
+
+// Line breaks show as typed in a sent message, so drop those the renderer adds around blocks.
+// Code escapes its angle brackets, so no line break inside it matches.
+const blockTags = "(?:li|ul|ol|p|pre|blockquote|table|h[1-6])";
+const layoutBreaks = new RegExp(`\\n(?=</?${blockTags}\\b)|(?<=</${blockTags}>)\\n`, "g");
+
+function sentElements(text: string) {
+  const html = new TextDecoder().decode(
+    renderToHtml(text, {
+      cjk: true,
+      escapeHtml: true,
+      leadingWhitespace: true,
+      singleTilde: false,
+      windowsPaths: true,
+    }),
+  );
+  // A message of link definitions alone renders as nothing.
+  if (!html.trim()) return <p>{text}</p>;
+  return elements(html.replace(layoutBreaks, ""), 0, sentComponents);
+}
+
+/** A message sent to the agent. It keeps the line breaks, indentation and tags of the source. */
+export function MarkdownMessage({ text, renderText }: { text: string; renderText: TextRenderer }) {
+  const content = useMemo(() => sentElements(text), [text]);
+  return (
+    <div className="reply-markdown sent-markdown">
+      <SentText value={renderText}>{content}</SentText>
     </div>
   );
 }

@@ -1,7 +1,15 @@
 import { ProjectId, ThreadId, type Thread } from "@rofoundry/contracts";
 import { expect, it } from "vitest";
 
-import { describeActivity, branchLabel, messageRows, threadAge, threadDays } from "./threadRows.ts";
+import {
+  agentReport,
+  describeActivity,
+  branchLabel,
+  firstLine,
+  messageRows,
+  threadAge,
+  threadDays,
+} from "./threadRows.ts";
 
 it.each([
   ["Fix the underwater shell counter and add a timer", "fix-the-underwater-shell-counter"],
@@ -184,4 +192,30 @@ it.each([
 it("preserves spaces in changed file names", () => {
   const events = [{ id: "change", kind: "file", text: "src/init.ts " }] as const;
   expect(describeActivity(events, []).title.text).toBe("Changed init.ts ");
+});
+
+it("reads the status of a task report only from the thread that ran the task", () => {
+  const senderThreadId = ThreadId.make(crypto.randomUUID());
+  const report = (text: string) => agentReport({ id: "1", kind: "user", text, senderThreadId });
+  const label = "Delegated task " + senderThreadId;
+  expect(report(label + " [completed]\n## Done\n\nAll clear")).toEqual({
+    status: "completed",
+    text: "## Done\n\nAll clear",
+  });
+  expect(report(label + " [interrupted]")).toEqual({ status: "interrupted", text: "" });
+  expect(
+    report(
+      `${label} [failed]. Use task_status with threadId ${senderThreadId} to read the full result.`,
+    ),
+  ).toEqual({ status: "failed", text: "" });
+  for (const text of ["Check the nest", `Delegated task ${crypto.randomUUID()} [completed]\nHi`])
+    expect(report(text)).toEqual({ status: undefined, text });
+});
+
+it.each([
+  ["\n## What **changed**\n\nText", "What changed"],
+  ["- Run `build` for snake_case * 2", "Run build for snake_case * 2"],
+  ["", ""],
+])("shows the first line of %j as plain words", (text, line) => {
+  expect(firstLine(text)).toBe(line);
 });

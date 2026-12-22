@@ -12,6 +12,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   Brain,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   CircleCheck,
@@ -19,8 +20,10 @@ import {
   FileText,
   Hammer,
   CircleHelp,
+  CircleStop,
   CircleX,
   Info,
+  MessagesSquare,
   Search,
   Terminal,
 } from "lucide-react";
@@ -28,14 +31,15 @@ import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject
 
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { openPanel, projectPanels } from "./drafts.ts";
-import { MarkdownReply } from "./MarkdownReply.tsx";
+import { CopyButton, MarkdownMessage, MarkdownReply } from "./MarkdownReply.tsx";
 import { MessageText } from "./FileChip.tsx";
 import { ReplyFiles } from "./ReplyFiles.tsx";
 import { TurnFiles } from "./ComposerImages.tsx";
 import { TurnImages } from "./TurnImages.tsx";
-import { ProviderMark } from "./ProviderControls.tsx";
 import {
+  agentReport,
   describeActivity,
+  firstLine,
   messageRows,
   noticeLabel,
   type ActionLabel,
@@ -181,27 +185,118 @@ function Reply({
   );
 }
 
-function Sender({ projectId, id }: { projectId: ProjectId; id: ThreadId }) {
+const taskIcons = { completed: CircleCheck, failed: CircleX, interrupted: CircleStop };
+
+/** A message from another thread. It folds to one line, so the user's own messages stand out. */
+function AgentMessage({
+  message,
+  sender: id,
+  projectId,
+}: {
+  readonly message: Message;
+  readonly sender: ThreadId;
+  readonly projectId: ProjectId;
+}) {
   const t = useMessages().threads;
+  const [expanded, setExpanded] = useState(false);
   const sender = useAtomValue(threadsAtom(projectId), (state) =>
     AsyncResult.isSuccess(state) ? state.value.find((thread) => thread.id === id) : undefined,
   );
   const select = useAtomSet(projectPanels(projectId));
+  const { status, text } = agentReport(message);
+  const Icon = status ? taskIcons[status] : MessagesSquare;
   return (
-    <button
-      type="button"
-      className="mb-1 flex max-w-full items-center gap-1.5 text-xs font-medium hover:underline"
-      disabled={!sender}
-      title={t.openSender(id)}
-      onClick={() => sender && select((state) => state && openPanel(state, sender.id))}
-    >
-      {sender && <ProviderMark id={sender.provider} size={13} />}
-      <span className="truncate">{t.from(sender?.title ?? id)}</span>
-    </button>
+    <div data-message className="agent-message" data-open={expanded ? "" : undefined}>
+      <div className="agent-message-bubble">
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          <Icon
+            size={16}
+            data-status={status}
+            aria-label={status ? t.taskStatus[status] : undefined}
+          />
+          <span className="agent-message-sender">{sender?.title ?? t.agent}</span>
+          <span className="min-w-0 flex-1 truncate">
+            {firstLine(text) || (status && t.taskStatus[status])}
+          </span>
+          <ChevronDown size={14} />
+        </button>
+        {expanded && text && (
+          <div className="agent-message-body">
+            <SentMessage projectId={projectId} text={text} />
+          </div>
+        )}
+      </div>
+      {expanded && (
+        <div className="agent-message-actions">
+          {sender && (
+            <button
+              type="button"
+              className="hover:underline"
+              title={t.openSender(id)}
+              onClick={() => select((state) => state && openPanel(state, sender.id))}
+            >
+              {t.viewThread}
+            </button>
+          )}
+          {text && <CopyButton value={text} className="icon size-6" />}
+        </div>
+      )}
+    </div>
   );
 }
 
-function UserText({ projectId, text }: { projectId: ProjectId; text: string }) {
+/** Marks a message at least twice as tall as its fold, so opening it always shows much more. */
+function markTall(content: HTMLDivElement) {
+  const measure = () => {
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    content.parentElement?.parentElement?.toggleAttribute(
+      "data-tall",
+      content.offsetHeight >= 22 * rem,
+    );
+  };
+  // The timeline reads its height as soon as it renders, so fold before the first observation.
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(content);
+  return () => observer.disconnect();
+}
+
+function FoldedMessage({ children }: { readonly children: ReactNode }) {
+  const t = useMessages().threads;
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="message-fold" data-open={expanded ? "" : undefined}>
+      <div className="message-fold-view">
+        <div ref={markTall}>{children}</div>
+      </div>
+      <button
+        type="button"
+        className="toolbar"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? t.showLess : t.showFullMessage}
+      </button>
+    </div>
+  );
+}
+
+function SentMessage({ projectId, text }: { projectId: ProjectId; text: string }) {
+  return (
+    <MarkdownMessage
+      text={text}
+      renderText={(part) =>
+        part.includes("@") ? (
+          <MentionText projectId={projectId} text={part} />
+        ) : (
+          <MessageText text={part} />
+        )
+      }
+    />
+  );
+}
+
+function MentionText({ projectId, text }: { projectId: ProjectId; text: string }) {
   const t = useMessages().threads;
   const threads = useAtomValue(threadsAtom(projectId), (state) =>
     AsyncResult.isSuccess(state) ? state.value : undefined,
@@ -247,23 +342,26 @@ const MessageRow = memo(function MessageRow({
   const { kind, text } = message;
   switch (kind) {
     case "user":
+      if (message.senderThreadId)
+        return (
+          <AgentMessage message={message} sender={message.senderThreadId} projectId={projectId} />
+        );
       return (
         <>
           {message.images?.length ? (
             <TurnImages threadId={threadId} images={message.images} />
           ) : null}
           {message.files?.length ? <TurnFiles files={message.files} /> : null}
-          <p
+          <div
             data-message
             className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"
           >
-            {message.senderThreadId ? (
-              <Sender projectId={projectId} id={message.senderThreadId} />
-            ) : (
-              <span className="sr-only">{t.you} </span>
-            )}
-            <UserText projectId={projectId} text={text} />
-          </p>
+            <span className="sr-only">{t.you} </span>
+            <FoldedMessage>
+              <SentMessage projectId={projectId} text={text} />
+            </FoldedMessage>
+            <CopyButton value={text} className="thread-user-copy icon size-6" />
+          </div>
         </>
       );
     case "assistant":

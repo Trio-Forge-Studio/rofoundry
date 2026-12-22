@@ -2,7 +2,7 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import { expect, it } from "vitest";
 
-import { createReplyRenderer, MarkdownReply } from "./MarkdownReply.tsx";
+import { createReplyRenderer, MarkdownMessage, MarkdownReply } from "./MarkdownReply.tsx";
 import { createCodeRenderer } from "./HighlightedCode.tsx";
 import { FileIconSprite, mentionedFolders, MessageText, OpenFile } from "./FileChip.tsx";
 
@@ -357,4 +357,38 @@ it("keeps raw SVG and external paint references out of formulas", () => {
   expect(html.match(/<svg /g)).toHaveLength(2);
   expect(html).not.toMatch(/<script|<use|onload=|href=|(?:fill|stroke|style)="[^"]*url\(/);
   expect(html).toContain("&lt;script&gt;");
+});
+
+const sentHtml = (text: string) =>
+  renderToStaticMarkup(
+    <MarkdownMessage text={text} renderText={(part) => <MessageText text={part} />} />,
+  );
+
+it("formats a sent message", () => {
+  const html = sentHtml("## Done\n\n- **Nest:** see src/main.ts\n- `chest`");
+  expect(html).toContain("<h2>Done</h2>");
+  expect(html).toContain("<strong>Nest:</strong>");
+  expect(html).toContain('data-file-type="typescript"');
+  expect(html).toContain("<code>chest</code>");
+});
+
+it.each([
+  ["code pasted without a fence", "if ready then\n  start()\n\tstop()\nend"],
+  ["tags", "Put a <Frame> in <b>this</b>\n\n<Frame>\nhello\n</Frame>"],
+  ["a Windows path", "Open C:\\games\\_old\\place now"],
+  ["prices and tildes", "Pay $5 or $x$, ~5 to ~10"],
+  ["a link definition alone", "[error]: failed"],
+])("keeps %s as typed in a sent message", (_, text) => {
+  const shown = sentHtml(text)
+    .replaceAll("</p><p>", "\n\n")
+    .replaceAll(/<[^>]+>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">");
+  expect(shown.trim()).toBe(text);
+});
+
+it("adds no line break around the blocks of a sent list", () => {
+  expect(sentHtml("- one\ntwo\n  - three\n\nend")).toContain(
+    "<ul><li>one\ntwo<ul><li>three</li></ul></li></ul><p>end</p>",
+  );
 });
