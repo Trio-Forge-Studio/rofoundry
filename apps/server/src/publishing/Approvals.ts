@@ -249,6 +249,19 @@ export const make = Effect.fn("Approvals.make")(function* (
       gate.withPermits(1),
       Effect.catch((error) => Effect.succeed(failed(error.message))),
     );
+  /** Drops the project's pending reviews, after an upload that is under way. */
+  const forget = (projectId: string) =>
+    SubscriptionRef.get(pending).pipe(
+      Effect.flatMap((list) =>
+        Effect.forEach(
+          Array.from(list.values()).filter((review) => review.projectId === projectId),
+          ({ threadId, requestId }) =>
+            settle(threadId, requestId, failed("This project is being deleted.")),
+          { discard: true },
+        ),
+      ),
+      gate.withPermits(1),
+    );
   const pendingThreads = SubscriptionRef.get(pending).pipe(
     Effect.map((reviews) => new Set(reviews.keys())),
   );
@@ -257,6 +270,7 @@ export const make = Effect.fn("Approvals.make")(function* (
     watch,
     request: (thread: Thread, target: PublishTarget = "staging") => request(thread, target),
     decline,
+    forget,
     accept,
     tool,
   };

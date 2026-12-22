@@ -12,6 +12,7 @@ import {
 import * as Schema from "effect/Schema";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
+import { Trash2 } from "lucide-react";
 import { lazy, Suspense, useState, useRef } from "react";
 import { projectsAtom, projectUpdates } from "./atoms.ts";
 import { imageTypes, logoImage } from "./logoImage.ts";
@@ -25,9 +26,11 @@ const ProjectIconDialog = lazy(() => import("./ProjectIconDialog.tsx"));
 export function ProjectPreferences({
   projects,
   active,
+  deleteProject,
 }: {
   projects: readonly Project[];
   active: ProjectId | undefined;
+  deleteProject: (id: ProjectId) => void;
 }) {
   const t = useMessages();
   const [selected, select] = useState(active);
@@ -54,6 +57,15 @@ export function ProjectPreferences({
         </div>
       )}
       <ProjectForm key={project.id} project={project} />
+      <button
+        type="button"
+        className="secondary mt-7 text-danger"
+        aria-haspopup="dialog"
+        onClick={() => deleteProject(project.id)}
+      >
+        <Trash2 size={15} />
+        {t.projects.deletion.open}
+      </button>
     </div>
   );
 }

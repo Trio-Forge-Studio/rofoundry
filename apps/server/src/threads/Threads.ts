@@ -62,6 +62,7 @@ const restartPrompt =
   "Continue the interrupted task where you left off. Before repeating any action that changes state, check whether it already took effect or is still running. If you cannot tell, report the uncertainty instead of repeating it. Do not assume previous approvals still apply.";
 const maxRestarts = 3;
 const restartWindowMs = 5 * 60 * 1000;
+const allWork = 1000;
 
 type PreparedThread = { projectId: ProjectId; provider?: Provider; title: string };
 type FirstTurn = { projectId: ProjectId } & StartThreadInput;
@@ -1161,73 +1162,83 @@ export const make = Effect.fn("Threads.make")(function* (
     yield* PubSub.publish(changes, thread.projectId);
   });
 
-  const prepareThread = Effect.fn("Threads.prepare")(function* (
-    {
-      projectId,
-      provider: requestedProvider,
-      textModel,
-      ...input
-    }: (PreparedThread & { textModel?: never }) | FirstTurn,
-    launch?: Launch,
-  ) {
-    const first = "prompt" in input;
-    const title = first ? shortTitle(input.prompt) : input.title.trim();
-    if (!title) return yield* problem(first ? "Enter a message." : "Give this thread a name.");
-    const project = yield* getProject(projectId);
-    if (project.paused) return yield* projectPausedError();
-    const choice = projectModel(project);
-    const provider = requestedProvider ?? choice?.provider ?? "claude";
-    const defaults = choice?.provider === provider ? choice : undefined;
-    const id = ThreadId.make(randomUUID());
-    return yield* Effect.uninterruptibleMask((restore) =>
-      Effect.gen(function* () {
-        const tree = yield* restore(services.create(project, id, first ? "thread" : title)).pipe(
-          Effect.mapError(workspaceError),
-        );
-        const thread: Thread = {
-          id,
-          paused: false,
-          parentThreadId: launch?.parentThreadId ?? null,
-          projectId,
-          title,
-          initialOptions: first
-            ? Struct.omit(input, ["prompt", "suggestNextPrompt", "images", "files"])
-            : defaults
-              ? Struct.omit(defaults, ["provider"])
-              : null,
-          provider,
-          defaultModel: defaults?.model ?? null,
-          createdAt: new Date().toISOString(),
-          ...tree,
-        };
-        const save = first
-          ? restore(services.verify(project, thread)).pipe(
-              Effect.mapError(workspaceError),
-              Effect.andThen(
-                submit(thread, input, { first: true, senderThreadId: launch?.senderThreadId }),
-              ),
-            )
-          : database
-              .insert(threads)
-              .values(thread)
-              .pipe(Effect.mapError(storageError), Effect.asVoid);
-        yield* save.pipe(
-          Effect.onError(() =>
-            services
-              .discard(project, id, tree)
-              .pipe(Effect.catch((error) => Effect.logWarning(error.message))),
-          ),
-        );
-        yield* PubSub.publish(changes, projectId);
-        if (first)
-          yield* generateTitle(thread, project, input.prompt, textModel).pipe(
-            Effect.ignore,
-            Effect.forkIn(lifetime),
-          );
-        return thread;
-      }),
+  /** A thread being created or an asset upload holds one permit. Deleting the project takes all. */
+  const projectWork = yield* RcMap.make({ lookup: (_id: ProjectId) => Semaphore.make(allWork) });
+  const holdWork = <A, E, R>(id: ProjectId, permits: number, action: Effect.Effect<A, E, R>) =>
+    RcMap.get(projectWork, id).pipe(
+      Effect.flatMap((held) => held.withPermits(permits)(action)),
+      Effect.scoped,
     );
-  });
+  const prepareThread = Effect.fn("Threads.prepare")(
+    function* (
+      {
+        projectId,
+        provider: requestedProvider,
+        textModel,
+        ...input
+      }: (PreparedThread & { textModel?: never }) | FirstTurn,
+      launch?: Launch,
+    ) {
+      const first = "prompt" in input;
+      const title = first ? shortTitle(input.prompt) : input.title.trim();
+      if (!title) return yield* problem(first ? "Enter a message." : "Give this thread a name.");
+      const project = yield* getProject(projectId);
+      if (project.paused) return yield* projectPausedError();
+      const choice = projectModel(project);
+      const provider = requestedProvider ?? choice?.provider ?? "claude";
+      const defaults = choice?.provider === provider ? choice : undefined;
+      const id = ThreadId.make(randomUUID());
+      return yield* Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const tree = yield* restore(services.create(project, id, first ? "thread" : title)).pipe(
+            Effect.mapError(workspaceError),
+          );
+          const thread: Thread = {
+            id,
+            paused: false,
+            parentThreadId: launch?.parentThreadId ?? null,
+            projectId,
+            title,
+            initialOptions: first
+              ? Struct.omit(input, ["prompt", "suggestNextPrompt", "images", "files"])
+              : defaults
+                ? Struct.omit(defaults, ["provider"])
+                : null,
+            provider,
+            defaultModel: defaults?.model ?? null,
+            createdAt: new Date().toISOString(),
+            ...tree,
+          };
+          const save = first
+            ? restore(services.verify(project, thread)).pipe(
+                Effect.mapError(workspaceError),
+                Effect.andThen(
+                  submit(thread, input, { first: true, senderThreadId: launch?.senderThreadId }),
+                ),
+              )
+            : database
+                .insert(threads)
+                .values(thread)
+                .pipe(Effect.mapError(storageError), Effect.asVoid);
+          yield* save.pipe(
+            Effect.onError(() =>
+              services
+                .discard(project, id, tree)
+                .pipe(Effect.catch((error) => Effect.logWarning(error.message))),
+            ),
+          );
+          yield* PubSub.publish(changes, projectId);
+          if (first)
+            yield* generateTitle(thread, project, input.prompt, textModel).pipe(
+              Effect.ignore,
+              Effect.forkIn(lifetime),
+            );
+          return thread;
+        }),
+      );
+    },
+    (action, { projectId }, _launch?: Launch) => holdWork(projectId, 1, action),
+  );
 
   const watchThread = ({ threadId }: { threadId: ThreadId }) =>
     Stream.unwrap(
@@ -1307,44 +1318,68 @@ export const make = Effect.fn("Threads.make")(function* (
    * Pausing stops every agent, Studio and compiler of the project. Resuming continues the turns it
    * stopped, also after a restart. A thread the user paused on its own stays paused.
    */
+  const changeProjectPause = Effect.fnUntraced(function* (projectId: ProjectId, paused: boolean) {
+    const saved = yield* database
+      .update(projects)
+      .set({ paused })
+      .where(eq(projects.id, projectId))
+      .returning({ id: projects.id })
+      .pipe(Effect.mapError(storageError));
+    if (!saved.length) return yield* problem("This project no longer exists.");
+    yield* PubSub.publish(changes, projectId);
+    const all = yield* listThreads({ projectId });
+    if (paused) {
+      // One Studio that does not close must not leave the other threads running.
+      const results = yield* Effect.forEach(all, (thread) => Effect.exit(suspend(thread)), {
+        concurrency: "unbounded",
+      });
+      return yield* results.find(Exit.isFailure) ?? Effect.void;
+    }
+    yield* continueTurns(eq(projects.id, projectId), { enabled: true, requested: true });
+    return yield* Effect.forEach(
+      all.filter(({ id }) => flowing.has(id)),
+      (thread) => advance(thread, false),
+      { discard: true },
+    );
+  });
+  const withProject = <A, R>(id: ProjectId, action: Effect.Effect<A, ThreadError, R>) =>
+    RcMap.get(projectGates, id).pipe(
+      Effect.flatMap((gate) => gate.withPermits(1)(Effect.uninterruptible(action))),
+      Effect.scoped,
+    );
   const setProjectPaused =
     (paused: boolean) =>
     ({ projectId }: { projectId: ProjectId }) =>
-      RcMap.get(projectGates, projectId).pipe(
-        Effect.flatMap((gate) =>
-          gate.withPermits(1)(
-            Effect.gen(function* () {
-              const saved = yield* database
-                .update(projects)
-                .set({ paused })
-                .where(eq(projects.id, projectId))
-                .returning({ id: projects.id })
-                .pipe(Effect.mapError(storageError));
-              if (!saved.length) return yield* problem("This project no longer exists.");
-              yield* PubSub.publish(changes, projectId);
-              const all = yield* listThreads({ projectId });
-              if (paused) {
-                // One Studio that does not close must not leave the other threads running.
-                const results = yield* Effect.forEach(
-                  all,
-                  (thread) => Effect.exit(suspend(thread)),
-                  {
-                    concurrency: "unbounded",
-                  },
-                );
-                return yield* results.find(Exit.isFailure) ?? Effect.void;
-              }
-              yield* continueTurns(eq(projects.id, projectId), { enabled: true, requested: true });
-              return yield* Effect.forEach(
-                all.filter(({ id }) => flowing.has(id)),
-                (thread) => advance(thread, false),
-                { discard: true },
-              );
-            }).pipe(Effect.uninterruptible),
-          ),
-        ),
-        Effect.scoped,
-      );
+      withProject(projectId, changeProjectPause(projectId, paused));
+  /**
+   * Stops everything the project runs, then erases it with nothing able to start. A deletion that
+   * fails leaves the project paused.
+   */
+  const deleteProject = <R>(
+    projectId: ProjectId,
+    erase: (project: Project, ids: ReadonlyArray<ThreadId>) => Effect.Effect<void, ThreadError, R>,
+  ) => {
+    const eraseStopped = Effect.gen(function* () {
+      const project = yield* getProject(projectId);
+      const ids = (yield* listThreads({ projectId })).map(({ id }) => id);
+      yield* erase(project, ids);
+      for (const id of ids) {
+        activity.delete(id);
+        flowing.delete(id);
+        tasks.release(id);
+      }
+      PubSub.publishUnsafe(updates, undefined);
+      yield* PubSub.publish(changes, projectId);
+      return ids;
+    });
+    return withProject(
+      projectId,
+      Effect.andThen(
+        changeProjectPause(projectId, true),
+        holdWork(projectId, allWork, eraseStopped),
+      ),
+    ).pipe(Effect.withSpan("Threads.deleteProject"));
+  };
   const sendFromThread = Effect.fn("Threads.sendFromThread")(function* (
     projectId: ProjectId,
     sender: ThreadId,
@@ -1493,6 +1528,9 @@ export const make = Effect.fn("Threads.make")(function* (
     resumeThread: setPaused(false),
     pauseProject: setProjectPaused(true),
     resumeProject: setProjectPaused(false),
+    deleteProject,
+    holdProject: <A, E, R>(id: ProjectId, action: Effect.Effect<A, E, R>) =>
+      holdWork(id, 1, action),
     interrupt,
     respond,
   };

@@ -782,6 +782,12 @@ export const Hub = RpcGroup.make(
   Rpc.make("resumeThread", { payload: thread, error: ThreadError }),
   Rpc.make("pauseProject", { payload: project, error: ThreadError }),
   Rpc.make("resumeProject", { payload: project, error: ThreadError }),
+  /** Deletes the project's folder and all that the hub stores about it. Returns its threads. */
+  Rpc.make("deleteProject", {
+    payload: project,
+    success: Schema.Array(ThreadId),
+    error: ThreadError,
+  }),
   Rpc.make("respond", {
     payload: { ...thread, requestId: Schema.String, allow: Schema.Boolean },
     error: ThreadError,

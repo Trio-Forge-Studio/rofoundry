@@ -121,6 +121,11 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
         opened;
       return { threadId, sessionId, forgePid, studio, rojo, rojoSessionId, companionVersion };
     }
+    if (method === "forget") {
+      if (current) throw failure("Close this thread's Studio first.");
+      await rm(worktree, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      return undefined;
+    }
     if (!current || session !== current.sessionId) throw failure("Studio ownership changed.");
     switch (method) {
       case "close":

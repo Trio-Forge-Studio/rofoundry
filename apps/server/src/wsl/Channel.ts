@@ -13,6 +13,7 @@ export const HostRequest = Schema.Struct({
     "cancelBlender",
     "open",
     "close",
+    "forget",
     "sync",
     "state",
     "resources",

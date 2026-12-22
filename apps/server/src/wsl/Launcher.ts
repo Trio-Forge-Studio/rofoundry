@@ -10,6 +10,7 @@ import {
   AssetUploadReply,
   CloudSessionRequest,
   GenerationKeyRequest,
+  ProjectDeleted,
   PublishReply,
 } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
@@ -55,7 +56,13 @@ export function linuxLauncher(profile: string) {
 const isHost = Schema.is(HostRequest);
 const isConnection = Schema.is(Connection);
 const isDesktopMessage = Schema.is(
-  Schema.Union([GenerationKeyRequest, CloudSessionRequest, PublishReply, AssetUploadReply]),
+  Schema.Union([
+    GenerationKeyRequest,
+    ProjectDeleted,
+    CloudSessionRequest,
+    PublishReply,
+    AssetUploadReply,
+  ]),
 );
 async function waitForLoopback(
   connection: Connection,

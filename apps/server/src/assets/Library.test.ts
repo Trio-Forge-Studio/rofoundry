@@ -388,3 +388,42 @@ it("keeps the Roblox ID when the catalog cannot be saved after the upload", asyn
   });
   expect(fetch).toHaveBeenCalledOnce();
 });
+
+it("stops a generation and never writes to the folder of a deleted project again", async () => {
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-assets-"));
+  onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
+  const projectId = ProjectId.make(randomUUID());
+  const started = Promise.withResolvers<AbortSignal>();
+  const hub = make(home, {
+    catalog: agentCatalog(),
+    upload: vi.fn(),
+    generate: (_generator, _input, signal) => {
+      started.resolve(signal);
+      return new Promise(() => {});
+    },
+  });
+  const store = hub.forProject(projectId);
+  const generation = run(Effect.flip(store.generate(request)));
+  const signal = await started.promise;
+
+  const failure = Effect.fail(new ThreadError({ reason: "In use" }));
+  await expect(run(hub.remove(projectId, failure))).rejects.toThrow("In use");
+  expect((await generation).message).toContain("being deleted");
+  expect(signal.aborted).toBe(true);
+  // The failed deletion left the assets usable.
+  expect(await run(store.list)).toEqual([]);
+
+  const folder = join(home, "projects", projectId);
+  await run(
+    hub.remove(
+      projectId,
+      Effect.promise(() => rm(folder, { recursive: true })),
+    ),
+  );
+  const late = [store.list, store.renameAsset(randomUUID(), "Late"), store.generate(request)];
+  for (const { message } of await Promise.all(late.map((action) => run(Effect.flip(action)))))
+    expect(message).toContain("being deleted");
+  await expect(readFile(folder)).rejects.toThrow("ENOENT");
+  // A backup of the game keeps its ID, so the user can open it again.
+  expect(await run(hub.forProject(projectId).list)).toEqual([]);
+});

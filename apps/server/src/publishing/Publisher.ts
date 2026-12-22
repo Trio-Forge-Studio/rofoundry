@@ -228,7 +228,7 @@ const build = Effect.fn("Publisher.build")(function* ({
 const validId = (id: string) => /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
 
 const releaseId = Schema.is(Schema.String.check(Schema.isUUID()));
-const artifact = (home: string, id: string) => join(home, "releases", `${id}.rbxl`);
+export const artifact = (home: string, id: string) => join(home, "releases", `${id}.rbxl`);
 const digest = (body: Buffer) => createHash("sha256").update(body).digest("hex");
 
 export const discard = (home: string, id: string) =>

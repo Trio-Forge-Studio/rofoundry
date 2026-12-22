@@ -5,12 +5,16 @@ import {
   type ApiKeyStatus,
   GenerationKeyRequest,
   type GenerationKeyReply,
+  generationProviders,
   type GenerationProvider,
+  ProjectDeleted,
   type KeySource,
   type ProjectId,
 } from "@rofoundry/contracts/ipc";
+import { log } from "@rofoundry/contracts/diagnostics";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { removeProjectKeys } from "../publishing/Keys.ts";
 import { keySlot, type KeyError } from "./EncryptedKeys.ts";
 
 function slot(home: string, provider: GenerationProvider, projectId: ProjectId | null) {
@@ -47,9 +51,26 @@ export const resolveKey = Effect.fnUntraced(function* (
   return override ?? (yield* slot(home, provider, null).read);
 });
 
+/** Deletes every key and the Roblox creator saved for a project. The defaults stay. */
+export const forgetProject = (home: string, projectId: ProjectId) =>
+  Effect.all(
+    [
+      ...generationProviders.map((provider) => slot(home, provider, projectId).remove),
+      removeProjectKeys({ dataDirectory: home, projectId }),
+    ],
+    { discard: true },
+  );
+
+const isDeletion = Schema.is(ProjectDeleted);
 const isRequest = Schema.is(GenerationKeyRequest);
 export function serveKeys(child: ChildProcess, home: string) {
   const receive = (message: unknown) => {
+    if (isDeletion(message)) {
+      Effect.runFork(
+        forgetProject(home, message.projectId).pipe(Effect.catch(() => log("keys.removeFailed"))),
+      );
+      return;
+    }
     if (!isRequest(message) || !child.connected) return;
     const { nonce, projectId, provider } = message;
     Effect.runFork(

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import { providers } from "../agents/Adapters.ts";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectId, ThreadError } from "@rofoundry/contracts";
@@ -149,5 +149,28 @@ it("stops after two script failures and never retries a host failure or cancella
     expect(write).toHaveBeenCalledTimes(4);
   } finally {
     write.mockRestore();
+  }
+});
+
+it("forgets the Windows copy of one thread's worktree when its project is deleted", async () => {
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-host-"));
+  try {
+    const windows = await windowsHost(home, home, home);
+    const deleted = randomUUID();
+    const kept = randomUUID();
+    const forget = async (thread: { thread?: string }) =>
+      windows.handle(
+        HostRequest.make({ type: "host", id: randomUUID(), method: "forget", args: [], ...thread }),
+      );
+    await Promise.all(
+      [deleted, kept].map((id) => mkdir(join(home, "worktrees", id, "src"), { recursive: true })),
+    );
+    await forget({ thread: deleted });
+    await forget({ thread: deleted });
+    await expect(forget({})).rejects.toThrow();
+    await expect(forget({ thread: "../worktrees" })).rejects.toThrow();
+    expect(await readdir(join(home, "worktrees"))).toEqual([kept]);
+  } finally {
+    await rm(home, { recursive: true, force: true });
   }
 });

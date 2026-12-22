@@ -12,8 +12,8 @@ import {
 import { app, safeStorage } from "electron";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { KeyError, readCreator, readKey, writeKey } from "./Keys.ts";
-import { resolveKey, settings } from "../app/GenerationKeys.ts";
+import { KeyError, readCreator, readKey, writeCreator, writeKey } from "./Keys.ts";
+import { forgetProject, resolveKey, settings } from "../app/GenerationKeys.ts";
 import {
   confirmation,
   confirmUpload,
@@ -244,4 +244,31 @@ it("publishes only after native Accept", async () => {
     );
   expect(await publish(0)).toEqual({ ok: false, message: "Publication cancelled." });
   expect(await publish(1)).toEqual({ ok: true, version: 7 });
+});
+
+it("deletes every key of a deleted project and keeps the defaults and the other projects", async () => {
+  const { dataDirectory: home, apiKey } = fixture();
+  const deleted = ProjectId.make(randomUUID());
+  const kept = ProjectId.make(randomUUID());
+  const run = Effect.runPromise;
+  const stored = () =>
+    readdirSync(home, { recursive: true, withFileTypes: true }).filter((file) => file.isFile());
+  await run(settings(home, { projectId: null, change: { provider: "openai", apiKey: "default" } }));
+  const fill = async (projectId: ProjectId) => {
+    await run(settings(home, { projectId, change: { provider: "openai", apiKey } }));
+    await run(settings(home, { projectId, change: { provider: "elevenlabs", apiKey } }));
+    await run(writeKey({ dataDirectory: home, projectId, apiKey }));
+    await run(writeCreator({ type: "user", id: "1" }, { dataDirectory: home, projectId }));
+  };
+  await fill(kept);
+  const before = stored().map(({ name }) => name);
+  await fill(deleted);
+  expect(stored()).toHaveLength(9);
+
+  await run(forgetProject(home, deleted));
+  expect(stored().map(({ name }) => name)).toEqual(before);
+  expect(await run(resolveKey(home, deleted, "openai"))).toBe("default");
+  expect(await run(resolveKey(home, kept, "openai"))).toBe(apiKey);
+  // A project without keys, or a second deletion.
+  await run(forgetProject(home, deleted));
 });

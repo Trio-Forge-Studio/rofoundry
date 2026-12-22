@@ -1,0 +1,1 @@
+CREATE INDEX `turns_sender` ON `turns` (`senderThreadId`);
