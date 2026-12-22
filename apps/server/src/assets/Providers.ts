@@ -2,17 +2,19 @@ import type { AssetGenerator, ProjectId, TextModel } from "@rofoundry/contracts"
 import { generationKey } from "./GenerationKeys.ts";
 import { problem } from "../threads/Conversation.ts";
 import { inLinuxEngine } from "../wsl/Channel.ts";
-import { linuxBlender } from "../wsl/LinuxBlender.ts";
+import { linuxBlender, linuxInspection } from "../wsl/LinuxBlender.ts";
 import { elevenLabsAudio } from "./Audio.ts";
 import { chatGPTImage, localImage, openAIImage } from "./Images.ts";
 import { agentModel } from "./Script.ts";
-import { blenderModel } from "./Models.ts";
+import { blenderModel, inspectModel } from "./Models.ts";
 import type { Input, Output } from "./Generate.ts";
 
 export type GenerationInput = Input & {
   projectId: ProjectId;
   agent?: { cwd: string; model: TextModel };
 };
+
+export const inspect = inLinuxEngine ? linuxInspection : inspectModel;
 
 export async function generate(
   generator: AssetGenerator,

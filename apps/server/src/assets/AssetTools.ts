@@ -2,6 +2,7 @@ import {
   AssetId,
   AssetKind,
   AssetPrompt,
+  AssetRef,
   AssetRevision,
   CommunityKind,
   isWorktreeKind,
@@ -17,6 +18,7 @@ import * as Schema from "effect/Schema";
 import type { Tool, ToolResult, Workspace } from "../mcp/Gateway.ts";
 import { problem } from "../threads/Conversation.ts";
 import type { make } from "./Library.ts";
+import { inspectionViews } from "./BlenderProp.ts";
 import { ReferenceQuery } from "@rofoundry/contracts/cloud";
 import type * as Account from "../account/Account.ts";
 
@@ -238,8 +240,31 @@ export function assetTools(
         }),
     ),
     tool(
+      "asset_inspect",
+      "Look at a 3D model from asset_generate or community_import before the creator does. Opens the stored file in Blender and returns one image with four views, plus mesh, triangle and material counts and the size. Check the proportions, the silhouette, and for floating, missing or clipping parts. Bright pink marks the back of a face, which Roblox does not draw. Roblox accepts up to 20,000 triangles per mesh. Defaults to the latest version.",
+      { assetId: AssetId, version: Schema.optionalKey(AssetRef.fields.version) },
+      (store, { assetId, version }) =>
+        Effect.gen(function* () {
+          const asset = (yield* store.list).find((item) => item.id === assetId);
+          const revision = version
+            ? asset?.revisions.find((item) => item.version === version)
+            : asset?.revisions[0];
+          if (!revision) return yield* problem("Choose an asset and version from asset_list.");
+          const { sheet, facts } = yield* store.inspect(revision.id);
+          return {
+            structuredContent: {
+              assetId,
+              version: revision.version,
+              views: inspectionViews,
+              ...facts,
+            },
+            images: [{ data: sheet, mimeType: "image/png" as const }],
+          };
+        }),
+    ),
+    tool(
       "asset_generate",
-      "Stage one asset for review. In hybrid mode search community assets of that kind once per turn first and explain why any matches do not fit in rejection. Only kind=model accepts model {provider, model, effort?} to write a Blender script. Omit it for the default 3D model or offline Blender presets if unset. Images use local presets. Sound and music require a saved ElevenLabs key. To act on feedback, pass revises with the asset ID and a complete new prompt, which adds a version. The creator decides in Assets. Their decision arrives as a message in this thread, with the Roblox ID once accepted, so end your turn instead of waiting for it. A model ID is a Model asset, not a MeshId: load it on the server with InsertService.LoadAsset.",
+      "Stage one asset for review. In hybrid mode search community assets of that kind once per turn first and explain why any matches do not fit in rejection. Only kind=model accepts model {provider, model, effort?} to write a Blender script. Omit it for the default 3D model or offline Blender presets if unset. Images use local presets. Sound and music require a saved ElevenLabs key. To act on feedback, pass revises with the asset ID and a complete new prompt, which adds a version. A model written by a script keeps that script when you revise it, so say what to fix and what to keep. Look at each 3D model with asset_inspect and revise what looks wrong before you end your turn. The creator decides in Assets. Their decision arrives as a message in this thread, with the Roblox ID once accepted, so end your turn instead of waiting for it. A model ID is a Model asset, not a MeshId: load it on the server with InsertService.LoadAsset.",
       {
         kind: AssetKind,
         prompt: AssetPrompt,
@@ -285,6 +310,7 @@ export function assetTools(
                         : "local",
                 },
             threadId,
+            prior?.revisions[0].id,
           );
           if (!sample) return yield* problem("No asset was generated.");
           const [asset] = yield* store.save([

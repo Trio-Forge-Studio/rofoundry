@@ -1,6 +1,6 @@
 import { AssetName } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
-import type { BlenderJob } from "../assets/Script.ts";
+import { type BlenderJob, type ModelFile, ModelInspection } from "../assets/Script.ts";
 import type { Output } from "../assets/Generate.ts";
 import { problem } from "../threads/Conversation.ts";
 import { host } from "./Channel.ts";
@@ -15,7 +15,7 @@ const blenderOutput = Schema.Struct({
 });
 
 export async function linuxBlender(job: BlenderJob, signal: AbortSignal): Promise<Output> {
-  if (signal.aborted) throw problem("Blender generation was cancelled.");
+  if (signal.aborted) throw problem("Blender was cancelled.");
   const output = await host(blenderOutput, "blender", [job], undefined, undefined, signal).catch(
     (error: unknown) => {
       throw problem(
@@ -23,6 +23,17 @@ export async function linuxBlender(job: BlenderJob, signal: AbortSignal): Promis
       );
     },
   );
-  if (signal.aborted) throw problem("Blender generation was cancelled.");
+  if (signal.aborted) throw problem("Blender was cancelled.");
   return { ...output, bytes: Buffer.from(output.bytes, "base64") };
+}
+
+export async function linuxInspection(file: ModelFile, signal: AbortSignal) {
+  if (signal.aborted) throw problem("Blender was cancelled.");
+  return host(ModelInspection, "inspectModel", [file], undefined, undefined, signal).catch(
+    (error: unknown) => {
+      throw problem(
+        error instanceof WslError ? error.message : "Blender could not open this model.",
+      );
+    },
+  );
 }

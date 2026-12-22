@@ -32,6 +32,7 @@ async function setup() {
       catalog: agentCatalog(),
       upload,
       contribute,
+      inspect: () => Promise.reject(new Error("unused")),
       generate: async (_generator, input) => ({
         bytes: Buffer.from(String(input.seed)),
         name: "Tide",
@@ -397,6 +398,7 @@ it("stops a generation and never writes to the folder of a deleted project again
   const hub = make(home, {
     catalog: agentCatalog(),
     upload: vi.fn(),
+    inspect: vi.fn(),
     generate: (_generator, _input, signal) => {
       started.resolve(signal);
       return new Promise(() => {});

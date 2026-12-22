@@ -119,11 +119,11 @@ Open **Assets → Create asset**. Choose a type and generator, describe the resu
 | Sound, music           | —                                                                             | ElevenLabs                                  |
 | 3D                     | Blender presets for crates, pines, mushrooms, crystals, barrels, and boulders | A Claude or Codex model writes the script   |
 
-For **3D**, install Blender 5.3.0 on Windows and add `blender` to PATH. Both engines use Windows Blender to export an FBX and render a PNG preview. With no model selected, **Blender presets** works offline for free. For other objects, select a model in the 3D model picker and describe the shape and materials. The provider receives your prompt and writes a Python script. If validation or execution fails, the hub asks the same model for one correction. Both calls count toward your plan.
+For **3D**, install any Blender 5.3 release on Windows and add `blender` to PATH. Both engines use Windows Blender to export an FBX and render a PNG preview. With no model selected, **Blender presets** works offline for free. For other objects, select a model in the 3D model picker and describe the shape and materials. The provider receives your prompt and writes a Python script. If validation or execution fails, the hub asks the same model for one correction. Both calls count toward your plan. A thread can look at its model from four sides with `asset_inspect` and revise the same script before you review it.
 
 The picker also sets **Settings → Providers → 3D model**. Threads can override it with the `model` argument to `asset_generate`. Choose **Blender presets** to restore offline presets for threads that omit the argument.
 
-**Blender runs generated Python on your computer.** The hub checks the script size, imports, and attributes, restricts builtins and Blender operations, and stops long renders. These checks provide defense in depth. They do not sandbox Python or prevent all file access, network access, or resource exhaustion.
+**Blender runs generated Python on your computer.** The hub checks the script size, imports, and attributes, restricts builtins and Blender operations, and stops a script or render that hangs for 30 minutes. These checks provide defense in depth. They do not sandbox Python or prevent all file access, network access, or resource exhaustion.
 
 For **GPT Image · ChatGPT plan**, sign in to Codex with ChatGPT under **Settings → Providers → Codex**. This uses the local Codex account and its plan limits. If access fails or a limit is reached, generation stops. The hub never switches to API billing. Codex chooses the image resolution. The hub crops the center to 16:9 for thumbnails or square for icons and images when needed.
 

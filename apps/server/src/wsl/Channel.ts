@@ -9,6 +9,7 @@ export const HostRequest = Schema.Struct({
   id: uuid,
   method: Schema.Literals([
     "blender",
+    "inspectModel",
     "browse",
     "cancelBlender",
     "open",
@@ -78,17 +79,21 @@ export async function host<T>(
   const id = randomUUID();
   const job = Promise.withResolvers<unknown>();
   pending.set(id, job);
-  const timeout = setTimeout(
-    () => job.reject(new WslError({ message: "Windows timed out during " + method + "." })),
-    method === "open" ? 480000 : 60000,
-  );
+  // Windows stops a Blender job that hangs, and a job can wait there for the one before it.
+  const blender = method === "blender" || method === "inspectModel";
+  const timeout = blender
+    ? undefined
+    : setTimeout(
+        () => job.reject(new WslError({ message: "Windows timed out during " + method + "." })),
+        method === "open" ? 480000 : 60000,
+      );
   const cancel = () => {
-    if (method === "blender" && process.connected)
+    if (blender && process.connected)
       process.send?.(
         { type: "host", id: randomUUID(), method: "cancelBlender", args: [id] },
         () => {},
       );
-    job.reject(new WslError({ message: "Blender generation was cancelled." }));
+    job.reject(new WslError({ message: "Blender was cancelled." }));
   };
   signal?.addEventListener("abort", cancel, { once: true });
   try {
