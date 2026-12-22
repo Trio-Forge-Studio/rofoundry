@@ -13,6 +13,7 @@ import {
   TextProblem,
   validGateway,
 } from "./Agent.ts";
+import { adopt } from "../resources/Workload.ts";
 import { post } from "../mcp/GatewayClient.ts";
 import { binary, environment } from "./Binaries.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
@@ -473,6 +474,7 @@ export const run = (input: AgentInput) =>
           signal,
         },
       );
+      adopt(child, input.folder);
       const lines = createInterface({ input: child.stdout });
       const stop = () => {
         lines.close();

@@ -8,6 +8,7 @@ import { workspace } from "./workspace.ts";
 import { threads } from "./threads.ts";
 import { commands } from "./commands.ts";
 import { projects } from "./projects.ts";
+import { performance } from "./performance.ts";
 import type { Messages } from "../en/index.ts";
 import { locales } from "../locales.ts";
 export default {
@@ -21,5 +22,6 @@ export default {
   threads,
   commands,
   projects,
+  performance,
   tag: locales.fr.tag,
 } satisfies Messages;

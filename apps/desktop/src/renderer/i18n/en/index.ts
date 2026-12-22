@@ -8,6 +8,7 @@ import { workspace } from "./workspace.ts";
 import { threads } from "./threads.ts";
 import { commands } from "./commands.ts";
 import { projects } from "./projects.ts";
+import { performance } from "./performance.ts";
 import { locales } from "../locales.ts";
 export const en = {
   settings,
@@ -20,6 +21,7 @@ export const en = {
   threads,
   commands,
   projects,
+  performance,
   tag: locales.en.tag,
 };
 type Widen<T> = T extends string

@@ -89,6 +89,8 @@ export const Project = Schema.Struct({
   defaultProvider: Schema.NullOr(Provider),
   defaultEffort: Schema.NullOr(ReasoningEffort),
   folder: Schema.NonEmptyString,
+  /** While true, no agent, Studio or compiler runs for this project. */
+  paused: Schema.Boolean,
   createdAt: Schema.String,
 });
 export type Project = typeof Project.Type;
@@ -172,6 +174,7 @@ export const TurnOptions = Schema.Struct({
 export type TurnOptions = typeof TurnOptions.Type;
 export const Thread = Schema.Struct({
   id: ThreadId,
+  /** Also true while the thread's project is paused. */
   paused: Schema.optionalKey(Schema.Boolean),
   parentThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
   projectId: ProjectId,
@@ -382,6 +385,29 @@ export const StudioState = Schema.Struct({
   lowMemory: Schema.Boolean,
 });
 export type StudioState = typeof StudioState.Type;
+
+/** How much of the computer the agents, their tools and their Studios can use. */
+export const ResourcePreset = Schema.Literals(["automatic", "economy", "performance"]);
+export type ResourcePreset = typeof ResourcePreset.Type;
+const resourceUsage = {
+  /** The share of the computer's processor time, from 0 to 1. */
+  cpu: Schema.Finite,
+  memoryBytes: Schema.Finite,
+};
+export const ResourceState = Schema.Struct({
+  computer: Schema.Struct({ ...resourceUsage, totalBytes: Schema.Finite }),
+  /** Rofoundry itself, without the threads. */
+  app: Schema.Struct(resourceUsage),
+  threads: Schema.Array(
+    Schema.Struct({
+      threadId: ThreadId,
+      projectId: ProjectId,
+      title: Schema.String,
+      ...resourceUsage,
+    }),
+  ),
+});
+export type ResourceState = typeof ResourceState.Type;
 
 export const StudioPlugin = Schema.Struct({
   status: Schema.Literals(["missing", "current", "update", "repair", "conflict", "newer"]),
@@ -662,6 +688,9 @@ export const Hub = RpcGroup.make(
     payload: { memoryThresholdGiB: Schema.NullOr(StudioMemoryThresholdGiB) },
     error: ThreadError,
   }),
+  Rpc.make("watchResources", { stream: true, success: ResourceState, error: ThreadError }),
+  Rpc.make("resourcePreset", { success: ResourcePreset }),
+  Rpc.make("setResourcePreset", { payload: { preset: ResourcePreset }, error: ThreadError }),
   Rpc.make("studioPlugin", { success: StudioPlugin, error: PluginError }),
   Rpc.make("installStudioPlugin", { error: PluginError }),
   Rpc.make("setStudioPanel", { payload: { open: Schema.Boolean }, error: PluginError }),
@@ -751,6 +780,8 @@ export const Hub = RpcGroup.make(
   Rpc.make("interrupt", { payload: thread, error: ThreadError }),
   Rpc.make("pauseThread", { payload: thread, error: ThreadError }),
   Rpc.make("resumeThread", { payload: thread, error: ThreadError }),
+  Rpc.make("pauseProject", { payload: project, error: ThreadError }),
+  Rpc.make("resumeProject", { payload: project, error: ThreadError }),
   Rpc.make("respond", {
     payload: { ...thread, requestId: Schema.String, allow: Schema.Boolean },
     error: ThreadError,

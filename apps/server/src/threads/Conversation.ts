@@ -41,7 +41,7 @@ export function promptMessage(
   id: string,
   { prompt, senderThreadId, restart, images, files }: Prompt,
 ): Message {
-  if (restart) return { id, kind: "notice", text: "Continuing after the server restarted." };
+  if (restart) return { id, kind: "notice", text: "Continuing the interrupted turn." };
   return {
     id,
     kind: "user",
@@ -210,6 +210,18 @@ export function conversation(
     decide?.(false);
   });
 
+  /** Marks the running turn as one to continue later, if its agent has started. */
+  let markInterrupted: (() => void) | undefined;
+  /** Stops the running turn like `interrupt`, and lets `save` know that it can continue later. */
+  const suspend = Effect.sync(() => {
+    generation++;
+    prediction?.abort();
+    flush();
+    markInterrupted?.();
+    // A pending approval ends with the turn. An answer now would reach the agent as a refusal.
+    if (active) Deferred.doneUnsafe(active, Effect.void);
+  });
+
   const admission = Semaphore.makeUnsafe(1);
   let tail: Deferred.Deferred<void> | undefined;
   // The running turn's sender, with the messages its agent has accepted and not read yet.
@@ -319,6 +331,9 @@ export function conversation(
         messages: [...state.messages, promptMessage(promptId, input)],
       });
       let phase: "starting" | "running" | "settled" | "interrupted" = "starting";
+      markInterrupted = () => {
+        if (phase === "running" && receiving()) phase = "interrupted";
+      };
       const ask = (request: Omit<Permission, "id">, signal?: AbortSignal) =>
         new Promise<boolean>((resolve) => {
           if (signal?.aborted || !receiving() || decide) {
@@ -450,6 +465,7 @@ export function conversation(
     watch,
     runTurn,
     interrupt,
+    suspend,
     respond,
     awaitFirstWatcher,
     steer,

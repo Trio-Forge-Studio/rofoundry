@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { randomUUID, type UUID } from "node:crypto";
 import type {
   CanUseTool,
@@ -25,6 +26,7 @@ import {
   type TextRequest,
   validGateway,
 } from "./Agent.ts";
+import { adopt } from "../resources/Workload.ts";
 import { toolCallMs } from "../mcp/GatewayClient.ts";
 import { binary, claudeEnvironment } from "./Binaries.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
@@ -384,6 +386,17 @@ export const run = (input: AgentInput) =>
           options: {
             cwd: input.folder,
             pathToClaudeCodeExecutable,
+            spawnClaudeCodeProcess: ({ command, args, cwd, env, signal: stop }) =>
+              adopt(
+                spawn(command, args, {
+                  cwd,
+                  env,
+                  signal: stop,
+                  windowsHide: true,
+                  stdio: ["pipe", "pipe", "ignore"],
+                }),
+                input.folder,
+              ),
             env: claudeEnvironment(),
             ...(input.model ? { model: input.model } : {}),
             ...(input.sessionId === undefined ? {} : { resume: input.sessionId }),

@@ -11,6 +11,7 @@ import type {
   ProjectSettings,
   PublishTarget,
   QueuedMessage,
+  ResourcePreset,
   StartThreadInput,
   TurnInput,
 } from "@rofoundry/contracts";
@@ -133,6 +134,28 @@ export const setTelemetryAtom = runtime.fn((enabled: boolean) =>
   Session.use(({ client }) => client.setTelemetry({ enabled })),
 );
 export const projectsAtom = runtime.atom(Session.use(({ client }) => client.listProjects()));
+
+export const pauseProjectAtom = Atom.family((projectId: ProjectId) =>
+  runtime
+    .fn((paused: boolean, { registry }) =>
+      Session.use(({ client }) =>
+        paused ? client.pauseProject({ projectId }) : client.resumeProject({ projectId }),
+      ).pipe(Effect.ensuring(Effect.sync(() => registry.refresh(projectsAtom)))),
+    )
+    .pipe(Atom.keepAlive),
+);
+
+export const resourcesAtom = runtime.atom(
+  Stream.unwrap(Session.useSync(({ client }) => client.watchResources())),
+);
+export const resourcePresetAtom = runtime.atom(
+  Session.use(({ client }) => client.resourcePreset()),
+);
+export const setResourcePresetAtom = runtime.fn((preset: ResourcePreset, { registry }) =>
+  Session.use(({ client }) => client.setResourcePreset({ preset })).pipe(
+    Effect.andThen(Effect.sync(() => registry.refresh(resourcePresetAtom))),
+  ),
+);
 
 export const exchangeRatesAtom = runtime
   .atom(Session.use(({ client }) => client.exchangeRates()))

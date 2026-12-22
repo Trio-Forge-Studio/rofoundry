@@ -81,6 +81,7 @@ export const commands = {
     "commandPalette.toggle": "Palette de commandes : afficher ou masquer",
     "settings.open": "Paramètres : ouvrir",
     "usage.open": "Utilisation : ouvrir",
+    "performance.open": "Performances : ouvrir",
     "projects.switch": "Projets : changer de projet",
     "project.new": "Projets : créer un projet",
     "project.settings": "Projets : paramètres",

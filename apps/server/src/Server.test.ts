@@ -485,7 +485,7 @@ it.live(
           "Interrupt this",
           "Started",
           "Turn stopped.",
-          "Continuing after the server restarted.",
+          "Continuing the interrupted turn.",
           "Edit",
           "accepted-session",
         ],

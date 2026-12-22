@@ -42,14 +42,17 @@ export interface StudioOptions {
 const execute = promisify(execFile);
 const session = Schema.Struct({ sessionId: Schema.String.check(Schema.isUUID()) });
 const started = Schema.is(Schema.Struct({ ...session.fields, started: Schema.Literal(true) }));
+const processId = Schema.Int.check(Schema.isGreaterThan(0));
 export const OpenSession = Schema.Struct({
   ...session.fields,
+  /** Forge's supervisor, which runs Rojo and the compiler for this session. */
+  pid: Schema.optionalKey(processId),
   services: Schema.Struct({
     studio: Schema.Struct({
       origin: Schema.Literal("forge"),
       status: Schema.Literal("open"),
       place: Schema.String,
-      pid: Schema.Int.check(Schema.isGreaterThan(0)),
+      pid: processId,
     }),
     rojo: Schema.Struct({ status: Schema.Literal("ready"), port: Schema.Finite }),
   }),
@@ -328,6 +331,7 @@ export async function createStudio(
     return {
       threadId,
       sessionId,
+      forgePid: up.pid,
       studio,
       rojo,
       rojoSessionId,

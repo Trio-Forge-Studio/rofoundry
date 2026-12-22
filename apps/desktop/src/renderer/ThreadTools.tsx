@@ -37,6 +37,7 @@ export function ThreadTools({
   thread,
   running,
   pending,
+  projectPaused,
   cleanupFailed,
   onPause,
   onResume,
@@ -45,6 +46,8 @@ export function ThreadTools({
   readonly thread: Thread;
   readonly running: boolean | undefined;
   readonly pending: boolean;
+  /** The project button resumes the thread, so this one has nothing to do. */
+  readonly projectPaused: boolean;
   readonly cleanupFailed: boolean;
   readonly onPause: () => void;
   readonly onResume: () => void;
@@ -118,10 +121,10 @@ export function ThreadTools({
   return (
     <div className="thread-tools flex shrink-0 items-center gap-1.5">
       <button
-        className={thread.paused ? "primary" : "toolbar"}
+        className={thread.paused && !projectPaused ? "primary" : "toolbar"}
         aria-label={thread.paused ? t.resumeThread : t.pauseThread}
         title={thread.paused ? t.resumeThread : t.pauseHint}
-        disabled={busy || pending}
+        disabled={busy || pending || projectPaused}
         aria-haspopup={!thread.paused && askBeforePause ? "dialog" : undefined}
         onClick={thread.paused ? onResume : requestPause}
       >

@@ -3,7 +3,7 @@ import { useLayoutEffect } from "react";
 
 import { dimCaption } from "../appearance.ts";
 
-export function Backdrop() {
+export function Backdrop({ forceRender = false }: { readonly forceRender?: boolean }) {
   useLayoutEffect(dimCaption, []);
-  return <Dialog.Backdrop className="dialog-backdrop" />;
+  return <Dialog.Backdrop forceRender={forceRender} className="dialog-backdrop" />;
 }

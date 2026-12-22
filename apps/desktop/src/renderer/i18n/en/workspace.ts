@@ -152,7 +152,7 @@ export const workspace = {
   provider: "Provider and model",
   stop: "Stop",
   send: "Send",
-  resume: "Resume the thread to send",
+  resume: "Resume to send",
   sendHint: "Send (Enter)",
   sendNow: "Send now",
   queue: "Queue",
