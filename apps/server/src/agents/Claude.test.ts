@@ -273,6 +273,20 @@ it("resumes in the worktree and reports successful edits once in result order", 
   expect(close).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ["claude-opus-5-6", true],
+  ["claude-opus-5-6[1m]", true],
+  ["claude-opus-5-5", false],
+  [undefined, false],
+])("adds the Opus 5.6 guidance only for that model: %s", async (model, guided) => {
+  const { input, start } = fixture(async function* () {
+    yield result;
+  });
+  await Effect.runPromise(run({ ...input, ...(model && { model }) }));
+  const prompt = JSON.stringify(start.mock.calls[0]?.[0].options.systemPrompt);
+  expect(prompt.includes("tell the user in a sentence or two")).toBe(guided);
+});
+
 it("approves only the requested call and denies foreign MCP tools and failed approvals", async () => {
   const decisions: unknown[] = [];
   const { input } = fixture(async function* ({ canUseTool }) {

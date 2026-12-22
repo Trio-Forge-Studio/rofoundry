@@ -369,7 +369,7 @@ Upgrade a tool deliberately and rerun its acceptance checks.
 
 ### Skills and instructions
 
-Each new game ships with Rofoundry game pack 1.6.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
+Each new game ships with Rofoundry game pack 1.6.1. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled. On Opus 5.6 it also asks for a short plan first, code blocks indented under their bullets, faster slow commands and fewer needless check-ins, and it restates that a human approves staging and live.
 
 - **`AGENTS.md` and `CLAUDE.md`** give the commands, the rules of the template and the tool list.
 - **Engineering and Roblox skills** cover feature design, TDD, TypeScript, Luau, verification, player saves, server authority, publishing and game design. The public starter uses its own guidance. Private plugin content stays outside the repository.
@@ -512,7 +512,7 @@ Open **Assets → Community** to browse the [community library](community.md), p
 
 On a licensed account, accepting a generated icon, image, model or sound effect also submits the verified file for community review. This excludes community imports, revisions with a reference file and legacy Meshy models. **Settings → General → Privacy → Disable automatic asset contributions** stops future submissions from that desktop profile. The server only attempts the upload after saving the acceptance. A failed transfer leaves the revision accepted locally. Roblox upload still requires a separate action.
 
-Blender 5.3.0 exports an FBX and renders a PNG preview for both 3D generators. **Blender presets** selects a crate, pine, mushroom, crystal, barrel, or boulder from the prompt. With a model selected, the hub sends the prompt and seed to a tool-free Claude or Codex call. In WSL2 the call runs in Linux. Only the preset or script job crosses to Windows.
+Blender 5.3.0 exports an FBX and renders a PNG preview for both 3D generators. **Blender presets** selects a crate, pine, mushroom, crystal, barrel, or boulder from the prompt. With a model selected, the hub sends the prompt and seed to a tool-free Claude or Codex call. For Opus 5.6 the first call also asks for better-looking visuals, because that model keeps them simple otherwise. In WSL2 the call runs in Linux. Only the preset or script job crosses to Windows.
 
 The server accepts one script up to 64 KiB. Blender checks the Python syntax tree and limits imports, builtins, and operators before execution. These checks do not sandbox generated code. Both generators must produce visible meshes with [at most 20,000 triangles per mesh](https://create.roblox.com/docs/art/modeling/specifications) after modifiers. Both use the same grounding, export, lighting, and preview steps. A script error allows one repair by the same model. Each model call has 180 seconds and each render has 45 seconds. Revisions record the Blender version and the provider and model that wrote the script.
 
