@@ -613,7 +613,14 @@ export function AssetDetail({
     heading.current?.focus({ preventScroll: true });
   }, []);
   const latest = asset.revisions[0];
-  const revision = asset.revisions.find((item) => item.version === version) ?? latest;
+  // An agent can add a version while the creator reads this one, so Accept must not move to it.
+  const [opened, setOpened] = useState(latest.version);
+  const shown = version ?? opened;
+  const revision = asset.revisions.find((item) => item.version === shown) ?? latest;
+  function show(next: number) {
+    setOpened(latest.version);
+    onVersion(next === latest.version ? null : next);
+  }
   return (
     <div className="m5-catalog-scroll">
       <div className="m5-asset-detail">
@@ -695,7 +702,7 @@ export function AssetDetail({
                   className="m5-catalog-button"
                   key={itemVersion}
                   aria-pressed={itemVersion === revision.version}
-                  onClick={() => onVersion(itemVersion === latest.version ? null : itemVersion)}
+                  onClick={() => show(itemVersion)}
                 >
                   v{itemVersion}
                 </button>
@@ -709,7 +716,7 @@ export function AssetDetail({
             current={revision === latest}
             project={project}
             api={api}
-            onLatest={() => onVersion(null)}
+            onLatest={() => show(latest.version)}
             onRevise={onRevise}
             onThread={onThread}
           />

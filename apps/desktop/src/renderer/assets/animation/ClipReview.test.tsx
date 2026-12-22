@@ -80,3 +80,19 @@ it("asks where to upload before the project's first Accept", async ({ onTestFini
   expect(api.uploadAnimation).not.toHaveBeenCalled();
   expect(document.querySelector("[role=dialog]")?.textContent).toContain("Salute");
 });
+
+it("uploads the clip the creator saw even if the agent edits it behind the dialog", async ({
+  onTestFinished,
+}) => {
+  const { api, show, press } = mount(null, onTestFinished);
+  await show("a");
+  await press("Accept");
+  await show("b");
+  const id = document.querySelector<HTMLInputElement>("[role=dialog] input[inputmode=numeric]")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(id, "42");
+    id.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await press("Accept and upload");
+  expect(api.uploadAnimation.mock.calls[0]?.[0]).toEqual({ threadId, file, sha256: "a" });
+});

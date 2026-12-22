@@ -127,9 +127,8 @@ function animationFor(name: string, clip: Clip): Animation | undefined {
   return animation;
 }
 
-function animatorOf(character: Model, rig: Clip["rig"]): Animator {
+function animatorOf(character: Model): Animator {
   const humanoid = character.FindFirstChildOfClass("Humanoid");
-  assert(!humanoid || humanoid.RigType.Name === rig, `${character.Name} is not an ${rig} rig`);
   const owner = humanoid ?? character.FindFirstChildOfClass("AnimationController");
   assert(owner, `${character.Name} has no Humanoid or AnimationController`);
   const existing =
@@ -152,14 +151,18 @@ const loaded = new WeakMap<Animator, Map<string, AnimationTrack>>();
  */
 export function playAnimation(name: string, character: Model): AnimationTrack | undefined {
   const clip = load(name);
-  const animator = animatorOf(character, clip.rig);
+  // A published game plays the upload, which can be older than the file.
+  const inStudio = RunService.IsStudio();
+  const rig = character.FindFirstChildOfClass("Humanoid")?.RigType.Name ?? clip.rig;
+  assert(!inStudio || rig === clip.rig, `${character.Name} is not an ${clip.rig} rig`);
+  const animator = animatorOf(character);
   const animation = animationFor(name, clip);
   if (!animation) return undefined;
   const tracks = loaded.get(animator) ?? new Map<string, AnimationTrack>();
   loaded.set(animator, tracks);
   const track = tracks.get(name) ?? animator.LoadAnimation(animation);
   tracks.set(name, track);
-  track.Looped = clip.loop;
+  if (inStudio) track.Looped = clip.loop;
   track.Priority = Enum.AnimationPriority.Action;
   track.Play();
   return track;
