@@ -15,7 +15,7 @@ export function acceptedMessage(assetId: typeof AssetId.Type, revision: AssetRev
 
 export const acceptedAnimation = (file: string, animationId: string) => {
   const slug = file.slice(0, -".animation.json".length);
-  return `I accepted animations/${file}. It is on Roblox as Animation asset ${animationId}, and the hub wrote that ID to animations/${slug}.roblox.json. Commit both files, and playAnimation(${JSON.stringify(slug)}, character) will also work in the next published build.`;
+  return `I accepted animations/${file}. It is on Roblox as Animation asset ${animationId}, and the hub wrote that ID to animations/${slug}.roblox.json. Check that a feature of the game calls playAnimation(${JSON.stringify(slug)}, character) and that a playtest proved it by triggering that feature. If not, do that now. Then commit both files with the feature, so the next published build plays the clip. If playtest cannot run, commit them anyway and tell me that it is not proven in the game.`;
 };
 
 export const animationComment = (file: string, comment: string) =>

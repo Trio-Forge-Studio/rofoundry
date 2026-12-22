@@ -7,8 +7,8 @@ An agent creates a motion in its thread. The creator opens **Assets → Animatio
 1. Call `animation_validate` with `{}` for the format, both rig vocabularies and a working example. Choose the rig that the game uses.
 2. Write one UTF-8 JSON document per clip to `animations/<slug>.animation.json` in the current thread. Use a lowercase slug of 1–64 letters and digits separated by single hyphens. Avoid reserved Windows device names.
 3. Call `animation_validate` with the basename, for example `{"file":"greeting.animation.json"}`. A valid file returns one image with eight poses from the front and the same eight from the rig's right side. Left limbs are blue, right limbs orange, and a dark visor marks the face. The result gives the time of each pose, the grid spacing and the front camera, relative to HumanoidRootPart. Revise the file until the image matches the request.
-4. Play the clip in the game, film it with `playtest` and compare the frames with the image.
-5. Point the creator to the clip and end the turn. The creator accepts it or sends a comment, and either one arrives as a message in the thread. Revise the same file for feedback.
+4. Play the clip from the feature that the creator asked for. Prove it with a `playtest` that triggers the feature as a player would, films it and compares the frames with the image.
+5. Point the creator to the clip, say how to trigger it in the game and end the turn. The creator accepts it or sends a comment, and either one arrives as a message in the thread. Revise the same file for feedback.
 
 ## In the game
 
@@ -26,7 +26,7 @@ Rojo turns `animations/<slug>.animation.json` into a ModuleScript under `Replica
 { "animationId": "123456789", "sha256": "…" }
 ```
 
-The digest covers the parsed clip, so formatting and line endings do not matter. The agent commits this file with the clip, and Rojo gives the ID to the game. After an edit, the published game keeps the accepted version and the viewer offers **Accept** again. Roblox cannot replace the content of an Animation, so each accepted version gets a new ID.
+The digest covers the parsed clip, so formatting and line endings do not matter. The message asks the agent to check that a feature plays the clip and that a playtest proved it. The agent then commits this file with the clip, and Rojo gives the ID to the game. After an edit, the published game keeps the accepted version and the viewer offers **Accept** again. Roblox cannot replace the content of an Animation, so each accepted version gets a new ID.
 
 Run `vp run verify:animation <output folder> [folder of .animation.json files]` to play clips in a hidden Studio. It compares every joint with the preview, fails above half a degree, and saves one image of the preview and one of the game for each clip. Keep its images out of the repository.
 

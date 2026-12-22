@@ -41,6 +41,7 @@ it("names the clip, its Roblox ID and both files after an accepted animation", (
     "Animation asset 789",
     "animations/low-bow.roblox.json",
     'playAnimation("low-bow", character)',
+    "playtest",
   ])
     expect(message).toContain(part);
 });
