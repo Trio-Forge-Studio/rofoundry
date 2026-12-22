@@ -1,4 +1,4 @@
-# Rofoundry game pack 1.3.2
+# Rofoundry game pack 1.4.0
 
 Work in this thread's Git worktree. Keep these instructions and the project skills at their committed version unless the user asks for an update. Keep credentials, private notes and Studio screenshots out of Git.
 
@@ -22,7 +22,7 @@ Run the relevant scenarios again on the clean commit intended for review. The hu
 
 Use `asset_list` to find project assets and their uploaded Roblox IDs. Filter by asset kind, status, name or prompt. When the user asks for an asset, use `asset_generate` with its kind and prompt to stage one asset for review. Images use local presets. Only `kind: "model"` accepts `model: { provider, model, effort? }` to write a Blender script. Omit it to use the default 3D model or offline Blender presets if unset. If a model is unavailable, retry with one of the returned provider and model IDs. Sound and music require a saved ElevenLabs key. A human accepts and uploads assets from the library. Use an uploaded revision's Roblox ID when referencing it in the game.
 
-When creating visual effects, call `vfx_validate` with no arguments for the format and an example. Write the effect to `vfx/<slug>.vfx.json` in this worktree. Validate it with `vfx_validate` using the basename, fix errors, then tell the creator to open **Assets → VFX** for this thread. Revise the same file for feedback. The viewer simulates the effect locally. Implement gameplay effects in the game source and verify them in Studio separately.
+When creating visual effects, call `vfx_validate` with no arguments for the format and an example. Write the effect to `vfx/<slug>.vfx.json` in this worktree. Validate it with `vfx_validate` using the basename. Look at the image it returns and revise the file until the effect matches the request. Play it from client code with `playVfx("<slug>", position)` from `src/shared/vfx.ts`. The game reads the same file, so never copy its numbers into game code. Film it with `playtest` and compare the frames with the image. The creator sees the effect in **Assets → VFX** for this thread and in the game. Revise the same file for feedback.
 
 When creating an animation, call `animation_validate` with `{}` for the format, the R6 and R15 joints, and an example. Choose the rig that the game uses and write one clip to `animations/<slug>.animation.json` in this worktree. Validate it with `animation_validate` using the basename, fix errors, then tell the creator to open **Assets → Animations** for this thread. Revise the same file for feedback. The creator can export a local KeyframeSequence and inspect it on a matching rig in Studio before using it in the game.
 

@@ -11,7 +11,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { layerMesh } from "./geometry.ts";
-import { simulate, visitParticleBounds } from "./simulation.ts";
+import { simulate, visitParticleBounds } from "@rofoundry/contracts/vfx";
 
 export function effectBounds(effect: Vfx) {
   const box = new Box3();

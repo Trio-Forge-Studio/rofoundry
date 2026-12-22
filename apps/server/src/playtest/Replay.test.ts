@@ -19,7 +19,10 @@ vi.mock("./Fingerprint.ts", async (original) => ({
   ...(await original<typeof import("./Fingerprint.ts")>()),
   fingerprint: async () => scripts,
 }));
-vi.mock("./Film.ts", () => ({ encodeFilm: vi.fn() }));
+vi.mock("./Film.ts", async (original) => ({
+  ...(await original<typeof import("./Film.ts")>()),
+  encodeFilm: vi.fn(),
+}));
 vi.mock("../studio/ClientWindows.ts", () => ({ captureClient: vi.fn() }));
 const metadata = { durationMs: 2000, frames: 2, width: 1, height: 1, sha256: "f".repeat(64) };
 const image = { width: 1, height: 1, rgba: "AAAAAA==" };
@@ -159,13 +162,14 @@ screenshot = "result"
 }
 
 it.each([false, true])(
-  "returns only film metadata and the requested screenshots (solo = %s)",
+  "returns film metadata, the requested screenshots and a sheet of the film (solo = %s)",
   async (single) => {
     const { folder, play, events, session, one, two } = await fixture({ single });
     const { structuredContent, images } = await Effect.runPromise(play);
     expect(structuredContent).toMatchObject({
       verdict: "PASS",
       film: { ...metadata, player: single ? 1 : 2 },
+      filmSheetMs: [0, 1000],
       ...(single
         ? {}
         : {
@@ -176,12 +180,17 @@ it.each([false, true])(
             ],
           }),
     });
-    expect(images).toHaveLength(single ? 1 : 2);
+    expect(images).toHaveLength(single ? 2 : 3);
+    expect(images?.at(-1)).toEqual({
+      data: expect.stringMatching(/^iVBOR/),
+      mimeType: "image/png",
+    });
     if (single) expect(captureClient).not.toHaveBeenCalled();
     else {
       expect(images).toMatchObject([
         { name: "p1-result", data: one, width: 32, height: 24 },
         { name: "p2-result", data: two, width: 32, height: 24 },
+        {},
       ]);
       expect(
         vi

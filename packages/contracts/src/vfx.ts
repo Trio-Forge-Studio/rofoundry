@@ -10,7 +10,8 @@ const coordinate = bounded(-1000, 1000);
 const vector = Schema.Tuple([coordinate, coordinate, coordinate]);
 const name = Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(80));
 
-function sequence<S extends Schema.Top>(value: S, max = 32) {
+// Roblox accepts at most 20 keypoints in a NumberSequence or ColorSequence.
+function sequence<S extends Schema.Top>(value: S, max = 20) {
   return Schema.Array(Schema.Tuple([unit, value])).check(
     Schema.isMinLength(2),
     Schema.isMaxLength(max),
@@ -48,7 +49,8 @@ const particles = Schema.Struct({
   ),
   spread: bounded(0, 180),
   burst: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 4096 })),
-  rate: bounded(0, 1000),
+  // Roblox caps an emitter at 400 particles per second.
+  rate: bounded(0, 400),
   lifetime: range(lifetime),
   speed: range(coordinate),
   acceleration: vector,

@@ -27,7 +27,7 @@ player = 2
 film = { seconds = 3 }
 ```
 
-Choose 1 to 30 seconds. The recorder samples the viewport up to five times per second. A slow Studio may deliver fewer frames. The hub requires at least two frames from a consistent viewport and checks the frame count and timestamps before encoding. FFmpeg repeats frames to preserve timing in a silent 25 fps H.264 MP4. The hub checks the resulting stream with ffprobe.
+Choose 1 to 30 seconds. The recorder samples the viewport up to five times per second. A slow Studio may deliver fewer frames. The hub requires at least two frames from a consistent viewport and checks the frame count and timestamps before encoding. FFmpeg repeats frames to preserve timing in a silent 25 fps H.264 MP4. The hub checks the resulting stream with ffprobe. The agent also receives one image with up to 12 frames of the film, because it cannot open the MP4. The review keeps only the film.
 
 Run the scenario on a clean commit for branch or publication review. Open the film in the review to play it or download a copy. The hub checks the round, thread, project, commit and file digest before serving it. The latest result for each scenario and player count replaces the previous one in review. Dirty runs still save files under `playtests/<round>/` in the hub data directory, including `report.json`, any screenshots and `take.mp4` for a successful take. Keep captures local. They can show the signed-in account.
 

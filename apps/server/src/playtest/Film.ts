@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import * as Schema from "effect/Schema";
+import { decodePng, downsample, tile } from "../assets/ImagePng.ts";
+import { encodeRgbaPng } from "../Png.ts";
 
 const execute = promisify(execFile);
 const toolVersion = "9.0.1";
@@ -222,4 +224,23 @@ export async function encodeFilm(
       message: "Could not encode and verify the Play film. Check disk space and H.264 support.",
     });
   }
+}
+
+/** Up to 12 evenly spaced frames in one image, because an agent cannot open the MP4. */
+export async function filmSheet(frames: readonly Frame[]) {
+  const count = Math.min(12, frames.length);
+  const picked = Array.from(
+    { length: count },
+    (_, i) => frames[Math.floor(((i + 0.5) / count) * frames.length)]!,
+  );
+  const cells = picked.flatMap(({ data }) => {
+    const source = decodePng(Buffer.from(data, "base64"));
+    if (!source) return [];
+    const width = Math.min(320, source.width);
+    return downsample(source, width, Math.round((source.height * width) / source.width));
+  });
+  if (cells.length !== count) throw invalid();
+  const { width, height, pixels } = tile(cells, 4);
+  const png = await encodeRgbaPng(width, height, Buffer.from(pixels.buffer));
+  return { data: png.toString("base64"), atMs: picked.map(({ atMs }) => atMs) };
 }

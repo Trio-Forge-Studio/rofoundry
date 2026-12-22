@@ -280,7 +280,7 @@ The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread
 | `playtest`                              | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
 | `memory_*`                              | Reads, searches and writes the project memory.                                       | No           |
 | `asset_list`, `asset_generate`          | Lists project revisions or proposes an asset for human review.                       | No           |
-| `vfx_validate`                          | Gives an authoring example or checks an effect in the current thread.                | No           |
+| `vfx_validate`                          | Gives an authoring example, or checks an effect and returns an image of it.          | No           |
 | `animation_validate`                    | Shows the R6 and R15 clip format or validates a clip in the current thread.          | No           |
 | `rig_validate`                          | Shows the custom rig format or validates a model and its motions in this thread.     | No           |
 | `reference_search`                      | Searches indexed thumbnail and VFX references by title or tag.                       | No           |
@@ -369,7 +369,7 @@ Upgrade a tool deliberately and rerun its acceptance checks.
 
 ### Skills and instructions
 
-Each new game ships with Rofoundry game pack 1.3.2. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
+Each new game ships with Rofoundry game pack 1.4.0. The pack contains 17 original skills in both `.claude/skills` and `.agents/skills`. The two directories contain regular files so that Windows checkouts need no symlinks. The adapter directs Claude to read relevant skill files explicitly while keeping filesystem settings disabled.
 
 - **`AGENTS.md` and `CLAUDE.md`** give the commands, the rules of the template and the tool list.
 - **Engineering and Roblox skills** cover feature design, TDD, TypeScript, Luau, verification, player saves, server authority, publishing and game design. The public starter uses its own guidance. Private plugin content stays outside the repository.
@@ -500,7 +500,7 @@ After both Bramble Bay Studios exited, a third Studio in a separate profile retu
 
 Asset files live in the hub profile under `projects/<projectId>/assets`. The catalog is shared across worktrees. A new generation session reclaims unkept samples while retaining sources of saved revisions. The board and its shortlist are session state. Uploading creates an inventory asset. Applying thumbnails to the game page belongs to M6.
 
-**Assets → VFX** plays [agent-authored effects](vfx.md) from the selected thread's worktree. The desktop simulates particles, beams and trails from the same validated document the agent checks with `vfx_validate`. Studio remains the reference for in-game appearance.
+**Assets → VFX** plays [agent-authored effects](vfx.md) from the selected thread's worktree. The desktop simulates particles, beams and trails from the same validated document the agent checks with `vfx_validate` and the game plays with `playVfx`. Studio remains the reference for in-game appearance.
 
 The desktop saves up to 512 WebP thumbnails in the profile’s IndexedDB for worktree effects, Community effects, rigs and animations, and FBX or GLB models without a saved PNG. It checks the source digest before fetching a Community file or rendering a thumbnail. A changed file gets a new thumbnail. The worktree list keeps the previous image visible during rendering. The interactive viewers still load the full asset.
 
@@ -528,7 +528,7 @@ Rerunning live checks requires credentials and explicit authorization for charge
 
 ### M4 acceptance checks
 
-Run `pnpm run verify:depth` for audits and device checks and `pnpm run verify:media` for [multiplayer and filming](multiplayer.md). Each builds a temporary starter, attaches Studio to the thread’s compiler and cleans up its own profile.
+Run `pnpm run verify:depth` for audits and device checks and `pnpm run verify:media` for [multiplayer and filming](multiplayer.md). Run `pnpm run verify:vfx` to compare [effects](vfx.md#in-the-game) in the game with their preview. Each builds a temporary starter, attaches Studio to the thread’s compiler and cleans up its own profile.
 
 | Area             | Check                                                                                                                                                                                                                                     | Coverage                                                                                                           |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |

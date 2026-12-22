@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { applyFiles, delta, mirrorProject, validPath } from "./Mirror.ts";
+import { applyFiles, collect, delta, mirrorProject, validPath } from "./Mirror.ts";
 
 it("maps Rojo paths only into the managed Windows mirror", () => {
   const project = (path: unknown) => JSON.stringify({ tree: { Shared: { $path: path } } });
@@ -27,6 +27,27 @@ it("maps Rojo paths only into the managed Windows mirror", () => {
     "out/./x.lua",
   ])
     expect(validPath(path)).toBe(false);
+});
+
+it("mirrors effects, and games that have no vfx folder yet", async () => {
+  const root = await mkdtemp(join(tmpdir(), "rofoundry-mirror-"));
+  try {
+    for (const folder of [
+      "out",
+      "include",
+      "map",
+      "node_modules/@rbxts",
+      "node_modules/@flamework",
+    ])
+      // eslint-disable-next-line no-await-in-loop -- The nested folders share a parent.
+      await mkdir(join(root, folder), { recursive: true });
+    expect([...(await collect(root)).keys()]).toEqual([]);
+    await mkdir(join(root, "vfx"));
+    await writeFile(join(root, "vfx/arc.vfx.json"), "{}");
+    expect([...(await collect(root)).keys()]).toEqual(["vfx/arc.vfx.json"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 it("applies binary edits and removals, rejecting invalid batches before writing", async () => {

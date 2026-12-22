@@ -39,7 +39,7 @@ try {
   run("git", ["worktree", "add", "--detach", "thread"]);
   assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
   const instructions = read("thread/AGENTS.md");
-  assert.match(instructions, /^# Rofoundry game pack 1\.3\.2\r?\n/);
+  assert.match(instructions, /^# Rofoundry game pack 1\.4\.0\r?\n/);
   assert.match(instructions, /`animation_validate` with `\{\}`/);
   assert.match(instructions, /`animations\/<slug>\.animation\.json`/);
   assert.match(instructions, /`animation_validate` using the basename/);
@@ -104,6 +104,10 @@ try {
     .at(-1);
   assert.equal(compile.ok, true);
   assert.equal(compile.data.errors, 0);
+  writeFileSync(
+    join(cwd, "vfx/arc-flare.vfx.json"),
+    JSON.stringify({ version: 1, name: "Arc flare", duration: 1, seed: 1, layers: [] }),
+  );
   run("rojo", ["build", "default.project.json", "-o", "game.rbxlx"]);
   const place = read("game.rbxlx");
   for (const fragment of [
@@ -113,6 +117,7 @@ try {
     "Counter server started",
     "ProfileStore.New",
     "ProcessReceipt",
+    '<string name="Name">arc-flare.vfx</string>',
   ])
     assert.ok(place.includes(fragment), fragment);
   assert.ok(!place.includes("counter-syncs"));

@@ -11,7 +11,8 @@
     "./diagnostics": "./src/diagnostics.ts",
     "./ipc": "./src/ipc.ts",
     "./release": "./src/release.ts",
-    "./telemetry": "./src/telemetry.ts"
+    "./telemetry": "./src/telemetry.ts",
+    "./vfx": "./src/vfxSimulation.ts"
   },
   "dependencies": {
     "effect": "catalog:"

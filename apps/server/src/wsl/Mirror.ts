@@ -3,7 +3,14 @@ import { dirname, join, relative, sep } from "node:path";
 import * as Schema from "effect/Schema";
 import { WslError } from "./Setup.ts";
 
-export const roots = ["out", "include", "map", "node_modules/@rbxts", "node_modules/@flamework"];
+export const roots = [
+  "out",
+  "include",
+  "map",
+  "vfx",
+  "node_modules/@rbxts",
+  "node_modules/@flamework",
+];
 const supported = /\.(?:lua|luau|json|txt|rbxm|rbxmx|csv|toml)$/i;
 const validPart = (s: string) =>
   s.length > 0 && !/[. ]$|[<>:"\\|?*\p{Cc}]|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/iu.test(s);
@@ -21,7 +28,13 @@ export async function collect(folder: string) {
   await Promise.all(
     roots.map(async (name) => {
       const base = join(folder, name);
-      const entries = await readdir(base, { recursive: true, withFileTypes: true });
+      const entries = await readdir(base, { recursive: true, withFileTypes: true }).catch(
+        (error: NodeJS.ErrnoException) => {
+          // Games made before effects synced have no vfx folder.
+          if (name === "vfx" && error.code === "ENOENT") return [];
+          throw error;
+        },
+      );
       await Promise.all(
         entries.map(async (entry) => {
           const file = join(entry.parentPath, entry.name);
@@ -81,7 +94,8 @@ export function mirrorProject(input: unknown) {
         !value.split("/").every(validPart)
       )
         throw new WslError({
-          message: "WSL supports Rojo paths under the starter's output, map and runtime folders.",
+          message:
+            "WSL supports Rojo paths under the starter's output, map, effects and runtime folders.",
         });
       return "mirror/" + value;
     }),
