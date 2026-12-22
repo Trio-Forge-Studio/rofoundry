@@ -21,6 +21,7 @@ import {
   preparingImages,
 } from "./draftImages.ts";
 import type { DraftKey } from "./drafts.ts";
+import { FileTypeIcon } from "./FileChip.tsx";
 import { ImageViewer } from "./ImageViewer.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 import { Hint } from "./ui/tooltip.tsx";
@@ -180,7 +181,7 @@ export function ComposerFiles({ draftKey }: { readonly draftKey: DraftKey }) {
         const name = fileName(file.path);
         return (
           <li key={file.path} className="composer-file" title={file.path}>
-            {file.kind === "folder" ? <Folder size={14} /> : <FileIcon size={14} />}
+            {file.kind === "folder" ? <Folder size={14} /> : <FileTypeIcon path={file.path} />}
             <span className="truncate">{name}</span>
             <button
               type="button"
@@ -204,7 +205,7 @@ export function TurnFiles({ files }: { readonly files: readonly TurnFile[] }) {
     <ul className="composer-files turn-files" aria-label={t.attachedFiles}>
       {files.map((file) => (
         <li key={file.path} className="composer-file" title={file.path}>
-          {file.kind === "folder" ? <Folder size={14} /> : <FileIcon size={14} />}
+          {file.kind === "folder" ? <Folder size={14} /> : <FileTypeIcon path={file.path} />}
           <span className="truncate">{fileName(file.path)}</span>
         </li>
       ))}

@@ -29,7 +29,26 @@ it("keeps repeated paths intact and skips property names and URLs", () => {
   expect(sent.replaceAll(/<[^>]+>/g, "")).toBe(text);
   expect(sent.match(/<use /g)).toHaveLength(3);
   expect(sent).toContain('data-file-type="typescript"');
-  expect(sent).toContain('data-file-type="default"');
+  expect(sent).toContain('data-file-type="luau"');
+});
+
+it("draws Roblox files, and those Trees has no artwork for, with their own icon", () => {
+  const sprite = renderToStaticMarkup(<FileIconSprite />);
+  const sent = renderToStaticMarkup(
+    <MessageText text="init.server.luau old.lua Game.rbxl Game.RBXLX Tree.rbxm Tree.rbxmx wally.toml spec.pdf" />,
+  );
+  const icons = Array.from(sent.matchAll(/<use href="#([^"]+)"/g), (match) => match[1]);
+  expect(icons).toEqual([
+    "charmed-luau",
+    "charmed-lua",
+    "charmed-roblox-place",
+    "charmed-roblox-place",
+    "charmed-roblox-model",
+    "charmed-roblox-model",
+    "charmed-toml",
+    "charmed-pdf",
+  ]);
+  for (const id of icons) expect(sprite).toContain('id="' + id + '"');
 });
 
 const link = (href: string, text = href) =>

@@ -1,26 +1,49 @@
 import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees";
 import type { ReactNode } from "react";
 
+import charmedSprite from "./assets/charmed-icons.svg?raw";
 import { WebLink, webLinkMatches } from "./WebLink.tsx";
 
 const icons = createFileTreeIconResolver("complete");
-const sprite = { __html: getBuiltInSpriteSheet("complete") };
+const sprite = { __html: getBuiltInSpriteSheet("complete") + charmedSprite };
+
+/** Artwork for the extensions that Trees has none for. */
+const charmedIcons = new Map([
+  ["lua", "lua"],
+  ["luau", "luau"],
+  ["pdf", "pdf"],
+  ["rbxl", "roblox-place"],
+  ["rbxlx", "roblox-place"],
+  ["rbxm", "roblox-model"],
+  ["rbxmx", "roblox-model"],
+  ["toml", "toml"],
+]);
 
 export function FileIconSprite() {
   return <div hidden dangerouslySetInnerHTML={sprite} />;
 }
 
 export function fileIcon(path: string) {
-  return icons.resolveIcon("file-tree-icon-file", path.replaceAll("\\", "/"));
+  const icon = icons.resolveIcon("file-tree-icon-file", path.replaceAll("\\", "/"));
+  const charmed = charmedIcons.get(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
+  return icon.token === "default" && charmed
+    ? { name: "charmed-" + charmed, token: charmed }
+    : icon;
+}
+
+export function FileTypeIcon({ path }: { path: string }) {
+  const icon = fileIcon(path);
+  return (
+    <svg aria-hidden="true" className="file-icon" data-file-type={icon.token}>
+      <use href={"#" + icon.name} />
+    </svg>
+  );
 }
 
 export function FileChip({ children }: { children: string }) {
-  const icon = fileIcon(children);
   return (
-    <span className="file-chip" data-file-type={icon.token}>
-      <svg aria-hidden="true" className="file-icon">
-        <use href={"#" + icon.name} />
-      </svg>
+    <span className="file-chip">
+      <FileTypeIcon path={children} />
       {children}
     </span>
   );
@@ -30,9 +53,7 @@ export function fileMatches(text: string) {
   const paths =
     /(?<=^|[\s(`'"[])(?:[a-z]:)?[\p{L}\p{N}_.\\/-]*\.[\w-]+(?=$|[\s)`'"\],;:!?]|\.(?=\s|$))/giu;
   return Array.from(text.matchAll(paths)).filter(
-    ([path]) =>
-      !/^console\.log$/i.test(path) &&
-      (/\.(?:luau?|rbxlx?|rbxmx?|toml)$/i.test(path) || fileIcon(path).token !== "default"),
+    ([path]) => !/^console\.log$/i.test(path) && fileIcon(path).token !== "default",
   );
 }
 
