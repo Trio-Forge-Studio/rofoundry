@@ -26,6 +26,7 @@ it.each([
   ["image/png", "Image", "asset.png", "user", "userId"],
   ["audio/mpeg", "Audio", "asset.mp3", "group", "groupId"],
   ["model/fbx", "Model", "asset.fbx", "user", "userId"],
+  ["model/x-rbxm", "Animation", "animation.rbxmx", "group", "groupId"],
 ] as const)(
   "creates a %s asset and returns the completed operation's ID",
   async (mime, assetType, filename, creatorType, creatorField) => {

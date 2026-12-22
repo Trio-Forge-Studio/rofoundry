@@ -33,7 +33,7 @@ import {
 import { useMessages } from "../../i18n/runtime.ts";
 import { Select } from "../../ui/select.tsx";
 import { downloadAnimation, downloadRig } from "./export.ts";
-import type { PlaybackClip, RigPlayback } from "./playback.ts";
+import type { PlaybackClip, RigPlayback } from "@rofoundry/contracts/motion";
 import { mountAnimation } from "./scene.ts";
 import "./player.css";
 

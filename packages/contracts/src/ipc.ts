@@ -144,6 +144,12 @@ export const AssetCreator = Schema.Struct({
 });
 export type AssetCreator = typeof AssetCreator.Type;
 
+const uploadOwner = {
+  creatorType: Schema.Literals(["user", "group"]),
+  creatorId: TargetId,
+  apiKey: Schema.String.check(Schema.isPattern(/^[!-~]*$/)),
+};
+
 export const AssetUploadInput = Schema.Struct({
   projectId: ProjectId,
   assetId: Schema.String.check(Schema.isUUID()),
@@ -151,13 +157,24 @@ export const AssetUploadInput = Schema.Struct({
   sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(96)),
   kind: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32)),
-  creatorType: Schema.Literals(["user", "group"]),
-  creatorId: TargetId,
   /** Whether accepting this version also shares it with the community. */
   contribute: Schema.Boolean,
-  apiKey: Schema.String.check(Schema.isPattern(/^[!-~]*$/)),
+  ...uploadOwner,
 });
 export type AssetUploadInput = typeof AssetUploadInput.Type;
+
+/** A clip in a thread's worktree, which has no entry in the asset library. */
+export const AnimationUploadInput = Schema.Struct({
+  projectId: ProjectId,
+  threadId: ThreadId,
+  file: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(96)),
+  sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  ...uploadOwner,
+});
+export type AnimationUploadInput = typeof AnimationUploadInput.Type;
+
+export const UploadInput = Schema.Union([AssetUploadInput, AnimationUploadInput]);
+export type UploadInput = typeof UploadInput.Type;
 
 export const AssetUploadResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), robloxId: Schema.String }),
@@ -168,7 +185,7 @@ export type AssetUploadResult = typeof AssetUploadResult.Type;
 export const AssetUploadCommand = Schema.Struct({
   type: Schema.Literal("upload-asset"),
   nonce: Schema.String.check(Schema.isUUID()),
-  input: AssetUploadInput,
+  input: UploadInput,
 });
 
 export const AssetUploadReply = Schema.Struct({

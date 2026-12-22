@@ -183,7 +183,7 @@ export const assets = {
   comment: "Comment for the agent",
   sendComment: "Send",
   commentSent: "Sent",
-  accept: (version: number) => `Accept v${version}`,
+  accept: (version?: number) => (version ? `Accept v${version}` : "Accept"),
   audioPreview: "Audio preview",
   loop: "Loop",
   unmute: "Unmute",

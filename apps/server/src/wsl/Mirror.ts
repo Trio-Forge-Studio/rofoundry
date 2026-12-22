@@ -8,6 +8,7 @@ export const roots = [
   "include",
   "map",
   "vfx",
+  "animations",
   "node_modules/@rbxts",
   "node_modules/@flamework",
 ];
@@ -30,8 +31,8 @@ export async function collect(folder: string) {
       const base = join(folder, name);
       const entries = await readdir(base, { recursive: true, withFileTypes: true }).catch(
         (error: NodeJS.ErrnoException) => {
-          // Games made before effects synced have no vfx folder.
-          if (name === "vfx" && error.code === "ENOENT") return [];
+          // Games made before these folders synced do not have them.
+          if ((name === "vfx" || name === "animations") && error.code === "ENOENT") return [];
           throw error;
         },
       );
@@ -95,7 +96,7 @@ export function mirrorProject(input: unknown) {
       )
         throw new WslError({
           message:
-            "WSL supports Rojo paths under the starter's output, map, effects and runtime folders.",
+            "WSL supports Rojo paths under the starter's output, map, effects, animations and runtime folders.",
         });
       return "mirror/" + value;
     }),

@@ -2,7 +2,7 @@ import { animationParts, decodeAnimation } from "@rofoundry/contracts";
 import { Vector3 } from "three";
 import { expect, it } from "vitest";
 import { animationExamples } from "./examples.ts";
-import { createSampler, skeleton } from "./skeleton.ts";
+import { createSampler, skeleton } from "@rofoundry/contracts/motion";
 
 it("offers original full-body motion on both rigs and opens on a looping R15 clip", () => {
   expect(animationExamples.length).toBeGreaterThanOrEqual(4);

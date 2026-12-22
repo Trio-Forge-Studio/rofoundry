@@ -8,6 +8,7 @@ import {
   type ProjectError,
   type SetupStep,
   StudioPlugin,
+  type ThreadId,
 } from "@rofoundry/contracts";
 import * as MapEdits from "./threads/MapEdits.ts";
 import * as Memory from "./projects/Memory.ts";
@@ -52,7 +53,12 @@ import * as BranchReview from "./worktrees/BranchReview.ts";
 import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
 import { problem } from "./threads/Conversation.ts";
 import * as Library from "./assets/Library.ts";
-import { acceptedMessage, commentMessage } from "./assets/Verdict.ts";
+import {
+  acceptedAnimation,
+  acceptedMessage,
+  animationComment,
+  commentMessage,
+} from "./assets/Verdict.ts";
 import { assetTools, referenceTool } from "./assets/AssetTools.ts";
 import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate } from "./assets/Providers.ts";
@@ -134,7 +140,10 @@ export const layer = (
             ...assetTools(library, account.community, catalog),
             referenceTool(account.references),
             VfxFiles.validationTool((id, projectId) => verified(id, projectId), starter.template),
-            AnimationFiles.validationTool((id, projectId) => verified(id, projectId)),
+            AnimationFiles.validationTool(
+              (id, projectId) => verified(id, projectId),
+              starter.template,
+            ),
             RigFiles.validationTool((id, projectId) => verified(id, projectId)),
           ],
           memory,
@@ -145,21 +154,30 @@ export const layer = (
       yield* Approvals.listen(approvals, verified);
       const assets = (id: Parameters<typeof getProject>[0]) =>
         getProject(id).pipe(Effect.map((project) => library.forProject(project.id)));
-      /** Wakes the thread that made the asset. A paused or deleted thread can read asset_list. */
+      /** Wakes a thread with an Accept. A paused thread can read the result with its tools. */
+      const announce = (threadId: ThreadId, message: string) =>
+        tell(threadId, message).pipe(
+          Effect.catch(() => Effect.logWarning("Could not tell the thread about its asset.")),
+          Effect.forkIn(lifetime),
+          Effect.asVoid,
+        );
       const tellAccepted = (assetId: string, revision: AssetRevision) =>
         revision.threadId
-          ? tell(revision.threadId, acceptedMessage(assetId, revision)).pipe(
-              Effect.catch(() => Effect.logWarning("Could not tell the thread about its asset.")),
-              Effect.forkIn(lifetime),
-              Effect.asVoid,
-            )
+          ? announce(revision.threadId, acceptedMessage(assetId, revision))
           : Effect.void;
       yield* listenAssetUploads((input) =>
-        assets(input.projectId).pipe(
-          Effect.flatMap((store) => store.upload(input)),
-          Effect.tap((revision) => tellAccepted(input.assetId, revision)),
-          Effect.map(({ robloxId }) => robloxId),
-        ),
+        "file" in input
+          ? verified(input.threadId, input.projectId).pipe(
+              Effect.flatMap(({ folder }) =>
+                AnimationFiles.accept(folder, input, uploadRobloxAsset),
+              ),
+              Effect.tap((id) => announce(input.threadId, acceptedAnimation(input.file, id))),
+            )
+          : assets(input.projectId).pipe(
+              Effect.flatMap((store) => store.upload(input)),
+              Effect.tap((revision) => tellAccepted(input.assetId, revision)),
+              Effect.map(({ robloxId }) => robloxId),
+            ),
       );
       return {
         ...threads,
@@ -167,6 +185,11 @@ export const layer = (
           verified(threadId).pipe(Effect.flatMap(({ folder }) => VfxFiles.list(folder))),
         listAnimations: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => AnimationFiles.list(folder))),
+        commentAnimation: ({ threadId, file, comment }) =>
+          verified(threadId).pipe(
+            Effect.flatMap(({ folder }) => AnimationFiles.find(folder, file)),
+            Effect.flatMap((entry) => tell(threadId, animationComment(entry.file, comment))),
+          ),
         listRigs: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => RigFiles.list(folder))),
         listStories: ({ threadId }) =>

@@ -57,7 +57,7 @@ declare global {
         input: import("@rofoundry/contracts").PublishInput,
       ) => Promise<unknown>;
       readonly acceptAssetUpload: (
-        input: import("@rofoundry/contracts/ipc").AssetUploadInput,
+        input: import("@rofoundry/contracts/ipc").UploadInput,
       ) => Promise<import("@rofoundry/contracts/ipc").AssetUploadResult>;
       /** The creator that received the project's last asset upload. */
       readonly assetCreator: (

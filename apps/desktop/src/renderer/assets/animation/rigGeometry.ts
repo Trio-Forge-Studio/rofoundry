@@ -11,8 +11,8 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { rigPlayback } from "./playback.ts";
-import { createSampler, partFrame } from "./skeleton.ts";
+import { rigPlayback } from "@rofoundry/contracts/motion";
+import { createSampler, partFrame } from "@rofoundry/contracts/motion";
 
 type Shape = RigPart["shape"];
 type Material = NonNullable<RigPart["material"]>;

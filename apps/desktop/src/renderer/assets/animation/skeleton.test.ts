@@ -9,8 +9,8 @@ import {
 } from "@rofoundry/contracts";
 import { Matrix4, Vector3 } from "three";
 import { expect, expectTypeOf, it } from "vitest";
-import { rigPlayback } from "./playback.ts";
-import { createSampler, partFrame, skeleton, type SampledBone } from "./skeleton.ts";
+import { rigPlayback } from "@rofoundry/contracts/motion";
+import { createSampler, partFrame, skeleton, type SampledBone } from "@rofoundry/contracts/motion";
 
 const clip = (rig: AnimationClip["rig"], ...tracks: AnimationTrack[]): AnimationClip => ({
   version: 1,

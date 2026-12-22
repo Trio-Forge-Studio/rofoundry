@@ -14,7 +14,7 @@ import {
   Vector3,
 } from "three";
 import { afterEach, assert, expect, it, vi } from "vitest";
-import { type PlaybackClip, rigPlayback } from "./playback.ts";
+import { type PlaybackClip, rigPlayback } from "@rofoundry/contracts/motion";
 import { partBounds } from "./rigGeometry.ts";
 import { mountAnimation } from "./scene.ts";
 

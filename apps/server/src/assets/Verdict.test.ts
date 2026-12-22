@@ -1,7 +1,7 @@
 import { type AssetRevision, ThreadId } from "@rofoundry/contracts";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { acceptedMessage, commentMessage } from "./Verdict.ts";
+import { acceptedAnimation, acceptedMessage, commentMessage } from "./Verdict.ts";
 
 const revision: AssetRevision = {
   id: randomUUID(),
@@ -32,4 +32,16 @@ it("names the version, quotes its name and gives the Roblox ID only after an upl
   expect(commentMessage("gate", revision, "Make it taller")).toBe(
     `My feedback on ${quoted}:\n\nMake it taller`,
   );
+});
+
+it("names the clip, its Roblox ID and both files after an accepted animation", () => {
+  const message = acceptedAnimation("low-bow.animation.json", "789");
+  for (const part of [
+    "animations/low-bow.animation.json",
+    "Animation asset 789",
+    "animations/low-bow.roblox.json",
+    'playAnimation("low-bow", character)',
+    "playtest",
+  ])
+    expect(message).toContain(part);
 });

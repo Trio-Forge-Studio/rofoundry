@@ -6,7 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AnimationPlayer } from "./AnimationPlayer.tsx";
-import { rigPlayback, type PlaybackClip } from "./playback.ts";
+import { rigPlayback, type PlaybackClip } from "@rofoundry/contracts/motion";
 
 const gl = vi.hoisted(() => {
   const scene = {

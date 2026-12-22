@@ -1,4 +1,9 @@
-import type { AnimationClip, AnimationEntry, ThreadId } from "@rofoundry/contracts";
+import type {
+  AnimationClip,
+  AnimationEntry,
+  AnimationUpload,
+  ThreadId,
+} from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -7,6 +12,7 @@ import { useMemo, useState } from "react";
 import { runtime, Session } from "../../atoms.ts";
 import { useMessages } from "../../i18n/runtime.ts";
 import { AnimationPlayer } from "./AnimationPlayer.tsx";
+import { ClipReview, type ReviewApi } from "./ClipReview.tsx";
 import { animationExamples } from "./examples.ts";
 import { usePolledResult } from "./usePolledResult.ts";
 import "./library.css";
@@ -16,6 +22,8 @@ type ClipRow = {
   clip: AnimationClip | undefined;
   error?: string;
   fingerprint?: string | undefined;
+  sha256?: string;
+  roblox?: AnimationUpload | undefined;
 };
 
 const examples: ClipRow[] = animationExamples.map((clip) => ({ id: "example/" + clip.name, clip }));
@@ -34,6 +42,8 @@ function reconcile(entries: readonly AnimationEntry[], previous: readonly ClipRo
       id,
       clip: cached?.fingerprint === fingerprint ? cached.clip : entry.clip,
       fingerprint,
+      sha256: entry.sha256,
+      roblox: entry.roblox,
     };
   });
 }
@@ -61,9 +71,13 @@ function useClips(threadId: ThreadId | undefined) {
 export default function AnimationViewer({
   threadId,
   initialFile,
+  projectName,
+  api,
 }: {
   threadId: ThreadId | undefined;
   initialFile?: string | undefined;
+  projectName: string;
+  api: ReviewApi;
 }) {
   const t = useMessages();
   const m = t.animation;
@@ -136,6 +150,18 @@ export default function AnimationViewer({
         <>
           <h3>{m.clips}</h3>
           {rows(files, false)}
+          {threadId && !isExample && active.clip && active.sha256 && !error && (
+            <ClipReview
+              key={active.id}
+              threadId={threadId}
+              file={active.id.slice("animations/".length)}
+              name={active.clip.name}
+              sha256={active.sha256}
+              roblox={active.roblox}
+              project={projectName}
+              api={api}
+            />
+          )}
         </>
       )}
       {error && <p role="alert">{error}</p>}

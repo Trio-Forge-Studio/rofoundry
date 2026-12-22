@@ -529,6 +529,10 @@ export const Hub = RpcGroup.make(
     success: Schema.Array(AnimationEntry),
     error: ThreadError,
   }),
+  Rpc.make("commentAnimation", {
+    payload: { ...thread, file: Schema.String, comment: AssetPrompt },
+    error: ThreadError,
+  }),
   Rpc.make("listRigs", {
     payload: thread,
     success: Schema.Array(RigEntry).check(Schema.isMaxLength(32)),

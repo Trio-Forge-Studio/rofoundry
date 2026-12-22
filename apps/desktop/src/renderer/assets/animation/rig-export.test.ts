@@ -2,9 +2,10 @@
 import type { RigModel } from "@rofoundry/contracts";
 import { Matrix4 } from "three";
 import { expect, it, vi } from "vitest";
-import { downloadRig, rigXml } from "./export.ts";
-import { rigPlayback } from "./playback.ts";
-import { createSampler, partFrame } from "./skeleton.ts";
+import { downloadRig } from "./export.ts";
+import { rigXml } from "@rofoundry/contracts/motion";
+import { rigPlayback } from "@rofoundry/contracts/motion";
+import { createSampler, partFrame } from "@rofoundry/contracts/motion";
 
 const root = "HumanoidRootPart";
 const rig: RigModel = {

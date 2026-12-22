@@ -93,8 +93,20 @@ export const AnimationClip = Schema.Struct({
   }),
 );
 export type AnimationClip = typeof AnimationClip.Type;
+/** The clip's upload. It is current until the clip changes again. */
+export const AnimationUpload = Schema.Struct({
+  animationId: Schema.String,
+  current: Schema.Boolean,
+});
+export type AnimationUpload = typeof AnimationUpload.Type;
 export const AnimationEntry = Schema.Union([
-  Schema.Struct({ file: Schema.String, clip: AnimationClip }),
+  Schema.Struct({
+    file: Schema.String,
+    clip: AnimationClip,
+    /** Identifies the clip that the creator saw, whatever its formatting. */
+    sha256: Schema.String,
+    roblox: Schema.optionalKey(AnimationUpload),
+  }),
   Schema.Struct({ file: Schema.String, error: Schema.String }),
 ]);
 export type AnimationEntry = typeof AnimationEntry.Type;

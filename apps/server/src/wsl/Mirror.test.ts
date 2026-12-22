@@ -29,7 +29,7 @@ it("maps Rojo paths only into the managed Windows mirror", () => {
     expect(validPath(path)).toBe(false);
 });
 
-it("mirrors effects, and games that have no vfx folder yet", async () => {
+it("mirrors effects and animations, and games that have no such folders yet", async () => {
   const root = await mkdtemp(join(tmpdir(), "rofoundry-mirror-"));
   try {
     for (const folder of [
@@ -45,6 +45,12 @@ it("mirrors effects, and games that have no vfx folder yet", async () => {
     await mkdir(join(root, "vfx"));
     await writeFile(join(root, "vfx/arc.vfx.json"), "{}");
     expect([...(await collect(root)).keys()]).toEqual(["vfx/arc.vfx.json"]);
+    await mkdir(join(root, "animations"));
+    await writeFile(join(root, "animations/wave.animation.json"), "{}");
+    expect([...(await collect(root)).keys()].toSorted()).toEqual([
+      "animations/wave.animation.json",
+      "vfx/arc.vfx.json",
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

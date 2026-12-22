@@ -75,6 +75,27 @@
   overflow-wrap: anywhere;
   margin-top: 6px;
 }
+.motion-review {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.motion-review > .primary {
+  justify-content: center;
+}
+.motion-library .motion-review p {
+  margin-top: 0;
+}
+.motion-library .motion-accepted {
+  display: flex;
+  align-items: center;
+  color: var(--color-panel-ink);
+}
+.motion-accepted span {
+  margin-left: auto;
+  color: var(--color-panel-muted);
+  user-select: text;
+}
 .motion-library p[role="alert"] {
   color: var(--color-warning);
 }

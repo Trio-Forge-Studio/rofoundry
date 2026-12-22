@@ -72,8 +72,7 @@ export function ProjectAssets({
     catalog.importedDocument.kind === playback
       ? catalog.importedDocument.file
       : undefined;
-  const Viewer =
-    playback === "rig" ? RigViewer : playback === "animation" ? AnimationViewer : VfxViewer;
+  const viewer = { threadId: checkout?.id, initialFile };
   const owner = preview && threads.find((thread) => thread.id === preview.threadId);
   const creating = view === "assets" && start !== null;
 
@@ -364,11 +363,18 @@ export function ProjectAssets({
                     </p>
                   }
                 >
-                  <Viewer
-                    key={checkout?.id ?? project.id}
-                    threadId={checkout?.id}
-                    initialFile={initialFile}
-                  />
+                  {playback === "animation" ? (
+                    <AnimationViewer
+                      key={checkout?.id ?? project.id}
+                      {...viewer}
+                      projectName={project.name}
+                      api={api}
+                    />
+                  ) : playback === "rig" ? (
+                    <RigViewer key={checkout?.id ?? project.id} {...viewer} />
+                  ) : (
+                    <VfxViewer key={checkout?.id ?? project.id} {...viewer} />
+                  )}
                 </Suspense>
               }
               stories={

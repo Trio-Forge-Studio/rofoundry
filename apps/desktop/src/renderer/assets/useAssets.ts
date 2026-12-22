@@ -101,6 +101,23 @@ export function useAssets(projectId: ProjectId) {
         });
         if (!reply.ok) throw new Error(reply.message);
       },
+      uploadAnimation: async (
+        clip: { threadId: ThreadId; file: string; sha256: string },
+        creator: AssetCreator,
+        apiKey: string,
+      ) => {
+        const reply = await window.rofoundry.acceptAssetUpload({
+          projectId,
+          ...clip,
+          creatorType: creator.type,
+          creatorId: creator.id,
+          apiKey,
+        });
+        if (!reply.ok) throw new Error(reply.message);
+        return reply.robloxId;
+      },
+      commentAnimation: async (threadId: ThreadId, file: string, comment: string) =>
+        run(rpc().commentAnimation({ threadId, file, comment })),
     };
   }, [projectId, session]);
   return {

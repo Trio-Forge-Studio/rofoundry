@@ -2,8 +2,9 @@
 import type { AnimationClip } from "@rofoundry/contracts";
 import { Matrix4 } from "three";
 import { expect, it, vi } from "vitest";
-import { animationXml, downloadAnimation } from "./export.ts";
-import { createSampler } from "./skeleton.ts";
+import { downloadAnimation } from "./export.ts";
+import { animationXml } from "@rofoundry/contracts/motion";
+import { createSampler } from "@rofoundry/contracts/motion";
 
 const duration = 1.234567890123;
 const r6: AnimationClip = {

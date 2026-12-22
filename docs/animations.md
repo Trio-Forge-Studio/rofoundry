@@ -1,13 +1,34 @@
 # Animation authoring and preview
 
-An agent creates a motion in its thread. The creator opens **Assets → Animations**, selects the worktree and watches the clip on a jointed R6 or R15 mannequin. They can look from the side, slow down, inspect a planted foot, ask for a revision and see the updated motion in the same camera. A local export carries the poses into Roblox Studio. No preview requires Studio, a network connection or execution of project code.
+An agent creates a motion in its thread. The creator opens **Assets → Animations**, selects the worktree and watches the clip on a jointed R6 or R15 mannequin. They can look from the side, slow down, inspect a planted foot, ask for a revision and see the updated motion in the same camera. The game plays the same file, and **Accept** puts the clip on Roblox for the published game. No preview requires Studio, a network connection or execution of project code.
 
 ## Authoring loop
 
 1. Call `animation_validate` with `{}` for the format, both rig vocabularies and a working example. Choose the rig that the game uses.
 2. Write one UTF-8 JSON document per clip to `animations/<slug>.animation.json` in the current thread. Use a lowercase slug of 1–64 letters and digits separated by single hyphens. Avoid reserved Windows device names.
-3. Call `animation_validate` with the basename, for example `{"file":"greeting.animation.json"}`. Fix any errors and point the creator to the clip. Revise the same file for feedback.
-4. The creator can download a local `.rbxmx` containing a Roblox KeyframeSequence. Inspect it on a matching rig in Studio before using it in a game. Import and publish through the creator's own Studio workflow. The hub never publishes a clip or starts Studio during preview or export.
+3. Call `animation_validate` with the basename, for example `{"file":"greeting.animation.json"}`. A valid file returns one image with eight poses from the front and the same eight from the rig's right side. Left limbs are blue, right limbs orange, and a dark visor marks the face. The result gives the time of each pose, the grid spacing and the front camera, relative to HumanoidRootPart. Revise the file until the image matches the request.
+4. Play the clip from the feature that the creator asked for. Prove it with a `playtest` that triggers the feature as a player would, films it and compares the frames with the image.
+5. Point the creator to the clip, say how to trigger it in the game and end the turn. The creator accepts it or sends a comment, and either one arrives as a message in the thread. Revise the same file for feedback.
+
+## In the game
+
+Rojo turns `animations/<slug>.animation.json` into a ModuleScript under `ReplicatedStorage.Animations`. Game code plays it with `playAnimation("<slug>", character)` from the starter's [`src/shared/animation.ts`](../packages/game-template/template/src/shared/animation.ts), which returns the AnimationTrack. In a game made before this player existed, `animation_validate` with `{}` returns the player's source and the Rojo mapping for the agent to add.
+
+- In Studio, the player builds a KeyframeSequence from the file and registers it with [KeyframeSequenceProvider](https://create.roblox.com/docs/reference/engine/classes/KeyframeSequenceProvider). The agent and the creator can test a clip before anything uploads. Roblox only allows this in Studio.
+- A published game plays the upload. Without one, `playAnimation` warns and returns nothing.
+- Roblox only plays an animation in games that belong to its creator, so upload to the user or group that owns the game.
+
+## Accept
+
+**Accept** converts the clip on screen to a KeyframeSequence and uploads it to Roblox as an Animation, with the project's Open Cloud key. The server first compares the clip's digest with the one the creator saw, and refuses a clip that changed. It then writes `animations/<slug>.roblox.json`:
+
+```json
+{ "animationId": "123456789", "sha256": "…" }
+```
+
+The digest covers the parsed clip, so formatting and line endings do not matter. The message asks the agent to check that a feature plays the clip and that a playtest proved it. The agent then commits this file with the clip, and Rojo gives the ID to the game. After an edit, the published game keeps the accepted version and the viewer offers **Accept** again. Roblox cannot replace the content of an Animation, so each accepted version gets a new ID.
+
+Run `vp run verify:animation <output folder> [folder of .animation.json files]` to play clips in a hidden Studio. It compares every joint with the preview, fails above half a degree, and saves one image of the preview and one of the game for each clip. Keep its images out of the repository.
 
 ## Format 1
 
@@ -51,9 +72,9 @@ Show original examples for both rigs, even without an active thread. List projec
 
 Use a perspective camera, floor grid, contact shadow and studio lighting. Drag to orbit, right-drag to pan, scroll to zoom and reset to reframe. Offer a light and dark stage, joint overlay, play, pause, replay, loop override, speed, single-frame steps at 30 fps and a scrubber with key times. Show the selected track and let the creator jump to its keys and identify the moving joint. Support keyboard navigation and a clear retry when WebGL fails. Release graphics and input resources on close.
 
-## Studio handoff
+## KeyframeSequence
 
-Export the authored sequence with its name, loop flag and exact duration. Include the union of key times plus both endpoints, sampling the full pose hierarchy at each instant. Keep the HumanoidRootPart pose at identity. Use linear easing and nested Pose instances named after their driven parts. Write data only, escape XML and exclude scripts, external references and credentials. Follow the [KeyframeSequence](https://create.roblox.com/docs/reference/engine/classes/KeyframeSequence) and [Pose](https://create.roblox.com/docs/reference/engine/classes/Pose) hierarchy.
+The upload, the local `.rbxmx` export and the game's player all follow these rules. Export the authored sequence with its name, loop flag and exact duration. Include the union of key times plus both endpoints, sampling the full pose hierarchy at each instant. Keep the HumanoidRootPart pose at identity. Use linear easing and nested Pose instances named after their driven parts. Write data only, escape XML and exclude scripts, external references and credentials. Follow the [KeyframeSequence](https://create.roblox.com/docs/reference/engine/classes/KeyframeSequence) and [Pose](https://create.roblox.com/docs/reference/engine/classes/Pose) hierarchy.
 
 The viewer approximates standard block rigs. For models with their own geometry and joints, use [Assets → Rigs](custom-rigs.md). Avatar scaling, physics, IK, animation blending, custom easing, retargeting, marketplace imports and a manual pose editor are separate concerns. Verify timing and contacts on the target avatar in Studio.
 
@@ -62,4 +83,4 @@ The viewer approximates standard block rigs. For models with their own geometry 
 - Validate good clips on both rigs, report malformed tracks and isolate worktrees. A hostile filename or symlink cannot read another file.
 - Check rest, interpolation, independent track clocks, parent inheritance, looping and exact endpoints. Seeking backward reproduces the same pose.
 - Exercise both rigs in the built desktop. Pause, orbit, scrub, step, switch clips, edit and repair a file. Confirm light and dark layouts and that VFX still works.
-- Parse exported XML for both rigs. Compare hierarchy, duration, key times and representative motor transforms with the sampled poses. Keep runtime Studio verification distinct from these structural checks.
+- Parse exported XML for both rigs. Compare hierarchy, duration, key times and representative motor transforms with the sampled poses. Run `verify:animation` for the same comparison in a real Studio.

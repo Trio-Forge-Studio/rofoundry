@@ -10,7 +10,7 @@ import { Select } from "../../ui/select.tsx";
 import { AnimationPlayer } from "./AnimationPlayer.tsx";
 import { guardian } from "./guardian.ts";
 import { moth } from "./moth.ts";
-import { rigPlayback } from "./playback.ts";
+import { rigPlayback } from "@rofoundry/contracts/motion";
 import { usePolledResult } from "./usePolledResult.ts";
 import "./library.css";
 import "./rig-library.css";
