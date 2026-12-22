@@ -3,6 +3,7 @@ import { ThreadId, type AnimationUpload } from "@rofoundry/contracts";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { UncertainUpload } from "../uncertainUpload.ts";
 import { ClipReview, type ReviewApi } from "./ClipReview.tsx";
 
 const threadId = ThreadId.make(crypto.randomUUID());
@@ -58,6 +59,7 @@ it("accepts exactly the clip on screen and asks again once it changes", async ({
     { threadId, file, sha256: "a" },
     { type: "user", id: "42" },
     "",
+    false,
   );
   expect(button("Accept")).toBeUndefined();
   expect(host.querySelector(".motion-accepted")?.textContent).toContain("789");
@@ -95,4 +97,17 @@ it("uploads the clip the creator saw even if the agent edits it behind the dialo
   });
   await press("Accept and upload");
   expect(api.uploadAnimation.mock.calls[0]?.[0]).toEqual({ threadId, file, sha256: "a" });
+});
+
+it("sends an uncertain upload again only when the creator asks", async ({ onTestFinished }) => {
+  const { api, show, button, press } = mount({ type: "user", id: "42" }, onTestFinished);
+  await show("a");
+  api.uploadAnimation.mockRejectedValueOnce(new UncertainUpload("Check Creator Dashboard."));
+  await press("Accept");
+  expect(button("Accept")).toBeUndefined();
+  await show("b");
+  expect(button("Accept")).toBeDefined();
+  await show("a");
+  await press("Upload again");
+  expect(api.uploadAnimation.mock.calls.map(([, , , again]) => again)).toEqual([false, true]);
 });

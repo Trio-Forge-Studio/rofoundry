@@ -10,7 +10,11 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 
-const failed = (message: string): AssetUploadResult => ({ ok: false, message });
+const failed = (message: string, uncertain = false): AssetUploadResult => ({
+  ok: false,
+  message,
+  ...(uncertain && { uncertain }),
+});
 
 export const listenAssetUploads = Effect.fn("AssetApprovals.listen")(function* (
   upload: (input: UploadInput) => Effect.Effect<string, ThreadError>,
@@ -35,7 +39,12 @@ export const listenAssetUploads = Effect.fn("AssetApprovals.listen")(function* (
           ? yield* Effect.suspend(() => upload(input)).pipe(
               Effect.map((robloxId): AssetUploadResult => ({ ok: true, robloxId })),
               Effect.catch((error) =>
-                Effect.succeed(failed(error.message.replaceAll(input.apiKey, "[redacted]"))),
+                Effect.succeed(
+                  failed(
+                    error.message.replaceAll(input.apiKey, "[redacted]"),
+                    error.operation === "uncertainUpload",
+                  ),
+                ),
               ),
               Effect.catchDefect(() =>
                 Effect.succeed(failed("The asset upload failed. Check Roblox before retrying.")),

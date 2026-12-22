@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { problem } from "../threads/Conversation.ts";
 import { accept, list } from "./AnimationFiles.ts";
+import { uploadRobloxAsset } from "./RobloxAssets.ts";
 
 const r6: AnimationClip = {
   version: 1,
@@ -177,6 +178,7 @@ it("uploads the clip the creator saw once, and records it until the clip changes
   const run = async (sha256: string) =>
     Effect.runPromise(
       accept(
+        join(folder, "hub"),
         folder,
         {
           projectId: ProjectId.make("project"),
@@ -223,4 +225,36 @@ it("uploads the clip the creator saw once, and records it until the clip changes
   upload.mockResolvedValueOnce("789");
   expect(await run(edited.sha256)).toBe("789");
   expect((await current()).roblox).toEqual({ animationId: "789", current: true });
+});
+
+it("keeps the Roblox ID when it cannot be saved next to the clip", async () => {
+  const { folder, directory, scan } = await workspace();
+  await mkdir(directory);
+  const file = "nod.animation.json";
+  await writeFile(join(directory, file), JSON.stringify(r6));
+  const [entry] = await scan();
+  if (!entry || "error" in entry) throw new Error("The clip is missing.");
+  const input = {
+    projectId: ProjectId.make("project"),
+    threadId: ThreadId.make(crypto.randomUUID()),
+    file,
+    sha256: entry.sha256,
+    creatorType: "user" as const,
+    creatorId: "123",
+    apiKey: "fixture-key",
+  };
+  const run = () =>
+    Effect.runPromise(accept(join(folder, "hub"), folder, input, uploadRobloxAsset));
+  using fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () =>
+      Response.json({ path: "operations/one", done: true, response: { assetId: 456 } }),
+    );
+  const record = join(directory, "nod.roblox.json");
+  await mkdir(join(record, "blocked"), { recursive: true });
+  await expect(run()).rejects.toMatchObject({ reason: expect.stringContaining("456") });
+  await rm(record, { recursive: true });
+  expect(await run()).toBe("456");
+  expect(JSON.parse(await readFile(record, "utf8"))).toMatchObject({ animationId: "456" });
+  expect(fetch).toHaveBeenCalledOnce();
 });

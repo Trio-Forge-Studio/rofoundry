@@ -43,7 +43,15 @@ import { NativeVfxInfo } from "./NativeVfxInfo.tsx";
 import { ModelPreview } from "./ModelPreview.tsx";
 import { AssetThumbnail } from "./AssetThumbnail.tsx";
 import { OriginalImage } from "./OriginalImage.tsx";
-import { CommentForm, Destination, message, UploadDialog, useCreator } from "./Review.tsx";
+import {
+  CommentForm,
+  Destination,
+  message,
+  type SendUpload,
+  UploadDialog,
+  useCreator,
+  useUpload,
+} from "./Review.tsx";
 
 const catalogScroll = Atom.family((_id: ProjectId) => Atom.make(0).pipe(Atom.keepAlive));
 
@@ -407,14 +415,18 @@ function RevisionInfo({
 }) {
   const t = useMessages();
   const [upload, showUpload] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [working, setWorking] = useState(false);
+  const [failure, setFailure] = useState("");
   const { status, threadId } = revision;
   const canAccept = current && (status === "review" || status === "draft");
   const contribute = !useAtomValue(contributionsDisabled) && canContribute(revision);
   const supported = robloxFormatSupported(revision.mime);
   const canUpload = current && supported && (canAccept || status === "accepted");
   const creator = useCreator(api, canUpload);
+  const send: SendUpload = (...request) => api.upload(asset, contribute, ...request);
+  const roblox = useUpload(revision.id, send);
+  const busy = working || roblox.busy;
+  const error = failure || roblox.error;
   const date = new Date(revision.createdAt);
   const created = Number.isNaN(date.valueOf()) ? revision.createdAt : date.toLocaleString(t.tag);
   const generator = t.assets.generators[revision.generator];
@@ -428,14 +440,14 @@ function RevisionInfo({
       : [generator, revision.model].filter(Boolean).join(" · ");
 
   async function run(action: () => Promise<void>) {
-    setError("");
-    setBusy(true);
+    setFailure("");
+    setWorking(true);
     try {
       await action();
     } catch (cause) {
-      setError(message(cause, t.assets.operationFailed));
+      setFailure(message(cause, t.assets.operationFailed));
     } finally {
-      setBusy(false);
+      setWorking(false);
     }
   }
 
@@ -537,16 +549,19 @@ function RevisionInfo({
             className="primary"
             disabled={busy || creator === undefined}
             onClick={() => {
-              if (creator) void run(() => api.upload(asset, creator, "", contribute));
+              setFailure("");
+              if (creator) void roblox.start(creator, "");
               else showUpload(true);
             }}
           >
             {canAccept ? <Check size={15} /> : <Upload size={15} />}{" "}
             {busy
               ? t.assets.uploading
-              : canAccept
-                ? t.assets.accept(revision.version)
-                : t.assets.upload}
+              : creator && roblox.uncertain(creator)
+                ? t.assets.uploadAgain
+                : canAccept
+                  ? t.assets.accept(revision.version)
+                  : t.assets.upload}
           </button>
         )}
       </div>
@@ -578,7 +593,7 @@ function RevisionInfo({
           preview={<Preview revision={revision} file={api.file} />}
           submit={status === "accepted" ? t.assets.upload : t.assets.acceptUpload}
           creator={creator ?? null}
-          upload={(target, apiKey) => api.upload(asset, target, apiKey, contribute)}
+          upload={send}
           close={() => showUpload(false)}
         />
       )}

@@ -28,6 +28,7 @@ import { communityPreview } from "./CommunityFile.ts";
 import type { agentCatalog } from "../providers/Providers.ts";
 import type { generate } from "./Providers.ts";
 import type { uploadRobloxAsset } from "./RobloxAssets.ts";
+import { uploadReceipt } from "./UploadReceipt.ts";
 
 type Providers = {
   generate: typeof generate;
@@ -64,12 +65,8 @@ function current(assets: readonly Asset[], ref: AssetRef) {
   return asset;
 }
 
-function open(
-  directory: string,
-  projectId: ProjectId,
-  providers: Providers,
-  work: Semaphore.Semaphore,
-) {
+function open(home: string, projectId: ProjectId, providers: Providers, work: Semaphore.Semaphore) {
+  const directory = join(home, "projects", projectId, "assets");
   const catalog = join(directory, "catalog.json");
   const lock = Semaphore.makeUnsafe(1);
   const listeners = new Set<() => void>();
@@ -409,14 +406,19 @@ function open(
     if (revision.status !== "accepted") yield* accept(ref, input.contribute);
     return yield* update(ref, async (head) => {
       exact(head, input);
-      const robloxId = await providers.upload({
-        bytes: await bytes(head),
-        mime: head.mime,
-        name: head.name,
-        creatorType: input.creatorType,
-        creatorId: input.creatorId,
-        apiKey: input.apiKey,
-      });
+      const { creatorType, creatorId, apiKey, again } = input;
+      const robloxId = await providers.upload(
+        {
+          bytes: await bytes(head),
+          mime: head.mime,
+          name: head.name,
+          creatorType,
+          creatorId,
+          apiKey,
+          again,
+        },
+        uploadReceipt(home, projectId, head.id, { type: creatorType, id: creatorId }),
+      );
       const uploaded = { ...head, status: "uploaded" as const, robloxId };
       return { revision: uploaded, result: uploaded };
     });
@@ -449,7 +451,7 @@ export function make(home: string, providers: Providers) {
     if (!uuid(projectId)) throw problem("Invalid asset project.");
     let store = stores.get(projectId);
     if (!store) {
-      store = open(join(home, "projects", projectId, "assets"), projectId, providers, work);
+      store = open(home, projectId, providers, work);
       stores.set(projectId, store);
     }
     return store;
