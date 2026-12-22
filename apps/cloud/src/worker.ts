@@ -183,9 +183,10 @@ let auth: ReturnType<typeof makeAuth>;
 let router: ReturnType<typeof api>;
 
 export default {
-  fetch: withTracing(async (request: Request, env: Env) => {
+  fetch: withTracing(async (request: Request, env: Env, attributes) => {
     const { pathname } = new URL(request.url);
-    if (pathname === telemetryPath && request.method === "POST") return postTelemetry(request, env);
+    if (pathname === telemetryPath && request.method === "POST")
+      return postTelemetry(request, env, attributes);
     if (pathname === stripeWebhookPath && request.method === "POST")
       return stripeWebhook(request, env);
     auth ??= makeAuth(env);

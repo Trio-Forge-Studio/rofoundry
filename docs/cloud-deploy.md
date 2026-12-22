@@ -77,11 +77,11 @@ Every minute, each monitor checks the last five minutes of server spans in `rofo
 
 Axiom checks a monitor's query against the fields its dataset already holds, and a new dataset holds none. The first deploy with monitors therefore fails at apply with `invalid field`, after the Worker is live. Send one request to the Worker and deploy again. Production needed that second pass.
 
-| Alert                   | What happened and where to look first                                                                                                                                                         |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Worker errors           | A request outside the next two rows returned 500 or higher. One request may be the only report of a broken route. Group failing spans by `attributes.http.route` and check the latest deploy. |
-| Email sends failing     | A 502 on sign-up, verification resend or password reset can block one user. Check Cloudflare Email Sending for a rejected send.                                                               |
-| Telemetry route failing | A 500 or higher on `/v1/telemetry` can lose a whole batch. Check the Worker's export errors and Axiom ingest status.                                                                          |
+| Alert                   | What happened and where to look first                                                                                                                                                                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Worker errors           | A request outside the next two rows returned 500 or higher. One request may be the only report of a broken route. Group failing spans by `attributes.http.route` and check the latest deploy.                                                                                                                |
+| Email sends failing     | A 502 on sign-up, verification resend or password reset can block one user. Check Cloudflare Email Sending for a rejected send.                                                                                                                                                                              |
+| Telemetry route failing | A 500 or higher on `/v1/telemetry` means a batch was lost after any retry. Read `telemetry.forward.failures` on the failing span, then check Axiom ingest status. If the span has no such attribute, the Worker itself failed. Workers Logs has the same reasons for 1% of requests, for when Axiom is down. |
 
 The three alerts cover separate failures, so one failure raises one alert. The APL and notification delivery have yet to be tested live.
 

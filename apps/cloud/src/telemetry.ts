@@ -2,13 +2,16 @@ import { releaseResourceAttributes } from "@rofoundry/contracts/release";
 import { TelemetryBatch, type TelemetrySpan } from "@rofoundry/contracts/telemetry";
 import { Option, Schema } from "effect";
 import { telemetryRateLimit } from "../runtime.ts";
-import { traceHeaders, type TraceEnv } from "./observability.ts";
+import { traceHeaders, type SpanAttributes, type TraceEnv } from "./observability.ts";
 
 export interface TelemetryEnv extends TraceEnv {
   TELEMETRY_RATE_LIMIT: RateLimit;
 }
 
 const maxBytes = 1024 * 1024;
+// The desktop gives up after 10 seconds, so both attempts and the pause must end before that.
+const attemptMs = 4000;
+const retryDelayMs = 250;
 const decodeBatch = Schema.decodeUnknownOption(Schema.fromJsonString(TelemetryBatch), {
   onExcessProperty: "error",
 });
@@ -68,7 +71,28 @@ function otlpBatch(batch: TelemetryBatch) {
   };
 }
 
-export async function postTelemetry(request: Request, env: TelemetryEnv) {
+/** Returns why Axiom did not take the batch: its status, or how the request failed. */
+async function forward(env: TelemetryEnv, url: string, body: string) {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { ...traceHeaders(env), "Content-Type": "application/json" },
+      body,
+      redirect: "manual",
+      signal: AbortSignal.timeout(attemptMs),
+    });
+    await response.body?.cancel().catch(() => {});
+    return response.ok ? undefined : response.status;
+  } catch (error) {
+    return error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network";
+  }
+}
+
+export async function postTelemetry(
+  request: Request,
+  env: TelemetryEnv,
+  attributes: SpanAttributes,
+) {
   const key = request.headers.get("CF-Connecting-IP") ?? "unknown";
   const { success } = await env.TELEMETRY_RATE_LIMIT.limit({ key });
   if (!success) {
@@ -86,12 +110,20 @@ export async function postTelemetry(request: Request, env: TelemetryEnv) {
   }
   if (!env.AXIOM_TRACES_URL) return new Response(null);
 
-  const upstream = await fetch(env.AXIOM_TRACES_URL, {
-    method: "POST",
-    headers: { ...traceHeaders(env), "Content-Type": "application/json" },
-    body: JSON.stringify(otlpBatch(batch)),
-    redirect: "manual",
-    signal: AbortSignal.timeout(5000),
-  }).catch(() => undefined);
-  return new Response(null, { status: upstream?.ok ? 200 : 502 });
+  const upload = JSON.stringify(otlpBatch(batch));
+  const failures = [];
+  let failure = await forward(env, env.AXIOM_TRACES_URL, upload);
+  if (failure) failures.push(failure);
+  // Axiom would refuse the same batch again after a 3xx or 4xx.
+  if (failure && (typeof failure === "string" || failure >= 500)) {
+    await scheduler.wait(retryDelayMs);
+    failure = await forward(env, env.AXIOM_TRACES_URL, upload);
+    if (failure) failures.push(failure);
+  }
+  if (failures.length) {
+    attributes["telemetry.forward.failures"] = failures.join(",");
+    // The span cannot reach Axiom while Axiom is down. Workers Logs still can.
+    console.error("telemetry forward failed", failures.join(","), failure ? "lost" : "recovered");
+  }
+  return new Response(null, { status: failure ? 502 : 200 });
 }
