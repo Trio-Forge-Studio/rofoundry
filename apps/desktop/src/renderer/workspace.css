@@ -409,7 +409,11 @@
   font-size: 13px;
   & > svg {
     flex: none;
-    color: var(--color-muted);
+    color: var(--file-color, var(--color-muted));
+  }
+  & > .file-icon {
+    width: 14px;
+    height: 14px;
   }
 }
 

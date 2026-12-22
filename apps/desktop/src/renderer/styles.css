@@ -50,7 +50,12 @@
     --glass-blur: blur(12px);
     --glass-saturation: saturate(1.14);
   }
+  /* The build compiles light-dark() to variables set here. It cannot see an inline color-scheme. */
+  :root[data-mode="light"] {
+    color-scheme: light;
+  }
   :root[data-mode="dark"] {
+    color-scheme: dark;
     --glass-blur: blur(16px);
     --glass-saturation: saturate(1.08);
   }
@@ -132,27 +137,42 @@
       vertical-align: top;
       color: var(--file-color, color-mix(in srgb, currentColor 70%, transparent));
     }
-    &[data-file-type="typescript"],
-    &[data-file-type="markdown"] {
-      --file-color: light-dark(#1766bd, #70b5ff);
-    }
-    &[data-file-type="react"],
-    &[data-file-type="css"] {
-      --file-color: light-dark(#067c92, #5ed8eb);
-    }
-    &[data-file-type="javascript"],
-    &[data-file-type="json"],
-    &[data-file-type="yml"] {
-      --file-color: light-dark(#976000, #efbf63);
-    }
-    &[data-file-type="npm"],
-    &[data-file-type="html"] {
-      --file-color: light-dark(#c13f2e, #ff8977);
-    }
-    &[data-file-type="image"],
-    &[data-file-type="svg"] {
-      --file-color: light-dark(#8050b7, #c59aff);
-    }
+  }
+
+  [data-file-type="typescript"],
+  [data-file-type="markdown"] {
+    --file-color: light-dark(#1766bd, #70b5ff);
+  }
+  [data-file-type="react"],
+  [data-file-type="css"] {
+    --file-color: light-dark(#067c92, #5ed8eb);
+  }
+  [data-file-type="javascript"],
+  [data-file-type="json"],
+  [data-file-type="yml"] {
+    --file-color: light-dark(#976000, #efbf63);
+  }
+  [data-file-type="npm"],
+  [data-file-type="html"] {
+    --file-color: light-dark(#c13f2e, #ff8977);
+  }
+  [data-file-type="image"],
+  [data-file-type="svg"] {
+    --file-color: light-dark(#8050b7, #c59aff);
+  }
+  [data-file-type="luau"] {
+    --file-color: light-dark(#1880e0, #5cbafd);
+  }
+  [data-file-type="lua"],
+  [data-file-type="toml"] {
+    --file-color: light-dark(#4565d6, #5d80ff);
+  }
+  [data-file-type="roblox-place"],
+  [data-file-type="roblox-model"] {
+    --file-color: light-dark(#606074, #bebed1);
+  }
+  [data-file-type="pdf"] {
+    --file-color: light-dark(#d1435d, #ff5b78);
   }
   .reply-markdown {
     @apply leading-relaxed wrap-anywhere;
