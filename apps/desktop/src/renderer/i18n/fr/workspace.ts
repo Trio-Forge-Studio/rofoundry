@@ -161,7 +161,7 @@ export const workspace = {
   provider: "Fournisseur et modèle",
   stop: "Arrêter",
   send: "Envoyer",
-  resume: "Reprenez la discussion pour envoyer un message",
+  resume: "Reprenez pour envoyer un message",
   sendHint: "Envoyer (Entrée)",
   sendNow: "Envoyer maintenant",
   queue: "Mettre en file",

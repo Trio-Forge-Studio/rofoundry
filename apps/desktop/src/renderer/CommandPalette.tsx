@@ -16,6 +16,8 @@ import {
   ChevronRight,
   FolderOpen,
   Gauge,
+  Pause,
+  Play,
   Plus,
   Search,
   Settings,
@@ -51,13 +53,14 @@ interface PaletteProps {
   projects: readonly Project[];
   open: (id: ProjectId) => void;
   dismiss: () => void;
-  navigate: (page: "settings" | "usage" | "projects") => void;
+  navigate: (page: "settings" | "usage" | "performance" | "projects") => void;
   active:
     | {
         project: Project;
         view: ProjectView;
         switchView: (view: ProjectView) => void;
         settings: () => void;
+        pause: () => void;
       }
     | undefined;
   create: (() => void) | undefined;
@@ -71,10 +74,11 @@ export default function CommandPalette({
   active,
   create,
 }: PaletteProps) {
+  const m = useMessages();
   const {
     commands: t,
     projects: { views },
-  } = useMessages();
+  } = m;
   const [query, setQuery] = useState("");
   const [performanceOverlay, setPerformanceOverlay] = useAtom(performanceOverlayAtom);
   const calculation = parseCalculation(query);
@@ -104,6 +108,13 @@ export default function CommandPalette({
       keywords: t.usageTerms,
       shortcut: labels("usage.open").kbd,
       run: () => navigate("usage"),
+    },
+    {
+      label: m.performance.title,
+      icon: <Gauge size={16} />,
+      keywords: m.performance.terms,
+      shortcut: labels("performance.open").kbd,
+      run: () => navigate("performance"),
     },
     {
       label: t.switchProject,
@@ -149,7 +160,6 @@ export default function CommandPalette({
     },
     { label: t.navigation, items: navigation },
   ];
-  const m = useMessages();
   if (active) {
     const projectId = active.project.id;
     const result = registry.get(threadsAtom(projectId));
@@ -199,6 +209,11 @@ export default function CommandPalette({
           shortcut: labels(`view.${id}`).kbd,
           run: () => active.switchView(id),
         })),
+        {
+          label: active.project.paused ? m.performance.resume : m.performance.pause,
+          icon: active.project.paused ? <Play size={16} /> : <Pause size={16} />,
+          run: active.pause,
+        },
         {
           label: t.projectSettings,
           icon: <SlidersHorizontal size={16} />,

@@ -24,6 +24,7 @@ export const projects = sqliteTable("projects", {
   defaultProvider: text({ enum: ["claude", "codex"] }),
   defaultEffort: text().$type<ReasoningEffort>(),
   folder: text().notNull().unique(),
+  paused: integer({ mode: "boolean" }).notNull().default(false),
   createdAt: text().notNull(),
 });
 

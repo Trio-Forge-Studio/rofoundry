@@ -15,6 +15,8 @@ export const HostRequest = Schema.Struct({
     "close",
     "sync",
     "state",
+    "resources",
+    "preset",
     "plugin",
     "repair",
     "panel",

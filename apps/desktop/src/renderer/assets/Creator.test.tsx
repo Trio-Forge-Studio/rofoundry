@@ -27,6 +27,7 @@ function project(): Project {
     defaultModel: null,
     defaultProvider: null,
     defaultEffort: null,
+    paused: false,
     createdAt: "2026-01-01",
   };
 }

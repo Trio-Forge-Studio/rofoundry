@@ -23,6 +23,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import { build } from "../mcp/Build.ts";
+import { adopt, heavyTask } from "../resources/Workload.ts";
 import { Archive, runtimePackage, RuntimeError } from "../toolchain/Runtime.ts";
 import { problem } from "./Conversation.ts";
 import { storyThumbnails } from "./StoryThumbnails.ts";
@@ -98,7 +99,17 @@ return if type(story) == "table" and story.default then story.default else story
   return entry;
 });
 
-const run = promisify(execFile);
+const execute = promisify(execFile);
+const run = (
+  folder: string,
+  file: string,
+  args: string[],
+  options: Parameters<typeof execute>[2],
+) => {
+  const task = execute(file, args, { ...options, encoding: "utf8" });
+  adopt(task.child, folder);
+  return task;
+};
 
 /** The newest Studio under a Windows `Roblox/Versions` folder, as r-interface finds it on Windows. */
 export async function studioContent(versions: string) {
@@ -262,6 +273,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
       Effect.tryPromise({
         try: async (signal) => {
           const { stdout } = await run(
+            thread.folder,
             engine,
             [
               "render",
@@ -289,7 +301,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
               ? "Thumbnails need a Vulkan driver. Install mesa-vulkan-drivers in the distribution."
               : "Preview unavailable. Open the story for details.",
           ),
-      }),
+      }).pipe(heavyTask),
     );
     yield* Effect.promise(() => cache(thread.id, story, revision).save(image));
     return dataUrl(image);
@@ -311,6 +323,7 @@ const make = Effect.fn("Stories.make")(function* (dataDirectory: string, tool: s
     yield* Effect.tryPromise({
       try: (signal) =>
         run(
+          thread.folder,
           process.execPath,
           [
             script,

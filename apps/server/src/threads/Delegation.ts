@@ -81,6 +81,7 @@ export function delegations() {
       return "finished";
     },
     stop,
+    get: (id: ThreadId) => tasks.get(id),
     release: (id: ThreadId) => tasks.delete(id),
     has: (id: ThreadId) => tasks.has(id),
   };

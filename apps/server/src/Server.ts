@@ -43,6 +43,7 @@ import { makeUsage } from "./providers/Usage.ts";
 import { makeExchangeRates } from "./ExchangeRates.ts";
 import * as Approvals from "./publishing/Approvals.ts";
 import { makeServices } from "./threads/Runtime.ts";
+import * as Resources from "./resources/Resources.ts";
 import * as StudioHost from "./threads/StudioHost.ts";
 import * as Threads from "./threads/Threads.ts";
 import * as Database from "./persistence/Database.ts";
@@ -107,6 +108,7 @@ export const layer = (
       const sql = yield* SqliteClient.SqliteClient;
       const canLaunch = yield* Threads.launchGuard;
       const studio = injected.studio ?? (yield* StudioHost.make(dataDirectory, { canLaunch }));
+      const resources = yield* Resources.make(dataDirectory, studio.processes);
       const maps = MapEdits.make(dataDirectory, studio.connected);
       const stories = yield* Stories.Stories;
       const approvals = yield* Approvals.make(dataDirectory);
@@ -365,6 +367,9 @@ export const layer = (
             inLinuxEngine ? host(Schema.Void, "panel", [open]) : setOpenPanel(dataDirectory, open),
           ),
         watchStudio: () => studio.watch,
+        watchResources: () => resources.watch,
+        resourcePreset: () => resources.preset,
+        setResourcePreset: ({ preset }) => resources.setPreset(preset),
         setStudioMemoryThreshold: ({ memoryThresholdGiB }) =>
           studio.setMemoryThreshold(memoryThresholdGiB),
         openStudio: ({ threadId }) =>

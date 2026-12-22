@@ -1,0 +1,23 @@
+import type { Messages } from "../en/index.ts";
+export const performance = {
+  title: "Performances",
+  terms: "processeur cpu mémoire ram ressources préréglage économie pause",
+  preset: "Préréglage de ressources",
+  presets: { automatic: "Automatique", economy: "Économie", performance: "Performances" },
+  cpu: "Processeur",
+  memory: "Mémoire",
+  percent: (value: string) => value + " %",
+  gib: (size: string) => size + " Gio",
+  used: (used: string, total: string) => used + " / " + total + " Gio",
+  name: "Nom",
+  pause: "Pause",
+  resume: "Reprendre",
+  pauseProject: (name: string) => "Mettre " + name + " en pause",
+  resumeProject: (name: string) => "Reprendre " + name,
+  confirm: (name: string) => "Mettre " + name + " en pause ?",
+  agents: (n: number) => n.toLocaleString("fr-FR") + (n > 1 ? " agents" : " agent"),
+  studios: (n: number) => n.toLocaleString("fr-FR") + " Studio",
+  projectPaused: "Projet en pause",
+  failed: "Impossible de lire l’activité de l’ordinateur.",
+  presetFailed: "Impossible d’enregistrer le préréglage.",
+} satisfies Messages["performance"];

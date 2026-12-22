@@ -79,6 +79,7 @@ export const commands = {
     "commandPalette.toggle": "Command Palette: Toggle",
     "settings.open": "Settings: Open",
     "usage.open": "Usage: Open",
+    "performance.open": "Performance: Open",
     "projects.switch": "Projects: Switch",
     "project.new": "Projects: New",
     "project.settings": "Projects: Settings",

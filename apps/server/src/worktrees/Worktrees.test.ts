@@ -35,6 +35,7 @@ function fixture() {
     defaultModel: null,
     defaultProvider: null,
     defaultEffort: null,
+    paused: false,
     createdAt: "",
     folder,
   };

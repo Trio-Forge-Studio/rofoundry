@@ -22,7 +22,7 @@ import {
   TurnOptions,
 } from "@rofoundry/contracts";
 import { log } from "@rofoundry/contracts/diagnostics";
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, isNotNull, or, type SQL, sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -36,6 +36,7 @@ import * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 
 import { Database } from "../persistence/Database.ts";
+import { leftovers } from "../resources/Workload.ts";
 import { projects, queuedMessages, threads, turns } from "../persistence/schema.ts";
 import {
   conversation,
@@ -54,6 +55,8 @@ type Restart = {
   sessionId: string;
   kind: NonNullable<typeof turns.$inferSelect.restart>;
   ready: Effect.Effect<void>;
+  /** The user resumed the project, so the setting for server restarts does not apply. */
+  requested: boolean;
 };
 const restartPrompt =
   "Continue the interrupted task where you left off. Before repeating any action that changes state, check whether it already took effect or is still running. If you cannot tell, report the uncertainty instead of repeating it. Do not assume previous approvals still apply.";
@@ -154,13 +157,20 @@ function shortTitle(text: string) {
 }
 
 const pausedError = () => problem("This thread is paused. Resume it first.");
+const projectPausedError = () => problem("This project is paused. Resume it first.");
+/** A thread as the hub shows it. A paused project pauses all its threads. */
+const threadFields = {
+  ...getTableColumns(threads),
+  paused: or(threads.paused, projects.paused)!.mapWith(Boolean).as("effectivePaused"),
+};
 
 export const launchGuard = Effect.gen(function* () {
   const database = yield* Database;
   return Effect.fn("Threads.canLaunch")(function* (id: string) {
     const [row] = yield* database
-      .select({ paused: threads.paused })
+      .select({ paused: threadFields.paused })
       .from(threads)
+      .innerJoin(projects, eq(threads.projectId, projects.id))
       .where(eq(threads.id, id))
       .pipe(Effect.mapError(storageError));
     if (!row) return yield* problem("This thread no longer exists.");
@@ -249,8 +259,9 @@ export const make = Effect.fn("Threads.make")(function* (
 
   const listThreads = ({ projectId }: { projectId: ProjectId }) =>
     database
-      .select()
+      .select(threadFields)
       .from(threads)
+      .innerJoin(projects, eq(threads.projectId, projects.id))
       .where(eq(threads.projectId, projectId))
       .orderBy(threads.createdAt)
       .pipe(Effect.flatMap(decodeThreads), Effect.mapError(storageError));
@@ -269,8 +280,9 @@ export const make = Effect.fn("Threads.make")(function* (
 
   const getThread = Effect.fn("Threads.get")(function* (id: ThreadId, projectId?: ProjectId) {
     const [thread] = yield* database
-      .select()
+      .select(threadFields)
       .from(threads)
+      .innerJoin(projects, eq(threads.projectId, projects.id))
       .where(
         and(
           eq(threads.id, id),
@@ -426,7 +438,7 @@ export const make = Effect.fn("Threads.make")(function* (
   const verifiedWorkspace = Effect.fn("Threads.verified")(
     function* (threadId: ThreadId, projectId?: ProjectId) {
       const [row] = yield* database
-        .select({ thread: threads, project: projects })
+        .select({ thread: threadFields, project: projects })
         .from(threads)
         .innerJoin(projects, eq(threads.projectId, projects.id))
         .where(
@@ -452,6 +464,8 @@ export const make = Effect.fn("Threads.make")(function* (
   const verified = (threadId: ThreadId, projectId?: ProjectId) =>
     verifiedWorkspace(threadId, projectId).pipe(Effect.map(({ thread }) => thread));
   const runs = yield* Scope.fork(lifetime, "parallel");
+  /** Threads whose running turn stops for a project pause and continues after it. */
+  const suspending = new Set<ThreadId>();
   let blockedAtShutdown: Set<string> | undefined;
   let continueAfterRestart = true;
   yield* Scope.addFinalizerExit(lifetime, (exit) =>
@@ -538,9 +552,9 @@ export const make = Effect.fn("Threads.make")(function* (
     ) =>
       Effect.gen(function* () {
         const resume =
-          blockedAtShutdown !== undefined &&
-          !blockedAtShutdown.has(threadId) &&
-          continueAfterRestart &&
+          (blockedAtShutdown
+            ? continueAfterRestart && !blockedAtShutdown.has(threadId)
+            : suspending.has(threadId)) &&
           resumable &&
           (!task || task.notify);
         const ended = outcome(messages);
@@ -591,7 +605,7 @@ export const make = Effect.fn("Threads.make")(function* (
         );
         if (thread.parentThreadId) task = tasks.start(threadId, thread.parentThreadId);
       } else if (restart) {
-        if (!continueAfterRestart || !permitted()) return yield* disabled();
+        if (!(restart.requested || continueAfterRestart) || !permitted()) return yield* disabled();
         yield* database.transaction((tx) =>
           Effect.gen(function* () {
             const claimed = yield* tx
@@ -603,9 +617,9 @@ export const make = Effect.fn("Threads.make")(function* (
             return yield* tx.insert(turns).values(turn);
           }),
         );
-        if (thread.parentThreadId && restart.kind === "delegated") {
-          task = tasks.start(threadId, thread.parentThreadId);
-        }
+        // A pause keeps the task in memory, with what it still waits for.
+        if (thread.parentThreadId && restart.kind === "delegated")
+          task = tasks.get(threadId) ?? tasks.start(threadId, thread.parentThreadId);
       } else if (queuedId) {
         yield* cancelRestart(threadId);
         yield* database.transaction((tx) =>
@@ -648,7 +662,7 @@ export const make = Effect.fn("Threads.make")(function* (
                 return restart?.ready ?? Effect.void;
               }),
               Effect.flatMap((recipient) => {
-                if (!permitted() || (restart && !continueAfterRestart))
+                if (!permitted() || (restart && !restart.requested && !continueAfterRestart))
                   return Effect.fail(disabled());
                 const mentionable = input.prompt.includes("@")
                   ? listThreads(recipient)
@@ -707,7 +721,9 @@ export const make = Effect.fn("Threads.make")(function* (
     exclusive(
       thread.id,
       Effect.gen(function* () {
-        if (!options?.first && (yield* getThread(thread.id)).paused) return yield* pausedError();
+        if (options?.first) {
+          if ((yield* getProject(thread.projectId)).paused) return yield* projectPausedError();
+        } else if ((yield* getThread(thread.id)).paused) return yield* pausedError();
         return yield* runTurn(thread, input, options);
       }),
     );
@@ -822,11 +838,20 @@ export const make = Effect.fn("Threads.make")(function* (
       Effect.gen(function* () {
         if (failed) yield* holdQueue(thread.id);
         if (!flowing.has(thread.id) || (yield* busy(thread.id))) return;
+        // The queue goes on after the turn that continues when the project resumes.
+        const [interrupted] = yield* database
+          .select({ id: turns.id })
+          .from(turns)
+          .where(and(eq(turns.threadId, thread.id), pending))
+          .limit(1)
+          .pipe(Effect.mapError(storageError));
+        if (interrupted) return;
         let dropped = false;
         for (const next of yield* queuedFor(thread.id)) {
           dropped = yield* acceptedLate(thread.id, next.id);
           if (dropped) continue;
-          const current = yield* verified(thread.id);
+          const { thread: current, project } = yield* verifiedWorkspace(thread.id);
+          if (project.paused) return;
           if (current.paused) yield* holdQueue(thread.id);
           else yield* startQueued(current, next);
           return;
@@ -858,59 +883,69 @@ export const make = Effect.fn("Threads.make")(function* (
     return false;
   });
 
+  /** Continues interrupted turns with their own sessions. A turn that cannot continue is dropped. */
+  const continueTurns = Effect.fn("Threads.continueTurns")(function* (
+    where: SQL | undefined,
+    { enabled, requested }: { readonly enabled: boolean; readonly requested: boolean },
+  ) {
+    const rows = yield* database
+      .select({
+        id: turns.id,
+        threadId: turns.threadId,
+        sessionId: turns.sessionId,
+        kind: turns.restart,
+        options: turns.options,
+        restartOf: turns.restartOf,
+        createdAt: turns.createdAt,
+      })
+      .from(turns)
+      .innerJoin(threads, eq(turns.threadId, threads.id))
+      .innerJoin(projects, eq(threads.projectId, projects.id))
+      .where(and(pending, where))
+      .orderBy(threads.createdAt, sql`threads.rowid`)
+      .pipe(Effect.mapError(storageError));
+    const admitted = yield* Deferred.make<void>();
+    const ready = Deferred.await(admitted);
+    yield* Effect.forEach(
+      rows,
+      (row) => {
+        const resume = Effect.gen(function* () {
+          if (!enabled) return "restart.disabled" as const;
+          if (!row.sessionId || !row.kind) return "restart.failed" as const;
+          if (!requested && (yield* restartLimitReached(row))) return "restart.limited" as const;
+          const threadId = yield* Schema.decodeEffect(ThreadId)(row.threadId);
+          const options = yield* Schema.decodeUnknownEffect(TurnOptions)(row.options);
+          const recipient = yield* verified(threadId);
+          yield* submit(
+            recipient,
+            { ...options, prompt: restartPrompt },
+            { restart: { id: row.id, sessionId: row.sessionId, kind: row.kind, ready, requested } },
+          );
+          return "restart.started" as const;
+        });
+        return Effect.gen(function* () {
+          const event = yield* resume.pipe(Effect.orElseSucceed(() => "restart.failed" as const));
+          if (event !== "restart.started") {
+            yield* database.update(turns).set({ restart: null }).where(eq(turns.id, row.id));
+          }
+          yield* log(event);
+        }).pipe(
+          Effect.catch(() => log("restart.failed")),
+          Effect.withSpan("Threads.restart", { attributes: { threadId: row.threadId } }),
+        );
+      },
+      { discard: true },
+    ).pipe(Effect.ensuring(Deferred.succeed(admitted, undefined)));
+  });
+
   let synced = false;
   const syncRestarts = Effect.fn("Threads.syncRestarts")(
     function* (enabled: boolean) {
       continueAfterRestart = enabled;
       if (synced) return;
       synced = true;
-      const rows = yield* database
-        .select({
-          id: turns.id,
-          threadId: turns.threadId,
-          sessionId: turns.sessionId,
-          kind: turns.restart,
-          options: turns.options,
-          restartOf: turns.restartOf,
-          createdAt: turns.createdAt,
-        })
-        .from(turns)
-        .innerJoin(threads, eq(turns.threadId, threads.id))
-        .where(pending)
-        .orderBy(threads.createdAt, sql`threads.rowid`)
-        .pipe(Effect.mapError(storageError));
-      const admitted = yield* Deferred.make<void>();
-      const ready = Deferred.await(admitted);
-      yield* Effect.forEach(
-        rows,
-        (row) => {
-          const resume = Effect.gen(function* () {
-            if (!enabled) return "restart.disabled" as const;
-            if (!row.sessionId || !row.kind) return "restart.failed" as const;
-            if (yield* restartLimitReached(row)) return "restart.limited" as const;
-            const threadId = yield* Schema.decodeEffect(ThreadId)(row.threadId);
-            const options = yield* Schema.decodeUnknownEffect(TurnOptions)(row.options);
-            const recipient = yield* verified(threadId);
-            yield* submit(
-              recipient,
-              { ...options, prompt: restartPrompt },
-              { restart: { id: row.id, sessionId: row.sessionId, kind: row.kind, ready } },
-            );
-            return "restart.started" as const;
-          });
-          return Effect.gen(function* () {
-            const event = yield* resume.pipe(Effect.orElseSucceed(() => "restart.failed" as const));
-            if (event !== "restart.started") {
-              yield* database.update(turns).set({ restart: null }).where(eq(turns.id, row.id));
-            }
-            yield* log(event);
-          }).pipe(
-            Effect.catch(() => log("restart.failed")),
-            Effect.withSpan("Threads.restart", { attributes: { threadId: row.threadId } }),
-          );
-        },
-        { discard: true },
-      ).pipe(Effect.ensuring(Deferred.succeed(admitted, undefined)));
+      // The turns of a paused project wait for its resume, whatever the setting.
+      yield* continueTurns(eq(projects.paused, false), { enabled, requested: false });
     },
     Effect.catch(() => log("restart.failed")),
   );
@@ -1139,6 +1174,7 @@ export const make = Effect.fn("Threads.make")(function* (
     const title = first ? shortTitle(input.prompt) : input.title.trim();
     if (!title) return yield* problem(first ? "Enter a message." : "Give this thread a name.");
     const project = yield* getProject(projectId);
+    if (project.paused) return yield* projectPausedError();
     const choice = projectModel(project);
     const provider = requestedProvider ?? choice?.provider ?? "claude";
     const defaults = choice?.provider === provider ? choice : undefined;
@@ -1209,6 +1245,32 @@ export const make = Effect.fn("Threads.make")(function* (
       Effect.tap(() => cancelRestart(threadId)),
       Effect.scoped,
     );
+  /**
+   * Stops the thread's turn and waits for it to end. Then closes the thread's Studio and compiler,
+   * and ends the commands the agent left running.
+   */
+  const drain = Effect.fn("Threads.drain")(function* (
+    { id: threadId, folder }: Thread,
+    how: "interrupt" | "suspend",
+  ) {
+    const endLeftovers = yield* Effect.promise(() => leftovers(folder));
+    yield* existing(threadId).pipe(
+      Effect.flatMap((current) =>
+        current
+          ? Effect.andThen(
+              current[how],
+              current.watch.pipe(
+                Stream.filter((state) => !state.running),
+                Stream.runHead,
+              ),
+            )
+          : Effect.void,
+      ),
+      Effect.scoped,
+      Effect.andThen(release(threadId)),
+      Effect.ensuring(Effect.promise(endLeftovers)),
+    );
+  });
   const setPaused =
     (paused: boolean) =>
     ({ threadId }: { threadId: ThreadId }) =>
@@ -1228,24 +1290,60 @@ export const make = Effect.fn("Threads.make")(function* (
             yield* holdQueue(threadId);
             tasks.stop(threadId);
             yield* cancelRestart(threadId);
-            yield* existing(threadId).pipe(
-              Effect.flatMap((current) =>
-                current
-                  ? current.interrupt.pipe(
-                      Effect.andThen(
-                        current.watch.pipe(
-                          Stream.filter((state) => !state.running),
-                          Stream.runHead,
-                        ),
-                      ),
-                    )
-                  : Effect.void,
-              ),
-              Effect.scoped,
-            );
-            yield* release(threadId);
+            yield* drain(thread, "interrupt");
           }
         }),
+      );
+  const suspend = (thread: Thread) =>
+    exclusive(
+      thread.id,
+      Effect.sync(() => suspending.add(thread.id)).pipe(
+        Effect.andThen(drain(thread, "suspend")),
+        Effect.ensuring(Effect.sync(() => suspending.delete(thread.id))),
+      ),
+    );
+  const projectGates = yield* RcMap.make({ lookup: (_id: ProjectId) => Semaphore.make(1) });
+  /**
+   * Pausing stops every agent, Studio and compiler of the project. Resuming continues the turns it
+   * stopped, also after a restart. A thread the user paused on its own stays paused.
+   */
+  const setProjectPaused =
+    (paused: boolean) =>
+    ({ projectId }: { projectId: ProjectId }) =>
+      RcMap.get(projectGates, projectId).pipe(
+        Effect.flatMap((gate) =>
+          gate.withPermits(1)(
+            Effect.gen(function* () {
+              const saved = yield* database
+                .update(projects)
+                .set({ paused })
+                .where(eq(projects.id, projectId))
+                .returning({ id: projects.id })
+                .pipe(Effect.mapError(storageError));
+              if (!saved.length) return yield* problem("This project no longer exists.");
+              yield* PubSub.publish(changes, projectId);
+              const all = yield* listThreads({ projectId });
+              if (paused) {
+                // One Studio that does not close must not leave the other threads running.
+                const results = yield* Effect.forEach(
+                  all,
+                  (thread) => Effect.exit(suspend(thread)),
+                  {
+                    concurrency: "unbounded",
+                  },
+                );
+                return yield* results.find(Exit.isFailure) ?? Effect.void;
+              }
+              yield* continueTurns(eq(projects.id, projectId), { enabled: true, requested: true });
+              return yield* Effect.forEach(
+                all.filter(({ id }) => flowing.has(id)),
+                (thread) => advance(thread, false),
+                { discard: true },
+              );
+            }).pipe(Effect.uninterruptible),
+          ),
+        ),
+        Effect.scoped,
       );
   const sendFromThread = Effect.fn("Threads.sendFromThread")(function* (
     projectId: ProjectId,
@@ -1393,6 +1491,8 @@ export const make = Effect.fn("Threads.make")(function* (
     sendQueuedMessage,
     pauseThread: setPaused(true),
     resumeThread: setPaused(false),
+    pauseProject: setProjectPaused(true),
+    resumeProject: setProjectPaused(false),
     interrupt,
     respond,
   };

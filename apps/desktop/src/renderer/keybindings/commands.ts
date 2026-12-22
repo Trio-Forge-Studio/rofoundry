@@ -21,6 +21,7 @@ export const commands = {
     group: "navigation",
     defaults: [{ key: "ctrl+shift+u", when: "!dialogOpen" }],
   },
+  "performance.open": { group: "navigation", defaults: [] },
   "projects.switch": {
     group: "projects",
     defaults: [{ key: "ctrl+p", when: "!dialogOpen" }],

@@ -279,12 +279,7 @@ it.effect(
         const chat = yield* snapshot(hub.watchThread({ threadId }));
         assert.deepStrictEqual(
           chat.messages.map((m) => m.text),
-          [
-            "Original request",
-            "partial",
-            "Turn stopped.",
-            "Continuing after the server restarted.",
-          ],
+          ["Original request", "partial", "Turn stopped.", "Continuing the interrupted turn."],
         );
         yield* hub.interrupt({ threadId });
       }).pipe(Effect.scoped);

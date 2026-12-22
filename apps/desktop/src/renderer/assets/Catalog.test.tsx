@@ -27,6 +27,7 @@ const project: Project = {
   defaultModel: null,
   defaultProvider: null,
   defaultEffort: null,
+  paused: false,
   folder: "C:/test",
   createdAt: "2026-12-12T10:00:00Z",
 };

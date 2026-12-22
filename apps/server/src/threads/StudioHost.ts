@@ -24,6 +24,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { auditTool } from "../audits/Audit.ts";
 import { build } from "../mcp/Build.ts";
+import { oneStudio } from "../resources/Workload.ts";
 import type { Tool, Workspace } from "../mcp/Gateway.ts";
 import { playtestTool } from "../playtest/Playtest.ts";
 import { timeoutMessage, unresponsiveMessage } from "../studio/Companion.ts";
@@ -163,14 +164,14 @@ export const make = Effect.fn("StudioHost.make")(function* (
       if (session.exited()) yield* retire(session).pipe(report);
   });
   /**
-   * Whether the first thread in the queue can use more memory now. When memory is short, each call
-   * closes at most one idle Studio, so the next call sees what that freed. Once no other agent works
+   * Whether the first thread in the queue can use more memory now. When memory is short, or when
+   * the resource preset allows agents a single Studio, each call closes at most one idle Studio, so the next call sees what that freed. Once no other agent works
    * in a Studio, waiting frees nothing more and the thread goes ahead.
    */
   const admit = Effect.fnUntraced(function* (ticket: Ticket) {
     if (multiplayer || queue[0] !== ticket) return false;
     if (inLinuxEngine) yield* io(Linux.sample);
-    if (!short(available())) return true;
+    if (!short(available()) && !oneStudio()) return true;
     const now = yield* Clock.currentTimeMillis;
     const idle = now - ticket.since < patienceMs ? idleMs : 0;
     const lastUse = (id: string) => uses.get(id) ?? { calls: 0, at: 0 };
@@ -548,6 +549,15 @@ export const make = Effect.fn("StudioHost.make")(function* (
     open,
     close,
     connected,
+    /** The process IDs of each open Studio and its Forge session, with the worktree they serve. */
+    processes: (): ReadonlyMap<number, string> =>
+      new Map(
+        Array.from(live.values()).flatMap(({ session, folder }) =>
+          [session.studio.pid, session.forgePid]
+            .filter((pid) => pid !== undefined)
+            .map((pid): [number, string] => [pid, folder]),
+        ),
+      ),
     startCompiler,
     stopCompiler,
     release: (id: string) => close(id).pipe(Effect.andThen(stopCompiler(id)), Effect.asVoid),

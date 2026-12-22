@@ -38,6 +38,7 @@ const project: Project = {
   defaultModel: null,
   defaultProvider: null,
   defaultEffort: null,
+  paused: false,
   createdAt: "",
 };
 const thread: Thread = {
