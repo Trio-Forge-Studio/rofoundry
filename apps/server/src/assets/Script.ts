@@ -2,6 +2,7 @@ import { AssetPrompt, ThreadError, type TextModel } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { blenderVersion } from "./BlenderProp.ts";
 import { providers } from "../agents/Adapters.ts";
+import { isOpus56 } from "../agents/Agent.ts";
 import type { Output } from "./Generate.ts";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
@@ -38,7 +39,9 @@ export async function agentModel(
   const attempt = async (repair?: { previous?: string; error: string }): Promise<Output> => {
     signal.throwIfAborted();
     const deadline = AbortSignal.timeout(180_000);
-    const input = JSON.stringify({ prompt, seed, ...repair });
+    const request = JSON.stringify({ prompt, seed, ...repair });
+    // Opus 5.6 keeps visual work simple unless the user message asks for more. A repair only fixes the script.
+    const input = !repair && isOpus56(model) ? `${request}\n\nMake visuals look better.` : request;
     const text = await Effect.runPromise(
       providers[provider].generateText(cwd, { instructions, input, model, effort }),
       {

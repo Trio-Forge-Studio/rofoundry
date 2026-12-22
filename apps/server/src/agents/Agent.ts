@@ -117,6 +117,9 @@ export function validGateway({ url, token }: AgentInput["mcp"]) {
   );
 }
 
+/** Opus 5.6 needs some prompt lines that other models do not. Its ID can carry a suffix such as "[1m]". */
+export const isOpus56 = (model?: string) => /^claude-opus-5-6(?!\d)/.test(model ?? "");
+
 export const claudeCredentials = () => [
   process.env.ANTHROPIC_API_KEY,
   process.env.ANTHROPIC_AUTH_TOKEN,

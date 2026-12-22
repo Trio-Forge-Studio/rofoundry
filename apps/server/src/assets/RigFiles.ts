@@ -32,7 +32,7 @@ const decodeArgs = Schema.decodeUnknownEffect(Schema.Struct(parameters));
 const isThreadId = Schema.is(ThreadId);
 const failed = (message: string): ToolResult => ({ isError: true, structuredContent: { message } });
 
-const instructions = `Write one Format 1 UTF-8 JSON model to rigs/<slug>.rig.json in this thread. Use a lowercase slug of 1–64 letters and digits separated by single hyphens and avoid Windows device names. Call rig_validate with the basename. Fix errors, then point the creator to Assets → Rigs for this thread. Revise the same file when iterating.
+const instructions = `Write one Format 1 UTF-8 JSON model to rigs/<slug>.rig.json in this thread. Use a lowercase slug of 1–64 letters and digits separated by single hyphens and avoid Windows device names. Call rig_validate with the basename. Fix errors, then point the creator to Assets → Rigs for this thread. Revise the same file when iterating. The example shows the format, not the level of finish. Make the model and its motions look better than it.
 
 Use the fields in the example. Give the model and each clip a nonblank XML 1.0 display name of up to 80 characters. Place the invisible HumanoidRootPart at [0,rootHeight,0] with rootHeight between 0 and 100. List 1–48 joints with parents first. Use HumanoidRootPart or an earlier joint as the parent. Joint names are unique, start with an ASCII letter and contain up to 40 ASCII letters, digits or underscores. Reserve HumanoidRootPart. Design the silhouette first and put the joints at the hinges.
 
