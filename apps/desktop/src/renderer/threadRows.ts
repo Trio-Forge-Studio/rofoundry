@@ -40,6 +40,55 @@ export function threadAge(createdAt: string, now: Date, messages = registry.get(
   return Math.floor(minutes / 1440).toLocaleString(messages.tag) + age.day;
 }
 
+// The hub writes these after a tool call returns, so they belong with the agent's work.
+const toolNotice =
+  /^(?:Playtest |Studio source SHA-256 |Project memory updated · |Build passed\.$|Asset staged for review\.$)/;
+
+export function noticeLabel(text: string, t: Messages["threads"]) {
+  switch (text) {
+    case "Turn stopped.":
+      return t.turnStopped;
+    case "The agent did not read a message you sent during this turn.":
+      return t.unread;
+    case "The server stopped before this turn finished.":
+      return t.serverStopped;
+    case "This turn is still running.":
+      return t.running;
+    case "Continuing the interrupted turn.":
+      return t.continuing;
+    case "Build passed.":
+      return t.buildPassed;
+    case "Asset staged for review.":
+      return t.assetStaged;
+  }
+  const memory = "Project memory updated · ";
+  if (text.startsWith(memory)) return t.memoryUpdated(text.slice(memory.length));
+  const source = "Studio source SHA-256 ";
+  if (text.startsWith(source)) return t.studioSource(text.slice(source.length));
+  if (text.startsWith("Playtest ")) {
+    const [scenario, ...details] = text.slice("Playtest ".length).split(" · ");
+    const labels = details.map((detail) => {
+      switch (detail) {
+        case "phone":
+        case "tablet":
+          return t.device[detail];
+        case "2 players":
+          return t.twoPlayers;
+        case "MP4 saved":
+          return t.mp4Saved;
+        case "PASS":
+        case "FAIL":
+        case "INCONCLUSIVE":
+          return t.verdict[detail];
+        default:
+          return detail;
+      }
+    });
+    return [t.playtest(scenario ?? ""), ...labels].join(" · ");
+  }
+  return text;
+}
+
 type Activity = { id: string; kind: "activity"; events: Message[] };
 export type StandaloneMessage = Message & { kind: Exclude<Message["kind"], "file" | "tool"> };
 
@@ -47,15 +96,18 @@ function isStandalone(message: Message): message is StandaloneMessage {
   return message.kind !== "file" && message.kind !== "tool";
 }
 
+function isToolNotice({ kind, text }: Message) {
+  return kind === "notice" && toolNotice.test(text);
+}
+
+/** Folds everything the agent did between two messages into one row. */
 export function messageRows(messages: readonly Message[]) {
   const rows: (StandaloneMessage | Activity)[] = [];
   for (const message of messages) {
-    if (isStandalone(message)) {
-      rows.push(message);
-      continue;
-    }
     const last = rows.at(-1);
-    if (last?.kind === "activity") last.events.push(message);
+    if (last?.kind === "activity" && (!isStandalone(message) || isToolNotice(message)))
+      last.events.push(message);
+    else if (isStandalone(message)) rows.push(message);
     else rows.push({ id: message.id, kind: "activity", events: [message] });
   }
   return rows;
@@ -78,16 +130,43 @@ function commandName(command: string, fallback: string) {
   return fileName(executable, fallback);
 }
 
+const verdictKinds = { PASS: "passed", FAIL: "failed", INCONCLUSIVE: "unclear" } as const;
+type Verdict = keyof typeof verdictKinds;
+
+const isVerdict = (text = ""): text is Verdict => Object.hasOwn(verdictKinds, text);
+
+function playtestResult({ kind, text }: Message) {
+  const [, run, verdict] =
+    (kind === "notice" &&
+      /^Playtest (.+?)(?: · MP4 saved)? · (PASS|FAIL|INCONCLUSIVE)$/.exec(text)) ||
+    [];
+  return run && isVerdict(verdict) ? { run, verdict } : undefined;
+}
+
 export type ActionLabel = {
-  kind: "command" | "file" | "read" | "edit" | "search" | "tool";
+  kind:
+    | "command"
+    | "file"
+    | "read"
+    | "edit"
+    | "search"
+    | "tool"
+    | "notice"
+    | (typeof verdictKinds)[Verdict];
   text: string;
 };
 
-function toolLabel(
-  event: Message,
-  running: boolean,
-  t: Messages["threads"]["activity"],
-): ActionLabel {
+function toolLabel(event: Message, running: boolean, threads: Messages["threads"]): ActionLabel {
+  const t = threads.activity;
+  if (event.kind === "notice") {
+    const result = playtestResult(event);
+    const kind = result
+      ? verdictKinds[result.verdict]
+      : event.text === "Build passed."
+        ? "passed"
+        : "notice";
+    return { kind, text: noticeLabel(event.text, threads) };
+  }
   if (event.kind === "file") return { kind: "file", text: t.changed(fileName(event.text, t.file)) };
   const detail = event.detail?.trim() ?? "";
   switch (event.text) {
@@ -131,18 +210,31 @@ export function describeActivity(
   const t = messages.threads.activity;
   const items = events.map((event) => {
     const running = activeToolIds.includes(event.id);
-    return { event, running, ...toolLabel(event, running, t) };
+    return { event, running, ...toolLabel(event, running, messages.threads) };
+  });
+  const actions = items.filter(({ event }) => event.kind !== "notice");
+  const count = actions.length;
+  // An agent reruns a scenario until it passes, so only its last verdict counts here.
+  const latest = new Map<string, Verdict>();
+  for (const event of events) {
+    const result = playtestResult(event);
+    if (result) latest.set(result.run, result.verdict);
+  }
+  const verdicts = (["PASS", "FAIL", "INCONCLUSIVE"] as const).flatMap((verdict) => {
+    const n = [...latest.values()].filter((value) => value === verdict).length;
+    return n ? [{ kind: verdictKinds[verdict], verdict, count: n }] : [];
   });
   const live = items.findLast((item) => item.running);
-  if (live || items.length === 1) return { items, title: live ?? items[0]! };
-  const changed = new Set<string>();
-  const counts = { command: 0, read: 0, search: 0, edit: 0, tool: 0 };
-  for (const { kind, event } of items) {
-    if (kind === "file") changed.add(event.text);
-    else counts[kind]++;
-  }
-  const { command, read, search, edit, tool } = counts;
-  const files = changed.size;
+  if (live || count === 1) return { items, count, verdicts, title: live ?? actions[0]! };
+  const tally = (kind: ActionLabel["kind"]) => actions.filter((item) => item.kind === kind).length;
+  const command = tally("command");
+  const read = tally("read");
+  const search = tally("search");
+  const edit = tally("edit");
+  const tool = tally("tool");
+  const files = new Set(
+    actions.filter(({ kind }) => kind === "file").map(({ event }) => event.text),
+  ).size;
   const parts: string[] = [];
   if (command) parts.push(t.commands(command));
   if (files) parts.push(t.changes(files));
@@ -154,9 +246,11 @@ export function describeActivity(
   }
   if (others) parts.push(t.actions(others, parts.length > 0));
   const text = new Intl.ListFormat(messages.tag).format(parts);
-  const kind = parts.length === 1 && !others ? items.at(-1)!.kind : "tool";
+  const kind = parts.length === 1 && !others ? actions.at(-1)!.kind : "tool";
   return {
     items,
+    count,
+    verdicts,
     title: { kind, text: text.charAt(0).toUpperCase() + text.slice(1), running: false },
   };
 }
