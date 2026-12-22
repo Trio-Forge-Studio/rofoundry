@@ -154,12 +154,13 @@ describe("dictated text that waits for cleanup", () => {
     }).state;
 
   function widgets(state: EditorState) {
-    const shown: Array<{ at: number; phase: string }> = [];
+    const shown: Array<{ at: number; phase: string; side: number }> = [];
     for (const source of state.facet(EditorView.decorations)) {
       if (typeof source === "function") continue;
       source.between(0, state.doc.length, (from, _to, decoration) => {
         const widget: unknown = decoration.spec.widget;
-        if (widget instanceof DictationText) shown.push({ at: from, phase: widget.spoken.phase });
+        if (widget instanceof DictationText)
+          shown.push({ at: from, phase: widget.spoken.phase, side: decoration.spec.side });
       });
     }
     return shown;
@@ -236,11 +237,32 @@ describe("dictated text that waits for cleanup", () => {
         { id: two, phase: "recording", target, preview },
       ]),
     }).state;
-    expect(widgets(state)).toEqual([
+    expect(widgets(state)).toMatchObject([
       { at: 8, phase: "cleaning" },
       { at: 15, phase: "recording" },
     ]);
     state = placed(state, one, 1, "big");
-    expect(widgets(state)).toEqual([{ at: 19, phase: "recording" }]);
+    expect(widgets(state)).toMatchObject([{ at: 19, phase: "recording" }]);
+  });
+
+  it("keeps the cursor after the words heard so far, and before the hint while there are none", () => {
+    const target = ThreadId.make(crypto.randomUUID());
+    const beforeCursor = (...heard: string[]) => {
+      const state = composer("Make the button", 8).update({
+        effects: showDictation.of(
+          heard.map((tentative, index) => ({
+            id: index ? two : one,
+            phase: index ? "recording" : "finishing",
+            target,
+            preview: { committed: "", tentative },
+          })),
+        ),
+      }).state;
+      return widgets(state).map(({ side }) => side < 0);
+    };
+    expect(beforeCursor("")).toEqual([false]);
+    expect(beforeCursor("big")).toEqual([true]);
+    expect(beforeCursor("big", "")).toEqual([true, false]);
+    expect(beforeCursor("", "big")).toEqual([true, true]);
   });
 });
