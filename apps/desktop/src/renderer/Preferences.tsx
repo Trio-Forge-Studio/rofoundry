@@ -173,7 +173,6 @@ function settingsGroups(
           FolderClosed,
           projects.name,
           projects.icon,
-          projects.artwork,
           projects.model,
           models.assetKeys,
         ),

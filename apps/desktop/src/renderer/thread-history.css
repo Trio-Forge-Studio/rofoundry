@@ -108,15 +108,3 @@
 .thread-list svg:where(:not(.text-warning)) {
   color: var(--color-sidebar-muted);
 }
-
-.history-art {
-  container: history-art / size;
-  flex: 0 0 min(28vh, 200px);
-}
-
-@container history-art (aspect-ratio > 240 / 184) {
-  .art-castle,
-  .art-peaks {
-    mask-image: linear-gradient(transparent, black 30%);
-  }
-}

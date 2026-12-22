@@ -172,8 +172,8 @@ const readPage = `(async () => {
   const settingsMs = Math.round(performance.now() - settingsStart);
   checkCaption(true);
   if (!find(modal+' [aria-label="Chat width"]') || !find(modal+' [aria-label="Interface font"]') ||
-      buttonWithText("Interface") || buttonWithText("Typography") || find('[aria-label="Show thread history artwork"]'))
-    throw new Error("Appearance should contain interface and typography controls but no project artwork settings");
+      buttonWithText("Interface") || buttonWithText("Typography"))
+    throw new Error("Appearance should contain interface and typography controls without sub-tabs");
   const settingsSearch = find(modal + ' input[aria-label="Search settings"]');
   const settingsNav = find(modal + " nav");
   if (!settingsNav || getComputedStyle(settingsNav).scrollbarWidth !== "none")

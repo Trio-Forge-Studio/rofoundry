@@ -125,12 +125,10 @@ function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
 
 export function Workspace({
   project,
-  onProjects,
   providers,
 }: {
   providers: () => void;
   readonly project: Project;
-  readonly onProjects: () => void;
 }) {
   const t = useMessages().workspace;
 
@@ -189,7 +187,6 @@ export function Workspace({
             threads={available}
             current={find(panels.active)}
             onSelect={select}
-            onProjects={onProjects}
             openDrafts={
               drafts.length
                 ? drafts.map((id, i) => (

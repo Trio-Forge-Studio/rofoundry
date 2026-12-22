@@ -14,9 +14,8 @@ import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import { lazy, Suspense, useState, useRef } from "react";
 import { projectsAtom, projectUpdates } from "./atoms.ts";
-import { imageTypes, projectImage } from "./artworkImage.ts";
+import { imageTypes, logoImage } from "./logoImage.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
-import { ArtworkPicker } from "./ProjectArtwork.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { Select } from "./ui/select.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
@@ -113,7 +112,6 @@ function ProjectForm({ project }: { project: Project }) {
         </div>
         <IconPicker project={project} save={(icon) => save(setIcon(icon))} onError={setError} />
       </section>
-      <ArtworkPicker projectId={project.id} />
       <div className="pref-line mt-3 flex-wrap rounded-xl border border-line bg-panel/40">
         <strong>{t.projects.model}</strong>
         <ModelSetting
@@ -185,7 +183,7 @@ function IconPicker({
             if (!picked) return;
             setImporting(true);
             try {
-              const src = await projectImage(picked, "logo");
+              const src = await logoImage(picked);
               await save(Schema.decodeSync(ProjectIcon)({ kind: "logo", src }));
             } catch {
               onError(t.projects.logoError);
