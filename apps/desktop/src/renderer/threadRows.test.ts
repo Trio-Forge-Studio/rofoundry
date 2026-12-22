@@ -83,6 +83,48 @@ it("keeps all tool calls in order and counts repeated edits to a file only once"
   expect(describeActivity([retry], []).title.text).toBe("Requested edits to file");
 });
 
+it("folds tool results into the work and keeps the last verdict of each playtest", () => {
+  const call = { kind: "tool", text: "mcp__rofoundry__playtest" } as const;
+  const notice = (id: string, text: string) => ({ id, kind: "notice", text }) as const;
+  const work = [
+    { id: "1", ...call },
+    notice("2", "Playtest duo · 2 players · FAIL"),
+    notice("3", "Playtest loop · INCONCLUSIVE"),
+    notice("4", "Build passed."),
+    { id: "5", ...call },
+    notice("6", "Playtest duo · 2 players · MP4 saved · PASS"),
+    notice("7", "Playtest duo · FAIL"),
+  ] as const;
+  const stopped = notice("8", "Turn stopped.");
+  expect(messageRows([...work, stopped])).toEqual([
+    { id: "1", kind: "activity", events: work },
+    stopped,
+  ]);
+  const { title, count, verdicts, items } = describeActivity(work, []);
+  expect(title.text).toBe("Performed 2 actions");
+  expect(count).toBe(2);
+  expect(verdicts.map(({ verdict, count: n }) => [verdict, n])).toEqual([
+    ["PASS", 1],
+    ["FAIL", 1],
+    ["INCONCLUSIVE", 1],
+  ]);
+  expect(items.map(({ kind }) => kind)).toEqual([
+    "tool",
+    "failed",
+    "unclear",
+    "passed",
+    "tool",
+    "passed",
+    "failed",
+  ]);
+});
+
+it("shows a tool result alone when no work precedes it", () => {
+  const verdict = { id: "2", kind: "notice", text: "Playtest boot · PASS" } as const;
+  const reply = { id: "1", kind: "assistant", text: "Testing" } as const;
+  expect(messageRows([reply, verdict])).toEqual([reply, verdict]);
+});
+
 it("summarizes reads and searches even when older tool calls lack arguments", () => {
   const events = [
     "ToolSearch",

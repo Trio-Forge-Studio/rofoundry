@@ -18,6 +18,8 @@ import {
   FilePenLine,
   FileText,
   Hammer,
+  CircleHelp,
+  CircleX,
   Info,
   Search,
   Terminal,
@@ -34,6 +36,7 @@ import { ProviderMark } from "./ProviderControls.tsx";
 import {
   describeActivity,
   messageRows,
+  noticeLabel,
   type ActionLabel,
   type StandaloneMessage,
 } from "./threadRows.ts";
@@ -47,13 +50,17 @@ const icons = {
   read: FileText,
   search: Search,
   tool: Hammer,
+  notice: Info,
+  passed: CircleCheck,
+  failed: CircleX,
+  unclear: CircleHelp,
 };
 
 function ToolLabel({ kind, text, running }: ActionLabel & { running: boolean }) {
   const Icon = icons[kind];
   return (
     <>
-      <Icon size={15} />
+      <Icon size={15} data-kind={kind} />
       <span className={running ? "tool-label running" : "tool-label"}>{text}</span>
     </>
   );
@@ -65,49 +72,6 @@ function toolName(event: Message, t: Messages["threads"]) {
     if (event.text === "Edit files") return t.editFiles;
   }
   return event.text;
-}
-
-function noticeLabel(text: string, t: Messages["threads"]) {
-  switch (text) {
-    case "Turn stopped.":
-      return t.turnStopped;
-    case "The agent did not read a message you sent during this turn.":
-      return t.unread;
-    case "The server stopped before this turn finished.":
-      return t.serverStopped;
-    case "This turn is still running.":
-      return t.running;
-    case "Continuing the interrupted turn.":
-      return t.continuing;
-    case "Asset staged for review.":
-      return t.assetStaged;
-  }
-  const memory = "Project memory updated · ";
-  if (text.startsWith(memory)) return t.memoryUpdated(text.slice(memory.length));
-  const source = "Studio source SHA-256 ";
-  if (text.startsWith(source)) return t.studioSource(text.slice(source.length));
-  if (text.startsWith("Playtest ")) {
-    const [scenario, ...details] = text.slice("Playtest ".length).split(" · ");
-    const labels = details.map((detail) => {
-      switch (detail) {
-        case "phone":
-        case "tablet":
-          return t.device[detail];
-        case "2 players":
-          return t.twoPlayers;
-        case "MP4 saved":
-          return t.mp4Saved;
-        case "PASS":
-        case "FAIL":
-        case "INCONCLUSIVE":
-          return t.verdict[detail];
-        default:
-          return detail;
-      }
-    });
-    return [t.playtest(scenario ?? ""), ...labels].join(" · ");
-  }
-  return text;
 }
 
 function ToolDetail({ event }: { readonly event: Message }) {
@@ -146,14 +110,29 @@ function Activity({
   readonly activeToolIds: readonly string[];
 }) {
   const messages = useMessages();
-  const { items, title } = describeActivity(events, activeToolIds, messages);
+  const { items, title, count, verdicts } = describeActivity(events, activeToolIds, messages);
   const single = events.length === 1 ? events[0] : undefined;
   return (
     <details className="thread-activity" data-message={single ? "" : undefined}>
       <summary>
         <ToolLabel {...title} />
         {title.running && !single && (
-          <span className="tool-count">{messages.threads.actionCount(items.length)}</span>
+          <span className="tool-count">{messages.threads.actionCount(count)}</span>
+        )}
+        {verdicts.length > 0 && (
+          <span className="tool-verdicts">
+            {messages.threads.playtests}
+            {verdicts.map(({ kind, verdict, count: n }) => {
+              const Icon = icons[kind];
+              const label = messages.threads.verdict[verdict];
+              return (
+                <span key={kind} title={label}>
+                  <Icon size={13} data-kind={kind} aria-label={label} />
+                  {n}
+                </span>
+              );
+            })}
+          </span>
         )}
         <ChevronRight size={13} />
       </summary>

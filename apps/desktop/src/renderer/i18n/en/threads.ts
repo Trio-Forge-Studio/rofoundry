@@ -165,6 +165,7 @@ export const threads = {
   actionCount: (n: number) => n.toLocaleString("en-US") + (n === 1 ? " action" : " actions"),
   memoryUpdated: (title: string) => "Project memory updated · " + title,
   studioSource: (hash: string) => "Studio source SHA-256 " + hash,
+  playtests: "Playtests",
   playtest: (scenario: string) => "Playtest " + scenario,
   buildPassed: "Build passed.",
   runCommand: "Run command",
