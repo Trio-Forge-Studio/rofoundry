@@ -114,6 +114,7 @@ import { QueuedMessages } from "./QueuedMessages.tsx";
 import { followUpFor, submitWay, unsentText } from "./followUp.ts";
 import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
+import { useProjectPaused } from "./ProjectPause.tsx";
 
 import { branchLabel } from "./threadRows.ts";
 import "./workspace.css";
@@ -132,6 +133,7 @@ export function Workspace({
 }) {
   const t = useMessages().workspace;
 
+  const projectPaused = useProjectPaused(project);
   const registry = useContext(RegistryContext);
   const options = useAtomValue(threadPreferences(project.id)) ?? {};
   const [hidden, setHidden] = useState<{ before: Panels; after: Panels }>();
@@ -321,6 +323,7 @@ export function Workspace({
               return (
                 <NewThread
                   project={project}
+                  paused={projectPaused}
                   id={id}
                   controls={controls}
                   intro={!available.length && openIds.length === 1}
@@ -337,6 +340,7 @@ export function Workspace({
             return (
               <Chat
                 thread={thread}
+                projectPaused={projectPaused}
                 controls={controls}
                 parent={available.find((candidate) => candidate.id === thread.parentThreadId)}
                 onSelect={select}
@@ -530,10 +534,12 @@ function NewThread({
   intro,
   explore,
   project,
+  paused,
   id,
   controls,
 }: {
   readonly project: Project;
+  readonly paused: boolean;
   intro: boolean;
   explore: () => void;
   readonly id: DraftId;
@@ -612,6 +618,7 @@ function NewThread({
         </div>
         <div className="thread-dock">
           <div className="space-y-3">
+            {paused && <ProjectPaused />}
             <Composer
               providersSettings={controls.providers}
               projectId={project.id}
@@ -622,6 +629,7 @@ function NewThread({
               configure={(settings) => setSetup({ provider, settings })}
               onProviderChange={(next, settings) => setSetup({ provider: next, settings })}
               pending={busy}
+              paused={paused}
               onSend={(message) =>
                 start({
                   ...message,
@@ -640,6 +648,16 @@ function NewThread({
         </div>
       </div>
     </section>
+  );
+}
+
+function ProjectPaused() {
+  const t = useMessages().performance;
+  return (
+    <p role="status" className="surface-glass flex items-center gap-2 text-sm text-muted">
+      <Pause size={15} className="shrink-0" />
+      {t.projectPaused}
+    </p>
   );
 }
 
@@ -933,11 +951,13 @@ function Composer({
 
 function Chat({
   thread,
+  projectPaused,
   controls,
   parent,
   onSelect,
 }: {
   readonly thread: Thread;
+  readonly projectPaused: boolean;
   readonly controls: PanelControls;
   readonly parent: Thread | undefined;
   readonly onSelect: (thread: Thread) => void;
@@ -1069,6 +1089,7 @@ function Chat({
               thread={thread}
               running={state ? undefined : running}
               pending={pending}
+              projectPaused={projectPaused}
               cleanupFailed={pauseFailed}
               onPause={() => {
                 setError("");
@@ -1138,7 +1159,9 @@ function Chat({
         />
       )}
       <div className="thread-dock">
-        {thread.paused ? (
+        {projectPaused ? (
+          <ProjectPaused />
+        ) : thread.paused ? (
           <p role="status" className="surface-glass flex items-center gap-2 text-sm text-muted">
             <Pause size={15} className="shrink-0" />
             {pauseFailed ? t.pauseError : t.resumeHint}

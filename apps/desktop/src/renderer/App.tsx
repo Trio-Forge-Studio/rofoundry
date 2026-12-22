@@ -21,6 +21,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
   ChartNoAxesColumn,
+  Gauge,
+  Pause,
   RefreshCw,
   Search,
   Settings,
@@ -45,6 +47,8 @@ import { chime, clearBadge, notificationSettings, defaultNotifications, notify }
 import { openPanel, projectPanels, projectView } from "./drafts.ts";
 import { LicenseGate } from "./LicenseGate.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
+import { PauseDialog } from "./ProjectPause.tsx";
+import { PerformanceDialog } from "./PerformanceDialog.tsx";
 import {
   agentModelsAtom,
   engineAtom,
@@ -54,6 +58,7 @@ import {
   projectAvailableAtom,
   licenseAtom,
   projectsAtom,
+  pauseProjectAtom,
   threadActivityAtom,
   threadAlertsAtom,
   updateAtom,
@@ -84,6 +89,8 @@ type DialogState =
   | "existing"
   | "locate"
   | "usage"
+  | "performance"
+  | { pauseProject: ProjectId }
   | { projectSettings: ProjectId };
 const removedProjects = Atom.family((key: string) =>
   workspaceValue(key + ":removed", Schema.Array(Schema.String)),
@@ -220,7 +227,8 @@ function ProjectShell({
   readonly projects: readonly Project[];
   readonly refresh: () => void;
 }) {
-  const t = useMessages().workspace;
+  const messages = useMessages();
+  const t = messages.workspace;
 
   const update = useAtomValue(updateAtom);
   const storageKey = distro ? "project-tabs:wsl:" + distro : "project-tabs";
@@ -393,7 +401,25 @@ function ProjectShell({
     };
   }, [tabs, hasCurrent, storageKey]);
 
+  const togglePause = ({ id, paused }: Project) => {
+    if (!paused) {
+      setDialog({ pauseProject: id });
+      return;
+    }
+    dismiss();
+    // Mounted for good, so the resume goes on after the tab or the menu closes.
+    registry.mount(pauseProjectAtom(id));
+    registry.set(pauseProjectAtom(id), false);
+  };
+  const pausing =
+    typeof dialog === "object" && "pauseProject" in dialog
+      ? byId.get(dialog.pauseProject)
+      : undefined;
   const folderActions = (project: Project) => [
+    {
+      label: project.paused ? messages.performance.resume : messages.performance.pause,
+      run: () => togglePause(project),
+    },
     { label: t.settings, run: () => setDialog({ projectSettings: project.id }) },
     {
       label: t.copyFolder,
@@ -440,6 +466,7 @@ function ProjectShell({
       "commandPalette.toggle": () => (dialog === "palette" ? dismiss() : setDialog("palette")),
       "settings.open": () => setDialog("settings"),
       "usage.open": () => setDialog("usage"),
+      "performance.open": () => setDialog("performance"),
       "projects.switch": () => setDialog("projects"),
       "project.new": () => newProject?.(),
       "project.settings": () => {
@@ -477,6 +504,7 @@ function ProjectShell({
   const createProject = labels("project.new");
   const closeTabLabel = labels("tab.close");
   const usage = labels("usage.open");
+  const performance = labels("performance.open");
   const settings = labels("settings.open");
 
   return (
@@ -544,6 +572,13 @@ function ProjectShell({
                     >
                       <ProjectMark project={project} active={active} />
                       <span className="max-w-30 truncate">{project.name}</span>
+                      {project.paused && (
+                        <Pause
+                          size={14}
+                          className="shrink-0"
+                          aria-label={messages.performance.projectPaused}
+                        />
+                      )}
                       <ProjectActivity id={id} />
                     </Tabs.Tab>
                     {active && (
@@ -597,6 +632,16 @@ function ProjectShell({
               <RefreshCw size={15} /> {t.restart}
             </button>
           )}
+          <button
+            className="icon"
+            aria-label={messages.performance.title}
+            title={performance.title(messages.performance.title)}
+            aria-keyshortcuts={performance.aria}
+            aria-haspopup="dialog"
+            onClick={() => setDialog("performance")}
+          >
+            <Gauge size={17} />
+          </button>
           <button
             className="icon"
             aria-label={t.usage}
@@ -738,15 +783,20 @@ function ProjectShell({
                     dismiss();
                   },
                   settings: () => setDialog({ projectSettings: current.id }),
+                  pause: () => togglePause(current),
                 }
               : undefined
           }
           create={newProject}
         />
       )}
+      {dialog === "performance" && <PerformanceDialog projects={projects} dismiss={dismiss} />}
+      {pausing && <PauseDialog project={pausing} dismiss={dismiss} />}
       <Suspense fallback={null}>
         {dialog &&
           dialog !== "palette" &&
+          dialog !== "performance" &&
+          !(typeof dialog === "object" && "pauseProject" in dialog) &&
           (dialog === "usage" ||
           dialog === "settings" ||
           dialog === "voice" ||

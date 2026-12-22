@@ -46,6 +46,7 @@ function buttons(
         thread={{ ...thread, paused }}
         running={unknownTurn ? undefined : false}
         pending={false}
+        projectPaused={false}
         cleanupFailed={cleanupFailed}
         onPause={() => {}}
         onResume={() => {}}

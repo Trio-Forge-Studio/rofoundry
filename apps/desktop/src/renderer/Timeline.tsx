@@ -77,7 +77,7 @@ function noticeLabel(text: string, t: Messages["threads"]) {
       return t.serverStopped;
     case "This turn is still running.":
       return t.running;
-    case "Continuing after the server restarted.":
+    case "Continuing the interrupted turn.":
       return t.continuing;
     case "Asset staged for review.":
       return t.assetStaged;

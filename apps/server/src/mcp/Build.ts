@@ -1,3 +1,4 @@
+import { adopt, heavyTask } from "../resources/Workload.ts";
 import { syncBuild } from "../wsl/LinuxStudio.ts";
 import { execFile } from "node:child_process";
 
@@ -49,11 +50,15 @@ const execute = (
   args: string[],
 ) =>
   Effect.callback<{ stdout: string; success: boolean }>((resume, signal) => {
-    execFile(
-      tools.bun,
-      args,
-      { cwd, env: tools.env, windowsHide: true, timeout: 180_000, signal },
-      (error, stdout) => resume(Effect.succeed({ stdout: stdout.trim(), success: error === null })),
+    adopt(
+      execFile(
+        tools.bun,
+        args,
+        { cwd, env: tools.env, windowsHide: true, timeout: 180_000, signal },
+        (error, stdout) =>
+          resume(Effect.succeed({ stdout: stdout.trim(), success: error === null })),
+      ),
+      cwd,
     );
   });
 
@@ -104,4 +109,4 @@ export const build = Effect.fn("Build.build")(function* (dataDirectory: string, 
     isError: errors.length > 0,
     structuredContent: { ok: errors.length === 0, filesLinted: report.number_of_files, errors },
   };
-});
+}, heavyTask);

@@ -27,7 +27,7 @@
   gap: 6px;
 }
 
-.m5-project-toolbar-end .primary {
+.m5-project-toolbar-end :is(.primary, .secondary) {
   white-space: nowrap;
 }
 
@@ -837,7 +837,7 @@
   }
 
   .m5-project-tabs button > svg,
-  .m5-project-toolbar-end .primary > span {
+  .m5-project-toolbar-end > :is(.primary, .secondary) > span {
     display: none;
   }
 

@@ -27,12 +27,15 @@ export function Modal({
   children,
   busy,
   wide,
+  nested,
 }: ModalProps & {
   readonly title: string;
   readonly icon: ReactNode;
   readonly children: ReactNode;
   readonly busy?: boolean;
   readonly wide?: boolean;
+  /** Opened from another dialog, which it covers. */
+  readonly nested?: boolean;
 }) {
   const t = useMessages().workspace;
 
@@ -45,7 +48,7 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Backdrop />
+        <Backdrop forceRender={!!nested} />
         <Dialog.Popup
           ref={panel}
           initialFocus={() => panel.current?.querySelector("input") ?? true}

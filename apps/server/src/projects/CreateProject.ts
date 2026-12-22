@@ -138,6 +138,7 @@ export const create = Effect.fn("Projects.create")(
       defaultModel: null,
       defaultProvider: null,
       defaultEffort: null,
+      paused: false,
       createdAt: new Date().toISOString(),
     };
     yield* Effect.gen(function* () {

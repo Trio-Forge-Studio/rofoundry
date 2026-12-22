@@ -15,6 +15,7 @@ import { Community } from "./Community.tsx";
 import { Creator } from "./Creator.tsx";
 import { emptyFilters, filterAssets, isPlayback } from "./catalogModel.ts";
 import { useAssets } from "./useAssets.ts";
+import { PauseButton, PauseError } from "../ProjectPause.tsx";
 import "./catalog.css";
 
 const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
@@ -156,11 +157,12 @@ export function ProjectAssets({
           ))}
         </Tabs.List>
         <div className="m5-project-toolbar-end">
+          <PauseButton project={project} />
           {view === "agents" && agentTools}
           {view === "agents" && (
             <button
               type="button"
-              className="primary"
+              className={project.paused ? "secondary" : "primary"}
               aria-label={t.projects.newThread}
               title={t.projects.newThread}
               onClick={onCreateThread}
@@ -254,6 +256,7 @@ export function ProjectAssets({
           )}
         </div>
       </header>
+      <PauseError project={project} />
       <Tabs.Panel value="assets" keepMounted className="m5-assets-panel">
         {!creating &&
           !selection &&

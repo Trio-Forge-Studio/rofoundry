@@ -13,6 +13,7 @@ const games = [a, b, c].map((id) => ({
   defaultModel: null,
   defaultProvider: null,
   defaultEffort: null,
+  paused: false,
   createdAt: "",
 }));
 

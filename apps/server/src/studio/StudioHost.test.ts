@@ -13,6 +13,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vitest";
 import { problem } from "../threads/Conversation.ts";
 import { make } from "../threads/StudioHost.ts";
+import { applyPreset } from "../resources/Workload.ts";
 import { StudioError } from "./Companion.ts";
 
 const launch = vi.hoisted(() => vi.fn());
@@ -154,6 +155,22 @@ it.effect("agents take turns with Studio when memory is short", () =>
       note: expect.stringContaining("studio_run changes are gone"),
     });
     expect(yield* run(host, a)).toEqual({ output: "a" });
+  }),
+);
+
+it.effect("Economy makes agents take turns with Studio whatever the free memory", () =>
+  Effect.gen(function* () {
+    yield* Effect.acquireRelease(applyPreset("economy"), () => applyPreset("automatic"));
+    const host = yield* make("home", { ...lowMemory, available: () => 64 * 1024 ** 3 });
+    const [a, b] = [another("a"), another("b")];
+    launch.mockReset().mockResolvedValueOnce(a).mockResolvedValueOnce(b);
+    yield* run(host, a);
+    const waiting = yield* Effect.forkScoped(run(host, b));
+    yield* TestClock.adjust("50 seconds");
+    expect(shown(host)).toEqual(["ready", "queued"]);
+    yield* TestClock.adjust("15 seconds");
+    expect(yield* Fiber.join(waiting)).toEqual({ output: "b" });
+    expect(a.close).toHaveBeenCalledOnce();
   }),
 );
 

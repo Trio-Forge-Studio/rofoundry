@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { ThreadError } from "@rofoundry/contracts";
 
+import { adopt } from "../resources/Workload.ts";
 import { problem } from "../threads/Conversation.ts";
 import { blenderProp, blenderVersion } from "./BlenderProp.ts";
 import type { BlenderJob } from "./Script.ts";
@@ -92,6 +93,7 @@ function renderBlender(
       ],
       { cwd: directory, env, signal, killSignal: "SIGKILL", windowsHide: true, stdio: "ignore" },
     );
+    adopt(child, directory);
     let launchError: NodeJS.ErrnoException | undefined;
     child.once("error", (error: NodeJS.ErrnoException) => {
       launchError = error;

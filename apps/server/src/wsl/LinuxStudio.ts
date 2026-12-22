@@ -7,6 +7,7 @@ import { once } from "node:events";
 import * as Schema from "effect/Schema";
 import { OpenSession, type createStudio, type StudioOptions } from "../studio/Studio.ts";
 import { companionVersion, studioResults } from "../studio/Companion.ts";
+import { adopt } from "../resources/Workload.ts";
 import { host, type HostRequest } from "./Channel.ts";
 import { collect, delta, mirrorProject } from "./Mirror.ts";
 import { WslError } from "./Setup.ts";
@@ -16,6 +17,7 @@ const frames = Schema.Array(Schema.Struct({ atMs: Schema.Int, data: Schema.Strin
 const native = Schema.Struct({
   threadId: Schema.String,
   sessionId: OpenSession.fields.sessionId,
+  forgePid: OpenSession.fields.pid,
   studio: OpenSession.fields.services.fields.studio,
   rojo: OpenSession.fields.services.fields.rojo,
   rojoSessionId: Schema.String,
@@ -85,6 +87,7 @@ export async function linuxStudio(options: StudioOptions): Promise<Session> {
     [join(worktree, "node_modules/roblox-ts/out/CLI/cli.js"), "--watch"],
     { cwd: worktree, env, stdio: ["ignore", "pipe", "ignore"] },
   );
+  adopt(compiler, worktree);
   const stopped = once(compiler, "close").catch(() => undefined);
   let building = true;
   let errors = false;
@@ -133,6 +136,7 @@ export async function linuxStudio(options: StudioOptions): Promise<Session> {
   }
   return {
     ...remote,
+    forgePid: remote.forgePid,
     exited: () =>
       closed || compiler.exitCode !== null || compiler.signalCode !== null || !!status()?.exited,
     unresponsive: () => syncFailed || !!status()?.stalled,

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { copyFile, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { ResourcePreset } from "@rofoundry/contracts";
 import { BlenderJob } from "../assets/Script.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -11,6 +12,8 @@ import { prepare, provision } from "../toolchain/Toolchain.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { createStudio, recoverStudio } from "../studio/Studio.ts";
 import { installPlugin, studioPlugin, setOpenPanel } from "../studio/Plugin.ts";
+import { snapshot } from "../resources/Processes.ts";
+import { applyPreset } from "../resources/Workload.ts";
 import { workingSets } from "../threads/StudioHost.ts";
 import { applyFiles, isFile, mirrorProject } from "./Mirror.ts";
 import type { HostRequest } from "./Channel.ts";
@@ -58,6 +61,10 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
         return installPlugin(pluginSource, process.env);
       case "panel":
         return setOpenPanel(home, args[0] === true);
+      case "resources":
+        return snapshot();
+      case "preset":
+        return Effect.runPromise(applyPreset(Schema.decodeUnknownSync(ResourcePreset)(args[0])));
       case "state": {
         const sizes = await workingSets([...sessions.values()].map((s) => s.studio.pid)).catch(
           () => new Map<number, number>(),
@@ -110,8 +117,9 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
         desktop: process.env.ROFOUNDRY_STUDIO_HIDDEN === "1" ? "hidden" : "user",
       });
       sessions.set(thread, { ...opened, roots });
-      const { threadId, sessionId, studio, rojo, rojoSessionId, companionVersion } = opened;
-      return { threadId, sessionId, studio, rojo, rojoSessionId, companionVersion };
+      const { threadId, sessionId, forgePid, studio, rojo, rojoSessionId, companionVersion } =
+        opened;
+      return { threadId, sessionId, forgePid, studio, rojo, rojoSessionId, companionVersion };
     }
     if (!current || session !== current.sessionId) throw failure("Studio ownership changed.");
     switch (method) {
