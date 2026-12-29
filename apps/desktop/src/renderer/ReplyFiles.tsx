@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { FileX } from "lucide-react";
+import { FileX } from "./icons.tsx";
 import { lazy, Suspense, useCallback, useRef, useState, type ReactNode } from "react";
 
 import { filePreviewAtom } from "./atoms.ts";

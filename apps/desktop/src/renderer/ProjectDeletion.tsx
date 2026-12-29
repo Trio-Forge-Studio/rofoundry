@@ -1,7 +1,7 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Check, Copy, Folder, LoaderCircle, Trash2 } from "lucide-react";
+import { Check, Copy, Folder, LoaderCircle, Trash2 } from "./icons.tsx";
 import { useLayoutEffect, useRef, useState } from "react";
 import { projectAvailableAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";

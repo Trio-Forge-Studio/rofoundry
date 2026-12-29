@@ -1,9 +1,10 @@
+import { useStudioLight } from "../StudioAxes.tsx";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { exampleVfx, type ThreadId, type Vfx, type VfxEntry } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertTriangle, Eye, EyeOff, FileCode, LoaderCircle, Sparkles } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, FileCode, LoaderCircle, Sparkles } from "../../icons.tsx";
 import { useEffect, useMemo, useState } from "react";
 import { runtime, Session } from "../../atoms.ts";
 import { useMessages } from "../../i18n/runtime.ts";
@@ -69,7 +70,7 @@ export default function VfxViewer({
     file: string;
     hidden: ReadonlySet<string>;
   }>();
-  const [light, setLight] = useState(false);
+  const [light, setLight] = useStudioLight();
   const files =
     entries && entries !== snapshot.entries ? updateFiles(snapshot.files, entries) : snapshot.files;
   if (entries && entries !== snapshot.entries) setSnapshot({ entries, files });

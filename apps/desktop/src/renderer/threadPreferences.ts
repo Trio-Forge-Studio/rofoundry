@@ -19,6 +19,9 @@ export function displayThreads(
     return title ? { ...thread, title } : thread;
   });
 }
+export const historyCollapsed = Atom.family((id: ProjectId) =>
+  workspaceValue("history-collapsed:" + id, Schema.Boolean),
+);
 export const historyMode = Atom.family((_id: ProjectId) =>
   Atom.make<"history" | "memory" | null>(null).pipe(Atom.keepAlive),
 );

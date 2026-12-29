@@ -7,7 +7,7 @@ import type {
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertTriangle, ChevronDown, LoaderCircle } from "lucide-react";
+import { AlertTriangle, ChevronDown, LoaderCircle } from "../../icons.tsx";
 import { useMemo, useState } from "react";
 import { runtime, Session } from "../../atoms.ts";
 import { useMessages } from "../../i18n/runtime.ts";

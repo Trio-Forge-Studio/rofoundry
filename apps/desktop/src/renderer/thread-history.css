@@ -108,3 +108,101 @@
 .thread-list svg:where(:not(.text-warning)) {
   color: var(--color-sidebar-muted);
 }
+
+.discussion-tools,
+.history-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.discussion-tools {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+.discussion-tools strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.split-actions {
+  padding: 1px 3px;
+  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+  border-radius: 10px;
+}
+.split-actions .icon {
+  width: 34px;
+}
+.split-actions .icon:hover {
+  background: var(--color-raised);
+  color: var(--color-raised-ink);
+  box-shadow: var(--lift);
+}
+.history-title {
+  justify-content: space-between;
+  margin: 2px 10px 11px;
+}
+.history-title h2 {
+  font-size: 1.06rem;
+  font-weight: 770;
+  letter-spacing: -0.035em;
+}
+.history-title .primary {
+  padding: 0;
+  width: 30px;
+  min-height: 28px;
+}
+.pinned-history,
+.history-toggle {
+  display: none;
+}
+@media (min-width: 1000px) {
+  .app-shell > main:has(.pinned-history) {
+    padding-left: calc(var(--history-width) + var(--gap));
+  }
+  .pinned-history {
+    display: block;
+    position: absolute;
+    inset: var(--gap) auto var(--gap) var(--gap);
+    width: var(--history-width);
+    border-radius: var(--radius);
+    box-shadow: var(--lift);
+    border-color: var(--color-sidebar-line);
+    & nav {
+      height: 100%;
+      max-height: none;
+    }
+    & .thread-list {
+      padding-bottom: 10px;
+    }
+    & .thread-list button {
+      font-weight: 620;
+      gap: 6px;
+      padding-inline: 7px;
+      min-height: calc(var(--thread-height) + 10px);
+    }
+    & .thread-list button[aria-current="true"] {
+      background: var(--color-selection);
+    }
+    & .thread-list h3 {
+      margin: 11px 4px 5px;
+      font-weight: 670;
+    }
+    & .thread-list button[aria-expanded] {
+      max-width: 23px;
+      padding: 3px;
+    }
+    & .thread-search {
+      height: 36px;
+      border-radius: 10px;
+      font-size: 0.83rem;
+      margin-inline: 10px;
+    }
+  }
+  .history-toggle {
+    display: grid;
+  }
+  .pinned-history + .discussion-tools .history-new {
+    display: none;
+  }
+}

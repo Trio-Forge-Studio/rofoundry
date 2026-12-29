@@ -1,5 +1,5 @@
 import { useMessages } from "./i18n/runtime.ts";
-import { Copy, Monitor, Moon, Pencil, Plus, Sun, Upload } from "lucide-react";
+import { Copy, Monitor, Moon, Pencil, Plus, Sun, Upload } from "./icons.tsx";
 import { useRef, useState } from "react";
 import { InterfaceSettings, TypographySettings } from "./DisplaySettings.tsx";
 import { updateAppearance, useAppearance } from "./appearance.ts";
@@ -83,7 +83,7 @@ function ThemeCard({
   const t = useMessages().appearance;
   const prefs = useAppearance();
   const both = modes.every((mode) => themeFor(prefs, mode).id === theme.id);
-  const name = theme.id === "default" || theme.id === "paper" ? t[theme.id] : theme.name;
+  const name = theme.id === "paper" ? t[theme.id] : theme.name;
   return (
     <div className="theme-card" data-selected={both}>
       <button
@@ -107,13 +107,9 @@ function ThemeCard({
               aria-pressed={themeFor(prefs, mode).id === theme.id}
               data-palette={theme.id}
               data-mode={mode}
-              style={
-                builtin
-                  ? undefined
-                  : {
-                      background: `radial-gradient(circle at 34% 25%, ${accent}, ${sidebar} 53%, ${canvas})`,
-                    }
-              }
+              style={{
+                background: `radial-gradient(circle at 34% 25%, ${accent}, ${sidebar} 53%, ${canvas})`,
+              }}
               onClick={() => updateAppearance({ [mode]: theme.id })}
             />
           );

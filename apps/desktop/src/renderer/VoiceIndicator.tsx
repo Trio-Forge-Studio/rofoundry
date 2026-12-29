@@ -1,6 +1,6 @@
 import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { useAtomValue } from "@effect/atom-react";
-import { LoaderCircle, Mic } from "lucide-react";
+import { LoaderCircle, Mic } from "./icons.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DraftKey } from "./drafts.ts";
 import {

@@ -1,5 +1,5 @@
 import { useMessages } from "../i18n/runtime.ts";
-import { Search } from "lucide-react";
+import { Search } from "../icons.tsx";
 import { typeFilters, type TypeFilter } from "./catalogModel.ts";
 
 export function CatalogEmpty({

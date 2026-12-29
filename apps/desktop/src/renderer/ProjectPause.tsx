@@ -2,7 +2,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import type { Project, ProjectId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { LoaderCircle, Pause, Play } from "lucide-react";
+import { LoaderCircle, Pause, Play } from "./icons.tsx";
 import { useState } from "react";
 import { pauseProjectAtom, studioAtom, threadActivityAtom, threadsAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";

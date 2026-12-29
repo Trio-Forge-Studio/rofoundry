@@ -4,7 +4,7 @@ import { ProviderError, type Provider } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { Download, LoaderCircle } from "lucide-react";
+import { Download, LoaderCircle } from "./icons.tsx";
 import { installProviderAtom, names } from "./providers.ts";
 
 export function InstallProvider({ provider }: { provider: Provider }) {

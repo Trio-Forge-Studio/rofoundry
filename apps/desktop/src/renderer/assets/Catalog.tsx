@@ -21,7 +21,7 @@ import {
   Star,
   Upload,
   X,
-} from "lucide-react";
+} from "../icons.tsx";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   downloadName,
@@ -272,6 +272,7 @@ export function Catalog({
       </div>
     </div>
   );
+  if (filters.kind === "animation" || filters.kind === "vfx") return viewer;
   if (filters.kind === "ui" || playback)
     return (
       <>

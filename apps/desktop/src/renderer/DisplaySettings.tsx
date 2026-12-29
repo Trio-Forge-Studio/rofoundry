@@ -1,8 +1,18 @@
 import { useMessages } from "./i18n/runtime.ts";
-import { ArrowUp, FileCode, RotateCcw } from "lucide-react";
+import { ArrowUp, FileCode, RotateCcw } from "./icons.tsx";
 import { updateAppearance, useAppearance } from "./appearance.ts";
 import { FileChip } from "./FileChip.tsx";
-import { chatWidths, fonts, layoutDefaults, monoFonts, rowSizes, typeDefaults } from "./themes.ts";
+import {
+  accents,
+  iconFamilies,
+  stages,
+  chatWidths,
+  fonts,
+  layoutDefaults,
+  monoFonts,
+  rowSizes,
+  typeDefaults,
+} from "./themes.ts";
 import { Toggle } from "./ProviderControls.tsx";
 import { Select } from "./ui/select.tsx";
 
@@ -63,6 +73,46 @@ export function InterfaceSettings() {
     <section className="mt-7" aria-label={t.interface}>
       <Heading title="interface" reset={() => updateAppearance(layoutDefaults)} />
       <div className="setting-group">
+        <div className="pref-line">
+          <strong>{t.icons}</strong>
+          <Select
+            label={t.icons}
+            value={prefs.icons}
+            items={iconFamilies.map((value) => ({ value, label: value }))}
+            onValueChange={(icons) => updateAppearance({ icons })}
+          />
+        </div>
+        <div className="pref-line">
+          <strong>{t.focus}</strong>
+          <div className="flex items-center gap-2">
+            <span className="size-4 rounded-full bg-ember" />
+            <Select
+              label={t.focus}
+              value={prefs.focus}
+              items={accents.map((value) => ({ value, label: t[value] }))}
+              onValueChange={(focus) => updateAppearance({ focus })}
+            />
+          </div>
+        </div>
+        <div className="pref-line">
+          <strong>{t.stage}</strong>
+          <div className="flex items-center gap-2">
+            {prefs.stage === "customColor" && (
+              <input
+                type="color"
+                aria-label={t.customColor}
+                value={prefs.stageColor}
+                onChange={(event) => updateAppearance({ stageColor: event.target.value })}
+              />
+            )}
+            <Select
+              label={t.stage}
+              value={prefs.stage}
+              items={stages.map((value) => ({ value, label: t[value] }))}
+              onValueChange={(stage) => updateAppearance({ stage })}
+            />
+          </div>
+        </div>
         <Range label={t.contrast} name="contrast" min={80} max={145} />
         <Range label={t.opacity} name="opacity" min={40} max={100} />
         <div className="pref-line">

@@ -206,8 +206,9 @@ it("highlights a joint and seeks its exact key times and clip endpoints", () => 
   expect(gl.draw).toHaveBeenLastCalledWith(0, "Head", false);
   click("Joint overlay");
   expect(gl.draw).toHaveBeenLastCalledWith(0, "Head", true);
-  click("Switch to a light stage");
   expect(gl.setLight).toHaveBeenLastCalledWith(true);
+  click("Switch to a dark stage");
+  expect(gl.setLight).toHaveBeenLastCalledWith(false);
   click("Go to key at 0.1111 s");
   expect(gl.draw).toHaveBeenLastCalledWith(0.1111, "Head", true);
   click("Next key");

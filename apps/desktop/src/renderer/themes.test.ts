@@ -14,11 +14,11 @@ import {
   type Palette,
 } from "./themes.ts";
 
-it("starts on the system scheme with a neutral canvas and allows independent choices", () => {
+it("starts on the system scheme with Lilas and Minuit and allows independent choices", () => {
   expect(readAppearance(null)).toEqual(defaults);
   expect(defaults.opacity).toBe(40);
-  expect(themeFor(defaults, resolveMode(defaults, true)).dark.canvas).toBe("#000000");
-  expect(themeFor(defaults, resolveMode(defaults, false)).light.canvas).toBe("#FFFFFF");
+  expect(themeFor(defaults, resolveMode(defaults, true)).dark.canvas).toBe("#11111d");
+  expect(themeFor(defaults, resolveMode(defaults, false)).light.canvas).toBe("#ede8f8");
   const prefs = { ...defaults, light: "paper", dark: "indigo" };
   expect(themeFor(prefs, resolveMode(prefs, true)).name).toBe("Indigo");
   expect(themeFor(prefs, resolveMode(prefs, false)).name).toBe("Paper");
@@ -27,8 +27,32 @@ it("starts on the system scheme with a neutral canvas and allows independent cho
   expect(themeFor({ ...prefs, light: "removed" }, "light")).toBe(builtins[0]);
 });
 
+it("preserves old display settings and saves icon, focus and studio overrides", () => {
+  const {
+    icons: _icons,
+    focus: _focus,
+    stage: _stage,
+    stageColor: _color,
+    ...older
+  } = { ...defaults, light: "paper", dark: "indigo", fontSize: 16 };
+  const prefs = readAppearance(JSON.stringify(older));
+  expect(prefs).toEqual({ ...defaults, ...older });
+  const next = {
+    ...prefs,
+    icons: "Solar",
+    focus: "mint",
+    stage: "customColor",
+    stageColor: "#403b44",
+  };
+  expect(readAppearance(JSON.stringify(next))).toEqual(next);
+  const dark = themeFor(prefs, "dark").dark;
+  const tinted = paletteColors(dark, 100, 100, "#6ae0b9");
+  expect(tinted.ember).toBe("#6ae0b9");
+  expect(tinted.selection).not.toBe(paletteColors(dark, 100, 100).selection);
+});
 it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", () => {
-  const dark = builtins[0].dark;
+  const classic = builtins.find((theme) => theme.id === "classic")!;
+  const dark = classic.dark;
   const colors = paletteColors(dark, 100, 100);
   expect(colors).toMatchObject({
     canvas: "#000000",
@@ -53,7 +77,7 @@ it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", ()
   const stronger = paletteColors(dark, 145, 100);
   expect(luminance(stronger.line)).toBeGreaterThan(luminance(colors.line));
   expect(luminance(stronger.muted)).toBeGreaterThan(luminance(colors.muted));
-  expect(readTheme(themeFile(builtins[0]))?.dark).toEqual(dark);
+  expect(readTheme(themeFile(classic))?.dark).toEqual(dark);
 });
 
 it("retains saved theme choices when reading a profile with the retired artwork switch", () => {

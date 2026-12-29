@@ -68,11 +68,11 @@ export const workspace = {
     "Impossible de vérifier cette copie. L’historique reste disponible. Restaurez le dossier de travail et la branche puis réessayez ou créez une discussion.",
   reviewError:
     "Historique des publications indisponible. Vérifiez les dossiers du projet et de la discussion puis réessayez.",
-  changeFeature: "Modifier avec un agent",
+  changeFeature: "Demander une modification",
   changePrompt: "Aide-moi à modifier cette fonctionnalité.",
   hideOthers: "Masquer les autres panneaux",
   errorDetails: "Détails",
-  askFeature: "Poser une question sur cette fonctionnalité",
+  askFeature: "Poser une question",
   askPrompt: "Explique le fonctionnement de cette fonctionnalité et indique ses fichiers.",
   importPng: "Importer un PNG",
   pngHint:

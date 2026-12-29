@@ -3,7 +3,6 @@ import type { AssetFile, AssetSample } from "@rofoundry/contracts";
 import {
   Box3,
   DirectionalLight,
-  GridHelper,
   Group,
   HemisphereLight,
   Light,
@@ -168,11 +167,7 @@ export async function mountModel(
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = floor - 0.005;
     ground.receiveShadow = true;
-    const grid = new GridHelper(10, 40, 0x8294b0, 0x8294b0);
-    grid.material.transparent = true;
-    grid.material.opacity = 0.1;
-    grid.position.y = floor;
-    scene.add(new HemisphereLight(0xffffff, 0xadc2ef, 1.65), key, rim, ground, grid);
+    scene.add(new HemisphereLight(0xffffff, 0xadc2ef, 1.65), key, rim, ground);
 
     const view = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer = view;
@@ -189,7 +184,6 @@ export async function mountModel(
     orbit.saveState();
     function draw() {
       if (signal.aborted) return;
-      grid.visible = camera.position.y > floor;
       view.render(scene, camera);
     }
     function resize() {

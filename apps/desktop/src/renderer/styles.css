@@ -18,7 +18,7 @@
   --color-input: light-dark(#fff, #1e1e1e);
   --color-ink: light-dark(#181818, #f5f5f5);
   --color-muted: light-dark(#555, #818181);
-  --color-brand: #ff8a4c;
+  --color-brand: var(--action);
   --color-ember: var(--color-brand);
   --color-on-ember: #131313;
   --color-mark: var(--color-brand);
@@ -543,4 +543,153 @@
   font: 11px/16px var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2")
+    format("woff2");
+}
+
+:root {
+  --rail-width: 78px;
+  --rail: light-dark(#2c2342, #171627);
+  --action: light-dark(#ff6186, #ff789b);
+  --depth: light-dark(#39245f20, #03030d73);
+  --lift: 0 2px 0 var(--depth), inset 0 1px 0 #ffffff17;
+  --gap: 9px;
+  --radius: 14px;
+}
+:root[data-custom-theme] {
+  --rail: var(--color-sidebar);
+  --rail-ink: var(--color-sidebar-ink);
+}
+:root[data-theme="prune"] {
+  --rail: light-dark(#38203f, #24172f);
+}
+:root[data-theme="graphite"] {
+  --rail: light-dark(#25232f, #151619);
+}
+
+.glyph-ph,
+.glyph-solar,
+.glyph-mingcute {
+  display: none;
+}
+[data-icons="Phosphor"] .glyph-ph,
+[data-icons="Solar"] .glyph-solar,
+[data-icons="MingCute"] .glyph-mingcute,
+[data-icons="Duo"] .glyph-mingcute,
+[data-icons="Duo"] .project-rail .glyph-solar {
+  display: inline;
+}
+[data-icons="Duo"] .project-rail .glyph-mingcute {
+  display: none;
+}
+
+@layer components {
+  .primary,
+  .secondary,
+  .destructive,
+  .toolbar,
+  .icon,
+  .row {
+    border-radius: 9px;
+  }
+  .primary,
+  .secondary,
+  .destructive {
+    font-weight: 680;
+    min-height: 30px;
+    padding: 6px 12px;
+    box-shadow: var(--lift);
+  }
+  .primary {
+    background: var(--action);
+    color: #330d26;
+    box-shadow:
+      0 3px 0 light-dark(#c6315b, #953657),
+      inset 0 1px 0 #ffffff30;
+  }
+  .secondary {
+    background: var(--color-raised);
+    color: var(--color-raised-ink);
+    box-shadow:
+      var(--lift),
+      inset 0 0 0 1px var(--color-line);
+  }
+  :is(.primary, .secondary, .destructive):enabled:active {
+    translate: 0 2px;
+    box-shadow: none;
+  }
+  .titlebar {
+    height: max(44px, env(titlebar-area-height, 0px));
+  }
+  .project-tab {
+    border-radius: 10px;
+    height: 31px;
+    font-weight: 650;
+  }
+  .project-tab[data-active] {
+    box-shadow: var(--lift);
+  }
+  .app-shell:has(.project-rail) {
+    padding-left: var(--rail-width);
+    & .titlebar {
+      padding-left: 6px;
+    }
+    & .titlebar :is(.brand, [data-settings]) {
+      display: none;
+    }
+  }
+  .app-shell > main {
+    position: relative;
+    --history-width: clamp(212px, 16vw, 258px);
+  }
+  .preferences,
+  .modal {
+    border-radius: 18px;
+  }
+  .setting-group {
+    border-radius: 14px;
+  }
+}
+@media (max-width: 950px), (max-height: 605px) {
+  :root {
+    --rail-width: 54px;
+  }
+}
+
+:root :is(.vfx-viewport, .animation-viewport, .model-view) {
+  --studio-bg:
+    radial-gradient(ellipse at 50% 87%, #5b527c 0%, transparent 65%),
+    linear-gradient(130deg, #29283f, #161625 66%, #222035);
+  background: var(--studio-bg);
+}
+:root :is(.animation-viewport, .vfx-viewport)[data-light="true"],
+:root[data-mode="light"] .model-view {
+  --studio-bg:
+    radial-gradient(ellipse at 50% 78%, #ffffff 0%, transparent 67%),
+    linear-gradient(145deg, #e1dff5, #ddd9ef 62%, #c7c1e1);
+}
+:root[data-stage="neutral"] :is(.vfx-viewport, .animation-viewport, .model-view) {
+  background: light-dark(#e2e2e5, #28292d);
+}
+:root[data-stage="neutral"] :is(.vfx-viewport, .animation-viewport)[data-light="true"] {
+  background: #e2e2e5;
+}
+:root[data-stage="neutral"] :is(.vfx-viewport, .animation-viewport)[data-light="false"] {
+  background: #28292d;
+}
+:root[data-stage="customColor"] :is(.vfx-viewport, .animation-viewport, .model-view) {
+  background: var(--stage-color);
+}
+.studio-axes {
+  position: absolute;
+  inset: 10px 10px auto auto;
+  pointer-events: none;
+  width: 74px;
+  height: 74px;
 }

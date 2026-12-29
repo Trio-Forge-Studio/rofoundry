@@ -1,8 +1,9 @@
+import { Anvil } from "./Anvil.tsx";
 import { Toast } from "./Toast.tsx";
 import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import { Mosaic } from "./Mosaic.tsx";
-import { panelIds } from "./mosaic.ts";
+import { panelIds, columns, mosaic, compactLayoutWidth } from "./mosaic.ts";
 import { threadPreferences, displayThreads } from "./threadPreferences.ts";
 import { ThreadHistory } from "./ThreadHistory.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
@@ -93,7 +94,7 @@ import {
   SquarePen,
   TriangleAlert,
   X,
-} from "lucide-react";
+} from "./icons.tsx";
 import { Modal } from "./Dialogs.tsx";
 import { Diff } from "./Diff.tsx";
 import { PromptEditor } from "./PromptEditor.tsx";
@@ -125,9 +126,11 @@ function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
 }
 
 export function Workspace({
+  settings,
   project,
   providers,
 }: {
+  settings: () => void;
   providers: () => void;
   readonly project: Project;
 }) {
@@ -173,6 +176,7 @@ export function Workspace({
   };
   const find = (id: string) => available.find((thread) => thread.id === id);
   const select = (thread: Thread) => open(thread.id);
+  const dashboardId: DraftId = `draft:${project.id}:home`;
   const toolbar = (
     <ProjectAssets
       project={project}
@@ -180,11 +184,25 @@ export function Workspace({
       activeThread={panels && find(panels.active)?.id}
       view={view}
       onView={setView}
-      onCreateThread={() => createThread()}
+      settings={settings}
       onThread={(id) => open(id)}
       agentTools={
         panels && (
           <ThreadHistory
+            visible={panelIds(panels.layout)}
+            minimumWidth={compactLayoutWidth(panels.focused ? panels.active : panels.layout)}
+            create={() => createThread()}
+            split={createThread}
+            arrange={(kind) =>
+              setPanels(
+                (state) =>
+                  state && {
+                    ...state,
+                    focused: false,
+                    layout: (kind === "grid" ? mosaic : columns)(panelIds(state.layout)),
+                  },
+              )
+            }
             project={project}
             threads={available}
             current={find(panels.active)}
@@ -192,7 +210,13 @@ export function Workspace({
             openDrafts={
               drafts.length
                 ? drafts.map((id, i) => (
-                    <HiddenDraft key={id} id={id} number={i + 1} onOpen={() => open(id)} />
+                    <HiddenDraft
+                      key={id}
+                      id={id}
+                      current={panels.active === id}
+                      number={i + 1}
+                      onOpen={() => open(id)}
+                    />
                   ))
                 : null
             }
@@ -214,7 +238,28 @@ export function Workspace({
     return (
       <>
         {toolbar}
-        {view === "map" ? <ProjectMap project={project} ask={ask} /> : <MyGame project={project} />}
+        {view === "map" ? (
+          <ProjectMap project={project} ask={ask} />
+        ) : (
+          <MyGame
+            project={project}
+            onCreate={() => open(dashboardId)}
+            onSelect={select}
+            onView={setView}
+            composer={
+              panels && (
+                <NewThread
+                  project={project}
+                  paused={projectPaused}
+                  id={dashboardId}
+                  intro={false}
+                  explore={() => setView("map")}
+                  controls={{ providers, open: () => open(dashboardId) }}
+                />
+              )
+            }
+          />
+        )}
       </>
     );
   if (AsyncResult.isFailure(threads))
@@ -358,23 +403,37 @@ function DraftLabel({ id, number }: { id: DraftId; number: number }) {
   const t = useMessages().workspace;
   return text?.trim().split("\n")[0] || t.newThread + " " + number;
 }
-function HiddenDraft({ id, onOpen, number }: { id: DraftId; onOpen: () => void; number?: number }) {
+function HiddenDraft({
+  id,
+  onOpen,
+  number,
+  current,
+}: {
+  id: DraftId;
+  onOpen: () => void;
+  number?: number;
+  current?: boolean;
+}) {
   const t = useMessages().workspace;
 
   const text = useAtomValue(draftMessage(id));
   const images = useAtomValue(draftImages(id)).length;
   const files = useAtomValue(draftFiles(id))?.length ?? 0;
   return (
-    <button onClick={onOpen}>
+    <button onClick={onOpen} aria-current={current}>
       <SquarePen size={14} />
       <span className="truncate">
-        {t.draft(
-          text ||
-            (images
-              ? t.imageCount(images)
-              : files
-                ? t.fileCount(files)
-                : t.newThread + " " + (number ?? 1)),
+        {number !== undefined ? (
+          <DraftLabel id={id} number={number} />
+        ) : (
+          t.draft(
+            text ||
+              (images
+                ? t.imageCount(images)
+                : files
+                  ? t.fileCount(files)
+                  : t.newThread + " " + (number ?? 1)),
+          )
         )}
       </span>
     </button>
@@ -543,7 +602,7 @@ function NewThread({
   intro: boolean;
   explore: () => void;
   readonly id: DraftId;
-  readonly controls: PanelControls;
+  readonly controls: PanelControls | { providers: () => void; open: () => void };
 }) {
   const t = useMessages().workspace;
 
@@ -560,11 +619,25 @@ function NewThread({
   const [dismissed, dismissIntro] = useAtom(starterDismissed(project.id));
   return (
     <section className="thread-chat" aria-label={t.newThread}>
-      <PanelHead controls={controls} busy={busy}>
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t.newThread}</h2>
-      </PanelHead>
+      {"open" in controls ? (
+        <div className="thread-head">
+          <h2 className="flex-1">{t.newThread}</h2>
+          <button className="icon" title={t.focus} aria-label={t.focus} onClick={controls.open}>
+            <Maximize size={16} />
+          </button>
+        </div>
+      ) : (
+        <PanelHead controls={controls} busy={busy}>
+          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t.newThread}</h2>
+        </PanelHead>
+      )}
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <div className="my-auto px-3 py-2 text-center">
+          {"open" in controls && (
+            <div className="dashboard-anvil">
+              <Anvil dev={false} size={56} />
+            </div>
+          )}
           <h1 className="flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
             <span>{t.build}</span>
             <span className="flex min-w-0 max-w-full">
@@ -630,14 +703,15 @@ function NewThread({
               onProviderChange={(next, settings) => setSetup({ provider: next, settings })}
               pending={busy}
               paused={paused}
-              onSend={(message) =>
+              onSend={(message) => {
+                if ("open" in controls) controls.open();
                 start({
                   ...message,
                   projectId: project.id,
                   provider,
                   textModel: availableTextModel(prefs),
-                })
-              }
+                });
+              }}
             />
             {AsyncResult.isFailure(request) && !request.waiting && (
               <p role="alert" className="px-3 text-danger wrap-anywhere">

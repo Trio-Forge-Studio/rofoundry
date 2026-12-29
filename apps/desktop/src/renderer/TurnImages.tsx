@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ThreadId, TurnImage } from "@rofoundry/contracts";
 import type { CSSProperties } from "react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ImageOff } from "lucide-react";
+import { ImageOff } from "./icons.tsx";
 import { useState } from "react";
 
 import { turnImageAtom } from "./atoms.ts";

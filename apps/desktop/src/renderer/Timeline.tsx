@@ -26,7 +26,7 @@ import {
   MessagesSquare,
   Search,
   Terminal,
-} from "lucide-react";
+} from "./icons.tsx";
 import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";

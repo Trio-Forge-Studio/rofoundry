@@ -2,7 +2,7 @@ import type { RigEntry, RigModel, ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertTriangle, Box, ChevronDown, FileCode, LoaderCircle } from "lucide-react";
+import { AlertTriangle, Box, ChevronDown, FileCode, LoaderCircle } from "../../icons.tsx";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { runtime, Session } from "../../atoms.ts";
 import { useMessages } from "../../i18n/runtime.ts";

@@ -1,6 +1,6 @@
 import type { AnimationUpload, ThreadId } from "@rofoundry/contracts";
 import type { AssetCreator } from "@rofoundry/contracts/ipc";
-import { Check, CircleCheck, Clapperboard } from "lucide-react";
+import { Check, CircleCheck, Clapperboard } from "../../icons.tsx";
 import { useState } from "react";
 import { useMessages } from "../../i18n/runtime.ts";
 import { CommentForm, Destination, UploadDialog, useCreator, useUpload } from "../Review.tsx";

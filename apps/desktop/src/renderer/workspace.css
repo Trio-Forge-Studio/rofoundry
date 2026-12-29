@@ -1,5 +1,5 @@
 .thread-chat {
-  --gutter: 1.25rem;
+  --gutter: 0.875rem;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -403,9 +403,8 @@
 }
 
 .thread-composer {
-  /* The inset plus half the send button, so its circle nests in the corner. */
-  border-radius: 26px;
-  padding: 12px 10px 10px;
+  border-radius: 13px;
+  padding: 9px 8px 8px;
   &:has(.cm-focused) {
     border-color: color-mix(in srgb, var(--color-ember) 60%, var(--color-edge));
     outline: 3px solid color-mix(in srgb, var(--color-ember) 12%, transparent);
@@ -420,7 +419,7 @@
     line-height: 1.6;
   }
   & .cm-editor .cm-content {
-    min-height: 47px;
+    min-height: 37px;
     padding: 0;
     caret-color: currentColor;
   }
@@ -949,11 +948,11 @@
 }
 @container mosaic-panel (width < 540px) or (height < 450px) {
   .thread-chat {
-    --gutter: 0.75rem;
+    --gutter: 0.45rem;
   }
   .thread-composer {
     padding: 9px 7px 7px;
-    border-radius: 21px;
+    border-radius: 11px;
     gap: 4px;
   }
   .thread-composer .cm-scroller {
@@ -1009,4 +1008,36 @@
   .thread-composer .cm-editor .cm-content {
     min-height: 24px;
   }
+}
+
+.thread-head {
+  background: color-mix(in srgb, var(--color-raised) 55%, transparent);
+  min-height: 46px;
+}
+.thread-head h2 {
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.thread-branch {
+  font-family: inherit;
+  font-weight: 560;
+}
+.thread-user {
+  border-radius: 13px 13px 3px 13px;
+  padding: 8px 12px;
+  line-height: 1.55;
+}
+.thread-chat .thread-composer {
+  background: color-mix(in srgb, var(--color-input) 70%, var(--color-glass));
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--color-input);
+  }
+  border-color: var(--color-edge);
+  color: var(--color-ink);
+}
+.thread-chat .thread-composer:has(.cm-focused) {
+  border-color: var(--color-ember);
+}
+.thread-chat .thread-send {
+  border-radius: 10px;
 }

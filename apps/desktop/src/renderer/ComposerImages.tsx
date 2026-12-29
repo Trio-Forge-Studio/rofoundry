@@ -2,7 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import { maxTurnFiles, maxTurnImages, type TurnFile } from "@rofoundry/contracts";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { File as FileIcon, Folder, ImageOff, LoaderCircle, Paperclip, X } from "lucide-react";
+import { File as FileIcon, Folder, ImageOff, LoaderCircle, Paperclip, X } from "./icons.tsx";
 import {
   useContext,
   useRef,

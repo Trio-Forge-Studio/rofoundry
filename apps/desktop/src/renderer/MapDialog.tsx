@@ -3,7 +3,7 @@ import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
 import type { MapAction, MapReview, ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import { MapPinned } from "lucide-react";
+import { MapPinned } from "./icons.tsx";
 import { useState } from "react";
 import { Modal } from "./Dialogs.tsx";
 import { changesAtom, mapReviewAtom } from "./atoms.ts";

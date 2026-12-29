@@ -1,6 +1,6 @@
 import { useMessages } from "../i18n/runtime.ts";
 import type { AssetSample } from "@rofoundry/contracts";
-import { Box, LoaderCircle, Minus, Plus, RotateCcw, Rotate3D } from "lucide-react";
+import { Box, LoaderCircle, Minus, Plus, RotateCcw, Rotate3D } from "../icons.tsx";
 import { useEffect, useRef, useState } from "react";
 import type { mountModel } from "./modelScene.ts";
 import type { AssetsApi } from "./useAssets.ts";

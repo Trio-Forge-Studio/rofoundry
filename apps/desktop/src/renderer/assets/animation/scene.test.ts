@@ -2,7 +2,6 @@
 import type { AnimationClip, RigModel } from "@rofoundry/contracts";
 import {
   Box3,
-  Color,
   Group,
   LineSegments,
   Matrix4,
@@ -151,10 +150,12 @@ it("frames and shadows the authored geometry, including offset parts below the w
       }
     }
   }
-  assert(scene.background instanceof Color);
-  const dark = scene.background.getHex();
+  expect(scene.background).toBeNull();
+  assert(cylinderShadow instanceof Mesh);
+  const ink = cylinderShadow.material.uniforms.ink.value;
+  const dark = ink.getHex();
   stage.setLight(true);
-  expect(scene.background.getHex()).not.toBe(dark);
+  expect(ink.getHex()).not.toBe(dark);
   expect(lamp.material.color.getHexString()).toBe("47eabc");
 });
 

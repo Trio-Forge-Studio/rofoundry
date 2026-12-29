@@ -1,6 +1,6 @@
 import { useMessages, registry, messagesAtom } from "../i18n/runtime.ts";
 import type { AssetSample } from "@rofoundry/contracts";
-import { LoaderCircle, Pause, Play, Repeat, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { LoaderCircle, Pause, Play, Repeat, RotateCcw, Volume2, VolumeX } from "../icons.tsx";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { formats, kindIcons } from "./catalogModel.ts";
 import type { AssetsApi } from "./useAssets.ts";

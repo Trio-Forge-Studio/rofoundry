@@ -39,19 +39,26 @@ function readable(background: string, preferred: string, others: readonly string
   return endpoint;
 }
 
-export function paletteColors(palette: Palette, contrast: number, opacity: number) {
-  const { canvas, sidebar, panel, selection, bubble, text, accent, tones } = palette;
+export function paletteColors(
+  palette: Palette,
+  contrast: number,
+  opacity: number,
+  accent = palette.accent,
+) {
+  const { canvas, sidebar, panel, bubble, text, tones } = palette;
+  const selection = accent === palette.accent ? palette.selection : mix(panel, accent, 0.22);
   const scale = contrast / 100;
   const light = luminance(canvas) > 0.18;
   const localInk = (color: string) =>
     readable(color, tones ? text : luminance(color) > 0.18 ? "#131313" : "#fafafa");
   const sidebarInk = tones ? readable(sidebar, tones.sidebarText) : localInk(sidebar);
   const panelInk = localInk(panel);
-  const raised = tones ? panel : mix(panel, panelInk, light ? 0.06 : 0.08);
+  const raised = tones?.raised ?? (tones ? panel : mix(panel, panelInk, light ? 0.06 : 0.08));
   const chrome =
-    light && luminance(sidebar) < 0.18
+    tones?.chrome ??
+    (light && luminance(sidebar) < 0.18
       ? mix(canvas, sidebar, 0.08)
-      : mix(canvas, sidebar, light ? 0.88 : 0.63);
+      : mix(canvas, sidebar, light ? 0.88 : 0.63));
   const alpha = Math.round((255 * opacity) / 100);
   const glassAlpha = alpha.toString(16).padStart(2, "0");
   const glassBase = mix(canvas, panel, alpha / 255);
@@ -78,7 +85,7 @@ export function paletteColors(palette: Palette, contrast: number, opacity: numbe
       ? adjust(canvas, tones.border, ink)
       : mix(canvas, ink, (light ? 0.13 : 0.17) * scale),
     edge: tones
-      ? adjust(canvas, tones.input, ink)
+      ? adjust(canvas, tones.edge ?? tones.input, ink)
       : mix(canvas, ink, (light ? 0.21 : 0.26) * scale),
     input: tones?.input ?? canvas,
     ink,

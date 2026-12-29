@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import type { Project, ResourcePreset } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Gauge, Leaf, LoaderCircle, SlidersHorizontal, Zap } from "lucide-react";
+import { Gauge, Leaf, LoaderCircle, SlidersHorizontal, Zap } from "./icons.tsx";
 import type { ReactNode } from "react";
 import { Anvil } from "./Anvil.tsx";
 import { resourcePresetAtom, resourcesAtom, setResourcePresetAtom } from "./atoms.ts";

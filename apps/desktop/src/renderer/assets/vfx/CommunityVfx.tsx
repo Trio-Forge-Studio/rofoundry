@@ -1,3 +1,4 @@
+import { useStudioLight } from "../StudioAxes.tsx";
 import { decodeVfx, type Vfx } from "@rofoundry/contracts";
 import { useEffect, useState } from "react";
 import { useMessages } from "../../i18n/runtime.ts";
@@ -17,7 +18,7 @@ export default function CommunityVfx({
 }) {
   const { assets: t } = useMessages();
   const [effect, setEffect] = useState<Vfx>();
-  const [light, setLight] = useState(false);
+  const [light, setLight] = useStudioLight();
   const [error, setError] = useState("");
   useEffect(() => {
     const controller = new AbortController();

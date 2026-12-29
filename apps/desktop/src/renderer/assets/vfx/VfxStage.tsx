@@ -1,5 +1,6 @@
+import { StudioAxes } from "../StudioAxes.tsx";
 import type { Vfx } from "@rofoundry/contracts";
-import { AlertTriangle, Moon, Pause, Play, RotateCcw, Scan, Sun } from "lucide-react";
+import { AlertTriangle, Moon, Pause, Play, RotateCcw, Scan, Sun } from "../../icons.tsx";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMessages } from "../../i18n/runtime.ts";
 import { Select } from "../../ui/select.tsx";
@@ -169,6 +170,7 @@ export function VfxStage({
             else mounted.current?.scene.reset();
           }}
         />
+        {!failed && <StudioAxes />}
         {!failed && !stale && (
           <p className="vfx-stale vfx-limit" role="status">
             {t.assets.vfx.limited}

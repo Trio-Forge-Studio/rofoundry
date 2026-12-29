@@ -105,24 +105,6 @@
         inset 0 -3px 7px #0001,
         0 1px 3px #0002;
     }
-    [data-palette="default"][data-mode="light"] {
-      background: radial-gradient(circle at 34% 25%, white, #f2f2f2 53%, #c9c9c9);
-    }
-    [data-palette="default"][data-mode="dark"] {
-      background: radial-gradient(circle at 30% 82%, var(--color-brand), #592f1a 46%, black 92%);
-    }
-    [data-palette="indigo"][data-mode="light"] {
-      background: radial-gradient(circle at 34% 25%, white, #dfdffd 53%, #a9a1f4);
-    }
-    [data-palette="indigo"][data-mode="dark"] {
-      background: radial-gradient(circle at 34% 25%, #7f74ea, #38346e 53%, #141426);
-    }
-    [data-palette="paper"][data-mode="light"] {
-      background: radial-gradient(circle at 34% 25%, #fffbef, #f2d5b6 53%, #c27f6c);
-    }
-    [data-palette="paper"][data-mode="dark"] {
-      background: radial-gradient(circle at 34% 25%, #a76468, #5a3544 53%, #22161f);
-    }
   }
   [data-selected="false"] .theme-swatches button[aria-pressed="true"] {
     @apply outline-2 outline-ember;

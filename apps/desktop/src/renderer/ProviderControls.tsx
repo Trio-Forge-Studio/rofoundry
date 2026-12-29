@@ -2,19 +2,20 @@ import { useMessages } from "./i18n/runtime.ts";
 import { Switch } from "@base-ui/react/switch";
 import { Dialog } from "@base-ui/react/dialog";
 import type { Provider } from "@rofoundry/contracts";
-import { X } from "lucide-react";
+import { X } from "./icons.tsx";
 import codex from "./assets/codex.png";
 import claude from "./assets/claude.svg";
 
 export function ProviderMark({ id, size = 20 }: { id: Provider; size?: number }) {
-  if (id === "claude") {
-    return <img width={size} height={size} className="shrink-0" alt="" src={claude} />;
-  }
   return (
     <span
       aria-hidden="true"
       className="inline-block shrink-0 bg-current"
-      style={{ width: size, height: size, mask: `url("${codex}") center / contain no-repeat` }}
+      style={{
+        width: size,
+        height: size,
+        mask: `url("${id === "claude" ? claude : codex}") center / contain no-repeat`,
+      }}
     />
   );
 }

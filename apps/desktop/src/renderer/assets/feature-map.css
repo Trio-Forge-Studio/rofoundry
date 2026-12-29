@@ -352,3 +352,134 @@
 .map-plane[data-compact] .map-node:hover {
   z-index: 3;
 }
+
+.app-shell .feature-map {
+  margin: 0 var(--gap) var(--gap);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(circle, var(--color-line) 1px, transparent 1.4px) 0 0/19px 19px,
+    var(--color-panel);
+  border: 1px solid var(--color-line);
+  box-shadow: var(--lift);
+  & .map-surface {
+    border-radius: 11px;
+    box-shadow: var(--lift);
+  }
+  & :is(.map-search, .map-checkout, .map-zoom, .map-connections) {
+    background: var(--color-raised);
+    color: var(--color-raised-ink);
+  }
+  & .map-checkout {
+    top: 12px;
+    right: 12px;
+  }
+  & .map-search {
+    top: 12px;
+    left: 12px;
+  }
+  & .map-summary {
+    bottom: 12px;
+    left: 12px;
+  }
+  & .map-zoom {
+    bottom: 12px;
+    right: 12px;
+  }
+  & .map-plane:not([data-compact]) .map-node::before,
+  & .map-plane[data-compact] .map-node:is(.group, .game)::before {
+    display: none;
+  }
+  & .map-plane:not([data-compact]) .map-label,
+  & .map-plane[data-compact] .map-node:is(.group, .game) .map-label {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  & .map-node:is(:hover, :focus-visible) .map-label {
+    outline: 2px solid color-mix(in srgb, var(--node) 64%, transparent);
+  }
+  & .map-label > svg {
+    display: block;
+    box-sizing: content-box;
+    margin: 0 auto 5px;
+    padding: 5px;
+    background: color-mix(in srgb, var(--node) 22%, var(--color-raised));
+    color: var(--node);
+    border-radius: 9px;
+  }
+  & .map-label {
+    min-width: 90px;
+    padding: 8px 13px;
+    border-radius: 9px;
+    background: var(--color-raised);
+    color: var(--color-raised-ink);
+    box-shadow: var(--lift);
+    -webkit-text-stroke: 0;
+    font-weight: 660;
+  }
+  & .map-node[aria-pressed="true"] .map-label {
+    outline: 2px solid var(--node);
+  }
+  & .map-node.game .map-label {
+    padding: 8px 14px;
+    background: var(--color-selection);
+    color: var(--color-selection-ink);
+  }
+  & .map-detail {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    inset: 0 0 0 auto;
+    max-height: none;
+    width: 286px;
+    border-radius: var(--radius);
+    box-shadow: -6px 0 0 var(--color-canvas);
+  }
+  & .map-detail h3 {
+    font-size: 14px;
+    font-weight: 720;
+    color: var(--color-panel-ink);
+  }
+  & .map-detail h2 {
+    font-weight: 770;
+  }
+  & .map-detail div:not(.map-actions) button {
+    background: var(--color-raised);
+    color: var(--color-raised-ink);
+    margin: 5px 0;
+    width: 100%;
+    padding: 10px;
+  }
+  & .map-detail div:not(.map-actions) button:hover {
+    background: var(--color-selection);
+    color: var(--color-selection-ink);
+  }
+  & .map-detail .map-actions {
+    order: 1;
+    margin-top: auto;
+    flex: none;
+    border: 0;
+    gap: 12px;
+  }
+  & .map-detail .map-actions button {
+    margin: 0;
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    padding: 8px;
+  }
+  & .map-detail .map-actions button svg {
+    margin: 0;
+    color: inherit;
+  }
+  &:has(.map-detail) :is(.map-checkout, .map-zoom) {
+    right: 302px;
+  }
+}
+@media (max-width: 955px) {
+  .app-shell .feature-map:has(.map-detail) .map-checkout {
+    top: 59px;
+    left: 12px;
+    right: auto;
+  }
+}

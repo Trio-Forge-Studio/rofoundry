@@ -3,7 +3,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ExchangeRates } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeftRight, Check, Copy, Equal } from "lucide-react";
+import { ArrowLeftRight, Check, Copy, Equal } from "./icons.tsx";
 import { type Ref, useMemo, useState } from "react";
 
 import { exchangeRatesAtom } from "./atoms.ts";

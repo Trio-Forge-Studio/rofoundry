@@ -2,7 +2,7 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ThreadId } from "@rofoundry/contracts";
 import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowUp, Check, Image, Paperclip, Pencil, X } from "lucide-react";
+import { ArrowUp, Check, Image, Paperclip, Pencil, X } from "./icons.tsx";
 import { useContext, useRef, useState } from "react";
 
 import {

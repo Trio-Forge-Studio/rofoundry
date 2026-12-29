@@ -1,7 +1,7 @@
 import { useMessages } from "./i18n/runtime.ts";
 import type { Provider } from "@rofoundry/contracts";
 import { CustomModelForm } from "./CustomModelForm.tsx";
-import { ArrowDown, ArrowUp, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Star, Trash2 } from "./icons.tsx";
 import { useState } from "react";
 import {
   allModels,

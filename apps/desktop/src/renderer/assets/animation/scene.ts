@@ -1,3 +1,4 @@
+import { axisIndicator } from "../axisIndicator.ts";
 import {
   ACESFilmicToneMapping,
   Box3,
@@ -29,77 +30,17 @@ import { createRigGeometry, partBounds, type PartVolume } from "./rigGeometry.ts
 import { createSampler, skeleton } from "@rofoundry/contracts/motion";
 
 const darkStage = {
-  horizon: 0x141c29,
-  floor: 0x2d3b50,
-  grid: 0x7d99bd,
   shadow: 0x0b121e,
   marker: 0x8febee,
   markerCore: 0x1b2b3c,
-  selected: 0xffc362,
+  selected: 0xe9a1ff,
 };
 const lightStage = {
-  horizon: 0xd5dfe9,
-  floor: 0xeff4f7,
-  grid: 0x6b87a4,
   shadow: 0x334762,
   marker: 0x03677a,
   markerCore: 0xf1f8fc,
-  selected: 0xa54200,
+  selected: 0x6736ce,
 };
-
-function createFloor(background: Color) {
-  const uniforms = {
-    horizon: { value: background },
-    floor: { value: new Color() },
-    grid: { value: new Color() },
-  };
-  const surface = new Mesh(
-    new PlaneGeometry(400, 400),
-    new ShaderMaterial({
-      uniforms,
-      toneMapped: false,
-      vertexShader: `
-        varying vec2 level;
-        void main() {
-          level = position.xy;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        varying vec2 level;
-        uniform vec3 horizon;
-        uniform vec3 floor;
-        uniform vec3 grid;
-
-        float ruled(vec2 level, float spacing) {
-          vec2 offset = abs(fract(level / spacing + 0.5) - 0.5) * spacing;
-          vec2 width = max(fwidth(level), vec2(0.0001));
-          vec2 lines = 1.0 - smoothstep(width * 0.15, width * 1.2, offset);
-          lines *= 1.0 - smoothstep(spacing * 0.2, spacing * 0.6, width);
-          return max(lines.x, lines.y);
-        }
-
-        void main() {
-          float radius = length(level);
-          float stage = 1.0 - smoothstep(0.0, 25.0, radius);
-          float gridFade = 1.0 - smoothstep(5.5, 16.0, radius);
-          float ring = 1.0 - smoothstep(0.0, max(0.035, fwidth(radius)), abs(radius - 3.25));
-          float centerLine = min(abs(level.x), abs(level.y));
-          float tick = 1.0 - smoothstep(0.015, 0.048, centerLine);
-          tick *= smoothstep(3.13, 3.2, radius) * (1.0 - smoothstep(3.53, 3.65, radius));
-          vec3 color = mix(horizon, floor, stage);
-          float guide = (ruled(level, 1.0) * 0.24 + ruled(level, 0.25) * 0.045) * gridFade;
-          color = mix(color, grid, clamp(guide + ring * 0.44 + tick * 0.5, 0.0, 0.8));
-          gl_FragColor = vec4(color, 1.0);
-          #include <colorspace_fragment>
-        }
-      `,
-    }),
-  );
-  surface.rotation.x = -Math.PI / 2;
-  surface.position.y = -0.015;
-  return { surface, uniforms };
-}
 
 function contactShadow(geometry: PlaneGeometry, color: Color) {
   const strength = { value: 0 };
@@ -134,7 +75,8 @@ function contactShadow(geometry: PlaneGeometry, color: Color) {
 }
 
 export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackClip) {
-  const gpu = new WebGLRenderer({ canvas, antialias: true });
+  const axes = axisIndicator(canvas);
+  const gpu = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   gpu.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   gpu.toneMapping = ACESFilmicToneMapping;
   gpu.toneMappingExposure = 1.08;
@@ -147,16 +89,13 @@ export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackC
   orbit.listenToKeyEvents(canvas);
 
   const scene = new Scene();
-  const background = new Color();
-  scene.background = background;
-  const { surface, uniforms: floor } = createFloor(background);
   const key = new DirectionalLight(0xffeed9, 2.6);
   key.position.set(-3.8, 7, -5.3);
   const fill = new DirectionalLight(0xd0e6ff, 1.25);
   fill.position.set(5, 3, -0.6);
   const rim = new DirectionalLight(0xb7d8ff, 2.5);
   rim.position.set(1, 5, 5);
-  scene.add(surface, key, fill, rim, new HemisphereLight(0xe4eeff, 0x8397bc, 1.8));
+  scene.add(key, fill, rim, new HemisphereLight(0xe4eeff, 0x8397bc, 1.8));
 
   const shadows = new Group();
   const shadowGeometry = new PlaneGeometry(2, 2);
@@ -208,16 +147,9 @@ export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackC
   function createRig(clip: PlaybackClip) {
     const model = clip.rig === "Custom" ? createRigGeometry(clip.model) : createAvatar(clip.rig);
     const { bindBounds } = model;
-    const center = bindBounds?.getCenter(new Vector3()) ?? new Vector3();
     const size = bindBounds?.getSize(new Vector3());
     const scale = size ? Math.max(size.x, size.y, size.z) / 5 : 1;
     const ground = Math.min(0, bindBounds?.min.y ?? 0);
-    surface.position.set(center.x, ground - 0.015 * scale, center.z);
-    surface.scale.setScalar(scale);
-    // Keep an animated rig visible if it dips beneath its bind-pose floor.
-    surface.material.depthWrite = clip.rig !== "Custom";
-    surface.renderOrder = clip.rig === "Custom" ? -1 : 0;
-
     const markers = new Group();
     const parts = model.joints.map((part) => {
       const marker = new Group();
@@ -285,7 +217,7 @@ export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackC
 
   function render() {
     if (!hasSize) return;
-    surface.visible = shadows.visible = camera.position.y >= rig.ground;
+    shadows.visible = camera.position.y >= rig.ground;
     const worldPerPixel =
       (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, canvas.clientHeight);
     camera.getWorldDirection(forward);
@@ -296,6 +228,7 @@ export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackC
       marker.quaternion.copy(camera.quaternion);
     }
     gpu.render(scene, camera);
+    axes?.(camera);
   }
 
   function pose() {
@@ -368,9 +301,6 @@ export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackC
 
   function setLight(light: boolean) {
     const colors = light ? lightStage : darkStage;
-    background.setHex(colors.horizon);
-    floor.floor.value.setHex(colors.floor);
-    floor.grid.value.setHex(colors.grid);
     shadowColor.setHex(colors.shadow);
     markerMaterial.color.setHex(colors.marker);
     discMaterial.color.setHex(colors.markerCore);
@@ -470,7 +400,6 @@ export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackC
       orbit.dispose();
       rig.dispose();
       for (const geometry of [
-        surface.geometry,
         shadowGeometry,
         markerRing,
         markerDot,
@@ -480,7 +409,6 @@ export function mountAnimation(canvas: HTMLCanvasElement, initialClip: PlaybackC
         geometry.dispose();
       }
       for (const material of [
-        surface.material,
         markerMaterial,
         discMaterial,
         selectedMaterial,

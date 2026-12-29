@@ -7,7 +7,7 @@ import {
   type Provider,
   type TurnOptions,
 } from "@rofoundry/contracts";
-import { ChevronUp, Zap, Lock, Pencil, ShieldCheck, ShieldOff } from "lucide-react";
+import { ChevronUp, Zap, Lock, Pencil, ShieldCheck, ShieldOff } from "./icons.tsx";
 import { useRef, useState, type RefObject } from "react";
 import { EffortMeter, EffortSlider, type Effort } from "./Effort.tsx";
 import { ModelPopover, type ModelCatalogs } from "./ModelPopover.tsx";
