@@ -1,3 +1,4 @@
+import { useStudioLight, StudioAxes } from "../StudioAxes.tsx";
 import type { RigJoint } from "@rofoundry/contracts";
 import {
   AlertTriangle,
@@ -17,7 +18,7 @@ import {
   SkipForward,
   Spline,
   Sun,
-} from "lucide-react";
+} from "../../icons.tsx";
 import {
   memo,
   useCallback,
@@ -199,7 +200,7 @@ export function AnimationPlayer({
   const [speed, setSpeed] = useState<Speed>("1");
   const [selection, setSelection] = useState<string | null>(null);
   const [joints, setJoints] = useState(false);
-  const [light, setLight] = useState(false);
+  const [light, setLight] = useStudioLight();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const selectedJoint = custom?.model.joints.find(({ name }) => name === selection);
@@ -430,6 +431,7 @@ export function AnimationPlayer({
                 event.preventDefault();
               }}
             />
+            {!failed && <StudioAxes />}
             {failed ? (
               <div className="animation-viewport-error">
                 <AlertTriangle size={24} aria-hidden />

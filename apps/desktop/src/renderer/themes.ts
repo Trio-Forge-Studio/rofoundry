@@ -16,6 +16,9 @@ export const Palette = Schema.Struct({
   danger: hex,
   tones: Schema.optionalKey(
     Schema.Struct({
+      chrome: Schema.optionalKey(hex),
+      raised: Schema.optionalKey(hex),
+      edge: Schema.optionalKey(hex),
       muted: hex,
       border: hex,
       input: hex,
@@ -38,10 +41,136 @@ export const Theme = Schema.Struct({
 });
 export type Theme = typeof Theme.Type;
 
+const lilac: Palette = {
+  canvas: "#ede8f8",
+  sidebar: "#f9f7ff",
+  panel: "#f9f7ff",
+  selection: "#e5dcff",
+  bubble: "#e8e2fa",
+  text: "#271e3e",
+  accent: "#7651d3",
+  code: "#5544ac",
+  success: "#087859",
+  danger: "#ba264e",
+  tones: {
+    chrome: "#e5dff2",
+    raised: "#ffffff",
+    edge: "#d0c6e6",
+    muted: "#746b87",
+    border: "#ded7eb",
+    input: "#ffffff",
+    sidebarText: "#271e3e",
+    sidebarMuted: "#746b87",
+    sidebarControl: "#ffffff",
+    sidebarHover: "#eee9fb",
+    sidebarBorder: "#ded7eb",
+    warning: "#915416",
+  },
+};
+const midnight: Palette = {
+  canvas: "#11111d",
+  sidebar: "#202031",
+  panel: "#202031",
+  selection: "#443769",
+  bubble: "#343252",
+  text: "#f1effe",
+  accent: "#bc9aff",
+  code: "#c4b4ff",
+  success: "#6ed8ab",
+  danger: "#ff91a2",
+  tones: {
+    chrome: "#191926",
+    raised: "#29293e",
+    edge: "#48465f",
+    muted: "#b1afc9",
+    border: "#39384e",
+    input: "#191928",
+    sidebarText: "#f1effe",
+    sidebarMuted: "#b1afc9",
+    sidebarControl: "#191928",
+    sidebarHover: "#29293e",
+    sidebarBorder: "#39384e",
+    warning: "#f9ca75",
+  },
+};
 export const builtins = [
+  { id: "default", name: "Lilas / Minuit", light: lilac, dark: midnight },
   {
-    id: "default",
-    name: "Default",
+    id: "prune",
+    name: "Prune",
+    light: {
+      ...lilac,
+      canvas: "#f6eafa",
+      sidebar: "#fef7ff",
+      panel: "#fef7ff",
+      bubble: "#f2dff4",
+      selection: "#f2d0ff",
+      accent: "#8a41b3",
+      tones: { ...lilac.tones!, chrome: "#f1def6", border: "#e6cfe9" },
+    },
+    dark: {
+      ...midnight,
+      canvas: "#1a1122",
+      sidebar: "#302039",
+      panel: "#302039",
+      bubble: "#52305a",
+      selection: "#5b3772",
+      text: "#fff2ff",
+      accent: "#d2a4ff",
+      tones: {
+        ...midnight.tones!,
+        chrome: "#21172d",
+        raised: "#412c4d",
+        edge: "#61466e",
+        muted: "#d0b4d7",
+        border: "#4e385a",
+        input: "#251a2d",
+        sidebarControl: "#251a2d",
+        sidebarHover: "#412c4d",
+        sidebarBorder: "#4e385a",
+      },
+    },
+  },
+  {
+    id: "graphite",
+    name: "Graphite",
+    light: {
+      ...lilac,
+      canvas: "#eaeaec",
+      sidebar: "#fafafa",
+      panel: "#fafafa",
+      bubble: "#e8e7ed",
+      selection: "#ddd9e8",
+      text: "#28272d",
+      accent: "#65558c",
+      tones: { ...lilac.tones!, chrome: "#e1e1e5", border: "#d7d6de", edge: "#c8c7d0" },
+    },
+    dark: {
+      ...midnight,
+      canvas: "#0e0f11",
+      sidebar: "#202124",
+      panel: "#202124",
+      bubble: "#36333e",
+      selection: "#423957",
+      text: "#f6f5f8",
+      accent: "#c5acf7",
+      tones: {
+        ...midnight.tones!,
+        chrome: "#191a1d",
+        raised: "#2c2d31",
+        edge: "#4a4b50",
+        muted: "#b6b5bc",
+        border: "#393a3f",
+        input: "#18191c",
+        sidebarControl: "#18191c",
+        sidebarHover: "#2c2d31",
+        sidebarBorder: "#393a3f",
+      },
+    },
+  },
+  {
+    id: "classic",
+    name: "Classic",
     light: {
       canvas: "#FFFFFF",
       sidebar: "#F5F5F5",
@@ -142,9 +271,36 @@ export const widths = { Focused: "36rem", Comfortable: "46rem", Wide: "72rem", F
 export const rowHeights = { Compact: 28, Standard: 32, Spacious: 40 };
 export const chatWidths = ["Focused", "Comfortable", "Wide", "Full"] as const;
 export const rowSizes = ["Compact", "Standard", "Spacious"] as const;
-export const fonts = ["Inter", "System", "Segoe UI", "Arial", "Georgia"] as const;
+export const fonts = [
+  "Plus Jakarta Sans",
+  "Inter",
+  "System",
+  "Segoe UI",
+  "Arial",
+  "Georgia",
+] as const;
 export const monoFonts = ["Cascadia Mono", "Consolas", "Courier New", "Lucida Console"] as const;
+export const iconFamilies = ["Duo", "Solar", "MingCute", "Phosphor"] as const;
+export const stages = ["studio", "neutral", "customColor"] as const;
+export const accents = ["themeAccent", "lilac", "sky", "mint", "pink", "gold"] as const;
+export const focusColors = {
+  lilac: ["#7651d3", "#bc9aff"],
+  sky: ["#1a69b0", "#80caff"],
+  mint: ["#06785f", "#6ae0b9"],
+  pink: ["#b62862", "#ff91b9"],
+  gold: ["#895500", "#f7c560"],
+};
 const Appearance = Schema.Struct({
+  icons: Schema.Literals(iconFamilies).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("Duo" as const)),
+  ),
+  focus: Schema.Literals(accents).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("themeAccent" as const)),
+  ),
+  stage: Schema.Literals(stages).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("studio" as const)),
+  ),
+  stageColor: hex.pipe(Schema.withDecodingDefaultKey(Effect.succeed("#34405e"))),
   scheme: Schema.Literals(["system", ...modes]),
   light: Schema.String,
   dark: Schema.String,
@@ -166,13 +322,17 @@ export const layoutDefaults = {
   contrast: 100,
   opacity: 40,
   width: "Comfortable",
-  rows: "Standard",
+  rows: "Compact",
+  icons: "Duo",
+  focus: "themeAccent",
+  stage: "studio",
+  stageColor: "#34405e",
   branch: true,
   stats: false,
 } as const;
 export const typeDefaults = {
   font: fonts[0],
-  fontSize: 16,
+  fontSize: 15,
   mono: monoFonts[0],
   monoSize: 13,
   wrap: true,

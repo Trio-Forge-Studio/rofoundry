@@ -6,7 +6,7 @@ import {
   type KeySource,
   type ProjectId,
 } from "@rofoundry/contracts/ipc";
-import { ArrowUpRight, Check, KeyRound, LoaderCircle } from "lucide-react";
+import { ArrowUpRight, Check, KeyRound, LoaderCircle } from "./icons.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const providers = { openai: "OpenAI", google: "Google Gemini", elevenlabs: "ElevenLabs" };

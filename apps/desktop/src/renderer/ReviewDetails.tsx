@@ -2,7 +2,7 @@ import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { useAtomValue } from "@effect/atom-react";
 import type { BranchReview, Review, ReviewEvidence, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Download, Film, Image, Users } from "lucide-react";
+import { Download, Film, Image, Users } from "./icons.tsx";
 import { useMemo, useState } from "react";
 import { reviewCaptureAtom, reviewFilmAtom } from "./atoms.ts";
 import { Diff } from "./Diff.tsx";

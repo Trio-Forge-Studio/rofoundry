@@ -2,7 +2,7 @@ import { useMessages } from "./i18n/runtime.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProjectEmoji, type ProjectIcon } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
-import { Search, X } from "lucide-react";
+import { Search, X } from "./icons.tsx";
 import { useRef, useState } from "react";
 
 import LucideMark, { searchIcons } from "./LucideMark.tsx";

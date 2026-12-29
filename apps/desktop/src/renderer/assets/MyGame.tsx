@@ -1,9 +1,24 @@
+import "./dashboard.css";
+import { useRef } from "react";
 import { useMessages } from "../i18n/runtime.ts";
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { useAtomRefresh, useAtomValue, useAtomSet } from "@effect/atom-react";
 import type { Project, ReviewEvidence, Thread } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Boxes, ChartNoAxesCombined, CircleCheck, Rocket } from "lucide-react";
+import { catalogView } from "./catalogView.ts";
+import { kindIcons, emptyFilters } from "./catalogModel.ts";
+import { threadPreferences } from "../threadPreferences.ts";
+import type { ProjectView } from "../projectViews.tsx";
+import {
+  Boxes,
+  ChartNoAxesCombined,
+  CircleCheck,
+  Rocket,
+  Plus,
+  Waypoints,
+  MessagesSquare,
+  ArrowUpRight,
+} from "../icons.tsx";
 import type { ReactNode } from "react";
 import { reviewAtom } from "../atoms.ts";
 import { ProjectMark } from "../ProjectMark.tsx";
@@ -90,23 +105,143 @@ function ReviewStatus({ thread }: { thread: Thread }) {
   );
 }
 
-export function MyGame({ project }: { project: Project }) {
+export function MyGame({
+  project,
+  onSelect,
+  onView,
+  onCreate,
+  composer,
+}: {
+  project: Project;
+  onSelect: (thread: Thread) => void;
+  onView: (view: ProjectView) => void;
+  onCreate: () => void;
+  composer: ReactNode;
+}) {
   const t = useMessages();
   const { list, threads, thread } = useProjectCheckout(project.id);
   const reviewThread = thread ?? threads[0];
   const { assets, loading, error } = useAssets(project.id);
 
+  const status = useRef<HTMLDListElement>(null);
+  const setCatalog = useAtomSet(catalogView(project.id));
+  const options = useAtomValue(threadPreferences(project.id));
+  const recent = threads.filter((item) => !options?.[item.id]?.archived).slice(0, 6);
+  function library(id?: string) {
+    setCatalog((state) => ({
+      ...state,
+      filters: emptyFilters,
+      notice: "",
+      start: null,
+      selection: id ? { id, version: null } : null,
+    }));
+    onView("assets");
+  }
+  function createAsset() {
+    setCatalog((state) => ({
+      ...state,
+      nonce: state.nonce + 1,
+      start: { nonce: state.nonce + 1, kind: "thumbnail" },
+      selection: null,
+      notice: "",
+      filters: emptyFilters,
+    }));
+    onView("assets");
+  }
   return (
-    <section
-      aria-label={t.projects.views.game.label}
-      className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6"
-    >
-      <div className="mx-auto max-w-3xl overflow-hidden rounded-lg border border-line bg-panel text-panel-ink">
-        <div className="flex items-center gap-3 bg-raised px-4 py-5 text-raised-ink">
+    <section aria-label={t.projects.views.game.label} className="dashboard">
+      <div className="dashboard-content">
+        <h1>
           <ProjectMark project={project} size={24} active />
-          <h1 className="min-w-0 text-xl font-semibold wrap-anywhere">{project.name}</h1>
+          {project.name}
+        </h1>
+        <div className="game-actions">
+          <button onClick={onCreate}>
+            <span />
+            <strong>
+              <Plus size={16} />
+              {t.projects.newThread}
+            </strong>
+          </button>
+          <button onClick={createAsset}>
+            <span />
+            <strong>
+              <Plus size={16} />
+              {t.projects.createAsset}
+            </strong>
+          </button>
+          <button onClick={() => onView("map")}>
+            <span />
+            <strong>
+              <Waypoints size={16} />
+              {t.projects.gameMap}
+            </strong>
+          </button>
+          <button onClick={() => status.current?.focus()}>
+            <span />
+            <strong>
+              <CircleCheck size={16} />
+              {t.projects.verification}
+            </strong>
+          </button>
         </div>
-        <dl>
+        {!!assets.length && (
+          <>
+            <h2>
+              {t.projects.recentAssets}
+              <button className="toolbar" onClick={() => library()}>
+                {t.projects.catalog}
+                <ArrowUpRight size={14} />
+              </button>
+            </h2>
+            <div className="game-assets">
+              {assets.slice(0, 6).map((asset) => {
+                const revision = asset.revisions[0];
+                const Icon = kindIcons[asset.kind];
+                return (
+                  <button key={asset.id} onClick={() => library(asset.id)}>
+                    <span>
+                      {revision.preview.startsWith("data:image/png;base64,") ? (
+                        <img alt="" src={revision.preview} />
+                      ) : (
+                        <Icon size={28} />
+                      )}
+                    </span>
+                    <strong className="block truncate">{asset.name}</strong>
+                    <small>{t.assets.kinds[asset.kind]}</small>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <h2>
+          {t.projects.recentThreads}
+          <button className="toolbar" onClick={() => onView("agents")}>
+            {t.threads.discussions}
+            <ArrowUpRight size={14} />
+          </button>
+        </h2>
+        <div className="game-threads">
+          {recent.map((item) => (
+            <button key={item.id} onClick={() => onSelect(item)}>
+              <MessagesSquare size={19} />
+              <span className="min-w-0 flex-1">
+                <strong className="block truncate">{item.title}</strong>
+                <small className="block truncate">{item.branch}</small>
+              </span>
+              <ArrowUpRight size={16} />
+            </button>
+          ))}
+          {!recent.length && (
+            <button onClick={onCreate}>
+              <Plus size={18} />
+              {t.projects.newThread}
+            </button>
+          )}
+        </div>
+        <h2>{t.projects.projectStatus}</h2>
+        <dl ref={status} tabIndex={-1}>
           {reviewThread ? (
             <ReviewStatus thread={reviewThread} />
           ) : (
@@ -142,6 +277,7 @@ export function MyGame({ project }: { project: Project }) {
           </StatusRow>
         </dl>
       </div>
+      <aside className="dashboard-composer">{composer}</aside>
     </section>
   );
 }

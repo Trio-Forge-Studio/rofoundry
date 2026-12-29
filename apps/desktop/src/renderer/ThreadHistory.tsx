@@ -1,6 +1,6 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
-import { threadPreferences, historyMode } from "./threadPreferences.ts";
+import { threadPreferences, historyMode, historyCollapsed } from "./threadPreferences.ts";
 import { searchThreadsAtom } from "./atoms.ts";
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Project, StudioSession, Thread } from "@rofoundry/contracts";
@@ -10,7 +10,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
   Ellipsis,
-  BookOpen,
+  Columns2,
+  LayoutGrid,
+  PanelsTopLeft,
+  Rows2,
+  Plus,
+  PanelLeft,
   ChevronDown,
   CirclePause,
   Clock,
@@ -21,14 +26,18 @@ import {
   Search,
   TriangleAlert,
   X,
-} from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+} from "./icons.tsx";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { studioAtom, threadActivityAtom } from "./atoms.ts";
-import { ProjectMemory } from "./ProjectTools.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { threadAge, threadDays } from "./threadRows.ts";
 import "./thread-history.css";
+
+function subscribeWidth(notify: () => void) {
+  window.addEventListener("resize", notify);
+  return () => window.removeEventListener("resize", notify);
+}
 
 type ThreadListProps = {
   readonly threads: readonly Thread[];
@@ -41,9 +50,19 @@ type ThreadListProps = {
 
 export function ThreadHistory({
   project,
+  visible,
+  minimumWidth,
+  create,
+  split,
+  arrange,
   ...list
 }: ThreadListProps & {
   readonly project: Project;
+  visible: readonly string[];
+  minimumWidth: number;
+  create: () => void;
+  split: (axis: "x" | "y") => void;
+  arrange: (kind: "grid" | "columns") => void;
 }) {
   const messages = useMessages();
   const t = messages.threads;
@@ -51,56 +70,144 @@ export function ThreadHistory({
   const waiting = useAtomValue(threadActivityAtom, (state) =>
     AsyncResult.isSuccess(state) ? state.value.projects[project.id]?.waiting : undefined,
   );
+  const [collapsed = false, setCollapsed] = useAtom(historyCollapsed(project.id));
+  const history = useRef<HTMLElement>(null);
+  const wide = useSyncExternalStore(
+    subscribeWidth,
+    () => {
+      const width = window.innerWidth;
+      const historyWidth = Math.min(258, Math.max(212, width * 0.16));
+      return width >= 1000 && width - 78 - historyWidth - 3 * 9 >= minimumWidth;
+    },
+    () => false,
+  );
+  const expanded = wide && (!collapsed || open === "history");
+  useEffect(() => {
+    if (open !== "history" || !expanded || !history.current) return;
+    setCollapsed(false);
+    history.current.querySelector("input")?.focus();
+    setOpen(null);
+  }, [open, setOpen, setCollapsed, expanded]);
   const approval = waiting ? t.waitingCount(waiting) : undefined;
   return (
     <>
-      <Popover.Root
-        open={open === "history"}
-        onOpenChange={(next) => setOpen(next ? "history" : null)}
-      >
-        <Popover.Trigger
-          className="toolbar"
-          title={approval ? `${t.history} · ${approval}` : t.history}
-          aria-label={t.history}
-          aria-description={approval}
-        >
-          <History size={16} />
-          {!!list.hiddenCount && <span className="text-xs">{list.hiddenCount}</span>}
-          {waiting ? (
-            <span className="flex items-center gap-1 text-warning">
-              <CirclePause size={14} />
-              {waiting.toLocaleString(messages.tag)}
-            </span>
-          ) : (
-            <ChevronDown size={13} />
-          )}
-        </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Positioner className="z-50" align="end" sideOffset={6}>
-            <Popover.Popup className="thread-history" aria-label={t.history}>
-              <nav aria-label={t.discussions}>
-                <ThreadList project={project} {...list} close={() => setOpen(null)} />
-                <div className="mx-2 mt-1.5 shrink-0 border-t border-sidebar-line py-1.5">
-                  <button
-                    className="row py-1.5 text-sidebar-muted hover:bg-selection hover:text-selection-ink"
-                    onClick={() => setOpen("memory")}
-                  >
-                    <BookOpen size={15} />
-                    {t.memory}
-                  </button>
-                </div>
-              </nav>
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
-      {open === "memory" && (
-        <ProjectMemory
-          projectId={project.id}
-          threads={list.threads}
-          dismiss={() => setOpen(null)}
-        />
+      {expanded && (
+        <aside ref={history} className="thread-history pinned-history">
+          <nav aria-label={t.discussions}>
+            <div className="history-title">
+              <h2>{t.discussions}</h2>
+              <button
+                className="primary"
+                aria-label={messages.projects.newThread}
+                title={messages.projects.newThread}
+                onClick={create}
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+            <ThreadList project={project} {...list} visible={visible} close={() => setOpen(null)} />
+          </nav>
+        </aside>
       )}
+      <div className="discussion-tools">
+        {wide ? (
+          <button
+            className="icon history-toggle"
+            aria-label={t.history}
+            title={t.history}
+            aria-expanded={expanded}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <PanelLeft size={17} />
+          </button>
+        ) : (
+          <Popover.Root
+            open={open === "history" && !wide}
+            onOpenChange={(next) => setOpen(next ? "history" : null)}
+          >
+            <Popover.Trigger
+              className="toolbar history-popup"
+              title={approval ? `${t.history} · ${approval}` : t.history}
+              aria-label={t.history}
+              aria-description={approval}
+            >
+              <History size={16} />
+              {!!list.hiddenCount && <span className="text-xs">{list.hiddenCount}</span>}
+              {waiting ? (
+                <span className="flex items-center gap-1 text-warning">
+                  <CirclePause size={14} />
+                  {waiting.toLocaleString(messages.tag)}
+                </span>
+              ) : (
+                <ChevronDown size={13} />
+              )}
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Positioner className="z-50" align="end" sideOffset={6}>
+                <Popover.Popup className="thread-history" aria-label={t.history}>
+                  <nav aria-label={t.discussions}>
+                    <ThreadList project={project} {...list} close={() => setOpen(null)} />
+                  </nav>
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
+        )}
+        <strong>
+          {messages.workspace.openThreads} · {visible.length}
+        </strong>
+        {!!waiting && (
+          <span className="text-warning" title={approval}>
+            {waiting}
+          </span>
+        )}
+        <div className="ml-auto flex split-actions">
+          {visible.length > 1 && (
+            <>
+              <button
+                className="icon"
+                title={t.columns}
+                aria-label={t.columns}
+                onClick={() => arrange("columns")}
+              >
+                <PanelsTopLeft size={16} />
+              </button>
+              <button
+                className="icon"
+                title={t.grid}
+                aria-label={t.grid}
+                onClick={() => arrange("grid")}
+              >
+                <LayoutGrid size={16} />
+              </button>
+            </>
+          )}
+          <button
+            className="icon history-new"
+            aria-label={messages.projects.newThread}
+            title={messages.projects.newThread}
+            onClick={create}
+          >
+            <Plus size={16} />
+          </button>
+          <button
+            className="icon"
+            aria-label={messages.workspace.right}
+            title={messages.workspace.right}
+            onClick={() => split("x")}
+          >
+            <Columns2 size={16} />
+          </button>
+          <button
+            className="icon"
+            aria-label={messages.workspace.below}
+            title={messages.workspace.below}
+            onClick={() => split("y")}
+          >
+            <Rows2 size={16} />
+          </button>
+        </div>
+      </div>
     </>
   );
 }
@@ -144,7 +251,8 @@ function ThreadList({
   openDrafts,
   project,
   close,
-}: ThreadListProps & { project: Project; close: () => void }) {
+  visible,
+}: ThreadListProps & { visible?: readonly string[]; project: Project; close: () => void }) {
   const messages = useMessages();
   const t = messages.threads;
   const sessions = useAtomValue(studioPhasesAtom);
@@ -193,14 +301,20 @@ function ThreadList({
         thread.title.toLocaleLowerCase(messages.tag).includes(term) ||
         hits?.items.has(thread.id)),
   );
+  const shown =
+    !archive && !term && visible ? matched.filter((thread) => visible.includes(thread.id)) : [];
+  const rest = matched.filter((thread) => !shown.includes(thread));
   const days = threadDays(
-    matched.filter((thread) => !options[thread.id]?.pinned || archive),
+    rest.filter((thread) => !options[thread.id]?.pinned || archive),
     "",
     now,
     messages,
   );
-  const pinned = matched.filter((thread) => options[thread.id]?.pinned && !archive);
-  const groups = pinned.length ? new Map([[w.pinnedItems, pinned] as const, ...days]) : days;
+  const pinned = rest.filter((thread) => options[thread.id]?.pinned && !archive);
+  const groups = new Map<string, readonly Thread[]>();
+  if (shown.length) groups.set(t.onScreen, shown);
+  if (pinned.length) groups.set(w.pinnedItems, pinned);
+  for (const [label, items] of days) groups.set(label, items);
   const update = (
     thread: Thread,
     patch: { title?: string; pinned?: boolean; archived?: boolean },

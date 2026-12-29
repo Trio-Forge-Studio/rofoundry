@@ -1,5 +1,5 @@
 import type { AssetSample } from "@rofoundry/contracts";
-import { Box } from "lucide-react";
+import { Box } from "../icons.tsx";
 import { useMessages } from "../i18n/runtime.ts";
 
 export function NativeVfxInfo({ asset }: { asset: Pick<AssetSample, "nativeVfx" | "bytes"> }) {

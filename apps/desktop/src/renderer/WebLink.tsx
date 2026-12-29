@@ -1,5 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { Copy } from "lucide-react";
+import { Copy } from "./icons.tsx";
 import type { ReactNode } from "react";
 
 import { webAddress } from "../shared/links.ts";

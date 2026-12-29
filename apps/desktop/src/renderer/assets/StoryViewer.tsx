@@ -17,7 +17,7 @@ import {
   Smartphone,
   Tablet,
   X,
-} from "lucide-react";
+} from "../icons.tsx";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { runtime, Session } from "../atoms.ts";
 import { draftMessage } from "../drafts.ts";

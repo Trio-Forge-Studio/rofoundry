@@ -20,7 +20,7 @@ import {
   Shapes,
   Sparkles,
   Waves,
-} from "lucide-react";
+} from "../icons.tsx";
 
 export const kindIcons = {
   thumbnail: Monitor,

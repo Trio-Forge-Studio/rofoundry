@@ -23,7 +23,7 @@ import {
   Settings,
   SlidersHorizontal,
   X,
-} from "lucide-react";
+} from "./icons.tsx";
 import { type ReactNode, useRef, useState } from "react";
 
 import { useShortcutLabels } from "./keybindings/store.ts";

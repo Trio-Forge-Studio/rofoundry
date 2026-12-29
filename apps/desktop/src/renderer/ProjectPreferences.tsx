@@ -12,7 +12,7 @@ import {
 import * as Schema from "effect/Schema";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
-import { Trash2 } from "lucide-react";
+import { Trash2 } from "./icons.tsx";
 import { lazy, Suspense, useState, useRef } from "react";
 import { projectsAtom, projectUpdates } from "./atoms.ts";
 import { imageTypes, logoImage } from "./logoImage.ts";

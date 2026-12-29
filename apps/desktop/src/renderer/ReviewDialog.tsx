@@ -11,7 +11,7 @@ import {
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { CloudUpload } from "lucide-react";
+import { CloudUpload } from "./icons.tsx";
 import { useState } from "react";
 import { declineReviewAtom, requestReviewAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";

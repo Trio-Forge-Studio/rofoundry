@@ -53,6 +53,7 @@ const thread: Thread = {
   provider: "codex",
 };
 
+const actions = { onCreate: vi.fn(), onView: vi.fn(), onSelect: vi.fn(), composer: null };
 beforeEach(() => {
   vi.clearAllMocks();
   state.selected = "project";
@@ -69,10 +70,11 @@ beforeEach(() => {
 });
 
 it("shows the project library without requesting the map", () => {
-  const html = renderToStaticMarkup(<MyGame project={project} />);
+  const html = renderToStaticMarkup(<MyGame project={project} {...actions} />);
 
   expect(state.gameMap).not.toHaveBeenCalled();
-  expect(html).not.toContain("Game map");
+  expect(html).toContain("Game map");
+  expect(html).toContain("New thread");
   expect(html).toContain(project.name);
   expect(html).toContain("0 saved");
   expect(html).toContain("Analytics");
@@ -110,9 +112,9 @@ it("shows the chosen thread's features and warns about incomplete maps", () => {
 it("reviews the first thread until a worktree is chosen on the map", () => {
   const other = { ...thread, id: ThreadId.make(crypto.randomUUID()), title: "Building" };
   state.threads.mockReturnValue(AsyncResult.success([thread, other]));
-  expect(renderToStaticMarkup(<MyGame project={project} />)).toContain(thread.title);
+  expect(renderToStaticMarkup(<MyGame project={project} {...actions} />)).toContain(thread.title);
   state.selected = other.id;
-  const html = renderToStaticMarkup(<MyGame project={project} />);
+  const html = renderToStaticMarkup(<MyGame project={project} {...actions} />);
   expect(html).toContain(other.title);
   expect(state.review).toHaveBeenLastCalledWith(other.id);
   expect(state.gameMap).not.toHaveBeenCalled();

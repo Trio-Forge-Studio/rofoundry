@@ -3,7 +3,7 @@ import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Check, CircleCheck, CircleAlert, Copy, RefreshCw } from "lucide-react";
+import { Check, CircleCheck, CircleAlert, Copy, RefreshCw } from "./icons.tsx";
 import { useState } from "react";
 import { Anvil } from "./Anvil.tsx";
 import {

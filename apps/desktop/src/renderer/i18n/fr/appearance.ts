@@ -1,5 +1,17 @@
 import type { Messages } from "../en/index.ts";
 export const appearance = {
+  icons: "Famille d’icônes",
+  stage: "Fond des vues 3D",
+  studio: "Studio",
+  neutral: "Neutre",
+  customColor: "Couleur personnalisée",
+  focus: "Accent de sélection",
+  themeAccent: "Selon le thème",
+  lilac: "Lilas",
+  sky: "Ciel",
+  mint: "Menthe",
+  pink: "Rose",
+  gold: "Or",
   system: "Système",
   light: "Clair",
   dark: "Sombre",

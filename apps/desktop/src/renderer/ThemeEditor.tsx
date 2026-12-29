@@ -1,6 +1,6 @@
 import { useMessages } from "./i18n/runtime.ts";
 import * as Schema from "effect/Schema";
-import { ArrowUp, CircleCheck, Download, MessageSquare, Moon, Sun, Trash2 } from "lucide-react";
+import { ArrowUp, CircleCheck, Download, MessageSquare, Moon, Sun, Trash2 } from "./icons.tsx";
 import { useState } from "react";
 import { updateAppearance, useAppearance, useMode } from "./appearance.ts";
 import { paletteColors } from "./palette.ts";

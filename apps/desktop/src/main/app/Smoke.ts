@@ -137,7 +137,7 @@ const readPage = `(async () => {
     if (!windows) return;
     const overlay=navigator.windowControlsOverlay;
     const area=overlay?.getTitlebarAreaRect();
-    const settings=(find('header button[aria-label="Settings"]') ?? find('header button[aria-label="New project"]')).getBoundingClientRect();
+    const settings=find('header button[aria-label="Usage"]').getBoundingClientRect();
     if (!overlay?.visible || !area || area.width >= innerWidth || area.height < 30 ||
         settings.right > area.right || getComputedStyle(find("header")).webkitAppRegion !== (dialog?"no-drag":"drag") ||
         getComputedStyle(find(switcher)).webkitAppRegion!=="no-drag")
@@ -261,14 +261,14 @@ const readPage = `(async () => {
   if (buttonWithText("System").getAttribute("aria-pressed") !== "true")
     throw new Error("A new profile should follow the system");
   const size = find(modal+' [aria-label="Interface font size"]');
-  if (size.innerText !== "16 px" || getComputedStyle(root).fontSize !== "16px")
-    throw new Error("The interface should start at a 16 px base");
+  if (size.innerText !== "15 px" || getComputedStyle(root).fontSize !== "15px")
+    throw new Error("The interface should start at a 15 px base");
   await choose("Interface font size", "14 px");
   if (getComputedStyle(root).fontSize !== "14px")
     throw new Error("The selected interface size should apply without an extra scale factor");
   find(modal+' [aria-label="Reset typography"]').click();
-  await waitFor(()=>size.innerText==="16 px" && getComputedStyle(root).fontSize==="16px");
-  for (const [label, expected] of [["Light","rgb(255, 255, 255)"],["Dark","rgb(0, 0, 0)"]]) {
+  await waitFor(()=>size.innerText==="15 px" && getComputedStyle(root).fontSize==="15px");
+  for (const [label, expected] of [["Light","rgb(237, 232, 248)"],["Dark","rgb(17, 17, 29)"]]) {
     buttonWithText(label).click();
     await afterPaint();
     if (getComputedStyle(find(modal)).backgroundColor !== expected)
@@ -279,10 +279,10 @@ const readPage = `(async () => {
     if(label==="Dark") {
       const selected=find(modal+' [aria-current="page"]');
       await Promise.all(selected.getAnimations().map(animation=>animation.finished));
-      if (getComputedStyle(find("header")).backgroundColor!==expected ||
-        getComputedStyle(find(modal+" aside")).backgroundColor!==expected ||
-        getComputedStyle(selected).backgroundColor!=="rgb(17, 17, 17)")
-        throw new Error("Default dark should have black chrome and a near-black selection");
+      if (getComputedStyle(find("header")).backgroundColor!=="rgb(25, 25, 38)" ||
+        getComputedStyle(find(modal+" aside")).backgroundColor!=="rgb(32, 32, 49)" ||
+        getComputedStyle(selected).backgroundColor!=="rgb(68, 55, 105)")
+        throw new Error("Midnight should have distinct chrome, sidebar and lilac selection");
     }
   }
   buttonWithText("Create theme").click();
@@ -497,7 +497,7 @@ const readPage = `(async () => {
   const projectView = text => projectTabs().find(tab => tab.textContent.trim() === text);
   await waitFor(() => projectView("Assets"));
   const order = projectTabs().map(tab => tab.textContent.trim()).join(" / ");
-  if (order !== "Threads / Map / Assets / My Game") throw new Error("Unexpected project tabs: " + order);
+  if (order !== "My Game / Threads / Map / Assets") throw new Error("Unexpected project tabs: " + order);
   const search = await openPalette({ ctrlKey: true });
   fill(search, "assets");
   await afterPaint();

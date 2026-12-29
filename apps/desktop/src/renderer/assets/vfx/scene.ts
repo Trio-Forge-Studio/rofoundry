@@ -1,14 +1,6 @@
+import { axisIndicator } from "../axisIndicator.ts";
 import type { Vfx } from "@rofoundry/contracts";
-import {
-  Box3,
-  Color,
-  Fog,
-  GridHelper,
-  PerspectiveCamera,
-  Scene,
-  Vector3,
-  WebGLRenderer,
-} from "three";
+import { Box3, Color, Fog, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { layerMesh } from "./geometry.ts";
 import { simulate, visitParticleBounds } from "@rofoundry/contracts/vfx";
@@ -98,19 +90,14 @@ export function snapshotVfx(effect: Vfx) {
 }
 
 export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx, snapshot = false) {
-  const renderer = new WebGLRenderer({ canvas, antialias: true });
+  const axes = axisIndicator(canvas);
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: !snapshot });
   if (!snapshot) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, 1, 0.01, 10000);
   const orbit = new OrbitControls(camera, canvas);
-  const grid = new GridHelper(100, 100, 0x75859e, 0x64748b);
-  grid.material.transparent = true;
-  grid.material.opacity = 0.25;
-  grid.material.depthWrite = false;
-  grid.renderOrder = -1;
-  scene.add(grid);
   const background = new Color(0x101521);
-  scene.background = background;
+  if (snapshot) scene.background = background;
   const fog = new Fog(background, 10, 35);
   scene.fog = fog;
 
@@ -124,7 +111,6 @@ export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx, snapshot = fals
   for (const { mesh } of layers) scene.add(mesh);
 
   function render() {
-    grid.visible = camera.position.y > 0;
     const budget = { screens: 12, limited: false };
     for (const [index, layer] of layers.entries()) {
       layer.mesh.renderOrder = index;
@@ -133,6 +119,7 @@ export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx, snapshot = fals
     }
     canvas.toggleAttribute("data-limited", budget.limited);
     renderer.render(scene, camera);
+    axes?.(camera);
   }
 
   function reset() {
@@ -147,12 +134,6 @@ export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx, snapshot = fals
     camera.far = Math.max(2000, distance * 100);
     orbit.minDistance = radius * 0.05;
     orbit.maxDistance = distance * 12;
-    grid.scale.setScalar(10 ** Math.round(Math.log10(radius / 4)));
-    grid.position.set(
-      Math.round(orbit.target.x / grid.scale.x) * grid.scale.x,
-      0,
-      Math.round(orbit.target.z / grid.scale.z) * grid.scale.z,
-    );
     fog.near = distance;
     fog.far = distance * 2.7;
     camera.updateProjectionMatrix();
@@ -218,7 +199,6 @@ export function mountVfx(canvas: HTMLCanvasElement, effect: Vfx, snapshot = fals
       orbit.removeEventListener("change", render);
       orbit.dispose();
       release();
-      grid.dispose();
       renderer.dispose();
     },
   };

@@ -160,7 +160,8 @@ it("renders the project tabs without a generation prompt before the first creati
     threads: [],
     activeThread: undefined,
     onView: vi.fn(),
-    onCreateThread: vi.fn(),
+    settings: vi.fn(),
+    agentTools: <button aria-label="New thread" />,
     onThread: vi.fn(),
   };
   const agents = renderToStaticMarkup(<ProjectAssets {...props} view="agents" />);
@@ -168,7 +169,7 @@ it("renders the project tabs without a generation prompt before the first creati
   const map = renderToStaticMarkup(<ProjectAssets {...props} view="map" />);
   for (const html of [agents, map, assets]) {
     expect(html).toContain('role="tablist"');
-    expect(html).toMatch(/Threads.*Map.*Assets.*My Game/s);
+    expect(html).toMatch(/My Game.*Threads.*Map.*Assets.*Animations.*VFX/s);
     expect(html).toContain("1 asset needs review");
     expect(html).not.toContain('aria-label="Generation prompt"');
   }

@@ -7,7 +7,7 @@ import type { Fact, FactInput, ProjectId, Thread } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { BookOpen, ChevronRight, Plus } from "lucide-react";
+import { BookOpen, ChevronRight, Plus } from "./icons.tsx";
 import { useState } from "react";
 import { memoryAtom, saveFactAtom, deleteFactAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";

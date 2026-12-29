@@ -2,7 +2,22 @@ import { useMessages } from "../i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Project, Thread, ThreadId } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { GitBranch, Network, RefreshCw } from "lucide-react";
+import {
+  GitBranch,
+  Box,
+  Boxes,
+  Gamepad2,
+  Network,
+  RefreshCw,
+  ArrowUpRight,
+  Pencil,
+  MessageSquare,
+  Maximize,
+  Minus,
+  Plus,
+  Search,
+  X,
+} from "../icons.tsx";
 import { useEffect, useMemo } from "react";
 import { runtime, Session } from "../atoms.ts";
 import { Select } from "../ui/select.tsx";
@@ -71,6 +86,18 @@ export function ProjectMap({
       )}
       {map?.features.length ? (
         <FeatureMap
+          nodeIcons={{ feature: Box, group: Boxes, game: Gamepad2 }}
+          controls={{
+            Pencil,
+            MessageSquare,
+            ArrowUpRight,
+            Maximize,
+            Minus,
+            Network,
+            Plus,
+            Search,
+            X,
+          }}
           key={threadId ?? projectId}
           name={project.name}
           map={map}

@@ -1,5 +1,5 @@
 import type { Project } from "@rofoundry/contracts";
-import { FolderClosed } from "lucide-react";
+import { FolderClosed } from "./icons.tsx";
 import { lazy, Suspense } from "react";
 
 const LucideMark = lazy(() => import("./LucideMark.tsx"));

@@ -1,6 +1,6 @@
 import { TargetId, type AssetCreator } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
-import { Send, Upload } from "lucide-react";
+import { Send, Upload } from "../icons.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
 import { useMessages } from "../i18n/runtime.ts";

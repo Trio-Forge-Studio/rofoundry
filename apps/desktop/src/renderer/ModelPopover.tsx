@@ -1,7 +1,7 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import type { Model, Provider, ProviderInfo } from "@rofoundry/contracts";
-import { Check, Plus, Search, Star, X } from "lucide-react";
+import { Check, Plus, Search, Star, X } from "./icons.tsx";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { CustomModelForm } from "./CustomModelForm.tsx";
 import { EffortMeter, type Effort } from "./Effort.tsx";

@@ -3,7 +3,7 @@ import { useAtomRefresh, useAtomSet } from "@effect/atom-react";
 import type { BranchReview } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import { GitMerge } from "lucide-react";
+import { GitMerge } from "./icons.tsx";
 import { useState } from "react";
 import { changesAtom, mergeBranchAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";

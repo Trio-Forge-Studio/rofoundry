@@ -144,6 +144,9 @@ export const projects = {
   zoomIn: "Zoom in",
   zoomLevel: "Zoom level",
   fitMap: "Fit map",
+  projectStatus: "Project status",
+  recentThreads: "Recent threads",
+  recentAssets: "Recent assets",
   views: {
     agents: {
       label: "Threads",

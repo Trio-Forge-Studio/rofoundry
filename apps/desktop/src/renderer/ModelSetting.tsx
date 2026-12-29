@@ -1,7 +1,7 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
 import { modelEffort, type Model, type Provider, type TextModel } from "@rofoundry/contracts";
-import { ChevronDown, Gauge } from "lucide-react";
+import { ChevronDown, Gauge } from "./icons.tsx";
 import { effortItems } from "./Effort.tsx";
 import { ModelPopover } from "./ModelPopover.tsx";
 import { ProviderMark } from "./ProviderControls.tsx";

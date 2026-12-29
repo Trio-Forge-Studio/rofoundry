@@ -2,7 +2,7 @@ import { useMessages } from "./i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Provider, ProviderInfo } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Clock3, Info, LoaderCircle, RefreshCw } from "lucide-react";
+import { Clock3, Info, LoaderCircle, RefreshCw } from "./icons.tsx";
 import { useMemo, useState } from "react";
 import { Select } from "./ui/select.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";

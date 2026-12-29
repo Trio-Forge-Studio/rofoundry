@@ -4,7 +4,7 @@ import { defaultStudioMemoryThresholdGiB, StudioMemoryThresholdGiB } from "@rofo
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "./icons.tsx";
 import * as Atom from "effect/reactivity/Atom";
 import * as Effect from "effect/Effect";
 import { useState } from "react";

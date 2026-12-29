@@ -6,7 +6,20 @@ import { ThreadError } from "@rofoundry/contracts";
 import type { Asset, Project, Thread, ThreadId } from "@rofoundry/contracts";
 import { projectViews, type ProjectView } from "../projectViews.tsx";
 import { catalogView } from "./catalogView.ts";
-import { ArrowLeft, GitBranch, Plus } from "lucide-react";
+import { Anvil } from "../Anvil.tsx";
+import { historyMode } from "../threadPreferences.ts";
+import { ProjectMemory } from "../ProjectTools.tsx";
+import {
+  ArrowLeft,
+  GitBranch,
+  Plus,
+  Clapperboard,
+  Sparkles,
+  Brain,
+  Settings,
+  Boxes,
+  Globe,
+} from "../icons.tsx";
 import { lazy, Suspense, type ReactNode, useState, useRef } from "react";
 import { Select } from "../ui/select.tsx";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
@@ -30,7 +43,7 @@ export function ProjectAssets({
   threads,
   view,
   onView,
-  onCreateThread,
+  settings,
   onThread,
   agentTools,
 }: {
@@ -39,12 +52,13 @@ export function ProjectAssets({
   threads: readonly Thread[];
   view: ProjectView;
   onView: (view: ProjectView) => void;
-  onCreateThread: () => void;
+  settings: () => void;
   onThread: (id: ThreadId) => void;
   agentTools?: ReactNode;
 }) {
   const t = useMessages();
   const api = useAssets(project.id);
+  const [history, setHistory] = useAtom(historyMode(project.id));
   const [importError, setImportError] = useState("");
   const [importing, setImporting] = useState(false);
   const pngInput = useRef<HTMLInputElement>(null);
@@ -76,6 +90,20 @@ export function ProjectAssets({
   const viewer = { threadId: checkout?.id, initialFile };
   const owner = preview && threads.find((thread) => thread.id === preview.threadId);
   const creating = view === "assets" && start !== null;
+
+  const section = view === "assets" && !creating && !selection ? playback : null;
+  function library(kind: "all" | "animation" | "vfx") {
+    if (section !== kind) {
+      setCatalog((state) => ({
+        ...state,
+        filters: { ...emptyFilters, kind },
+        selection: null,
+        start: null,
+        notice: "",
+      }));
+    }
+    onView("assets");
+  }
 
   function showCatalog(saved?: readonly Asset[]) {
     setCatalog((state) => ({
@@ -110,6 +138,7 @@ export function ProjectAssets({
 
   return (
     <Tabs.Root
+      orientation="vertical"
       value={view}
       onValueChange={(next) => {
         const selectedView = projectViews.find(({ id }) => id === next);
@@ -117,34 +146,28 @@ export function ProjectAssets({
       }}
       className="m5-project-views"
     >
-      <header className="m5-project-toolbar">
-        <div className="m5-project-toolbar-start">
-          {view === "assets" &&
-            (creating || selected || preview || community ? (
-              <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>
-                <ArrowLeft size={15} /> {t.projects.catalog}
-              </button>
-            ) : (
-              <span className="m5-catalog-heading">
-                {ui ? (
-                  t.projects.uiPreviews
-                ) : labels ? (
-                  labels.preview
-                ) : (
-                  <>
-                    {t.projects.catalog}{" "}
-                    <span className="m5-catalog-count">
-                      {matching.length.toLocaleString(t.tag)}
-                    </span>
-                  </>
-                )}
-              </span>
-            ))}
+      <nav className="project-rail" aria-label={t.projects.projectViews}>
+        <div className="rail-brand" title="Rofoundry">
+          <Anvil dev={false} size={25} />
         </div>
-        <Tabs.List className="m5-project-tabs" aria-label={t.projects.projectViews}>
+        <Tabs.List
+          className="m5-project-tabs"
+          aria-label={t.projects.projectViews}
+          activateOnFocus={false}
+        >
           {projectViews.map(({ id, icon }) => (
-            <Tabs.Tab key={id} value={id}>
-              {icon} {t.projects.views[id].label}
+            <Tabs.Tab
+              key={id}
+              value={id}
+              title={t.projects.views[id].label}
+              data-current={view === id && section !== "animation" && section !== "vfx"}
+              onClick={() => {
+                if (id === "assets" && (playback === "animation" || playback === "vfx"))
+                  library("all");
+              }}
+            >
+              {icon}
+              <span>{t.projects.views[id].label}</span>
               {id === "assets" && awaitingReview > 0 && (
                 <span
                   className="m5-catalog-review-count"
@@ -156,20 +179,85 @@ export function ProjectAssets({
             </Tabs.Tab>
           ))}
         </Tabs.List>
+        {(["animation", "vfx"] as const).map((kind) => (
+          <button
+            key={kind}
+            aria-pressed={section === kind}
+            title={t.assets.filters[kind]}
+            onClick={() => library(kind)}
+          >
+            {kind === "animation" ? <Clapperboard /> : <Sparkles />}
+            <span>{t.assets.filters[kind]}</span>
+          </button>
+        ))}
+        <button
+          className="mt-auto"
+          title={t.threads.memory}
+          aria-label={t.threads.memory}
+          onClick={() => setHistory("memory")}
+        >
+          <Brain />
+          <span>{t.threads.shortMemory}</span>
+        </button>
+        <button title={t.workspace.settings} aria-label={t.workspace.settings} onClick={settings}>
+          <Settings />
+          <span>{t.workspace.settings}</span>
+        </button>
+      </nav>
+      {history === "memory" && (
+        <ProjectMemory projectId={project.id} threads={threads} dismiss={() => setHistory(null)} />
+      )}
+      <header className="m5-project-toolbar" data-view={view}>
+        <div className="m5-project-toolbar-start">
+          {view === "map" && <h1 className="view-title">{t.projects.gameMap}</h1>}
+          {view === "assets" &&
+            (creating || selected || preview || community ? (
+              <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>
+                <ArrowLeft size={15} /> {t.projects.catalog}
+              </button>
+            ) : (
+              <span className="m5-catalog-heading">
+                {ui ? (
+                  t.projects.uiPreviews
+                ) : labels ? (
+                  playback ? (
+                    t.assets.filters[playback]
+                  ) : (
+                    labels.preview
+                  )
+                ) : (
+                  <>
+                    {t.projects.catalog}{" "}
+                    <span className="m5-catalog-count">
+                      {matching.length.toLocaleString(t.tag)}
+                    </span>
+                  </>
+                )}
+              </span>
+            ))}
+        </div>
+        {view === "agents" && agentTools}
         <div className="m5-project-toolbar-end">
-          <PauseButton project={project} />
-          {view === "agents" && agentTools}
-          {view === "agents" && (
-            <button
-              type="button"
-              className={project.paused ? "secondary" : "primary"}
-              aria-label={t.projects.newThread}
-              title={t.projects.newThread}
-              onClick={onCreateThread}
-            >
-              <Plus size={15} /> <span>{t.projects.newThread}</span>
-            </button>
+          {(section === "animation" || section === "vfx") && (
+            <>
+              <button type="button" className="secondary" onClick={() => library("all")}>
+                <Boxes size={15} />
+                {t.projects.catalog}
+              </button>
+              <button
+                type="button"
+                className="icon"
+                title={t.assets.community.collections.community}
+                aria-label={t.assets.community.collections.community}
+                onClick={() =>
+                  setCatalog((state) => ({ ...state, selection: { community: true } }))
+                }
+              >
+                <Globe size={16} />
+              </button>
+            </>
           )}
+          <PauseButton project={project} compact />
           {view === "assets" && ui && owner && (
             <span
               className="flex min-w-0 items-center gap-1.5 text-xs text-muted"

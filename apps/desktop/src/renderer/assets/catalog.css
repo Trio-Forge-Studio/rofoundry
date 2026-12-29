@@ -3,18 +3,37 @@
 }
 
 .m5-project-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  flex: none;
-  min-height: 47px;
   gap: 6px;
-  padding: 5px 16px;
-  border-bottom: 1px solid var(--color-line);
-  background: var(--color-chrome);
-  color: var(--color-chrome-ink);
+  min-height: 40px;
+  padding: 0 var(--gap);
+  flex: none;
 }
-
+.m5-project-toolbar:not([data-view="agents"]) {
+  min-height: 50px;
+}
+.m5-project-toolbar-end {
+  margin-left: auto;
+}
+.m5-project-toolbar-start:empty {
+  display: none;
+}
+.m5-project-toolbar[data-view="game"] {
+  position: absolute;
+  right: calc(clamp(304px, 23vw, 370px) + 28px);
+  top: 8px;
+  min-height: 38px;
+  z-index: 1;
+}
+@media (max-width: 870px) {
+  .m5-project-toolbar[data-view="game"] {
+    right: 12px;
+  }
+}
+.dashboard-content > h1 {
+  padding-right: 60px;
+}
 .m5-project-toolbar-start,
 .m5-project-toolbar-end {
   display: flex;
@@ -31,7 +50,6 @@
   white-space: nowrap;
 }
 
-.m5-project-tabs,
 .m5-catalog-heading,
 .m5-catalog-controls,
 .m5-catalog-layout {
@@ -40,7 +58,6 @@
   gap: 4px;
 }
 
-.m5-project-tabs button,
 .m5-catalog-button {
   display: inline-flex;
   justify-content: center;
@@ -55,22 +72,10 @@
   white-space: nowrap;
 }
 
-.m5-project-tabs button {
-  min-height: 32px;
-  padding-inline: 12px;
-  font-size: 13px;
-}
-
-.m5-project-tabs button:hover,
-.m5-project-tabs button[aria-selected="true"],
 .m5-catalog-button:hover,
 .m5-catalog-button[aria-pressed="true"] {
   background: color-mix(in srgb, currentColor 12%, transparent);
   color: var(--color-ink);
-}
-
-.m5-project-tabs button[aria-selected="true"] {
-  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 
 .m5-catalog-heading {
@@ -818,10 +823,6 @@
   }
 }
 @media (max-width: 720px) {
-  .m5-project-tabs button {
-    padding-inline: 7px;
-  }
-
   .m5-catalog-bar {
     padding-inline: 10px;
   }
@@ -836,12 +837,117 @@
     padding-inline: 8px;
   }
 
-  .m5-project-tabs button > svg,
   .m5-project-toolbar-end > :is(.primary, .secondary) > span {
     display: none;
   }
 
   .m5-revision-layout {
     grid-template-columns: 1fr;
+  }
+}
+
+.project-rail,
+.m5-project-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.project-rail {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: var(--rail-width);
+  background: var(--rail);
+  color: var(--rail-ink, #e1dbf2);
+  padding: 8px 4px 11px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  & .rail-brand {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 37px;
+    height: 36px;
+    border-radius: 12px;
+    margin: 2px auto 8px;
+    background: var(--action);
+    box-shadow: 0 3px 0 #b4365b;
+    -webkit-app-region: drag;
+    & svg {
+      color: white;
+    }
+  }
+  & button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    gap: 5px;
+    border-radius: 11px;
+    width: 100%;
+    min-height: 54px;
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.35;
+    letter-spacing: -0.025em;
+    & svg {
+      width: 22px;
+      height: 22px;
+    }
+    &:hover {
+      background: color-mix(in srgb, currentColor 10%, transparent);
+    }
+    &:is([data-current="true"], [aria-pressed="true"]) {
+      background: var(--color-selection);
+      color: var(--color-selection-ink);
+      box-shadow: 0 3px 0 color-mix(in srgb, var(--color-ember) 62%, black);
+      & svg {
+        color: var(--color-mark);
+      }
+    }
+  }
+  & .m5-catalog-review-count {
+    position: absolute;
+    right: 3px;
+    top: 3px;
+    background: var(--action);
+    color: #310923;
+  }
+}
+.view-title,
+.m5-catalog-heading {
+  font-size: 1.1rem;
+  font-weight: 780;
+  letter-spacing: -0.035em;
+  margin-left: 4px;
+}
+.m5-assets-panel {
+  margin: 0 var(--gap) var(--gap);
+  gap: var(--gap);
+}
+.m5-catalog-bar {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  box-shadow: var(--lift);
+}
+.m5-catalog-button {
+  border-radius: 8px;
+  font-weight: 620;
+}
+.m5-catalog-button[aria-pressed="true"] {
+  background: var(--color-selection);
+  color: var(--color-selection-ink);
+}
+@media (max-width: 950px), (max-height: 605px) {
+  .project-rail button {
+    min-height: 41px;
+  }
+  .project-rail button span:not(.m5-catalog-review-count) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
 }

@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import {
   addPanel,
+  columns,
   geometry,
   mosaic,
   movePanel,
@@ -10,6 +11,16 @@ import {
   resize,
   splitPanel,
 } from "./mosaic.ts";
+
+it("arranges every open thread side by side in its existing order", () => {
+  const ids = ["first", "draft", "last"];
+  const layout = columns(ids);
+  assert.deepStrictEqual(panelIds(layout), ids);
+  const { panels } = geometry(layout, 1100, 650);
+  const widths = Array.from(panels.values(), (panel) => panel.width);
+  assert.isTrue(Math.max(...widths) - Math.min(...widths) <= 6);
+  for (const panel of panels.values()) assert.strictEqual(panel.height, 650);
+});
 
 it("keeps the first chat full height beside two stacked threads", () => {
   const { panels } = geometry(mosaic(["a", "b", "c"]), 1010, 710);
@@ -72,6 +83,11 @@ it("retains the resized proportion when the window grows, and limits both panel 
   assert.strictEqual(geometry(right, 1010, 600).panels.get("b")?.width, 300);
 });
 
+it("fits three readable columns into a narrow workspace without scrolling", () => {
+  const { panels, size } = geometry(columns(["a", "b", "c"]), 848, 580);
+  assert.strictEqual(size.width, 848);
+  assert.isTrue(Array.from(panels.values()).every((panel) => panel.width >= 270));
+});
 it("gives nested panels room to scroll instead of overlapping in a small window", () => {
   const layout = movePanel(mosaic(["a", "b", "c"]), "a", "b", "right");
   const { panels, size } = geometry(layout, 500, 300);

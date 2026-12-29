@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { AccountFailure, LicenseStatus } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
-import { Check, Copy, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, Copy, LoaderCircle, RefreshCw } from "./icons.tsx";
 import { useState } from "react";
 
 import { reason, signOutAtom, useAccountUser, useSignIn } from "./Account.tsx";

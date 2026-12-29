@@ -21,6 +21,7 @@
     "@effect/atom-react": "catalog:",
     "@effect/platform-node": "catalog:",
     "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/plus-jakarta-sans": "catalog:",
     "@pierre/highlights": "catalog:",
     "@pierre/trees": "catalog:",
     "@pierre/words": "catalog:",
@@ -41,6 +42,9 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
+    "@iconify-json/mingcute": "catalog:",
+    "@iconify-json/ph": "catalog:",
+    "@iconify-json/solar": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/d3-force": "catalog:",
     "@types/node": "catalog:",

@@ -21,7 +21,7 @@ import {
   Minimize2,
   Scan,
   Sparkles,
-} from "lucide-react";
+} from "../icons.tsx";
 import { type KeyboardEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { formats, kindIcons } from "./catalogModel.ts";
 import { ModelSetting } from "../ModelSetting.tsx";

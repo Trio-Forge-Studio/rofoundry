@@ -5,7 +5,7 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { Dialog } from "@base-ui/react/dialog";
 import { validGameName } from "@rofoundry/contracts";
 import type { NewProject, Project, ProjectId } from "@rofoundry/contracts";
-import { Box, FolderOpen, Plus, Search, X } from "lucide-react";
+import { Box, FolderOpen, Plus, Search, X } from "./icons.tsx";
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useAtomValue } from "@effect/atom-react";

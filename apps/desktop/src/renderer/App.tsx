@@ -36,7 +36,7 @@ import {
   CirclePause,
   Bot,
   CircleAlert,
-} from "lucide-react";
+} from "./icons.tsx";
 import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 
 import { Anvil } from "./Anvil.tsx";
@@ -549,7 +549,11 @@ function ProjectShell({
   const settings = labels("settings.open");
 
   return (
-    <Tabs.Root value={tabs.active} onValueChange={open} className="flex h-full flex-col text-sm">
+    <Tabs.Root
+      value={tabs.active}
+      onValueChange={open}
+      className="app-shell flex h-full flex-col text-sm"
+    >
       <Suspense fallback={null}>
         <FileIconSprite />
       </Suspense>
@@ -695,6 +699,7 @@ function ProjectShell({
           </button>
           <button
             className="icon"
+            data-settings=""
             aria-label={t.settings}
             title={settings.title(t.settings)}
             aria-keyshortcuts={settings.aria}
@@ -793,6 +798,7 @@ function ProjectShell({
               locate={() => showFolder(true)}
             >
               <WorkspaceSlot
+                settings={() => setDialog("settings")}
                 key={current.id}
                 project={current}
                 providers={() => setDialog("providers")}

@@ -20,6 +20,17 @@ export function mosaic(ids: readonly string[], axis: Axis = "x"): Layout {
   };
 }
 
+export function columns(ids: readonly string[]): Layout {
+  if (ids.length < 2) return mosaic(ids);
+  const middle = Math.floor(ids.length / 2);
+  return {
+    axis: "x",
+    ratio: middle / ids.length,
+    first: columns(ids.slice(0, middle)),
+    second: columns(ids.slice(middle)),
+  };
+}
+
 export function panelIds(layout: Layout): readonly string[] {
   if (typeof layout === "string") return [layout];
   return [...panelIds(layout.first), ...panelIds(layout.second)];
@@ -83,10 +94,15 @@ export function movePanel(layout: Layout, from: string, to: string, zone: Zone):
 
 const gap = 10;
 
-function minimum(layout: Layout, axis: Axis): number {
-  if (typeof layout === "string") return axis === "x" ? 300 : 252;
-  const first = minimum(layout.first, axis);
-  const second = minimum(layout.second, axis);
+const compactWidth = 270;
+const regularWidth = 300;
+export function compactLayoutWidth(layout: Layout) {
+  return minimum(layout, "x", compactWidth);
+}
+function minimum(layout: Layout, axis: Axis, panelWidth: number): number {
+  if (typeof layout === "string") return axis === "x" ? panelWidth : 252;
+  const first = minimum(layout.first, axis, panelWidth);
+  const second = minimum(layout.second, axis, panelWidth);
   return layout.axis === axis ? first + gap + second : Math.max(first, second);
 }
 
@@ -107,6 +123,10 @@ export function resize(layout: Layout, divider: Divider, position: number): Layo
 }
 
 export function geometry(layout: Layout, width: number, height: number) {
+  const compact = compactLayoutWidth(layout);
+  // Only squeeze the panels if that makes the entire arrangement fit.
+  const panelWidth =
+    width >= compact && width < minimum(layout, "x", regularWidth) ? compactWidth : regularWidth;
   const panels = new Map<string, Rect>();
   const dividers: Divider[] = [];
   function place(node: Layout, rect: Rect, key: string) {
@@ -118,8 +138,8 @@ export function geometry(layout: Layout, width: number, height: number) {
     const length = horizontal ? "width" : "height";
     const start = horizontal ? "left" : "top";
     const extent = rect[length] - gap;
-    const min = minimum(node.first, node.axis);
-    const max = extent - minimum(node.second, node.axis);
+    const min = minimum(node.first, node.axis, panelWidth);
+    const max = extent - minimum(node.second, node.axis, panelWidth);
     const position = Math.max(min, Math.min(max, Math.round(extent * node.ratio)));
     const edge = rect[start] + position;
     dividers.push({
@@ -135,8 +155,8 @@ export function geometry(layout: Layout, width: number, height: number) {
     place(node.second, { ...rect, [start]: edge + gap, [length]: extent - position }, key + "1");
   }
   const size = {
-    width: Math.max(width, minimum(layout, "x")),
-    height: Math.max(height, minimum(layout, "y")),
+    width: Math.max(width, minimum(layout, "x", panelWidth)),
+    height: Math.max(height, minimum(layout, "y", panelWidth)),
   };
   place(layout, { left: 0, top: 0, ...size }, "");
   return { panels, dividers, size };

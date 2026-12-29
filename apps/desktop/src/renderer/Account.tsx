@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { Check, Copy, LoaderCircle, RefreshCw, UserRound } from "lucide-react";
+import { Check, Copy, LoaderCircle, RefreshCw, UserRound } from "./icons.tsx";
 import { useEffect, useState } from "react";
 import { Session, licenseAtom, runtime } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";

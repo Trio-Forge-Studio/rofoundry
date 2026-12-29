@@ -4,13 +4,13 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: clamp(10px, 1.6vw, 22px);
+  padding: 0 0 2px;
 }
 
 .animation-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(176px, 24cqi, 276px);
-  gap: clamp(10px, 1.5cqi, 20px);
+  gap: var(--gap);
   height: 100%;
   min-height: 410px;
 }
@@ -20,7 +20,8 @@
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--color-edge);
-  border-radius: 12px;
+  border-radius: var(--radius);
+  box-shadow: var(--lift);
   background: var(--color-panel);
   color: var(--color-panel-ink);
 }
@@ -136,13 +137,14 @@
 .animation-icon[data-primary="true"] {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  background: var(--color-ember);
-  color: var(--color-on-ember);
+  border-radius: 10px;
+  background: var(--action);
+  color: #330d26;
+  box-shadow: 0 2px 0 light-dark(#c6315b, #953657);
 }
 
 .animation-icon[data-primary="true"]:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-ember) 90%, var(--color-panel-ink));
+  background: color-mix(in srgb, var(--action) 90%, white);
 }
 
 .animation-player :is(button, input):disabled {
@@ -211,7 +213,7 @@
 }
 
 .animation-viewport-tools {
-  inset: 10px 10px auto auto;
+  inset: 10px auto auto 10px;
   display: flex;
   gap: 2px;
   padding: 3px;

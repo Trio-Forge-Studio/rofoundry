@@ -31,12 +31,12 @@ import {
   RefreshCw,
   Settings2,
   Search,
-  type LucideIcon,
+  type InterfaceIcon,
   Palette,
   Terminal,
   Plug,
   UserRound,
-} from "lucide-react";
+} from "./icons.tsx";
 import { useEffect, useState, useRef } from "react";
 import { Select } from "./ui/select.tsx";
 import { trackLocked, type UpdateTrack, type UpdateState } from "../shared/updates.ts";
@@ -84,7 +84,7 @@ function settingsGroups(
   query: string,
 ) {
   const term = searchText(query.trim());
-  const entry = (id: SettingsPage, Icon: LucideIcon, ...terms: string[]) => ({
+  const entry = (id: SettingsPage, Icon: InterfaceIcon, ...terms: string[]) => ({
     id,
     Icon,
     title: t.pages[id],

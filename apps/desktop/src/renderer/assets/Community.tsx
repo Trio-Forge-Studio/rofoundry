@@ -23,7 +23,7 @@ import {
   ShieldCheck,
   Star,
   UserRound,
-} from "lucide-react";
+} from "../icons.tsx";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
 import { useMessages } from "../i18n/runtime.ts";

@@ -16,7 +16,7 @@ import {
   RefreshCw,
   Square,
   TriangleAlert,
-} from "lucide-react";
+} from "./icons.tsx";
 import { lazy, Suspense, useState } from "react";
 
 import {

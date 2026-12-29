@@ -11,7 +11,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlert, CircleCheck, Download, Plus, RotateCcw, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, Plus, RotateCcw, X } from "./icons.tsx";
 import { type ReactElement, useRef, useState } from "react";
 import { KeyRecorder } from "./keybindings/KeyRecorder.tsx";
 import { getKeybindingRules } from "./keybindings/store.ts";

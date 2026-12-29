@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import {
+  focusColors,
   readAppearance,
   resolveMode,
   rowHeights,
@@ -50,13 +51,22 @@ function apply() {
   const theme = themeFor(settings, mode);
   root.dataset.mode = mode;
   root.dataset.theme = theme.id;
+  root.toggleAttribute("data-custom-theme", settings.custom.includes(theme));
+  root.dataset.icons = settings.icons;
+  root.dataset.stage = settings.stage;
   root.toggleAttribute("data-opaque-glass", settings.opacity === 100);
   root.style.colorScheme = mode;
-  const colors = paletteColors(theme[mode], settings.contrast, settings.opacity);
+  const base = theme[mode];
+  const accent =
+    settings.focus === "themeAccent"
+      ? base.accent
+      : focusColors[settings.focus][mode === "light" ? 0 : 1]!;
+  const colors = paletteColors(base, settings.contrast, settings.opacity, accent);
   for (const [role, value] of Object.entries(colors)) {
     root.style.setProperty("--color-" + role, value);
   }
   const vars = {
+    "stage-color": settings.stageColor,
     "font-sans":
       settings.font === "System"
         ? "system-ui, sans-serif"

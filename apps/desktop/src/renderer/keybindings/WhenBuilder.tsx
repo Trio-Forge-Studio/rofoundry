@@ -1,7 +1,7 @@
 // Adapted from t3code, Copyright (c) 2026 T3 Tools Inc. (MIT). See THIRD_PARTY_NOTICES.md.
 import { useMessages } from "../i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
-import { ChevronDown, Plus, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, Plus, TriangleAlert, X } from "../icons.tsx";
 import { useState } from "react";
 import { Select } from "../ui/select.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "../ui/tooltip.tsx";

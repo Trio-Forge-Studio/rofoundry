@@ -1,5 +1,15 @@
 import type { GameMap } from "@rofoundry/contracts";
-import { ArrowUpRight, Maximize, Minus, Network, Plus, Search, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Maximize,
+  Minus,
+  Network,
+  Plus,
+  Search,
+  X,
+  Pencil,
+  MessageSquare,
+} from "lucide-react";
 import {
   useLayoutEffect,
   useMemo,
@@ -38,6 +48,17 @@ function nodeButton(target: EventTarget) {
   return target instanceof Element ? target.closest("button") : null;
 }
 
+const defaultControls = {
+  ArrowUpRight,
+  Maximize,
+  Minus,
+  Network,
+  Plus,
+  Search,
+  X,
+  Pencil,
+  MessageSquare,
+};
 type Drag = {
   start: Point;
   camera: Camera;
@@ -54,11 +75,15 @@ export function FeatureMap({
   map,
   t,
   actions,
+  controls = defaultControls,
+  nodeIcons,
   minScale = 0,
 }: {
   name: string;
   map: GameMap;
   t: Pick<Messages, "projects" | "tag">;
+  nodeIcons?: Record<GraphNode["kind"], React.ComponentType<{ size: number }>>;
+  controls?: Record<keyof typeof defaultControls, React.ComponentType<{ size: number }>>;
   actions?: readonly { label: string; run: (name: string) => void }[] | undefined;
   /** The smallest scale the map opens at, so that a narrow map keeps its nodes large enough. */
   minScale?: number;
@@ -278,6 +303,7 @@ export function FeatureMap({
           </svg>
           {nodes.map((node, index) => {
             const game = node.kind === "game";
+            const Icon = nodeIcons?.[node.kind];
             const dim = matchFlags
               ? !matchFlags[index]
               : active &&
@@ -315,7 +341,10 @@ export function FeatureMap({
                     setView({ x: -node.x, y: -node.y, scale: 1 });
                 }}
               >
-                <span className="map-label">{node.name}</span>
+                <span className="map-label">
+                  {Icon && <Icon size={18} />}
+                  {node.name}
+                </span>
               </button>
             );
           })}
@@ -323,7 +352,7 @@ export function FeatureMap({
       </div>
 
       <div className="map-search map-surface">
-        <Search size={16} aria-hidden />
+        <controls.Search size={16} aria-hidden />
         <input
           aria-label={t.projects.searchFeatures}
           placeholder={t.projects.searchFeatures}
@@ -339,7 +368,7 @@ export function FeatureMap({
             aria-label={t.projects.clearSearch}
             onClick={() => setQuery("")}
           >
-            <X size={15} />
+            <controls.X size={15} />
           </button>
         )}
         {term && (
@@ -368,19 +397,24 @@ export function FeatureMap({
               aria-label={t.projects.closeDetails}
               onClick={closeDetails}
             >
-              <X size={16} />
+              <controls.X size={16} />
             </button>
           </header>
           {selected.kind === "feature" && <h2>{selected.name}</h2>}
           {selected.description && <p>{selected.description}</p>}
           {actions && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {actions.map((action) => (
+            <div className="map-actions mt-3 flex flex-wrap gap-2">
+              {actions.map((action, index) => (
                 <button
                   key={action.label}
-                  className="secondary"
+                  className={index === 1 ? "primary" : "secondary"}
                   onClick={() => action.run(selected.name)}
                 >
+                  {index === 1 ? (
+                    <controls.Pencil size={16} />
+                  ) : (
+                    <controls.MessageSquare size={16} />
+                  )}{" "}
                   {action.label}
                 </button>
               ))}
@@ -410,7 +444,7 @@ export function FeatureMap({
                         <button key={node.id} onClick={() => focus(node)} style={tint(node)}>
                           <i />
                           {node.name}
-                          <ArrowUpRight size={14} />
+                          <controls.ArrowUpRight size={14} />
                         </button>
                       ),
                   )}
@@ -428,7 +462,7 @@ export function FeatureMap({
             onClick={() => setConnections(!connections)}
             title={t.projects.showConnections}
           >
-            <Network size={15} /> {t.projects.connections} <span />
+            <controls.Network size={15} /> {t.projects.connections} <span />
           </button>
         )}
         <span>
@@ -443,7 +477,7 @@ export function FeatureMap({
           aria-label={t.projects.zoomOut}
           onClick={() => zoom(1 / 1.2)}
         >
-          <Minus size={16} />
+          <controls.Minus size={16} />
         </button>
         <output aria-label={t.projects.zoomLevel}>
           {t.projects.percent(Math.round(scale * 100))}
@@ -454,7 +488,7 @@ export function FeatureMap({
           aria-label={t.projects.zoomIn}
           onClick={() => zoom(1.2)}
         >
-          <Plus size={16} />
+          <controls.Plus size={16} />
         </button>
         <button
           className="map-icon"
@@ -462,7 +496,7 @@ export function FeatureMap({
           aria-label={t.projects.fitMap}
           onClick={closeDetails}
         >
-          <Maximize size={16} />
+          <controls.Maximize size={16} />
         </button>
       </div>
     </div>

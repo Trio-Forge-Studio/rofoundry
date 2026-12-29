@@ -3,7 +3,7 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlert, LoaderCircle, PanelsTopLeft, RefreshCw } from "lucide-react";
+import { CircleAlert, LoaderCircle, PanelsTopLeft, RefreshCw } from "../icons.tsx";
 import { useEffect, useRef, useState } from "react";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import { storyCatalog, storyThumbnail, type Story } from "./storyCache.ts";

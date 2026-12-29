@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite-plus";
 
+import { interfaceIcons } from "./scripts/interfaceIcons.ts";
 import pack from "./pack.config.ts";
 
 const CONTENT_SECURITY_POLICY = [
@@ -38,7 +39,15 @@ export default defineConfig({
   // The built page is loaded from a file URL, so asset paths must be relative.
   base: "./",
   define: releaseDefine(process.env.ROFOUNDRY_RELEASE_CHANNEL),
-  plugins: [react({ compiler: { logDiagnostics: true } }), tailwindcss(), contentSecurityPolicy()],
+  plugins: [
+    {
+      name: "rofoundry:interface-icons",
+      transformIndexHtml: (html) => html.replace("</body>", interfaceIcons() + "</body>"),
+    },
+    react({ compiler: { logDiagnostics: true } }),
+    tailwindcss(),
+    contentSecurityPolicy(),
+  ],
   server: { host: "127.0.0.1", port: 5183 },
   build: {
     outDir: "dist",

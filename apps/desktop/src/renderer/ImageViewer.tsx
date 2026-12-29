@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "./icons.tsx";
 import { useRef, type ReactNode } from "react";
 
 import { useMessages } from "./i18n/runtime.ts";

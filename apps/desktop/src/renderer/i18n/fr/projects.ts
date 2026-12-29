@@ -148,6 +148,9 @@ export const projects = {
   zoomIn: "Zoom avant",
   zoomLevel: "Niveau de zoom",
   fitMap: "Ajuster la carte",
+  projectStatus: "État du projet",
+  recentThreads: "Discussions récentes",
+  recentAssets: "Ressources récentes",
   views: {
     agents: {
       label: "Discussions",

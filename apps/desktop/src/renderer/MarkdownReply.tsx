@@ -3,7 +3,7 @@ import { createHtmlSession, renderToHtml } from "@pierre/words";
 import { fromHtml } from "hast-util-from-html";
 import { defaultSchema, sanitize, type Schema } from "hast-util-sanitize";
 import { toJsxRuntime, type Components, type ExtraProps } from "hast-util-to-jsx-runtime";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy } from "./icons.tsx";
 import {
   Children,
   createContext,

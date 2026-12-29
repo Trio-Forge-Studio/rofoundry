@@ -2,7 +2,7 @@
 import { useMessages } from "../i18n/runtime.ts";
 import { useAtomValue } from "@effect/atom-react";
 import { Menu } from "@base-ui/react/menu";
-import { Ellipsis, Plus, RotateCcw } from "lucide-react";
+import { Ellipsis, Plus, RotateCcw } from "../icons.tsx";
 import { useRef, useState, type Ref } from "react";
 import { pushToTalkKey, voicePreferencesAtom } from "../speech/preferences.ts";
 import { isKeyAlone } from "../speech/pushToTalkKey.ts";
