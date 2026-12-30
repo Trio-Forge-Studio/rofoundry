@@ -17,7 +17,6 @@ const symbols = {
   Bot: ["robot", "chat-square", "robot"],
   Box: ["cube", "box", "box-3"],
   Boxes: ["stack", "widget-4", "components"],
-  Brain: ["brain", "brain", "brain"],
   Calculator: ["calculator", "calculator", "grid"],
   ChartNoAxesColumn: ["chart-bar", "chart", "chart-bar"],
   ChartNoAxesCombined: ["chart-line", "graph-up", "chart-line"],

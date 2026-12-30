@@ -211,7 +211,6 @@ export const threads = {
   retryMessages: "Réessayer de charger les messages précédents",
   showMessages: "Afficher tous les messages précédents",
   empty: "Sur quoi souhaitez-vous travailler ?",
-  thinking: "Réflexion en cours",
   preparingWorkspace: "Préparation de l'espace de travail",
   startingAgent: (name: string) => `Démarrage de ${name}`,
 } satisfies Messages["threads"];

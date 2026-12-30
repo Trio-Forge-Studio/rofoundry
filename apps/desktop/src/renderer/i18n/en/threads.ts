@@ -188,7 +188,6 @@ export const threads = {
   retryMessages: "Retry loading earlier messages",
   showMessages: "Show all earlier messages",
   empty: "What should we work on?",
-  thinking: "Thinking",
   preparingWorkspace: "Preparing the workspace",
   startingAgent: (name: string) => `Starting ${name}`,
 };

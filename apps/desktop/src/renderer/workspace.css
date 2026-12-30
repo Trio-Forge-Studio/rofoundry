@@ -68,14 +68,11 @@
 .thread-log + .thread-dock {
   position: absolute;
   inset: auto 0 0;
-  & p:is([role="status"], [role="alert"]) {
-    border-radius: 12px;
-    padding: 8px 12px;
-  }
 }
 
 .thread-transcript {
-  padding-block: 1.25rem calc(1rem + var(--dock-height, 0px));
+  /* The last line keeps the room of the pill, so nothing moves when the pill comes and goes. */
+  padding-block: 1.25rem calc(1rem + max(34px, var(--pill-room, 0px)) + var(--dock-height, 0px));
   & > * + * {
     margin-top: 1rem;
   }
@@ -215,21 +212,17 @@
   }
 }
 
-.thread-transcript
-  > :is(.thread-reply, .thread-activity)
-  + :is(.thread-activity, .thread-reply, .thread-thinking) {
+.thread-transcript > :is(.thread-reply, .thread-activity) + :is(.thread-activity, .thread-reply) {
   margin-top: 0.5rem;
 }
 
-.thread-activity,
-.thread-thinking {
+.thread-activity {
   padding-inline: 0.25rem;
   color: var(--color-muted);
   font-size: 0.875rem;
   font-weight: 400;
 }
 
-.thread-thinking,
 .thread-activity summary,
 .thread-activity li > div {
   display: flex;
@@ -308,8 +301,7 @@
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .thread-activity > summary .running,
-  .thread-activity[open] li .running,
-  .thread-thinking .running {
+  .thread-activity[open] li .running {
     background: linear-gradient(
         105deg,
         var(--color-muted) 40%,
@@ -329,6 +321,21 @@
   }
 }
 
+.thread-error {
+  color: var(--color-muted);
+  & summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+  &[open] > summary > svg:last-child {
+    rotate: 90deg;
+  }
+  & p {
+    margin: 4px 0 0 22px;
+    font-size: 0.8125rem;
+    white-space: pre-wrap;
+  }
+}
 .thread-note {
   display: flex;
   gap: 7px;
@@ -345,15 +352,12 @@
 }
 
 .thread-dock {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   flex: none;
   gap: 10px;
   padding: 6px 0 var(--gutter);
-  & [role="alert"] {
-    max-height: 12vh;
-    overflow-y: auto;
-  }
 }
 
 .thread-queue {
@@ -401,21 +405,6 @@
   padding: 4px 8px;
   font-size: 13px;
   background: transparent;
-}
-
-.thread-permission {
-  border: 1px solid color-mix(in srgb, var(--color-ember) 50%, var(--color-line));
-  border-radius: 12px;
-  padding: 14px;
-  max-height: 36vh;
-  overflow-y: auto;
-  & pre {
-    margin-block: 12px;
-    max-height: 15vh;
-    overflow: auto;
-    white-space: var(--code-wrap);
-    font: var(--code-size)/1.5 var(--font-mono);
-  }
 }
 
 .thread-composer {
@@ -947,36 +936,12 @@
   .thread-dock {
     gap: 5px;
   }
-  .thread-permission {
-    padding: 8px;
-    max-height: 40cqh;
-  }
-  .thread-permission pre {
-    margin: 4px 0;
-    max-height: 12cqh;
-  }
-  .thread-dock [role="alert"] {
-    max-height: 18cqh;
-  }
   .thread-chat h1 {
     font-size: 1.125rem;
     padding: 16px;
   }
 }
 @container thread-view (height < 360px) {
-  .thread-dock {
-    max-height: calc(100cqh - 62px);
-    overflow-y: auto;
-  }
-  .thread-dock:has(.thread-permission) {
-    padding-top: 2px;
-  }
-  .thread-permission {
-    max-height: none;
-  }
-  .thread-permission button {
-    height: 26px;
-  }
   .thread-composer .cm-editor .cm-content {
     min-height: 24px;
   }

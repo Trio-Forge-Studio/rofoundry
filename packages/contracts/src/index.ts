@@ -311,6 +311,8 @@ export const Conversation = Schema.Struct({
   earlierUsage: Schema.optionalKey(UsageSummary),
   ...ThreadHistory.fields,
   running: Schema.Boolean,
+  /** When the running turn started, in epoch milliseconds. */
+  startedAt: Schema.optional(Schema.Int),
   startup: Schema.optional(TurnStartup),
   permission: Schema.NullOr(Permission),
   queued: Schema.Array(QueuedMessage),

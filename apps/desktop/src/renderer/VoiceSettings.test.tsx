@@ -105,13 +105,6 @@ function control(html: string, label: string) {
 
 const checked = (html: string, label: string) => /aria-checked="true"/.test(control(html, label));
 const disabled = (html: string, label: string) => /\bdisabled=""/.test(control(html, label));
-const pressed = (html: string, group: string) =>
-  [
-    ...(html.match(new RegExp(`aria-label="${group}"[\\s\\S]*?</div>`))?.[0] ?? "").matchAll(
-      /aria-pressed="true"[^>]*>([^<]*)</g,
-    ),
-  ].map(([, name]) => name);
-
 describe("Cleanup", () => {
   beforeEach(() => {
     providers.settings = settings();
@@ -221,20 +214,6 @@ describe("Cleanup", () => {
     const html = render({ state: "ready" });
     expect(disabled(html, "Cleanup model")).toBe(true);
     expect(disabled(html, "Use a separate cleanup model")).toBe(true);
-  });
-});
-
-describe("Indicator", () => {
-  it("shows dashes in the island by default", () => {
-    const html = render({ state: "ready" });
-    expect(pressed(html, "Indicator style")).toEqual(["Dashes"]);
-    expect(pressed(html, "Indicator position")).toEqual(["Island"]);
-  });
-
-  it("shows the saved style and position", () => {
-    const html = render({ state: "ready" }, { look: "dots", position: "composer" });
-    expect(pressed(html, "Indicator style")).toEqual(["Dot scope"]);
-    expect(pressed(html, "Indicator position")).toEqual(["Composer"]);
   });
 });
 

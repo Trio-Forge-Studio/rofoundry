@@ -34,13 +34,7 @@ import {
   maxWords,
   removeDictionaryWord,
 } from "./speech/dictionary.ts";
-import {
-  pushToTalkKey,
-  setVoicePreferences,
-  voicePreferencesAtom,
-  type IndicatorLook,
-  type IndicatorPosition,
-} from "./speech/preferences.ts";
+import { pushToTalkKey, setVoicePreferences, voicePreferencesAtom } from "./speech/preferences.ts";
 import { defaultPushToTalkKey, pushToTalkKeyName, recordedKey } from "./speech/pushToTalkKey.ts";
 import {
   cancelSpeechModelDownloadAtom,
@@ -424,75 +418,6 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
   );
 }
 
-function Choice<T extends string>({
-  label,
-  items,
-  current,
-  choose,
-}: {
-  label: string;
-  items: readonly (readonly [T, string])[];
-  current: T;
-  choose: (item: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="segment">
-      {items.map(([item, name]) => (
-        <button
-          key={item}
-          type="button"
-          aria-pressed={item === current}
-          onClick={() => choose(item)}
-        >
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Indicator() {
-  const t = useMessages().appearance;
-  const looks = [
-    ["dashes", t.dashes],
-    ["dots", t.dots],
-  ] as const satisfies readonly (readonly [IndicatorLook, string])[];
-
-  const positions = [
-    ["island", t.island],
-    ["composer", t.composer],
-  ] as const satisfies readonly (readonly [IndicatorPosition, string])[];
-
-  const { look, position } = useAtomValue(voicePreferencesAtom);
-  return (
-    <>
-      <div className="appearance-heading mt-7">
-        <h2>{t.indicator}</h2>
-      </div>
-      <div className="setting-group">
-        <div className="pref-line">
-          <strong>{t.style}</strong>
-          <Choice
-            label={t.indicatorStyle}
-            items={looks}
-            current={look}
-            choose={(next) => setVoicePreferences({ look: next })}
-          />
-        </div>
-        <div className="pref-line">
-          <strong>{t.position}</strong>
-          <Choice
-            label={t.indicatorPosition}
-            items={positions}
-            current={position}
-            choose={(next) => setVoicePreferences({ position: next })}
-          />
-        </div>
-      </div>
-    </>
-  );
-}
-
 /** The key to hold. A press records on release, so that AltGr records Right Alt and not its Left Ctrl. */
 function HoldKey() {
   const { appearance: t, commands } = useMessages();
@@ -578,7 +503,6 @@ export function VoiceSettings({ openProviders }: { openProviders: () => void }) 
       )}
       <Dictionary />
       <Cleanup openProviders={openProviders} />
-      <Indicator />
     </div>
   );
 }

@@ -331,6 +331,7 @@ export function conversation(
       updateTurn({
         suggestion: undefined,
         running: true,
+        startedAt: Date.now(),
         startup: "agent",
         messages: [...state.messages, promptMessage(promptId, input)],
       });
@@ -461,7 +462,12 @@ export function conversation(
             if (tail === done) {
               tail = undefined;
               updateTurn(
-                { running: false, startup: undefined, suggestion: pending?.value() },
+                {
+                  running: false,
+                  startedAt: undefined,
+                  startup: undefined,
+                  suggestion: pending?.value(),
+                },
                 idle,
               );
             }
