@@ -1,10 +1,35 @@
 import { messagesAtom, registry, type Messages } from "./i18n/runtime.ts";
-import { worktreeSlug, type Message, type Thread } from "@rofoundry/contracts";
+import {
+  worktreeSlug,
+  type Message,
+  type Thread,
+  type ThreadId,
+  type ThreadStatus,
+} from "@rofoundry/contracts";
 
 export function branchLabel(thread: Thread) {
   return thread.branch === "rofoundry/" + thread.id
     ? registry.get(messagesAtom).threads.worktree(worktreeSlug(thread.title))
     : thread.branch;
+}
+
+/** The subagents that work for a thread, including those that its subagents started. */
+export function subagentsOf(id: ThreadId, threads: readonly Thread[]): readonly Thread[] {
+  const children = threads.filter((thread) => thread.parentThreadId === id);
+  return children.concat(...children.map((child) => subagentsOf(child.id, threads)));
+}
+
+/** A thread's status. The thread lists leave subagents out, so their thread answers for them. */
+export function threadStatus(
+  id: ThreadId,
+  threads: readonly Thread[],
+  statuses: Readonly<Record<ThreadId, ThreadStatus>>,
+) {
+  const agents = subagentsOf(id, threads);
+  const active = (["waiting", "working"] as const).find(
+    (status) => statuses[id] === status || agents.some((agent) => statuses[agent.id] === status),
+  );
+  return active ?? statuses[id];
 }
 
 export function threadDays(
@@ -42,7 +67,7 @@ export function threadAge(createdAt: string, now: Date, messages = registry.get(
 
 // The hub writes these after a tool call returns, so they belong with the agent's work.
 const toolNotice =
-  /^(?:Playtest |Studio source SHA-256 |Project memory updated · |Build passed\.$|Asset staged for review\.$)/;
+  /^(?:Playtest |Studio source SHA-256 |Build passed\.$|Asset staged for review\.$)/;
 
 export function noticeLabel(text: string, t: Messages["threads"]) {
   switch (text) {
@@ -61,8 +86,6 @@ export function noticeLabel(text: string, t: Messages["threads"]) {
     case "Asset staged for review.":
       return t.assetStaged;
   }
-  const memory = "Project memory updated · ";
-  if (text.startsWith(memory)) return t.memoryUpdated(text.slice(memory.length));
   const source = "Studio source SHA-256 ";
   if (text.startsWith(source)) return t.studioSource(text.slice(source.length));
   if (text.startsWith("Playtest ")) {

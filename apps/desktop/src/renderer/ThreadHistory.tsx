@@ -1,6 +1,7 @@
 import { useMessages } from "./i18n/runtime.ts";
+import { ContextMenu } from "@base-ui/react/context-menu";
 import { Popover } from "@base-ui/react/popover";
-import { threadPreferences, historyMode, historyCollapsed } from "./threadPreferences.ts";
+import { threadPreferences, historyOpen, historyCollapsed } from "./threadPreferences.ts";
 import { searchThreadsAtom } from "./atoms.ts";
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Project, StudioSession, Thread } from "@rofoundry/contracts";
@@ -9,7 +10,7 @@ import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
-  Ellipsis,
+  Archive,
   Columns2,
   LayoutGrid,
   PanelsTopLeft,
@@ -19,18 +20,20 @@ import {
   ChevronDown,
   CirclePause,
   Clock,
-  CornerDownRight,
   History,
   LoaderCircle,
-  Pause,
+  Pencil,
+  Pin,
   Search,
   TriangleAlert,
   X,
 } from "./icons.tsx";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 import { studioAtom, threadActivityAtom } from "./atoms.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
+import { ThreadActivity } from "./ThreadActivity.tsx";
 import { threadAge, threadDays } from "./threadRows.ts";
 import "./thread-history.css";
 
@@ -52,6 +55,8 @@ export function ThreadHistory({
   project,
   visible,
   minimumWidth,
+  focused,
+  tabs,
   create,
   split,
   arrange,
@@ -60,13 +65,17 @@ export function ThreadHistory({
   readonly project: Project;
   visible: readonly string[];
   minimumWidth: number;
+  /** One thread fills the window, so the list opens from the toolbar instead of taking its width. */
+  focused: boolean;
+  /** The open threads to switch between, in place of their count. */
+  tabs: ReactNode;
   create: () => void;
   split: (axis: "x" | "y") => void;
   arrange: (kind: "grid" | "columns") => void;
 }) {
   const messages = useMessages();
   const t = messages.threads;
-  const [open, setOpen] = useAtom(historyMode(project.id));
+  const [open, setOpen] = useAtom(historyOpen(project.id));
   const waiting = useAtomValue(threadActivityAtom, (state) =>
     AsyncResult.isSuccess(state) ? state.value.projects[project.id]?.waiting : undefined,
   );
@@ -76,17 +85,18 @@ export function ThreadHistory({
     subscribeWidth,
     () => {
       const width = window.innerWidth;
-      const historyWidth = Math.min(258, Math.max(212, width * 0.16));
+      const historyWidth = Math.min(340, Math.max(264, width * 0.22));
       return width >= 1000 && width - 78 - historyWidth - 3 * 9 >= minimumWidth;
     },
     () => false,
   );
-  const expanded = wide && (!collapsed || open === "history");
+  const pinnable = wide && !focused;
+  const expanded = pinnable && (!collapsed || open);
   useEffect(() => {
-    if (open !== "history" || !expanded || !history.current) return;
+    if (!open || !expanded || !history.current) return;
     setCollapsed(false);
     history.current.querySelector("input")?.focus();
-    setOpen(null);
+    setOpen(false);
   }, [open, setOpen, setCollapsed, expanded]);
   const approval = waiting ? t.waitingCount(waiting) : undefined;
   return (
@@ -105,12 +115,17 @@ export function ThreadHistory({
                 <Plus size={16} />
               </button>
             </div>
-            <ThreadList project={project} {...list} visible={visible} close={() => setOpen(null)} />
+            <ThreadList
+              project={project}
+              {...list}
+              visible={visible}
+              close={() => setOpen(false)}
+            />
           </nav>
         </aside>
       )}
       <div className="discussion-tools">
-        {wide ? (
+        {pinnable ? (
           <button
             className="icon history-toggle"
             aria-label={t.history}
@@ -121,10 +136,7 @@ export function ThreadHistory({
             <PanelLeft size={17} />
           </button>
         ) : (
-          <Popover.Root
-            open={open === "history" && !wide}
-            onOpenChange={(next) => setOpen(next ? "history" : null)}
-          >
+          <Popover.Root open={open && !pinnable} onOpenChange={(next) => setOpen(next)}>
             <Popover.Trigger
               className="toolbar history-popup"
               title={approval ? `${t.history} · ${approval}` : t.history}
@@ -146,16 +158,18 @@ export function ThreadHistory({
               <Popover.Positioner className="z-50" align="end" sideOffset={6}>
                 <Popover.Popup className="thread-history" aria-label={t.history}>
                   <nav aria-label={t.discussions}>
-                    <ThreadList project={project} {...list} close={() => setOpen(null)} />
+                    <ThreadList project={project} {...list} close={() => setOpen(false)} />
                   </nav>
                 </Popover.Popup>
               </Popover.Positioner>
             </Popover.Portal>
           </Popover.Root>
         )}
-        <strong>
-          {messages.workspace.openThreads} · {visible.length}
-        </strong>
+        {tabs ?? (
+          <strong>
+            {messages.workspace.openThreads} · {visible.length}
+          </strong>
+        )}
         {!!waiting && (
           <span className="text-warning" title={approval}>
             {waiting}
@@ -212,18 +226,6 @@ export function ThreadHistory({
   );
 }
 
-function ThreadIcon({ thread }: { readonly thread: Thread }) {
-  const t = useMessages().threads;
-  const status = useAtomValue(threadActivityAtom, (state) =>
-    AsyncResult.isSuccess(state) ? state.value.threads[thread.id] : undefined,
-  );
-  if (status === "waiting")
-    return <CirclePause className="text-warning" size={14} aria-label={t.waiting} />;
-  if (status === "working")
-    return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label={t.working} />;
-  return <ProviderMark id={thread.provider} size={14} />;
-}
-
 const studioPhasesAtom = studioAtom.pipe(
   Atom.map((host) =>
     AsyncResult.isSuccess(host)
@@ -241,6 +243,130 @@ function StudioIndicator({ phase }: { readonly phase: StudioSession["phase"] }) 
   if (phase === "starting")
     return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label={t.opening} />;
   return <span className="studio-ready shrink-0" title={t.active} />;
+}
+
+const itemClass =
+  "row cursor-pointer gap-2 text-sm outline-none data-highlighted:bg-raised data-highlighted:text-raised-ink";
+
+type Entry = { title?: string; pinned?: boolean; archived?: boolean };
+
+function ThreadRow({
+  thread,
+  current,
+  phase,
+  snippet,
+  now,
+  pinned,
+  archived,
+  onOpen,
+  update,
+}: {
+  readonly thread: Thread;
+  readonly current: boolean;
+  readonly phase: StudioSession["phase"] | undefined;
+  readonly snippet: string | undefined;
+  readonly now: Date;
+  readonly pinned: boolean;
+  readonly archived: boolean;
+  readonly onOpen: () => void;
+  readonly update: (patch: Entry) => void;
+}) {
+  const messages = useMessages();
+  const w = messages.workspace;
+  const [renaming, setRenaming] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const row = useRef<HTMLButtonElement>(null);
+  // The keyboard goes back to the row. Leaving the field keeps the focus where it went.
+  const leave = () => {
+    flushSync(() => setRenaming(false));
+    row.current?.focus();
+  };
+  const rename = (title: string) => {
+    if (title.trim() && title.trim() !== thread.title) update({ title: title.trim() });
+  };
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger className="thread-row">
+        {renaming ? (
+          <form
+            className="thread-rename"
+            onContextMenu={(event) => event.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const title = field.current!.value;
+              leave();
+              rename(title);
+            }}
+          >
+            <input
+              ref={field}
+              aria-label={w.renameItem}
+              maxLength={120}
+              defaultValue={thread.title}
+              onFocus={(event) => event.target.select()}
+              onBlur={(event) => {
+                setRenaming(false);
+                rename(event.target.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                leave();
+              }}
+            />
+          </form>
+        ) : (
+          <button
+            ref={row}
+            className="thread-open"
+            title={thread.title}
+            aria-current={current}
+            onClick={onOpen}
+          >
+            <span className="thread-line">
+              <span className="thread-title">{thread.title}</span>
+              <time
+                dateTime={thread.createdAt}
+                title={new Date(thread.createdAt).toLocaleString(messages.tag)}
+              >
+                {threadAge(thread.createdAt, now, messages)}
+              </time>
+            </span>
+            {snippet && <small className="truncate">{snippet}</small>}
+            <span className="thread-line thread-state">
+              <ThreadActivity thread={thread} />
+              {phase && <StudioIndicator phase={phase} />}
+              <ProviderMark id={thread.provider} size={14} />
+            </span>
+          </button>
+        )}
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Positioner className="isolate z-50">
+          <ContextMenu.Popup
+            className="dropdown-glass min-w-36 rounded-lg p-1 outline-none"
+            finalFocus={() => field.current ?? row.current}
+          >
+            <ContextMenu.Item className={itemClass} onClick={() => setRenaming(true)}>
+              <Pencil size={15} />
+              {w.renameItem}
+            </ContextMenu.Item>
+            {!archived && (
+              <ContextMenu.Item className={itemClass} onClick={() => update({ pinned: !pinned })}>
+                <Pin size={15} />
+                {pinned ? w.unpinItem : w.pinItem}
+              </ContextMenu.Item>
+            )}
+            <ContextMenu.Item className={itemClass} onClick={() => update({ archived: !archived })}>
+              <Archive size={15} />
+              {archived ? w.showAgain : w.archiveItem}
+            </ContextMenu.Item>
+          </ContextMenu.Popup>
+        </ContextMenu.Positioner>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
 }
 
 function ThreadList({
@@ -265,8 +391,6 @@ function ThreadList({
   const w = messages.workspace;
   const [options = {}, setOptions] = useAtom(threadPreferences(project.id));
   const [archive, setArchive] = useState(false);
-  const [menu, setMenu] = useState<string>();
-  const [name, setName] = useState("");
   const searchMessages = useAtomSet(searchThreadsAtom(project.id), { mode: "promiseExit" });
   const term = query.trim().toLocaleLowerCase(messages.tag);
   const [found, setFound] = useState<{
@@ -315,13 +439,8 @@ function ThreadList({
   if (shown.length) groups.set(t.onScreen, shown);
   if (pinned.length) groups.set(w.pinnedItems, pinned);
   for (const [label, items] of days) groups.set(label, items);
-  const update = (
-    thread: Thread,
-    patch: { title?: string; pinned?: boolean; archived?: boolean },
-  ) => {
+  const update = (thread: Thread, patch: Entry) =>
     setOptions({ ...options, [thread.id]: { ...options[thread.id], ...patch } });
-    setMenu(undefined);
-  };
   const search = useRef<HTMLInputElement>(null);
   const closeSearch = () => {
     setQuery("");
@@ -353,13 +472,8 @@ function ThreadList({
         )}
       </div>
       <div className="thread-list">
-        {Object.values(options).some((option) => option.archived) || archive ? (
-          <button
-            onClick={() => {
-              setArchive(!archive);
-              setMenu(undefined);
-            }}
-          >
+        {threads.some((thread) => options[thread.id]?.archived) || archive ? (
+          <button onClick={() => setArchive(!archive)}>
             {archive ? t.discussions : w.archivedItems}
           </button>
         ) : null}
@@ -388,95 +502,23 @@ function ThreadList({
         {Array.from(groups, ([day, group]) => (
           <div key={day}>
             <h3>{day}</h3>
-            {group.map((thread) => {
-              const session = sessions.find((entry) => entry.threadId === thread.id);
-              return (
-                <div key={thread.id}>
-                  <div className="flex items-center">
-                    <button
-                      className="min-w-0 flex-1"
-                      title={thread.title}
-                      aria-current={thread.id === current?.id}
-                      onClick={() => {
-                        onSelect(thread);
-                        close();
-                      }}
-                    >
-                      {thread.parentThreadId && (
-                        <CornerDownRight className="shrink-0" size={13} aria-label={t.subagent} />
-                      )}
-                      {thread.paused ? (
-                        <Pause size={14} aria-label={t.paused} />
-                      ) : (
-                        <ThreadIcon thread={thread} />
-                      )}
-                      <span className="min-w-0 truncate text-left">
-                        {thread.title}
-                        {hits?.items.get(thread.id) && (
-                          <small className="block truncate">{hits.items.get(thread.id)}</small>
-                        )}
-                      </span>
-                      {session && <StudioIndicator phase={session.phase} />}
-                      <time
-                        dateTime={thread.createdAt}
-                        title={new Date(thread.createdAt).toLocaleString(messages.tag)}
-                      >
-                        {threadAge(thread.createdAt, now, messages)}
-                      </time>
-                    </button>
-                    <button
-                      className="!w-9 shrink-0"
-                      aria-expanded={menu === thread.id}
-                      aria-label={w.threadActions + " · " + thread.title}
-                      onClick={() => {
-                        setMenu(menu === thread.id ? undefined : thread.id);
-                        setName(thread.title);
-                      }}
-                    >
-                      <Ellipsis size={15} />
-                    </button>
-                  </div>
-                  {menu === thread.id && (
-                    <form
-                      className="rounded-lg border border-line p-2"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (name.trim()) update(thread, { title: name.trim() });
-                      }}
-                    >
-                      <input
-                        aria-label={w.renameItem}
-                        maxLength={120}
-                        required
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                      />
-                      <div className="flex flex-wrap text-xs">
-                        <button className="!w-auto" disabled={!name.trim()}>
-                          {w.renameItem}
-                        </button>
-                        {!archive && (
-                          <button
-                            type="button"
-                            className="!w-auto"
-                            onClick={() => update(thread, { pinned: !options[thread.id]?.pinned })}
-                          >
-                            {options[thread.id]?.pinned ? w.unpinItem : w.pinItem}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="!w-auto"
-                          onClick={() => update(thread, { archived: !archive })}
-                        >
-                          {archive ? w.showAgain : w.archiveItem}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </div>
-              );
-            })}
+            {group.map((thread) => (
+              <ThreadRow
+                key={thread.id}
+                thread={thread}
+                current={thread.id === current?.id}
+                phase={sessions.find((entry) => entry.threadId === thread.id)?.phase}
+                snippet={hits?.items.get(thread.id)}
+                now={now}
+                pinned={!!options[thread.id]?.pinned}
+                archived={archive}
+                onOpen={() => {
+                  onSelect(thread);
+                  close();
+                }}
+                update={(patch) => update(thread, patch)}
+              />
+            ))}
           </div>
         ))}
         {!groups.size && (term ? !!hits : archive || (!drafts && !openDrafts)) && (

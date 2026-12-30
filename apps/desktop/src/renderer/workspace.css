@@ -293,7 +293,8 @@
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .thread-activity > summary .running,
-  .thread-activity[open] li .running {
+  .thread-activity[open] li .running,
+  .thread-thinking .running {
     background: linear-gradient(
         105deg,
         var(--color-muted) 40%,
@@ -835,12 +836,15 @@
   }
 }
 .focus-tabs {
-  padding: 6px 8px 0;
+  min-width: 0;
   overflow-x: auto;
-  flex: none;
+  scrollbar-width: none;
+  & .panel-status > span {
+    display: none;
+  }
   & button {
     max-width: 220px;
-    flex: none;
+    min-width: 84px;
     border-radius: 7px;
     color: var(--color-muted);
     padding: 5px 10px;

@@ -1,8 +1,3 @@
-// @game-feature score-display Interface | Score display | Players see their current score above the Add button.
-// @game-feature animated-numbers Interface | Animated numbers | The number rolls up to the new score after each tap.
-// @game-depends score-display -> saved-progress
-// @game-depends animated-numbers -> score-display
-
 import Vide, { effect } from "@rbxts/vide";
 import { useAtom } from "@rbxts/vide-charm";
 import { useSpring } from "@rbxts/vide-ripple";

@@ -167,15 +167,12 @@ it("renders the project tabs without a generation prompt before the first creati
   };
   const agents = renderToStaticMarkup(<ProjectAssets {...props} view="agents" />);
   const assets = renderToStaticMarkup(<ProjectAssets {...props} view="assets" />);
-  const map = renderToStaticMarkup(<ProjectAssets {...props} view="map" />);
-  for (const html of [agents, map, assets]) {
+  for (const html of [agents, assets]) {
     expect(html).toContain('role="tablist"');
-    expect(html).toMatch(/My Game.*Threads.*Map.*Assets.*Models.*Animations.*VFX/s);
+    expect(html).toMatch(/My Game.*Threads.*Assets.*Models.*Animations.*VFX/s);
     expect(html).toContain("1 asset needs review");
     expect(html).not.toContain('aria-label="Generation prompt"');
   }
-  expect(map).not.toContain('aria-label="New thread"');
-  expect(map).not.toContain('aria-label="Create asset"');
   expect(agents).toContain('aria-label="New thread"');
   expect(agents).not.toContain('aria-label="Search catalog"');
   expect(assets).toContain('aria-label="Create asset"');

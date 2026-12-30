@@ -104,6 +104,7 @@ export function initialPanels(projectId: ProjectId, threads: readonly Thread[]):
       };
   }
   const recent = threads
+    .filter((thread) => !thread.parentThreadId)
     .slice(-3)
     .toReversed()
     .map((thread) => thread.id);

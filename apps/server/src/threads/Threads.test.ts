@@ -32,6 +32,7 @@ const game = Effect.gen(function* () {
 
 const services: Services = {
   create: (_, id, title) => Effect.succeed({ folder: id, branch: title, baseCommit: "base" }),
+  prepare: () => Effect.void,
   rename: (_, _thread, title, save) => save(title),
   verify: () => Effect.void,
   discard: () => Effect.void,
@@ -842,6 +843,74 @@ it.effect("a failed title request keeps a short fallback and the complete first 
       [prompt],
     );
   }).pipe(Effect.provide(database)),
+);
+
+it.effect(
+  "a thread opens before its tools install, and a later turn finishes a stopped install",
+  () =>
+    Effect.gen(function* () {
+      yield* game;
+      const attempts: string[] = [];
+      const prompts: string[] = [];
+      const installing = yield* Deferred.make<void>();
+      const answer = yield* Deferred.make<void>();
+      const hub = yield* make({
+        ...services,
+        generateTitle: () => Effect.succeed("Lobby"),
+        prepare: ({ id }) =>
+          Effect.suspend(() => {
+            attempts.push(id);
+            if (attempts.length === 1)
+              return Deferred.succeed(installing, undefined).pipe(Effect.andThen(Effect.never));
+            return attempts.length === 2
+              ? Effect.fail(new ThreadError({ reason: "offline" }))
+              : Effect.void;
+          }),
+        run: ({ prompt, onStartup }) =>
+          Effect.gen(function* () {
+            prompts.push(prompt);
+            yield* Deferred.await(answer);
+            onStartup?.(undefined);
+            return yield* Effect.never;
+          }),
+      });
+      const { id: threadId } = yield* hub.startThread({
+        projectId,
+        provider: "claude",
+        prompt: "a",
+      });
+      const watch = hub.watchThread({ threadId });
+      const step = (startup: string | undefined) =>
+        snapshot(watch.pipe(Stream.filter((state) => state.running && state.startup === startup)));
+      const idle = snapshot(watch.pipe(Stream.filter((state) => !state.running)));
+
+      yield* Deferred.await(installing);
+      assert.deepEqual(
+        (yield* step("workspace")).messages.map(({ text }) => text),
+        ["a"],
+      );
+      yield* hub.sendMessage({ threadId, prompt: "queued", followUp: "steer" });
+      const [queued] = (yield* snapshot(watch)).queued;
+      assert.equal(queued?.prompt, "queued");
+      yield* hub.removeQueuedMessage({ threadId, id: queued!.id });
+      yield* hub.interrupt({ threadId });
+      assert.isUndefined((yield* idle).startup);
+
+      yield* hub.sendMessage({ threadId, prompt: "b" });
+      assert.equal((yield* idle).messages.at(-1)?.text, "offline");
+      assert.deepEqual(prompts, []);
+
+      yield* hub.sendMessage({ threadId, prompt: "c" });
+      yield* step("agent");
+      yield* Deferred.succeed(answer, undefined);
+      yield* step(undefined);
+      yield* hub.interrupt({ threadId });
+      yield* idle;
+      yield* hub.sendMessage({ threadId, prompt: "d" });
+      yield* step(undefined);
+      assert.deepEqual(prompts, ["c", "d"]);
+      assert.deepEqual(attempts, [threadId, threadId, threadId]);
+    }).pipe(Effect.provide(database)),
 );
 
 it.effect("blank prompts, failed ownership checks and failed first inserts leave no thread", () =>

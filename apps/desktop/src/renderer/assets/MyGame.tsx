@@ -7,7 +7,7 @@ import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { catalogView } from "./catalogView.ts";
 import { kindIcons, emptyFilters } from "./catalogModel.ts";
-import { threadPreferences } from "../threadPreferences.ts";
+import { displayThreads, threadPreferences } from "../threadPreferences.ts";
 import type { ProjectView } from "../projectViews.tsx";
 import {
   Boxes,
@@ -15,15 +15,13 @@ import {
   CircleCheck,
   Rocket,
   Plus,
-  Waypoints,
   MessagesSquare,
   ArrowUpRight,
 } from "../icons.tsx";
 import type { ReactNode } from "react";
-import { reviewAtom } from "../atoms.ts";
+import { reviewAtom, threadsAtom } from "../atoms.ts";
 import { ProjectMark } from "../ProjectMark.tsx";
 import { useAssets } from "./useAssets.ts";
-import { useProjectCheckout } from "./useProjectCheckout.ts";
 
 function StatusRow({
   icon,
@@ -119,14 +117,21 @@ export function MyGame({
   composer: ReactNode;
 }) {
   const t = useMessages();
-  const { list, threads, thread } = useProjectCheckout(project.id);
-  const reviewThread = thread ?? threads[0];
+  const list = useAtomValue(threadsAtom(project.id));
+  const options = useAtomValue(threadPreferences(project.id));
+  const threads = displayThreads(
+    AsyncResult.getOrElse(list, () => []),
+    options ?? {},
+  );
+  const reviewThread = threads[0];
   const { assets, loading, error } = useAssets(project.id);
 
   const status = useRef<HTMLDListElement>(null);
   const setCatalog = useAtomSet(catalogView(project.id));
-  const options = useAtomValue(threadPreferences(project.id));
-  const recent = threads.filter((item) => !options?.[item.id]?.archived).slice(0, 6);
+  const recent = threads
+    .filter((item) => !item.parentThreadId && !options?.[item.id]?.archived)
+    .slice(-6)
+    .toReversed();
   function library(id?: string) {
     setCatalog((state) => ({
       ...state,
@@ -168,13 +173,6 @@ export function MyGame({
             <strong>
               <Plus size={16} />
               {t.projects.createAsset}
-            </strong>
-          </button>
-          <button onClick={() => onView("map")}>
-            <span />
-            <strong>
-              <Waypoints size={16} />
-              {t.projects.gameMap}
             </strong>
           </button>
           <button onClick={() => status.current?.focus()}>

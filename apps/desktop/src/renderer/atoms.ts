@@ -1,9 +1,7 @@
 import { registry as appRegistry, messagesAtom } from "./i18n/runtime.ts";
 import type {
   BranchReview,
-  FactInput,
   FollowUp,
-  FactVersion,
   MapAction,
   NewProject,
   SetupStep,
@@ -26,6 +24,7 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { UpdateSnapshot, UpdateTrack } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
@@ -272,8 +271,15 @@ export const startThreadAtom = Atom.family((id: DraftId) =>
       Effect.gen(function* () {
         const { client } = yield* Session;
         const thread = yield* client.startThread(input);
+        // The draft shows the message until the thread can, so the panel never goes blank between.
+        const conversation = conversationAtom(thread.id);
+        yield* AtomRegistry.mount(registry, conversation);
+        yield* AtomRegistry.getResult(registry, conversation).pipe(
+          Effect.timeout("2 seconds"),
+          Effect.ignore,
+        );
         acceptStartedThread(registry, id, thread, input);
-      }),
+      }).pipe(Effect.scoped),
     )
     .pipe(Atom.keepAlive),
 );
@@ -427,15 +433,4 @@ export const declineReviewAtom = runtime.fn((input: { threadId: ThreadId; reques
 
 export const changesAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Session.use(({ client }) => client.threadChanges({ threadId }))),
-);
-
-export const memoryAtom = Atom.family((projectId: ProjectId) =>
-  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchMemory({ projectId })))),
-);
-export const saveFactAtom = runtime.fn(
-  (input: { projectId: ProjectId; fact: FactInput; previous?: FactVersion }) =>
-    Session.use(({ client }) => client.saveFact(input)),
-);
-export const deleteFactAtom = runtime.fn((input: { projectId: ProjectId; previous: FactVersion }) =>
-  Session.use(({ client }) => client.deleteFact(input)),
 );

@@ -19,13 +19,13 @@ function icon(name: string) {
 }
 export type InterfaceIcon = ReturnType<typeof icon>;
 export const AlertTriangle = icon("AlertTriangle");
+export const Archive = icon("Archive");
 export const ArrowDown = icon("ArrowDown");
 export const ArrowLeft = icon("ArrowLeft");
 export const ArrowLeftRight = icon("ArrowLeftRight");
 export const ArrowUp = icon("ArrowUp");
 export const ArrowUpRight = icon("ArrowUpRight");
 export const AudioLines = icon("AudioLines");
-export const BookOpen = icon("BookOpen");
 export const Bookmark = icon("Bookmark");
 export const BookmarkCheck = icon("BookmarkCheck");
 export const Bot = icon("Bot");
@@ -156,7 +156,6 @@ export const Users = icon("Users");
 export const Volume2 = icon("Volume2");
 export const VolumeX = icon("VolumeX");
 export const Waves = icon("Waves");
-export const Waypoints = icon("Waypoints");
 export const Wrench = icon("Wrench");
 export const X = icon("X");
 export const Zap = icon("Zap");

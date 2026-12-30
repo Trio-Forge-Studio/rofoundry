@@ -8,7 +8,7 @@ it("keeps explicit unassignments and valid bindings while discarding corrupt ove
       JSON.stringify({
         unknown: [{ key: "ctrl+k" }],
         "settings.open": {},
-        "view.map": [
+        "view.assets": [
           null,
           { key: 4 },
           { key: "ctrl+" },
@@ -22,7 +22,7 @@ it("keeps explicit unassignments and valid bindings while discarding corrupt ove
       }),
     ),
     {
-      "view.map": [{ key: "ctrl+m", when: "projectOpen" }],
+      "view.assets": [{ key: "ctrl+m", when: "projectOpen" }],
       "tab.close": [],
       "project.new": [{ key: "ctrl+b" }],
     },

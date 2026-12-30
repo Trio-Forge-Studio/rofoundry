@@ -5,8 +5,10 @@ import {
   type Message,
   type PermissionMode,
   type ProjectId,
+  type Provider,
   type ThreadHistory,
   type ThreadId,
+  type TurnStartup,
 } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -18,6 +20,7 @@ import {
   CircleCheck,
   FilePenLine,
   FileText,
+  GitBranch,
   Hammer,
   CircleHelp,
   CircleStop,
@@ -30,12 +33,16 @@ import {
 import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
-import { openPanel, projectPanels } from "./drafts.ts";
+import { draftFiles } from "./draftFiles.ts";
+import { draftImages } from "./draftImages.ts";
+import { type DraftId, draftMessage, openPanel, projectPanels } from "./drafts.ts";
 import { CopyButton, MarkdownMessage, MarkdownReply } from "./MarkdownReply.tsx";
 import { MessageText } from "./FileChip.tsx";
 import { ReplyFiles } from "./ReplyFiles.tsx";
 import { TurnFiles } from "./ComposerImages.tsx";
-import { TurnImages } from "./TurnImages.tsx";
+import { SendingImages, TurnImages } from "./TurnImages.tsx";
+import { ProviderMark } from "./ProviderControls.tsx";
+import { useProviderNames } from "./providers.ts";
 import {
   agentReport,
   describeActivity,
@@ -327,6 +334,60 @@ function MentionText({ projectId, text }: { projectId: ProjectId; text: string }
   return [...parts, <MessageText key={start} text={text.slice(start)} />];
 }
 
+function UserMessage({ projectId, text }: { projectId: ProjectId; text: string }) {
+  const t = useMessages().threads;
+  return (
+    <div
+      data-message
+      className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"
+    >
+      <span className="sr-only">{t.you} </span>
+      <FoldedMessage>
+        <SentMessage projectId={projectId} text={text} />
+      </FoldedMessage>
+      <CopyButton value={text} className="thread-user-copy icon size-6" />
+    </div>
+  );
+}
+
+function StartupStatus({ step, provider }: { step: TurnStartup; provider: Provider }) {
+  const t = useMessages().threads;
+  const name = useProviderNames()[provider];
+  return (
+    <p className="thread-thinking" role="status">
+      {step === "workspace" ? <GitBranch size={15} /> : <ProviderMark id={provider} size={15} />}
+      <span className="tool-label running">
+        {step === "workspace" ? t.preparingWorkspace : t.startingAgent(name)}
+      </span>
+    </p>
+  );
+}
+
+/** The first message of a thread the server is creating, as the thread will show it. */
+export function StartingThread({
+  id,
+  projectId,
+  provider,
+}: {
+  readonly id: DraftId;
+  readonly projectId: ProjectId;
+  readonly provider: Provider;
+}) {
+  const text = useAtomValue(draftMessage(id)) ?? "";
+  const images = useAtomValue(draftImages(id));
+  const files = useAtomValue(draftFiles(id));
+  return (
+    <div role="log" className="thread-log min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="thread-transcript">
+        {images.length > 0 && <SendingImages images={images} />}
+        {files?.length ? <TurnFiles files={files} /> : null}
+        <UserMessage projectId={projectId} text={text} />
+        <StartupStatus step="workspace" provider={provider} />
+      </div>
+    </div>
+  );
+}
+
 const MessageRow = memo(function MessageRow({
   message,
   projectId,
@@ -352,16 +413,7 @@ const MessageRow = memo(function MessageRow({
             <TurnImages threadId={threadId} images={message.images} />
           ) : null}
           {message.files?.length ? <TurnFiles files={message.files} /> : null}
-          <div
-            data-message
-            className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"
-          >
-            <span className="sr-only">{t.you} </span>
-            <FoldedMessage>
-              <SentMessage projectId={projectId} text={text} />
-            </FoldedMessage>
-            <CopyButton value={text} className="thread-user-copy icon size-6" />
-          </div>
+          <UserMessage projectId={projectId} text={text} />
         </>
       );
     case "assistant":
@@ -442,6 +494,7 @@ const History = memo(
 export function Timeline({
   threadId,
   projectId,
+  provider,
   mode,
   working,
   pinnedRef,
@@ -449,6 +502,7 @@ export function Timeline({
   readonly mode: PermissionMode;
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
+  readonly provider: Provider;
   readonly working: boolean;
   readonly pinnedRef: RefObject<boolean>;
 }) {
@@ -580,11 +634,15 @@ export function Timeline({
             </p>
           </div>
         )}
-        {working && !conversation?.activeToolIds.length && (
-          <p className="thread-thinking" role="status">
-            <Brain size={15} /> {t.thinking}
-          </p>
-        )}
+        {working &&
+          !conversation?.activeToolIds.length &&
+          (conversation?.startup ? (
+            <StartupStatus step={conversation.startup} provider={provider} />
+          ) : (
+            <p className="thread-thinking" role="status">
+              <Brain size={15} /> {t.thinking}
+            </p>
+          ))}
       </div>
     </div>
   );

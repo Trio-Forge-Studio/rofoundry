@@ -1,7 +1,6 @@
 import { Eyebrow } from "@/components/Eyebrow";
 import { Hud, hudScreenClass } from "@/components/Hud";
 import { InterfacePreview } from "@/components/InterfacePreview";
-import { MapDemo } from "@/components/MapDemo";
 import { ModelDemo } from "@/components/ModelDemo";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useMessages } from "@/i18n";
@@ -74,14 +73,6 @@ export function Features() {
             <CardDescription>{m.propsBody}</CardDescription>
           </CardHeader>
           <ModelDemo className="h-[clamp(31rem,40vw,35rem)] max-md:mt-[1.6rem]" />
-        </Card>
-        <Card className="gap-[1.6rem]">
-          <CardHeader>
-            <Eyebrow>{m.mapLabel}</Eyebrow>
-            <CardTitle>{m.mapTitle}</CardTitle>
-            <CardDescription className="max-w-[40em]">{m.mapBody}</CardDescription>
-          </CardHeader>
-          <MapDemo />
         </Card>
         <Card className={cn(wide, "max-md:pb-0")}>
           <CardHeader>

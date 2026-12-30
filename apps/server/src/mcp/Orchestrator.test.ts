@@ -47,6 +47,7 @@ const setup = Effect.fnUntraced(function* (
     .values([projectId, other].map((id) => ({ id, name: id, folder: id, createdAt: "0" })));
   const services: Threads.Services = {
     create: (_, id) => Effect.succeed({ folder: id, branch: id, baseCommit: "base" }),
+    prepare: () => Effect.void,
     rename: (_, _thread, title, save) => save(title),
     verify: (_, thread) =>
       thread.folder === thread.id

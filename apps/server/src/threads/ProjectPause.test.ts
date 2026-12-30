@@ -32,6 +32,7 @@ const agents = Effect.gen(function* () {
   const turns = yield* Queue.unbounded<Turn & { finish: Effect.Effect<unknown> }>();
   const services: Services = {
     create: (_, id, title) => Effect.succeed({ folder: id, branch: title, baseCommit: "base" }),
+    prepare: () => Effect.void,
     rename: (_, _thread, title, save) => save(title),
     verify: () => Effect.void,
     discard: () => Effect.void,

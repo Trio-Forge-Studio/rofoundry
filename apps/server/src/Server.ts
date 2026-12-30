@@ -11,7 +11,6 @@ import {
   type ThreadId,
 } from "@rofoundry/contracts";
 import * as MapEdits from "./threads/MapEdits.ts";
-import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
 import { changes } from "./threads/Changes.ts";
 import * as FilePreviews from "./threads/FilePreviews.ts";
@@ -61,7 +60,6 @@ import { assetTools, referenceTool } from "./assets/AssetTools.ts";
 import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate, inspect, keyedImageGenerators } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
-import { readGameMap } from "./assets/GameMap.ts";
 import * as VfxFiles from "./assets/VfxFiles.ts";
 import * as Art from "./art/Art.ts";
 import { DictationCleanup } from "./speech/Cleanup.ts";
@@ -108,7 +106,6 @@ export const layer = (
       const maps = MapEdits.make(dataDirectory, studio.connected);
       const stories = yield* Stories.Stories;
       const branches = yield* BranchReview.make(dataDirectory);
-      const memory = Memory.make(dataDirectory);
       const catalog = Providers.agentCatalog();
       const lifetime = yield* Effect.scope;
       if (inLinuxEngine) yield* removeLinuxModels(dataDirectory).pipe(Effect.forkIn(lifetime));
@@ -155,19 +152,15 @@ export const layer = (
       });
       const services: Threads.Services =
         injected.threads ??
-        (yield* makeServices(
-          dataDirectory,
-          [
-            ...studio.tools,
-            approvals.tool,
-            ...orchestrator.tools,
-            ...assetTools(library, account.community, catalog),
-            referenceTool(account.references),
-            VfxFiles.validationTool((id, projectId) => verified(id, projectId), starter.template),
-            ...Art.tools((id, projectId) => verified(id, projectId), starter.template),
-          ],
-          memory,
-        ).pipe(Effect.orDie));
+        (yield* makeServices(dataDirectory, [
+          ...studio.tools,
+          approvals.tool,
+          ...orchestrator.tools,
+          ...assetTools(library, account.community, catalog),
+          referenceTool(account.references),
+          VfxFiles.validationTool((id, projectId) => verified(id, projectId), starter.template),
+          ...Art.tools((id, projectId) => verified(id, projectId), starter.template),
+        ]).pipe(Effect.orDie));
       const {
         verified,
         verifiedWorkspace,
@@ -247,17 +240,6 @@ export const layer = (
               ),
               Effect.asVoid,
             ),
-        gameMap: ({ projectId, threadId }) =>
-          Effect.gen(function* () {
-            const project = yield* getProject(projectId);
-            const thread = threadId ? yield* verified(threadId, project.id) : undefined;
-            if (!thread && !(yield* available(project)))
-              return yield* problem("The project folder is unavailable.");
-            return yield* Effect.tryPromise({
-              try: () => readGameMap(thread?.folder ?? project.folder),
-              catch: () => problem("Could not read the game systems in this project."),
-            });
-          }),
         communityBrowse: (query) =>
           account.community.browse({ ...query, includeVfx: true, includeMotion: true }),
         communityImportWorktree: ({ projectId, threadId, id, kind }) =>
@@ -293,20 +275,6 @@ export const layer = (
                 ? tell(revision.threadId, commentMessage(ref.assetId, revision, comment))
                 : Effect.fail(problem("No thread made this asset.")),
             ),
-          ),
-        watchMemory: ({ projectId }) =>
-          Stream.unwrap(
-            getProject(projectId).pipe(
-              Effect.map((project) => memory.forProject(project.id).watch),
-            ),
-          ),
-        saveFact: ({ projectId, fact, previous }) =>
-          getProject(projectId).pipe(
-            Effect.flatMap((project) => memory.forProject(project.id).save(fact, previous, "You")),
-          ),
-        deleteFact: ({ projectId, previous }) =>
-          getProject(projectId).pipe(
-            Effect.flatMap((project) => memory.forProject(project.id).remove(previous)),
           ),
         providerInfo: ({ provider, limits }) => Providers.info(provider, limits),
         providerInstall: ({ provider }) => Providers.install(provider),

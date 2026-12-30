@@ -2,7 +2,7 @@
 
 Rofoundry is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Claude Code and Codex can work on the same game in parallel. Each thread has its own Git worktree and opens its own Studio on demand.
 
-You can review tool requests and Studio map additions, track usage per thread and share project memory between agents. Review each commit before publishing to staging or live.
+You can review tool requests and Studio map additions and track usage per thread. Review each commit before publishing to staging or live.
 
 Hold Right Ctrl in a composer to dictate a message. Transcription runs on your computer after a one-time model download on the **Voice** page in **Settings**. Words you add to the dictionary on that page correct the spelling of the inserted text, not of the live preview. Turn on **Clean up transcripts** there to have a model fix punctuation, filler words and corrections before the text is inserted. Cleanup is off by default and sends text, never audio. The same page sets the key to hold, and the style and position of the recording indicator.
 
@@ -139,10 +139,6 @@ Agents can list revisions and propose assets for human review. Start a new Codex
 
 **Accept** approves the current revision and uploads it to Roblox immediately, with the same encrypted project key as publishing. Grant that key Assets Read and Write for the intended creator. The first Accept in a project asks for the user or group. Later ones upload to the creator shown under the button, and **Change** picks another. The thread that made the asset receives the Roblox ID and can place the asset in the game. Write a comment instead to send it back for a new version. The hub accepts PNG, MP3 and FBX up to 20 MB for upload. GLB results are available for download. If an upload cannot be confirmed, check Creator Dashboard before trying again. Uploading an image leaves the game page unchanged. In **Assets → Animations**, **Accept** uploads the clip on screen from the thread’s worktree as a Roblox Animation.
 
-Open **Map** to explore the game's features in the project or a thread. Each colored branch groups related features. Select a feature to see what players can do, what it uses, and which other features use it. Turn on **Connections** to show all links between features.
-
-Search for a feature and press Enter to jump to it. Drag the background to pan, drag a node to move it, and scroll to zoom. **Fit map** restores the original layout.
-
 **My Game** shows releases, review evidence, and the number of saved assets.
 
 ## Review and publish a game
@@ -176,7 +172,7 @@ pnpm --filter @rofoundry/web exec playwright-core install chromium --only-shell
 vp run smoke:web
 ```
 
-The check builds the site, follows the opening animation and tests the typing and voice demo. It turns and regenerates the 3D model demo, follows the game map from Score display to Saved progress, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced. It fails on any console error, which is where React reports a page that hydrates differently from its prerendered HTML.
+The check builds the site, follows the opening animation and tests the typing and voice demo. It turns and regenerates the 3D model demo, switches the racing interface to a phone preview and checks the license and FAQ. It saves desktop and phone screenshots in `.headless/site` with motion enabled and reduced. It fails on any console error, which is where React reports a page that hydrates differently from its prerendered HTML.
 
 A merge to `main` that changes the site runs [Deploy website](.github/workflows/web-deploy.yml). It tests the build, publishes it to the `rofoundry-web` Worker and verifies the homepage at [rofoundry.com](https://rofoundry.com) and [www.rofoundry.com](https://www.rofoundry.com). See [The website](docs/cloud-deploy.md#the-website).
 

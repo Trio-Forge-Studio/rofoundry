@@ -107,7 +107,6 @@ const readPage = `(async () => {
   const aboutVersion = () => [...document.querySelectorAll(modal + " strong")]
     .find(label => label.textContent === "Version")?.nextElementSibling?.textContent;
   const option = modal + ' [role="option"]';
-  const switcher = 'button[aria-keyshortcuts="Control+P"]';
   const root = document.documentElement;
   const reducedTransparency = matchMedia("(prefers-reduced-transparency: reduce)").matches;
   const checkGlass = element => {
@@ -123,7 +122,6 @@ const readPage = `(async () => {
   const inPanel = selector => activePanel()?.querySelector(selector);
   const prompt = () => inPanel('.thread-composer [role="textbox"]');
   const game = "Seeded Game";
-  await waitFor(() => find(switcher));
   await waitFor(() => projectName() === game &&
     inPanel(".thread-head h2")?.textContent === "Release launch check" &&
     inPanel('[role="log"]')?.textContent.includes("The release opens and shows this thread.") &&
@@ -140,7 +138,7 @@ const readPage = `(async () => {
     const settings=find('header button[aria-label="Usage"]').getBoundingClientRect();
     if (!overlay?.visible || !area || area.width >= innerWidth || area.height < 30 ||
         settings.right > area.right || getComputedStyle(find("header")).webkitAppRegion !== (dialog?"no-drag":"drag") ||
-        getComputedStyle(find(switcher)).webkitAppRegion!=="no-drag")
+        getComputedStyle(find('header button[aria-label="Command palette"]')).webkitAppRegion!=="no-drag")
       throw new Error("Windows caption does not have a reserved area");
     if (dialog && find(modal).getBoundingClientRect().top < area.bottom && find(modal).getBoundingClientRect().right > area.right)
       throw new Error("Dialog overlaps Windows caption");
@@ -484,7 +482,7 @@ const readPage = `(async () => {
   if (windows) await waitFor(() => keyStatus() === "Using default");
   await closeDialog();
   const projectsStart = performance.now();
-  find(switcher).click();
+  window.dispatchEvent(new KeyboardEvent("keydown",{key:"p",ctrlKey:true}));
   await waitFor(() => find(option));
   await afterPaint();
   const projectsMs = Math.round(performance.now() - projectsStart);
@@ -497,7 +495,7 @@ const readPage = `(async () => {
   const projectView = text => projectTabs().find(tab => tab.textContent.trim() === text);
   await waitFor(() => projectView("Assets"));
   const order = projectTabs().map(tab => tab.textContent.trim()).join(" / ");
-  if (order !== "My Game / Threads / Map / Assets") throw new Error("Unexpected project tabs: " + order);
+  if (order !== "My Game / Threads / Assets") throw new Error("Unexpected project tabs: " + order);
   const search = await openPalette({ ctrlKey: true });
   fill(search, "assets");
   await afterPaint();

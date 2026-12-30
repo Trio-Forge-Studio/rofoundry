@@ -21,7 +21,7 @@ it("lists every command in registry order, including unassigned commands", () =>
     [...groupRows(rows, "", false).keys()],
     ["Navigation", "Projects", "Tabs", "Composer", "Views"],
   );
-  assert.equal(rows.find((row) => row.command === "view.map")?.binding, undefined);
+  assert.equal(rows.find((row) => row.command === "view.assets")?.binding, undefined);
   assert.isFalse(rows.some((row) => row.custom));
 });
 it("keeps siblings, canonicalizes text and drops overrides on returning to defaults", () => {
@@ -69,7 +69,7 @@ it("warns once per other command only for matching or unrestricted conditions", 
         { key, when: "a" },
         { key, when: "false" },
       ],
-      "view.map": [
+      "view.assets": [
         { key, when: "(a)" },
         { key, when: "true" },
       ],
@@ -78,21 +78,21 @@ it("warns once per other command only for matching or unrestricted conditions", 
     },
     false,
   );
-  assert.deepEqual(rows[0]?.conflicts, ["Settings: Open", "View: Map"]);
+  assert.deepEqual(rows[0]?.conflicts, ["Settings: Open", "View: Assets"]);
   assert.deepEqual(rows[1]?.conflicts, []);
   assert.deepEqual(rows.find((row) => row.command === "tab.next")?.conflicts, [
     "Settings: Open",
-    "View: Map",
+    "View: Assets",
   ]);
 });
 it("searches labels, ids, key caps, conditions and custom bindings", () => {
-  const rows = buildRows({ "view.map": [{ key: "ctrl+shift+m", when: "isMac" }] }, false);
-  for (const query of ["VIEW: map", "view.map", "CTRL+Shift+M", "ismac", "CUSTOM"]) {
+  const rows = buildRows({ "view.assets": [{ key: "ctrl+shift+m", when: "isMac" }] }, false);
+  for (const query of ["VIEW: assets", "view.assets", "CTRL+Shift+M", "ismac", "CUSTOM"]) {
     assert.deepEqual(
       groupRows(rows, query, false)
         .get("Views")
         ?.map((row) => row.command),
-      ["view.map"],
+      ["view.assets"],
     );
   }
   assert.equal(groupRows(rows, "nonsense", false).size, 0);

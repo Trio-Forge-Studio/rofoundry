@@ -5,13 +5,13 @@ import { icons as mingcute } from "@iconify-json/mingcute";
 // Only the glyphs used by the interface are shipped in the document.
 const symbols = {
   AlertTriangle: ["warning", "danger-triangle", "warning"],
+  Archive: ["archive", "archive", "archive"],
   ArrowDown: ["arrow-down", "arrow-down", "arrow-down"],
   ArrowLeft: ["arrow-left", "arrow-left", "arrow-left"],
   ArrowLeftRight: ["arrows-left-right", "transfer-horizontal", "transfer-horizontal"],
   ArrowUp: ["arrow-up", "arrow-up", "arrow-up"],
   ArrowUpRight: ["arrow-up-right", "arrow-right-up", "arrow-right-up"],
   AudioLines: ["waveform", "soundwave", "audio-waveform"],
-  BookOpen: ["book-open", "book", "book-2"],
   Bookmark: ["bookmark-simple", "bookmark", "bookmark"],
   BookmarkCheck: ["bookmark-simple", "bookmark-opened", "bookmark"],
   Bot: ["robot", "chat-square", "robot"],
@@ -142,7 +142,6 @@ const symbols = {
   Volume2: ["speaker-high", "volume-loud", "volume"],
   VolumeX: ["speaker-slash", "volume-cross", "volume-mute"],
   Waves: ["waveform", "soundwave", "audio-waveform"],
-  Waypoints: ["graph", "map", "mind-map"],
   Wrench: ["wrench", "settings-minimalistic", "tool"],
   X: ["x", "close", "close"],
   Zap: ["lightning", "bolt", "flash"],

@@ -646,7 +646,7 @@
   }
   .app-shell > main {
     position: relative;
-    --history-width: clamp(212px, 16vw, 258px);
+    --history-width: clamp(264px, 22vw, 340px);
   }
   .preferences,
   .modal {

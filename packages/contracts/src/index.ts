@@ -12,7 +12,6 @@ import {
 } from "./ipc.ts";
 import { accountCalls, Licensed } from "./account.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
-import { GameMap } from "./gameMap.ts";
 import { CommunityAction, CommunityQuery, CommunityPage, WorktreeKind } from "./community.ts";
 export * from "./community.ts";
 import { StoryBundle, StoryCatalog } from "./stories.ts";
@@ -53,7 +52,6 @@ export { threadMentions, type Mentionable, type ThreadMention } from "./threadMe
 export { worktreeSlug } from "./worktreeSlug.ts";
 export * from "./assets.ts";
 export * from "./speech.ts";
-export * from "./gameMap.ts";
 export * from "./stories.ts";
 
 export const ProjectEmoji = Schema.String.check(
@@ -144,26 +142,6 @@ export class ProjectError extends Schema.TaggedError<ProjectError>()("ProjectErr
 
 export const PermissionMode = Schema.Literals(["ask", "acceptEdits", "auto", "full"]);
 export type PermissionMode = typeof PermissionMode.Type;
-export const FactKind = Schema.Literals(["decision", "convention", "lesson", "reference"]);
-export const FactId = Schema.String.check(Schema.isUUID());
-export const FactInput = Schema.Struct({
-  kind: FactKind,
-  title: Schema.NonEmptyString.check(Schema.isMaxLength(120), Schema.isPattern(/^[^\r\n]+$/)),
-  body: Schema.NonEmptyString.check(Schema.isMaxLength(16000)),
-});
-export type FactInput = typeof FactInput.Type;
-export const FactVersion = Schema.Struct({
-  id: FactId,
-  revision: Schema.String.check(Schema.isUUID()),
-});
-export type FactVersion = typeof FactVersion.Type;
-export const Fact = Schema.Struct({
-  ...FactInput.fields,
-  ...FactVersion.fields,
-  updatedAt: Schema.String,
-  author: Schema.String,
-});
-export type Fact = typeof Fact.Type;
 export const TurnOptions = Schema.Struct({
   mode: Schema.optionalKey(PermissionMode),
   model: Schema.optionalKey(ModelId),
@@ -321,6 +299,9 @@ export const UsageSummary = Schema.Struct({
   costTurns: tokens,
 });
 export type UsageSummary = typeof UsageSummary.Type;
+/** What a turn does before its agent works: install the worktree's tools, then start the agent. */
+export const TurnStartup = Schema.Literals(["workspace", "agent"]);
+export type TurnStartup = typeof TurnStartup.Type;
 export const Conversation = Schema.Struct({
   suggestion: Schema.optional(
     Schema.Struct({ turnId: Schema.String, text: Schema.NonEmptyString }),
@@ -329,6 +310,7 @@ export const Conversation = Schema.Struct({
   earlierUsage: Schema.optionalKey(UsageSummary),
   ...ThreadHistory.fields,
   running: Schema.Boolean,
+  startup: Schema.optional(TurnStartup),
   permission: Schema.NullOr(Permission),
   queued: Schema.Array(QueuedMessage),
   /** True while the queued messages wait for the user instead of going out after the turn. */
@@ -600,11 +582,6 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("exchangeRates", { success: ExchangeRates }),
-  Rpc.make("gameMap", {
-    payload: { ...project, threadId: Schema.optionalKey(ThreadId) },
-    success: GameMap,
-    error: ThreadError,
-  }),
   Rpc.make("watchAssets", {
     payload: project,
     stream: true,
@@ -721,18 +698,6 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("closeStudio", { payload: thread, error: ThreadError }),
-  Rpc.make("watchMemory", {
-    payload: project,
-    success: Schema.Array(Fact),
-    stream: true,
-    error: ThreadError,
-  }),
-  Rpc.make("saveFact", {
-    payload: { ...project, fact: FactInput, previous: Schema.optionalKey(FactVersion) },
-    success: Fact,
-    error: ThreadError,
-  }),
-  Rpc.make("deleteFact", { payload: { ...project, previous: FactVersion }, error: ThreadError }),
   Rpc.make("listThreads", { payload: project, success: Schema.Array(Thread), error: ThreadError }),
   Rpc.make("createThread", {
     payload: {

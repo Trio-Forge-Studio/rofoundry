@@ -6,7 +6,7 @@ import { ImageOff } from "./icons.tsx";
 import { useState } from "react";
 
 import { turnImageAtom } from "./atoms.ts";
-import { fitWithin } from "./draftImages.ts";
+import { type DraftImage, fitWithin } from "./draftImages.ts";
 import { ImageViewer } from "./ImageViewer.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 
@@ -39,7 +39,7 @@ function StoredImage({
 }
 
 /** The box of an image's thumbnail, which is at most 512 pixels wide or high. */
-function reserved({ width, height }: TurnImage) {
+function reserved({ width, height }: Pick<TurnImage, "width" | "height">) {
   if (!width || !height) return undefined;
   const shown = fitWithin(width, height, 512);
   const style: CSSProperties & Record<`--${string}`, string> = {
@@ -47,6 +47,19 @@ function reserved({ width, height }: TurnImage) {
     "--image-ratio": String(shown.width / shown.height),
   };
   return { "data-sized": true, style };
+}
+
+/** The images of a message on its way to the server, from the composer's copies. */
+export function SendingImages({ images }: { readonly images: readonly DraftImage[] }) {
+  return (
+    <div data-message className="thread-images" data-count={images.length}>
+      {images.map((image) => (
+        <button key={image.id} type="button" disabled title={image.name} {...reserved(image)}>
+          <img src={image.thumbnail ?? image.url} alt={image.name} draggable={false} />
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** The images a user sent with a message. A click opens one at full size. */

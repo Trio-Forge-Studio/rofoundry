@@ -251,37 +251,6 @@ async function checkModel(page: Page, path: string) {
   await demo.screenshot({ path: `${path}-model.png` });
 }
 
-async function checkMap(page: Page, path: string) {
-  const map = page.getByRole("region", { name: "Game map" });
-  await map.scrollIntoViewIfNeeded();
-  // The page scrolls under the wheel, and the map keeps its zoom.
-  const zoom = map.locator("output");
-  const scale = await zoom.innerText();
-  const top = await page.evaluate(() => scrollY);
-  const box = await map.boundingBox();
-  assert(box);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.wheel(0, 120);
-  await page.waitForFunction((start) => scrollY > start, top);
-  assert.equal(await zoom.innerText(), scale);
-  await map.scrollIntoViewIfNeeded();
-  // The nodes settle under the hub's own force layout, so they are selected from the keyboard.
-  await map.getByRole("button", { name: "Score display" }).press("Enter");
-  const details = map.getByRole("complementary", { name: "Feature details" });
-  await details.getByRole("button", { name: "Saved progress" }).click();
-  await details.getByRole("heading", { name: "Saved progress" }).waitFor();
-  const links = await details.locator("div button").allInnerTexts();
-  assert.deepEqual(links, [
-    "Starting score",
-    "Score display",
-    "Tap to count",
-    "Duplicate protection",
-  ]);
-  await map.screenshot({ path: `${path}-map.png` });
-  await details.getByRole("button", { name: "Close details" }).click();
-  await details.waitFor({ state: "hidden" });
-}
-
 async function checkExamples(page: Page, path: string) {
   await page.getByRole("link", { name: "Explore features" }).click();
   await page.waitForFunction(() => {
@@ -295,7 +264,6 @@ async function checkExamples(page: Page, path: string) {
   await page.screenshot({ path: `${path}-features.png` });
 
   await checkModel(page, path);
-  await checkMap(page, path);
 
   const devices = page.getByRole("group", { name: "Racing interface preview" });
   const kart = devices.getByRole("img");

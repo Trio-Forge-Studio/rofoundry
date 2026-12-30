@@ -1,11 +1,9 @@
 export const threads = {
   columns: "Arrange threads in columns",
   grid: "Tile threads",
-  shortMemory: "Memory",
   onScreen: "On screen",
   history: "Thread history",
   discussions: "Threads",
-  memory: "Project memory",
   waiting: "Waiting for permission",
   working: "Working",
   unresponsive: "Studio is not responding",
@@ -178,7 +176,6 @@ export const threads = {
   taskStatus: { completed: "Finished", failed: "Failed", interrupted: "Stopped" },
   openThread: (id: string) => "Open thread · " + id,
   actionCount: (n: number) => n.toLocaleString("en-US") + (n === 1 ? " action" : " actions"),
-  memoryUpdated: (title: string) => "Project memory updated · " + title,
   studioSource: (hash: string) => "Studio source SHA-256 " + hash,
   playtests: "Playtests",
   playtest: (scenario: string) => "Playtest " + scenario,
@@ -202,4 +199,6 @@ export const threads = {
   showMessages: "Show all earlier messages",
   empty: "What should we work on?",
   thinking: "Thinking",
+  preparingWorkspace: "Preparing the workspace",
+  startingAgent: (name: string) => `Starting ${name}`,
 };

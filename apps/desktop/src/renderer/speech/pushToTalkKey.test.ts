@@ -38,7 +38,7 @@ it("names the right Ctrl key in English and in French, and a function key by its
 
 const rules = [
   {
-    command: "view.map",
+    command: "view.assets",
     shortcut: { key: "f9", ctrl: false, alt: false, shift: false, meta: false },
   },
   {
@@ -68,6 +68,6 @@ it("records Right Alt for AltGr, which Windows sends as Left Ctrl then Right Alt
 });
 
 it("refuses a function key that commands use alone, and names each command once", () => {
-  expect(recordedKey(["F9"], rules)).toEqual({ taken: ["view.map", "tab.next"] });
-  expect(recordedKey(["F9"], [...rules, ...rules])).toEqual({ taken: ["view.map", "tab.next"] });
+  expect(recordedKey(["F9"], rules)).toEqual({ taken: ["view.assets", "tab.next"] });
+  expect(recordedKey(["F9"], [...rules, ...rules])).toEqual({ taken: ["view.assets", "tab.next"] });
 });
