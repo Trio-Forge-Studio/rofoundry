@@ -2,7 +2,7 @@ import type { Project } from "@rofoundry/contracts";
 import { FolderClosed } from "./icons.tsx";
 import { lazy, Suspense } from "react";
 
-const LucideMark = lazy(() => import("./LucideMark.tsx"));
+const PhosphorMark = lazy(() => import("./PhosphorMark.tsx"));
 
 export function ProjectMark({
   project: { icon },
@@ -32,7 +32,7 @@ export function ProjectMark({
   if (icon.kind === "automatic") return folder;
   return (
     <Suspense fallback={folder}>
-      <LucideMark
+      <PhosphorMark
         name={icon.name}
         size={size}
         color={icon.color ?? (active ? "var(--color-ember)" : "currentColor")}
