@@ -161,7 +161,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 
 | File               | Runs on                                                | Jobs                                                                                     | Secrets          |
 | ------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ---------------- |
-| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check`, `vp run @rofoundry/cloud#test` and `vp run smoke:auth` on `ubuntu-24.04` | None             |
+| `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | Together: `check`, `cloud` (`vp run @rofoundry/cloud#test`) and `website` (`smoke:auth`) | None             |
 | `cloud-deploy.yml` | By hand on `main` only. It has no push trigger yet     | `verify`, `production-plan`, `production`                                                | Two environments |
 | `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `production`. See [The website](#the-website)                                            | `production`     |
 | `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | `prepare` on Linux, then the Windows installer. See [the spec](spec.md)                  | `downloads`      |
