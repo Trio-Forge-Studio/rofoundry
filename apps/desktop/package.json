@@ -41,9 +41,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
-    "@iconify-json/mingcute": "catalog:",
     "@iconify-json/ph": "catalog:",
-    "@iconify-json/solar": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

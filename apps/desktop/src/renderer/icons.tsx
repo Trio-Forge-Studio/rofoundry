@@ -1,8 +1,8 @@
 import type { SVGProps } from "react";
 
-type Props = SVGProps<SVGSVGElement> & { size?: number | string };
+type Props = SVGProps<SVGSVGElement> & { size?: number | string; filled?: boolean };
 function icon(name: string) {
-  return function Glyph({ size = 24, ...props }: Props) {
+  return function Glyph({ size = 24, filled = false, ...props }: Props) {
     return (
       <svg
         width={size}
@@ -10,9 +10,7 @@ function icon(name: string) {
         aria-hidden={props["aria-label"] ? undefined : true}
         {...props}
       >
-        <use className="glyph-solar" href={"#ui-solar-" + name} />
-        <use className="glyph-mingcute" href={"#ui-mingcute-" + name} />
-        <use className="glyph-ph" href={"#ui-ph-" + name} />
+        <use href={"#icon-" + name + (filled ? "-fill" : "")} />
       </svg>
     );
   };
@@ -27,7 +25,6 @@ export const ArrowUp = icon("ArrowUp");
 export const ArrowUpRight = icon("ArrowUpRight");
 export const AudioLines = icon("AudioLines");
 export const Bookmark = icon("Bookmark");
-export const BookmarkCheck = icon("BookmarkCheck");
 export const Bot = icon("Bot");
 export const Box = icon("Box");
 export const Boxes = icon("Boxes");

@@ -151,7 +151,7 @@ export function ProjectAssets({
           aria-label={t.projects.projectViews}
           activateOnFocus={false}
         >
-          {projectViews.map(({ id, icon }) => (
+          {projectViews.map(({ id, Icon }) => (
             <Tabs.Tab
               key={id}
               value={id}
@@ -162,7 +162,7 @@ export function ProjectAssets({
                   library("all");
               }}
             >
-              {icon}
+              <Icon filled />
               <span>{t.projects.views[id].label}</span>
               {id === "assets" && awaitingReview > 0 && (
                 <span
@@ -182,7 +182,7 @@ export function ProjectAssets({
             title={t.assets.filters[kind]}
             onClick={() => library(kind)}
           >
-            {kind === "animation" ? <Clapperboard /> : <Sparkles />}
+            {kind === "animation" ? <Clapperboard filled /> : <Sparkles filled />}
             <span>{t.assets.filters[kind]}</span>
           </button>
         ))}
@@ -192,7 +192,7 @@ export function ProjectAssets({
           aria-label={t.workspace.settings}
           onClick={settings}
         >
-          <Settings />
+          <Settings filled />
           <span>{t.workspace.settings}</span>
         </button>
       </nav>

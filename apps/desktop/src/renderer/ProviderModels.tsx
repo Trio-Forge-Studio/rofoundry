@@ -118,7 +118,7 @@ export function ProviderModels({
                         patch(toggleFavorite(pref, key));
                       }}
                     >
-                      <Star size={13} fill={starred ? "currentColor" : "none"} />
+                      <Star size={13} filled={starred} />
                     </button>
                     <div
                       className="flex min-w-0 items-baseline gap-2"
