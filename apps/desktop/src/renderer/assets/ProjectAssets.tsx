@@ -7,17 +7,7 @@ import type { Asset, Project, Thread, ThreadId } from "@rofoundry/contracts";
 import { projectViews, type ProjectView } from "../projectViews.tsx";
 import { catalogView } from "./catalogView.ts";
 import { Anvil } from "../Anvil.tsx";
-import {
-  ArrowLeft,
-  GitBranch,
-  Plus,
-  Clapperboard,
-  Sparkles,
-  Settings,
-  Box,
-  Boxes,
-  Globe,
-} from "../icons.tsx";
+import { ArrowLeft, GitBranch, Plus, Sparkles, Settings, Box, Boxes, Globe } from "../icons.tsx";
 import { lazy, Suspense, type ReactNode, useState, useRef } from "react";
 import { Select } from "../ui/select.tsx";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
@@ -82,7 +72,7 @@ export function ProjectAssets({
   const initialFile =
     catalog.importedDocument &&
     catalog.importedDocument.threadId === checkout?.id &&
-    catalog.importedDocument.kind === playback
+    (catalog.importedDocument.kind === "vfx") === (playback === "vfx")
       ? catalog.importedDocument.file
       : undefined;
   const viewer = { threadId: checkout?.id, initialFile };
@@ -90,7 +80,7 @@ export function ProjectAssets({
   const creating = view === "assets" && start !== null;
 
   const section = view === "assets" && !creating && !selection ? playback : null;
-  function library(kind: "all" | "models" | "model" | "animation" | "vfx") {
+  function library(kind: "all" | "models" | "model" | "vfx") {
     if (section !== kind) {
       setCatalog((state) => ({
         ...state,
@@ -191,20 +181,14 @@ export function ProjectAssets({
             </Tabs.Tab>
           ))}
         </Tabs.List>
-        {(["models", "animation", "vfx"] as const).map((kind) => (
+        {(["models", "vfx"] as const).map((kind) => (
           <button
             key={kind}
             aria-pressed={section === kind}
             title={kind === "models" ? t.art.models : t.assets.filters[kind]}
             onClick={() => library(kind)}
           >
-            {kind === "models" ? (
-              <Box filled />
-            ) : kind === "animation" ? (
-              <Clapperboard filled />
-            ) : (
-              <Sparkles filled />
-            )}
+            {kind === "models" ? <Box filled /> : <Sparkles filled />}
             <span>{kind === "models" ? t.art.models : t.assets.filters[kind]}</span>
           </button>
         ))}
@@ -345,24 +329,17 @@ export function ProjectAssets({
               </button>
             </>
           )}
-          {view === "assets" &&
-            !creating &&
-            (!worktreeView || playback === "models" || playback === "animation") &&
-            !community && (
-              <button
-                type="button"
-                className="primary"
-                aria-label={t.projects.createAsset}
-                title={t.projects.createAsset}
-                onClick={() =>
-                  playback === "animation"
-                    ? ask(t.art.createAnimation, checkout)
-                    : create(undefined, playback === "models" ? "model" : undefined)
-                }
-              >
-                <Plus size={15} /> <span>{t.projects.createAsset}</span>
-              </button>
-            )}
+          {view === "assets" && !creating && !worktreeView && !community && (
+            <button
+              type="button"
+              className="primary"
+              aria-label={t.projects.createAsset}
+              title={t.projects.createAsset}
+              onClick={() => create()}
+            >
+              <Plus size={15} /> <span>{t.projects.createAsset}</span>
+            </button>
+          )}
         </div>
       </header>
       <PauseError project={project} />
@@ -411,7 +388,7 @@ export function ProjectAssets({
                       notice: "",
                       worktree: threadId,
                       importedDocument: { threadId, file, kind },
-                      filters: { ...emptyFilters, kind },
+                      filters: { ...emptyFilters, kind: kind === "vfx" ? kind : "models" },
                     })),
                 }
               }
@@ -488,8 +465,9 @@ export function ProjectAssets({
                       <ArtLibrary
                         key={project.id}
                         {...viewer}
-                        kind={playback === "models" ? "model" : "animation"}
                         api={api}
+                        ask={(text) => ask(text, checkout)}
+                        onThread={onThread}
                       />
                     )
                   )}

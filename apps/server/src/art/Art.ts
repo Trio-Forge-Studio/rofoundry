@@ -140,7 +140,7 @@ const operations = [
   ],
   [
     "art_execute",
-    "Run Python on the current .blend in isolation, save a new revision and return its render, scene and printed output. Studio loads it at the next build. Pass the code in script, or a file of this worktree in path. fresh starts again from the preset instead of the saved scene. model moves a clip to the current revision of that model. priority sets how a clip mixes with others (Action by default). Pass sha256 to protect a specific revision. Use art_inspect without file for the SDK.",
+    "Run Python on the current .blend in isolation, save a new revision and return its render, scene and printed output. Studio loads it at the next build. Pass the code in script, or a file of this worktree in path. fresh starts again from the preset instead of the saved scene. model moves a clip to the current revision of that model. priority sets how a clip mixes with others: Idle or Movement for the loops of a character, Action (the default) for the rest. Pass sha256 to protect a specific revision. Use art_inspect without file for the SDK.",
     {
       ...fileParam,
       ...scriptParams,

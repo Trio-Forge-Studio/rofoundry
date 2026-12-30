@@ -19,14 +19,43 @@ const rpc = await vi.hoisted(async () => {
   return { files, listArt: vi.fn(({ threadId }: { threadId: ThreadId }) => files(threadId)) };
 });
 
-const viewer = vi.hoisted(() => ({ mount: vi.fn(), replace: vi.fn() }));
+const viewer = vi.hoisted(() => {
+  const rest = { clip: undefined, time: 0, duration: 0, playing: false };
+  const listeners = new Set<() => void>();
+  let state: { clip: string | undefined; time: number; duration: number; playing: boolean } = rest;
+  function publish(next: typeof state) {
+    state = next;
+    for (const listener of listeners) listener();
+  }
+  return {
+    rest,
+    publish,
+    state: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    mount: vi.fn(),
+    show: vi.fn(),
+    play: vi.fn(),
+    mark: vi.fn(),
+    hide: vi.fn(),
+  };
+});
 vi.mock("../../atoms.ts", () => ({
   runtime: { atom: (atom: ReturnType<typeof rpc.files>) => atom },
   Session: { use: (fn: (value: { client: typeof rpc }) => unknown) => fn({ client: rpc }) },
 }));
-vi.mock("./artScene.ts", () => ({ mountArt: viewer.mount }));
+vi.mock("./stage.ts", () => ({
+  atRest: viewer.rest,
+  mountStage: viewer.mount,
+  snapshotGlb: vi.fn(),
+}));
+vi.mock("../thumbnailCache.ts", () => ({
+  cachedThumbnail: async () => "data:image/webp;base64,",
+}));
 vi.mock("./glb.ts", () => ({
-  openPreview: async () => ({ scenes: [] }),
+  openGlb: async () => ({ scenes: [] }),
   disposeGlb: vi.fn(),
 }));
 
@@ -50,7 +79,6 @@ const slash: ArtEntry = {
   duration: 1.5,
   sha256: "b".repeat(64),
 };
-const guard: ArtEntry = { ...knight, file: "guard", name: "Guard", sha256: "c".repeat(64) };
 const classic: ArtEntry = {
   ...knight,
   file: "classic",
@@ -76,19 +104,44 @@ function mount(clean: (callback: () => void) => void) {
     artPreview: vi.fn(async (_input: unknown, _signal: AbortSignal) => "AA=="),
     commentArt: vi.fn(async () => undefined),
   };
+  viewer.publish(viewer.rest);
+  viewer.show.mockReturnValue({
+    parts: [
+      { name: "LeftArm", triangles: 20 },
+      { name: "Head", triangles: 40 },
+    ],
+    triangles: 60,
+    size: [2, 5, 1],
+    hasBones: true,
+  });
+  viewer.play.mockImplementation((clip: string | undefined) =>
+    viewer.publish(clip ? { clip, time: 0, duration: 1.5, playing: true } : viewer.rest),
+  );
+  const added = new Set<string>();
   viewer.mount.mockImplementation(() => ({
-    replace: viewer.replace,
+    ...viewer,
+    has: (id: string) => added.has(id),
+    add: (id: string) => void added.add(id),
+    look: vi.fn(),
+    bones: vi.fn(),
     dispose: vi.fn(),
-    speed: vi.fn(),
   }));
+  const ask = vi.fn();
+  const onThread = vi.fn();
 
   const publish = (threadId: ThreadId, entries: readonly ArtRow[]) =>
     act(async () => registry.set(rpc.files(threadId), AsyncResult.success(entries)));
-  const show = (kind: ArtEntry["kind"], threadId?: ThreadId, initialFile?: string) =>
+  const show = (threadId?: ThreadId, initialFile?: string) =>
     act(async () =>
       root.render(
         <RegistryContext value={registry}>
-          <ArtLibrary kind={kind} threadId={threadId} initialFile={initialFile} api={api} />
+          <ArtLibrary
+            threadId={threadId}
+            initialFile={initialFile}
+            api={api}
+            ask={ask}
+            onThread={onThread}
+          />
         </RegistryContext>,
       ),
     );
@@ -100,102 +153,133 @@ function mount(clean: (callback: () => void) => void) {
     if (!target) throw new Error("Missing button " + name);
     await act(async () => target.click());
   }
-  async function pair(file: string) {
+  async function write(text: string) {
     await act(async () => {
-      const field = host.querySelector("select")!;
-      field.value = file;
-      field.dispatchEvent(new Event("change", { bubbles: true }));
+      const field = host.querySelector("textarea")!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        field,
+        text,
+      );
+      field.dispatchEvent(new Event("input", { bubbles: true }));
     });
   }
-  return { api, publish, show, press, button, pair, host };
+  return { api, ask, onThread, publish, show, press, button, write, host };
 }
 
-it("plays a clip on a chosen model and explains the incompatible R6 model", async ({
-  onTestFinished,
-}) => {
-  const { api, publish, show, pair, host } = mount(onTestFinished);
-  const loaded = () => api.artPreview.mock.calls.map(([input]) => input);
-  await publish(thread, [knight, slash, guard, classic]);
-  await show("model", thread);
-  await vi.waitFor(() => expect(viewer.replace, host.textContent ?? "").toHaveBeenCalled());
-  const model = { threadId: thread, file: "knight", sha256: knight.sha256 };
-  const clip = { threadId: thread, file: "slash", sha256: slash.sha256 };
-  expect(loaded()).toEqual([model]);
-  api.artPreview.mockClear();
-  await pair("slash");
-  expect(loaded()).toEqual([model, clip]);
+const loaded = (api: ReturnType<typeof mount>["api"]) =>
+  api.artPreview.mock.calls.map(([input]) => input);
 
-  api.artPreview.mockClear();
-  await show("animation", thread);
-  expect(host.querySelector<HTMLOptionElement>('option[value="classic"]')?.disabled).toBe(true);
-  expect(host.querySelector('option[value="classic"]')?.textContent).toContain(
-    "The clip requires R15. The model uses R6.",
-  );
-  expect(loaded()).toEqual([clip]);
-  api.artPreview.mockClear();
-  await pair("guard");
-  expect(loaded()).toEqual([{ threadId: thread, file: "guard", sha256: guard.sha256 }, clip]);
+it("shows a model, then its clips on the same stage", async ({ onTestFinished }) => {
+  const { api, publish, show, press, button, host } = mount(onTestFinished);
+  await publish(thread, [knight, slash, classic]);
+  await show(thread);
+  await vi.waitFor(() => expect(loaded(api)).toHaveLength(2));
+  expect(loaded(api)).toEqual([
+    { threadId: thread, file: "knight", sha256: knight.sha256 },
+    { threadId: thread, file: "slash", sha256: slash.sha256 },
+  ]);
+  // An action does not play before someone asks for it.
+  expect(viewer.play).toHaveBeenLastCalledWith(undefined, false);
+  expect(host.textContent).toContain("60 triangles · 2 × 5 × 1 studs");
+  await press("Slash");
+  await vi.waitFor(() => expect(viewer.play).toHaveBeenLastCalledWith(slash.sha256, false));
+  expect(button("Slash")?.getAttribute("aria-pressed")).toBe("true");
+
+  await press("ClassicNo animations");
+  await vi.waitFor(() => expect(viewer.show).toHaveBeenCalledTimes(2));
+  expect(button("Slash")).toBeUndefined();
   expect(viewer.mount).toHaveBeenCalledTimes(1);
 });
 
-it("keeps the previous preview while a revised model cannot load", async ({ onTestFinished }) => {
-  const { api, publish, show, host, press } = mount(onTestFinished);
-  await publish(thread, [knight]);
-  await show("model", thread);
-  await vi.waitFor(() => expect(viewer.replace).toHaveBeenCalledTimes(1));
-  api.artPreview.mockRejectedValueOnce(new Error("File missing"));
-  await publish(thread, [{ ...knight, sha256: "e".repeat(64) }]);
-  await vi.waitFor(() => expect(host.textContent).toContain("File missing"));
-  expect(host.textContent).toContain("Showing the last valid preview of Knight");
-  await press("Retry");
-  await vi.waitFor(() => expect(host.textContent).not.toContain("last valid preview"));
+it("tells the agent which moment and which part the person means", async ({ onTestFinished }) => {
+  const { api, publish, show, press, write, onThread, host } = mount(onTestFinished);
+  await publish(thread, [knight, slash]);
+  await show(thread);
+  await vi.waitFor(() => expect(host.textContent).toContain("Left arm"));
+  await press("Slash");
+  await vi.waitFor(() => expect(viewer.state().clip).toBe(slash.sha256));
+  await act(async () => viewer.publish({ ...viewer.state(), playing: false, time: 0.5 }));
+  await press("Left arm20");
+  expect(viewer.mark).toHaveBeenLastCalledWith("LeftArm");
+  await write("Raise it higher");
+  await press("Send");
+  expect(api.commentArt).toHaveBeenCalledWith(
+    thread,
+    "knight",
+    "Animation: art/slash at 0.50 s\nPart: LeftArm\nRaise it higher",
+  );
+  await press("Open the thread");
+  expect(onThread).toHaveBeenCalledWith(thread);
+
+  const detach = (label: string) =>
+    act(async () => host.querySelector<HTMLElement>(`[aria-label="Remove ${label}"]`)!.click());
+  await detach("Slash · 0.5 s");
+  await detach("Left arm");
+  await write("Make it blue");
+  await press("Send");
+  expect(api.commentArt).toHaveBeenLastCalledWith(thread, "knight", "Make it blue");
 });
 
-it("shows where an asset stands on Roblox and offers a comment, never an upload", async ({
+it("keeps the previous model on stage while its revision cannot load", async ({
+  onTestFinished,
+}) => {
+  const { api, publish, show, host, press } = mount(onTestFinished);
+  await publish(thread, [knight]);
+  await show(thread);
+  await vi.waitFor(() => expect(viewer.show).toHaveBeenCalledTimes(1));
+  api.artPreview.mockRejectedValueOnce(new Error("File missing"));
+  await publish(thread, [{ ...knight, sha256: "e".repeat(64) }]);
+  await vi.waitFor(() => expect(host.textContent).toContain("Preview unavailable"));
+  expect(host.querySelector("details")?.textContent).toContain("File missing");
+  expect(host.textContent).toContain("Left arm");
+  await press("Retry");
+  await vi.waitFor(() => expect(viewer.show).toHaveBeenCalledTimes(2));
+  // The same model keeps its view.
+  expect(viewer.show).toHaveBeenLastCalledWith(expect.anything(), ["Waist"], true);
+  expect(host.textContent).not.toContain("Preview unavailable");
+});
+
+it("shows where an asset stands on Roblox, and never offers an upload", async ({
   onTestFinished,
 }) => {
   const { publish, show, host, button } = mount(onTestFinished);
   const status = () => host.querySelector(".art-status")?.textContent;
   await publish(thread, [knight]);
-  await show("model", thread);
+  await show(thread);
   expect(status()).toBe("New");
   await publish(thread, [{ ...knight, roblox: { id: "123", current: false } }]);
   expect(status()).toBe("Changed since the last publication");
   await publish(thread, [{ ...knight, roblox: { id: "123", current: true } }]);
-  expect(status()?.trim()).toBe("On Roblox 123");
+  expect(status()).toBe("On Roblox");
   expect(button("Accept")).toBeUndefined();
-  expect(button("Send")).toBeDefined();
 });
 
 it("names an unreadable asset and keeps the others available", async ({ onTestFinished }) => {
   const { publish, show, host, button } = mount(onTestFinished);
   await publish(thread, [{ file: "broken", error: "Invalid manifest" }, knight]);
-  await show("model", thread);
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe("Cannot read broken.");
-  expect(button("KnightR15")).toBeDefined();
+  await show(thread);
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe("Cannot read broken");
+  expect(button("KnightNo animations")).toBeDefined();
 });
 
-it("keeps the active selection scoped to each thread and offers both empty-worktree presets", async ({
-  onTestFinished,
-}) => {
-  const { api, publish, show, press, host, button } = mount(onTestFinished);
-  await show("animation");
-  expect(button("R6")).toBeDefined();
-  expect(button("R15")).toBeDefined();
+it("keeps the choice of each thread, and opens an imported clip", async ({ onTestFinished }) => {
+  const { api, ask, publish, show, press, button } = mount(onTestFinished);
+  await show();
+  expect(button("R6No animations")).toBeDefined();
   expect(api.artPreview).not.toHaveBeenCalled();
   await publish(second, []);
-  await show("animation", second);
-  await press("R15");
-  expect(api.artPreview).toHaveBeenLastCalledWith(
-    { threadId: second, file: "R15", sha256: "" },
-    expect.any(AbortSignal),
+  await show(second);
+  await press("R15No animations");
+  await vi.waitFor(() =>
+    expect(loaded(api).at(-1)).toEqual({ threadId: second, file: "R15", sha256: "" }),
   );
-  await publish(thread, [knight, slash]);
-  await show("animation", thread, "slash");
-  expect(button("SlashR15")?.getAttribute("aria-pressed")).toBe("true");
-  await show("animation", second);
-  expect(button("R15")?.getAttribute("aria-pressed")).toBe("true");
-  expect(host.textContent).not.toContain("Slash");
-  await show("animation", thread);
-  expect(host.textContent).toContain("Slash");
+  await press("Animation");
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining("for the character R15"));
+
+  const swim = { ...slash, file: "swim", name: "Swim", rig: "Custom:fish" };
+  await publish(thread, [knight, slash, swim]);
+  await show(thread, "swim");
+  expect(button("Swim")?.getAttribute("aria-pressed")).toBe("true");
+  await show(second);
+  expect(button("R15No animations")?.getAttribute("aria-pressed")).toBe("true");
 });

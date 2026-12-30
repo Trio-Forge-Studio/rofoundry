@@ -85,6 +85,8 @@ export const ArtEntry = Schema.Struct({
   name: Schema.NonEmptyString.check(Schema.isMaxLength(80)),
   kind: ArtKind,
   loop: Schema.Boolean,
+  priority: Schema.optionalKey(ArtPriority),
+  markers: ArtFacts.fields.markers,
   sha256: ArtDigest,
   imported: Schema.optionalKey(Schema.Boolean),
   /** The model that an animation was made for. */

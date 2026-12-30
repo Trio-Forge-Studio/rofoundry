@@ -182,6 +182,8 @@ export async function entry(folder: string, rev: Revision): Promise<ArtEntry> {
     ...(rev.motion ? { motion: rev.motion } : {}),
     duration,
     loop,
+    ...(rev.priority ? { priority: rev.priority } : {}),
+    ...(rev.markers ? { markers: rev.markers } : {}),
     sha256,
     ...(rev.imported ? { imported: true } : {}),
     ...(rev.modelFile ? { model: rev.modelFile } : {}),
