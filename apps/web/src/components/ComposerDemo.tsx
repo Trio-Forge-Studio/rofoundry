@@ -209,7 +209,6 @@ export function ComposerDemo() {
         <div
           ref={plate}
           className="voice-plate"
-          data-position="island"
           data-leaving={!hydrated || typing || done ? "" : undefined}
           data-mode={hydrated ? (processing ? "processing" : "listening") : undefined}
           aria-hidden="true"

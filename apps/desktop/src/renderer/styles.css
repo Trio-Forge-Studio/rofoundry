@@ -573,22 +573,6 @@
   --rail: light-dark(#25232f, #151619);
 }
 
-.glyph-ph,
-.glyph-solar,
-.glyph-mingcute {
-  display: none;
-}
-[data-icons="Phosphor"] .glyph-ph,
-[data-icons="Solar"] .glyph-solar,
-[data-icons="MingCute"] .glyph-mingcute,
-[data-icons="Duo"] .glyph-mingcute,
-[data-icons="Duo"] .project-rail .glyph-solar {
-  display: inline;
-}
-[data-icons="Duo"] .project-rail .glyph-mingcute {
-  display: none;
-}
-
 @layer components {
   .primary,
   .secondary,

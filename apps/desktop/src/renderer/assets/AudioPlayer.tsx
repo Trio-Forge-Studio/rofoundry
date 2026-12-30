@@ -273,9 +273,9 @@ function Transport({
           ) : !duration ? (
             <LoaderCircle size={17} className="animate-spin" />
           ) : playing ? (
-            <Pause size={16} fill="currentColor" />
+            <Pause size={16} filled />
           ) : (
-            <Play size={16} fill="currentColor" />
+            <Play size={16} filled />
           )}
         </button>
         <span className="audio-time">

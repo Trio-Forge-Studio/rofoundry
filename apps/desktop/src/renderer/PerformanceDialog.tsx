@@ -2,7 +2,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import type { Project, ResourcePreset } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Gauge, Leaf, LoaderCircle, SlidersHorizontal, Zap } from "./icons.tsx";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Anvil } from "./Anvil.tsx";
 import { resourcePresetAtom, resourcesAtom, setResourcePresetAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
@@ -64,13 +64,18 @@ function Presets() {
 }
 
 function Meter({ label, share, text }: { label: string; share: number; text: string }) {
+  const [high, setHigh] = useState(share > 0.9);
+  // A whole percent, so a change too small to see starts no animation.
+  const percent = Math.round(share * 100);
+  // The gap keeps the color steady while the load moves around the limit.
+  if (high ? share < 0.85 : share > 0.9) setHigh(!high);
   return (
     <div
       role="meter"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={Math.round(share * 100)}
+      aria-valuenow={percent}
       aria-valuetext={text}
       className="space-y-2"
     >
@@ -79,9 +84,10 @@ function Meter({ label, share, text }: { label: string; share: number; text: str
         <span className="font-medium tabular-nums">{text}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-raised">
+        {/* Moves instead of changing width, so the compositor animates it without layout or paint. */}
         <div
-          className={`h-full rounded-full ${share > 0.9 ? "bg-danger" : "bg-ember"}`}
-          style={{ width: share * 100 + "%" }}
+          className={`h-full rounded-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${high ? "bg-danger" : "bg-ember"}`}
+          style={{ transform: `translateX(${percent - 100}%)` }}
         />
       </div>
     </div>

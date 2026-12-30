@@ -1,5 +1,4 @@
 export const appearance = {
-  icons: "Icon family",
   stage: "3D background",
   studio: "Studio",
   neutral: "Neutral",

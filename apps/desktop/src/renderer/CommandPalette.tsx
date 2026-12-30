@@ -201,10 +201,10 @@ export default function CommandPalette({
             active.switchView("assets");
           },
         },
-        ...projectViews.map(({ id, icon }) => ({
+        ...projectViews.map(({ id, Icon }) => ({
           label: views[id].label,
           keywords: views[id].keywords,
-          icon,
+          icon: <Icon size={16} />,
 
           current: active.view === id,
           shortcut: labels(`view.${id}`).kbd,
