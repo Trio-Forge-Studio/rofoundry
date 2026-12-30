@@ -90,6 +90,7 @@ export async function startLocal(
   site = localSite,
   stripe?: LocalStripe,
   resourcePersistencePath?: string,
+  port = 0,
 ) {
   const key = crypto.randomUUID();
   // Each local Worker signs licenses with its own key. `licenseKey` is what a hub build pins.
@@ -118,7 +119,7 @@ export async function startLocal(
   const options = {
     ...(persistence && { resourcePersistencePath: persistence }),
     host: "127.0.0.1",
-    port: 0,
+    port,
     workers: [
       {
         dev: provider === "resend" || stripe ? { outboundService } : {},
