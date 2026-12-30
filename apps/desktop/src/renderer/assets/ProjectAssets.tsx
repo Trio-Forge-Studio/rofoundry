@@ -146,7 +146,7 @@ export function ProjectAssets({
       }}
       className="m5-project-views"
     >
-      <nav className="project-rail" aria-label={t.projects.projectViews}>
+      <nav className="project-rail" aria-label={t.projects.projectViews} data-tooltip-side="right">
         <div className="rail-brand" title="Rofoundry">
           <Anvil dev={false} size={25} />
         </div>

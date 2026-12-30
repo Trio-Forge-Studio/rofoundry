@@ -3,18 +3,27 @@ import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 export const Tooltip = TooltipPrimitive.Root;
 export const TooltipTrigger = TooltipPrimitive.Trigger;
 
-type Side = "top" | "right" | "bottom" | "left";
+export type TooltipSide = "top" | "right" | "bottom" | "left";
+export type TooltipAnchor = TooltipPrimitive.Positioner.Props["anchor"];
 
 export function TooltipContent({
   children,
   side = "right",
+  anchor,
 }: {
   children: React.ReactNode;
-  side?: Side;
+  side?: TooltipSide;
+  /** Defaults to the trigger. */
+  anchor?: TooltipAnchor;
 }) {
   return (
     <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Positioner side={side} sideOffset={6} className="isolate z-50">
+      <TooltipPrimitive.Positioner
+        side={side}
+        anchor={anchor}
+        sideOffset={6}
+        className="isolate z-50"
+      >
         <TooltipPrimitive.Popup
           data-slot="tooltip-content"
           className="dropdown-glass max-w-xs rounded-md px-3 py-2 text-xs leading-5 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0"
@@ -32,7 +41,7 @@ export function Hint({
   children,
 }: {
   label: string;
-  side?: Side;
+  side?: TooltipSide;
   children: React.ReactElement;
 }) {
   return (
