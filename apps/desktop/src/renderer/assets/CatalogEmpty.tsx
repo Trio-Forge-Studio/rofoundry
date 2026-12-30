@@ -13,7 +13,7 @@ export function CatalogEmpty({
   const Icon = (onClear ? Search : typeFilters.find(({ value }) => value === kind)?.Icon) ?? Search;
   return (
     <div className="m5-catalog-empty">
-      <Icon size={32} strokeWidth={1.5} aria-hidden />
+      <Icon size={32} aria-hidden />
       <p className="text-sm font-medium text-ink" role="status">
         {onClear ? (kind === "ui" ? t.assets.noUI : t.assets.noAssets) : t.assets.empty[kind]}
       </p>

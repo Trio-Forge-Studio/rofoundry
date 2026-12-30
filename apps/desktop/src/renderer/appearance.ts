@@ -52,7 +52,6 @@ function apply() {
   root.dataset.mode = mode;
   root.dataset.theme = theme.id;
   root.toggleAttribute("data-custom-theme", settings.custom.includes(theme));
-  root.dataset.icons = settings.icons;
   root.dataset.stage = settings.stage;
   root.toggleAttribute("data-opaque-glass", settings.opacity === 100);
   root.style.colorScheme = mode;

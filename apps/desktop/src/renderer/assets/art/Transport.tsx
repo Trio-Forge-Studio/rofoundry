@@ -40,7 +40,7 @@ export function Transport({
         title={t.art.shortcut(label, t.art.space)}
         onClick={() => stage?.toggle()}
       >
-        {playing ? <Pause size={18} /> : <Play size={18} />}
+        {playing ? <Pause size={18} filled /> : <Play size={18} filled />}
       </button>
       <div className="art-timeline" style={at(time)}>
         <input

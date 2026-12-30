@@ -33,7 +33,6 @@
     "hast-util-sanitize": "catalog:",
     "hast-util-to-jsx-runtime": "catalog:",
     "katex": "catalog:",
-    "lucide-react": "catalog:",
     "mediabunny": "^1.66.8",
     "pele": "catalog:",
     "react": "catalog:",
@@ -42,9 +41,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
-    "@iconify-json/mingcute": "catalog:",
     "@iconify-json/ph": "catalog:",
-    "@iconify-json/solar": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

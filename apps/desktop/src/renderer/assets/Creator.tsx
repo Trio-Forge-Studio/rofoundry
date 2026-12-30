@@ -4,7 +4,6 @@ import { type Asset, AssetKind, type AssetSample, type Project } from "@rofoundr
 import { generationProviders } from "@rofoundry/contracts/ipc";
 import {
   Bookmark,
-  BookmarkCheck,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -132,7 +131,7 @@ function KeepButton({
       onClick={() => toggle(sample)}
       disabled={disabled || saved}
     >
-      {saved ? <Check size={14} /> : kept ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+      {saved ? <Check size={14} /> : <Bookmark size={14} filled={kept} />}
       {!compact && (saved ? t.assets.saved : kept ? t.assets.selected : t.assets.keep)}
     </button>
   );
@@ -1007,7 +1006,7 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                       disabled={pending === "save"}
                       onClick={() => keep(sample)}
                     >
-                      <BookmarkCheck size={14} />
+                      <Bookmark size={14} filled />
                     </button>
                   </div>
                 </div>
