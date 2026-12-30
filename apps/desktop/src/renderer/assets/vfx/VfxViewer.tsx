@@ -126,7 +126,7 @@ export default function VfxViewer({
           />
         ) : (
           <div className="vfx-no-preview">
-            <Sparkles size={30} strokeWidth={1.5} />
+            <Sparkles size={30} />
             <p>{t.assets.empty.vfx}</p>
           </div>
         )}

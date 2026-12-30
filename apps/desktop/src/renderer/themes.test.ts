@@ -27,9 +27,8 @@ it("starts on the system scheme with Lilas and Minuit and allows independent cho
   expect(themeFor({ ...prefs, light: "removed" }, "light")).toBe(builtins[0]);
 });
 
-it("preserves old display settings and saves icon, focus and studio overrides", () => {
+it("preserves old display settings and saves focus and studio overrides", () => {
   const {
-    icons: _icons,
     focus: _focus,
     stage: _stage,
     stageColor: _color,
@@ -37,9 +36,9 @@ it("preserves old display settings and saves icon, focus and studio overrides", 
   } = { ...defaults, light: "paper", dark: "indigo", fontSize: 16 };
   const prefs = readAppearance(JSON.stringify(older));
   expect(prefs).toEqual({ ...defaults, ...older });
+  expect(readAppearance(JSON.stringify({ ...older, icons: "Duo" }))).toEqual(prefs);
   const next = {
     ...prefs,
-    icons: "Solar",
     focus: "mint",
     stage: "customColor",
     stageColor: "#403b44",

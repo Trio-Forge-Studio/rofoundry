@@ -496,10 +496,6 @@
   color: var(--color-warning);
 }
 
-.m5-catalog-star[aria-pressed="true"] svg {
-  fill: currentColor;
-}
-
 .m5-card-star {
   position: absolute;
   top: 12px;

@@ -255,15 +255,9 @@ catalogs:
     '@fontsource/ibm-plex-mono':
       specifier: 5.3.2
       version: 5.3.2
-    '@iconify-json/mingcute':
-      specifier: 1.2.10
-      version: 1.2.10
     '@iconify-json/ph':
       specifier: 1.2.2
       version: 1.2.2
-    '@iconify-json/solar':
-      specifier: 1.2.18
-      version: 1.2.18
     '@openai/codex':
       specifier: 0.177.1
       version: 0.177.1
@@ -583,15 +577,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
-      '@iconify-json/mingcute':
-        specifier: 'catalog:'
-        version: 1.2.10
       '@iconify-json/ph':
         specifier: 'catalog:'
         version: 1.2.2
-      '@iconify-json/solar':
-        specifier: 'catalog:'
-        version: 1.2.18
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.4.0(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2)(yaml@2.9.1))
@@ -1800,14 +1788,8 @@ packages:
     peerDependencies:
       hono: ^4 || ^5.0.0-0
 
-  '@iconify-json/mingcute@1.2.10':
-    resolution: {integrity: sha512-TK1iGbnEpR8vcM3VMbKxWT2V3+PN1EYorh0HV4V5Fi4mF+2i/PRG4IJi84Sdu2jIMAqeYghN1wiAUOu8R7EPCg==}
-
   '@iconify-json/ph@1.2.2':
     resolution: {integrity: sha512-PgkEZNtqa8hBGjHXQa4pMwZa93hmfu8FUSjs/nv4oUU6yLsgv+gh9nu28Kqi8Fz9CCVu4hj1MZs9/60J57IzFw==}
-
-  '@iconify-json/solar@1.2.18':
-    resolution: {integrity: sha512-eF1s/laFsO8l/5a//vrfaCUfiDsuKPpZ1/rWhO0th2EOu9UvxOlRyMw4Ivik6EJgguz6+/NJuepSbPVOm666rg==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -7920,15 +7902,7 @@ snapshots:
     dependencies:
       hono: 4.13.24
 
-  '@iconify-json/mingcute@1.2.10':
-    dependencies:
-      '@iconify/types': 2.0.0
-
   '@iconify-json/ph@1.2.2':
-    dependencies:
-      '@iconify/types': 2.0.0
-
-  '@iconify-json/solar@1.2.18':
     dependencies:
       '@iconify/types': 2.0.0
 

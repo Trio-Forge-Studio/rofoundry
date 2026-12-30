@@ -280,7 +280,6 @@ export const fonts = [
   "Georgia",
 ] as const;
 export const monoFonts = ["Cascadia Mono", "Consolas", "Courier New", "Lucida Console"] as const;
-export const iconFamilies = ["Duo", "Solar", "MingCute", "Phosphor"] as const;
 export const stages = ["studio", "neutral", "customColor"] as const;
 export const accents = ["themeAccent", "lilac", "sky", "mint", "pink", "gold"] as const;
 export const focusColors = {
@@ -291,9 +290,6 @@ export const focusColors = {
   gold: ["#895500", "#f7c560"],
 };
 const Appearance = Schema.Struct({
-  icons: Schema.Literals(iconFamilies).pipe(
-    Schema.withDecodingDefaultKey(Effect.succeed("Duo" as const)),
-  ),
   focus: Schema.Literals(accents).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed("themeAccent" as const)),
   ),
@@ -323,7 +319,6 @@ export const layoutDefaults = {
   opacity: 40,
   width: "Comfortable",
   rows: "Compact",
-  icons: "Duo",
   focus: "themeAccent",
   stage: "studio",
   stageColor: "#34405e",

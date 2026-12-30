@@ -11,7 +11,7 @@ it("uses the matching Trees artwork for filenames in replies without changing co
     "Edit src/main.ts.\n\nCheck `package.json` and logo.png with `console.log`.\n\n~~~\nlogo.png\n~~~";
   const html = renderToStaticMarkup(createReplyRenderer()(text, false));
   const sprite = renderToStaticMarkup(<FileIconSprite />);
-  const icons = Array.from(html.matchAll(/<use href="#([^"]+)"/g), (match) => match[1]);
+  const icons = Array.from(html.matchAll(/<use href="#(file-tree-[^"]+)"/g), (match) => match[1]);
   expect(icons).toEqual([
     "file-tree-builtin-typescript",
     "file-tree-builtin-npm",
