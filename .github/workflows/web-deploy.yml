@@ -39,7 +39,7 @@ jobs:
         with:
           node-version-file: .node-version
           run-install: false
-      - run: vp install --frozen-lockfile
+      - run: vp install --frozen-lockfile --filter=rofoundry --filter=@rofoundry/web...
       - run: vp exec playwright-core install chromium --only-shell
         working-directory: apps/web
       - name: Build and smoke-test the site
