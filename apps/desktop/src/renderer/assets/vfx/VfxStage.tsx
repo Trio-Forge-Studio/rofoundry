@@ -211,11 +211,7 @@ export function VfxStage({
           disabled={failed}
           onClick={() => setPlaying(!playing)}
         >
-          {playing ? (
-            <Pause size={15} fill="currentColor" />
-          ) : (
-            <Play size={15} fill="currentColor" />
-          )}
+          {playing ? <Pause size={15} filled /> : <Play size={15} filled />}
         </button>
         <button
           type="button"

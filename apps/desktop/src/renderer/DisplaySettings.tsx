@@ -4,7 +4,6 @@ import { updateAppearance, useAppearance } from "./appearance.ts";
 import { FileChip } from "./FileChip.tsx";
 import {
   accents,
-  iconFamilies,
   stages,
   chatWidths,
   fonts,
@@ -73,15 +72,6 @@ export function InterfaceSettings() {
     <section className="mt-7" aria-label={t.interface}>
       <Heading title="interface" reset={() => updateAppearance(layoutDefaults)} />
       <div className="setting-group">
-        <div className="pref-line">
-          <strong>{t.icons}</strong>
-          <Select
-            label={t.icons}
-            value={prefs.icons}
-            items={iconFamilies.map((value) => ({ value, label: value }))}
-            onValueChange={(icons) => updateAppearance({ icons })}
-          />
-        </div>
         <div className="pref-line">
           <strong>{t.focus}</strong>
           <div className="flex items-center gap-2">

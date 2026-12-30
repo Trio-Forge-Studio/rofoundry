@@ -266,7 +266,7 @@ export function ComposerImages({ draftKey }: { readonly draftKey: DraftKey }) {
             aria-label={t.removeImage(image.name)}
             onClick={() => setImages((current) => current.filter((other) => other.id !== image.id))}
           >
-            <X size={11} strokeWidth={2.5} />
+            <X size={11} />
           </button>
         </li>
       ))}

@@ -442,7 +442,6 @@
 }
 
 .animation-track[aria-pressed="true"] svg {
-  fill: var(--color-ember);
   color: var(--color-ember);
 }
 

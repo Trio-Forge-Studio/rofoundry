@@ -1,6 +1,5 @@
 import type { Messages } from "../en/index.ts";
 export const appearance = {
-  icons: "Famille d’icônes",
   stage: "Fond des vues 3D",
   studio: "Studio",
   neutral: "Neutre",

@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite-plus";
 
 import { interfaceIcons } from "./scripts/interfaceIcons.ts";
+import { phosphorCatalog } from "./scripts/phosphorCatalog.ts";
 import pack from "./pack.config.ts";
 
 const CONTENT_SECURITY_POLICY = [
@@ -30,11 +31,6 @@ const contentSecurityPolicy = (): Plugin => ({
   ],
 });
 
-const lucideIcons = {
-  test: /lucide-react\/dist\/esm\/icons\//,
-  includeDependenciesRecursively: false,
-};
-
 export default defineConfig({
   // The built page is loaded from a file URL, so asset paths must be relative.
   base: "./",
@@ -44,6 +40,7 @@ export default defineConfig({
       name: "rofoundry:interface-icons",
       transformIndexHtml: (html) => html.replace("</body>", interfaceIcons() + "</body>"),
     },
+    phosphorCatalog(),
     react({ compiler: { logDiagnostics: true } }),
     tailwindcss(),
     contentSecurityPolicy(),
@@ -52,23 +49,6 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          groups: [
-            { ...lucideIcons, name: "lucide-entry", tags: ["$initial"], priority: 2 },
-            { ...lucideIcons, name: "lucide-shared", minShareCount: 2, priority: 1 },
-            {
-              ...lucideIcons,
-              debugName: "lucide-catalog",
-              name(id) {
-                return "lucide-" + id.split("/").at(-1)?.charAt(0);
-              },
-            },
-          ],
-        },
-      },
-    },
   },
   pack,
 });
