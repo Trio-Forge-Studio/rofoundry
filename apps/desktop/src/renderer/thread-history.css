@@ -103,6 +103,26 @@
   }
 }
 
+.thread-list .thread-fold {
+  height: 24px;
+  margin: 0;
+  padding-inline: 0;
+  font: inherit;
+  color: inherit;
+  & > span {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* The open thread stands out, then the ones that need the user. A thread at work recedes. */
+[data-section="settled"] .thread-open:not([aria-current="true"]) .thread-title {
+  color: color-mix(in srgb, var(--color-sidebar-ink) 45%, var(--color-sidebar-muted));
+}
+[data-section="working"] .thread-open:not([aria-current="true"]) .thread-title {
+  color: var(--color-sidebar-muted);
+}
+
 .thread-row {
   margin-bottom: 2px;
   &[data-popup-open] .thread-open:not([aria-current="true"]) {
@@ -197,11 +217,11 @@
     & .thread-list {
       padding-bottom: 10px;
     }
-    & .thread-list button {
-      font-weight: 620;
+    & .thread-list button:not(.thread-fold) {
+      font-weight: 540;
     }
     & .thread-list button[aria-current="true"] {
-      background: var(--color-selection);
+      font-weight: 680;
     }
     & .thread-list h3 {
       margin: 11px 4px 5px;

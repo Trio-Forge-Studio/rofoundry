@@ -77,6 +77,11 @@ export function threadSections(
     .filter((section) => section.rows.length);
 }
 
+/** The rows a section shows. Folding **Settled** leaves only the thread on screen. */
+export function shownRows({ id, rows }: ThreadSection, folded: boolean, current: DraftKey) {
+  return folded && id === "settled" ? rows.filter(({ thread }) => thread.id === current) : rows;
+}
+
 export function threadAge(createdAt: string, now: Date, messages = registry.get(messagesAtom)) {
   const { age } = messages.threads;
   const minutes = Math.floor((now.getTime() - Date.parse(createdAt)) / 60_000);

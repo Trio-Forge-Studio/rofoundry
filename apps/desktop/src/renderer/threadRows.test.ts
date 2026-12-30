@@ -17,6 +17,7 @@ import {
   listedAs,
   messageRows,
   shellScript,
+  shownRows,
   threadAge,
   threadSections,
   threadState,
@@ -90,6 +91,11 @@ it("lists what needs the user first, then what works, then the rest by latest ac
   ]);
   expect(sections[0]?.rows[0]?.state?.tool).toEqual(tool);
   expect(threadSections([], [], {}, () => false)).toEqual([]);
+  const shown = (folded: boolean, current: Thread) =>
+    sections.map((section) => shownRows(section, folded, current.id).length);
+  expect(shown(false, ask)).toEqual([3, 2, 4]);
+  expect(shown(true, ask)).toEqual([3, 2, 0]);
+  expect(shown(true, recent)).toEqual([3, 2, 1]);
 });
 
 it("dates a thread by its last turn, or by its creation before the first one", () => {

@@ -1,6 +1,6 @@
 import { Anvil } from "./Anvil.tsx";
 import { useMessages } from "./i18n/runtime.ts";
-import { threadPreferences, displayThreads } from "./threadPreferences.ts";
+import { threadPreferences, displayThreads, settledFolded } from "./threadPreferences.ts";
 import { SidebarControls, ThreadSidebar, useDraftLabel } from "./ThreadHistory.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
 import { ProjectAssets } from "./assets/ProjectAssets.tsx";
@@ -110,7 +110,14 @@ import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 import { useProjectPaused } from "./ProjectPause.tsx";
 
-import { branchLabel, listedAs, subagentsOf, threadSections, turnEnd } from "./threadRows.ts";
+import {
+  branchLabel,
+  listedAs,
+  shownRows,
+  subagentsOf,
+  threadSections,
+  turnEnd,
+} from "./threadRows.ts";
 import "./workspace.css";
 
 export function Workspace({
@@ -174,6 +181,7 @@ export function Workspace({
   function step(by: 1 | -1) {
     if (view !== "agents" || !selection || !current) return false;
     const activity = registry.get(threadActivityAtom);
+    const folded = !!registry.get(settledFolded(project.id));
     const sections = threadSections(
       listed.filter(({ id }) => !options[id]?.archived),
       available,
@@ -182,7 +190,9 @@ export function Workspace({
     );
     const rows: readonly DraftKey[] = [
       ...selection.drafts,
-      ...sections.flatMap((section) => section.rows.map(({ thread: { id } }) => id)),
+      ...sections.flatMap((section) =>
+        shownRows(section, folded, current).map(({ thread: { id } }) => id),
+      ),
     ];
     const next = rows[rows.indexOf(current) + by];
     if (next) open(next);

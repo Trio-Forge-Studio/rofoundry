@@ -1,7 +1,12 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Popover } from "@base-ui/react/popover";
-import { threadPreferences, historyOpen, historyCollapsed } from "./threadPreferences.ts";
+import {
+  threadPreferences,
+  historyOpen,
+  historyCollapsed,
+  settledFolded,
+} from "./threadPreferences.ts";
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Project, StudioSession, Thread, ThreadState } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
@@ -10,6 +15,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
   Archive,
+  ChevronDown,
+  ChevronRight,
   Plus,
   PanelLeft,
   CirclePause,
@@ -33,7 +40,7 @@ import { type DraftId, type DraftKey, draftMessage } from "./drafts.ts";
 import { draftFiles } from "./draftFiles.ts";
 import { draftImages } from "./draftImages.ts";
 import { Hint } from "./ui/tooltip.tsx";
-import { lastActive, threadAge, threadSections } from "./threadRows.ts";
+import { lastActive, shownRows, threadAge, threadSections } from "./threadRows.ts";
 import "./thread-history.css";
 
 function subscribeWidth(notify: () => void) {
@@ -390,6 +397,9 @@ function ThreadList({
         hits?.items.has(thread.id)),
   );
   const sections = useSections(project, matched);
+  const [folded = false, setFolded] = useAtom(settledFolded(project.id));
+  // A search and the archive show all that they found.
+  const foldable = !term && !archive;
   const update = (thread: Thread, patch: Entry) =>
     setOptions({ ...options, [thread.id]: { ...options[thread.id], ...patch } });
   const search = useRef<HTMLInputElement>(null);
@@ -453,10 +463,29 @@ function ThreadList({
         )}
         {term && !hits && <p role="status">{w.searching}</p>}
         {hits?.error && <p role="alert">{w.searchFailure}</p>}
-        {sections.map(({ id, rows }) => (
-          <section key={id} aria-labelledby={heading + id}>
-            <h3 id={heading + id}>{t.sections[id]}</h3>
-            {rows.map(({ thread, state }) => (
+        {sections.map((section) => (
+          <section
+            key={section.id}
+            data-section={section.id}
+            aria-labelledby={heading + section.id}
+          >
+            {foldable && section.id === "settled" ? (
+              <h3>
+                <button
+                  id={heading + section.id}
+                  className="thread-fold"
+                  aria-expanded={!folded}
+                  onClick={() => setFolded(!folded)}
+                >
+                  {t.sections.settled}
+                  <span aria-hidden>{section.rows.length.toLocaleString(messages.tag)}</span>
+                  {folded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                </button>
+              </h3>
+            ) : (
+              <h3 id={heading + section.id}>{t.sections[section.id]}</h3>
+            )}
+            {shownRows(section, foldable && folded, current).map(({ thread, state }) => (
               <ThreadRow
                 key={thread.id}
                 thread={thread}

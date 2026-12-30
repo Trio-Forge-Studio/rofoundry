@@ -22,4 +22,8 @@ export function displayThreads(
 export const historyCollapsed = Atom.family((id: ProjectId) =>
   workspaceValue("history-collapsed:" + id, Schema.Boolean),
 );
+/** Whether the list hides the threads that need nothing. */
+export const settledFolded = Atom.family((id: ProjectId) =>
+  workspaceValue("settled-folded:" + id, Schema.Boolean),
+);
 export const historyOpen = Atom.family((_id: ProjectId) => Atom.make(false).pipe(Atom.keepAlive));
