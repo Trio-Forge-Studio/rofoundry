@@ -291,9 +291,9 @@ export class Scope {
 }
 
 /**
- * The plate's colour from its style. Reading the computed style each frame is
+ * The scope's colour from its style. Reading the computed style each frame is
  * slow, so the colour is read once and again only for a moment after a change
- * of mode, look or theme, long enough to follow the CSS colour transition.
+ * of mode or theme, long enough to follow the CSS colour transition.
  */
 export class Ink {
   readonly #read: () => string;

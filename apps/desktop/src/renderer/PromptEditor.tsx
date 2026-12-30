@@ -331,8 +331,11 @@ export function PromptEditor({
   draftKey,
   pending,
   suggestion,
+  hint: purpose,
 }: {
   suggestion: Conversation["suggestion"];
+  /** What a message does now, when that is not the usual. */
+  readonly hint?: string | undefined;
   name: string;
   readonly projectId: ProjectId;
   readonly draftKey: DraftKey;
@@ -363,7 +366,7 @@ export function PromptEditor({
   );
   const hint = !draft && suggestion?.turnId !== dismissed ? suggestion : undefined;
   const label = t.message(name);
-  const prompt = hint?.text ?? (isDraft(draftKey) ? t.describe : label + "…");
+  const prompt = hint?.text ?? purpose ?? (isDraft(draftKey) ? t.describe : label + "…");
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
   const accept = () => {

@@ -2,8 +2,8 @@
 @import "tailwindcss" source(".");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* The demos draw the desktop app's voice plate, 3D preview and Assets view. */
-@import "../../desktop/src/renderer/voice-indicator.css";
+@import "./components/voice-plate.css";
+/* The demos draw the desktop app's 3D preview and Assets view. */
 @import "../../desktop/src/renderer/assets/model.css";
 @import "../../desktop/src/renderer/assets/creator.css";
 

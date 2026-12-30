@@ -15,7 +15,6 @@ const glyphs = {
   Bot: "robot",
   Box: "cube",
   Boxes: "package",
-  Brain: "brain",
   Calculator: "calculator",
   Camera: "camera",
   ChartNoAxesColumn: "chart-bar",

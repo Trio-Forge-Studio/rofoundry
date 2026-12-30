@@ -24,8 +24,8 @@ afterEach(() => {
 });
 
 const before = { look: "dots", position: "composer", cleanup: true } as const;
-/** What the app reads from `before`: settings added since take their default. */
-const read = { ...before, compute: "gpu", keepMicrophoneOpen: false } as const;
+/** What the app reads from `before`: removed settings go, and those added since take their default. */
+const read = { cleanup: true, compute: "gpu", keepMicrophoneOpen: false } as const;
 
 it("gives Right Ctrl to preferences saved before the key could be chosen, and keeps them", async () => {
   const { pushToTalkKey, voicePreferences } = await start(before);
@@ -58,6 +58,6 @@ it.each(["KeyA", "ShiftLeft", "ShiftRight"])(
   async (saved) => {
     const { pushToTalkKey, voicePreferences } = await start({ ...before, pushToTalkKey: saved });
     expect(pushToTalkKey()).toBe("ControlRight");
-    expect(voicePreferences().look).toBe("dots");
+    expect(voicePreferences().cleanup).toBe(true);
   },
 );

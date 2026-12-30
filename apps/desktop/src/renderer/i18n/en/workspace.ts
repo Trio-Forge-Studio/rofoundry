@@ -129,7 +129,6 @@ export const workspace = {
   unchanged: "No changes yet.",
   reading: "Reading changes…",
   voice: "Voice settings",
-  dismissError: "Dismiss dictation error",
   missingModel:
     "The saved model is unavailable. Choose a different model or enable it in Settings.",
   provider: "Provider and model",
@@ -149,8 +148,7 @@ export const workspace = {
   queuedAction: (action: string, message: string) => `${action}: ${message}`,
   conversation: "Conversation",
   tools: "Thread tools",
-  pauseError: "Thread paused. Retry cleanup to release its resources.",
-  resumeHint: "Thread paused. Resume to send a message or open Studio.",
+  pauseError: "Paused, but cleanup didn’t finish",
   frozen: "Studio is not responding. Choose Close Studio, then Open Studio to reconnect.",
   allow: "Allow once",
   deny: "Deny",
@@ -196,7 +194,24 @@ export const workspace = {
   enable: (name: string) => `Enable ${name} in Settings to send a message.`,
   openParent: (name: string) => `Open parent thread · ${name}`,
   subagent: (name: string) => `Subagent of ${name}`,
-  permission: (name: string, tool: string) => `Allow ${name} to use ${tool}?`,
+  elapsed: (seconds: number) => {
+    const rest = String(seconds % 60);
+    return seconds < 60 ? `${rest}s` : `${Math.floor(seconds / 60)}m ${rest.padStart(2, "0")}s`;
+  },
+  ask: {
+    command: "Allow a command?",
+    edit: "Allow a file change?",
+    tool: (name: string) => `Allow ${name}?`,
+    subagent: "A subagent is waiting",
+  },
+  redirect: "Write to refuse and redirect the agent…",
+  filesChanged: (count: number) => (count === 1 ? "1 file changed" : `${count} files changed`),
+  requestFailed: "That didn’t go through",
+  startFailed: "The thread didn’t start",
+  turnFailed: "The agent stopped",
+  checkoutFailed: "Worktree unavailable",
+  reviewFailed: "Publication history unavailable",
+  threadPaused: "Thread paused",
   message: (name: string) => `Message ${name}`,
   frames: (fps: number, average: number, worst: number) =>
     `${Math.round(fps)} fps · ${average.toFixed(1)} ms · max ${worst.toFixed(1)} ms`,

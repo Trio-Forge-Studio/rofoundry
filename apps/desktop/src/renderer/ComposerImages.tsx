@@ -24,6 +24,7 @@ import type { DraftKey } from "./drafts.ts";
 import { FileTypeIcon } from "./FileChip.tsx";
 import { ImageViewer } from "./ImageViewer.tsx";
 import { useMessages } from "./i18n/runtime.ts";
+import type { PillFace } from "./StatusPill.tsx";
 import { Hint } from "./ui/tooltip.tsx";
 
 const isImage = (file: { readonly name: string; readonly type: string }) =>
@@ -213,30 +214,23 @@ export function TurnFiles({ files }: { readonly files: readonly TurnFile[] }) {
   );
 }
 
-export function ImageAlert({ draftKey }: { readonly draftKey: DraftKey }) {
+export function useImageProblemFace(draftKey: DraftKey): PillFace | undefined {
   const t = useMessages().workspace;
   const [problem, setProblem] = useAtom(imageProblem(draftKey));
-  if (!problem) return null;
-  return (
-    <div role="alert" className="surface-glass flex items-center gap-2 text-sm text-danger">
-      <ImageOff size={15} className="shrink-0" />
-      <span className="min-w-0 flex-1 wrap-anywhere">
-        {problem === "count"
-          ? t.imageProblems.count(maxTurnImages)
-          : problem === "fileCount"
-            ? t.fileLimit(maxTurnFiles)
-            : t.imageProblems[problem]}
-      </span>
-      <button
-        type="button"
-        className="icon"
-        aria-label={t.dismiss}
-        onClick={() => setProblem(undefined)}
-      >
-        <X size={14} />
-      </button>
-    </div>
-  );
+  return problem
+    ? {
+        kind: "problem",
+        key: "image:" + problem,
+        icon: <ImageOff size={15} />,
+        title:
+          problem === "count"
+            ? t.imageProblems.count(maxTurnImages)
+            : problem === "fileCount"
+              ? t.fileLimit(maxTurnFiles)
+              : t.imageProblems[problem],
+        dismiss: () => setProblem(undefined),
+      }
+    : undefined;
 }
 
 export function ComposerImages({ draftKey }: { readonly draftKey: DraftKey }) {

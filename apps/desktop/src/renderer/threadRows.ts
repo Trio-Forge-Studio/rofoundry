@@ -73,7 +73,7 @@ export function noticeLabel(text: string, t: Messages["threads"]) {
   switch (text) {
     case "Turn stopped.":
       return t.turnStopped;
-    case "The agent did not read a message you sent during this turn.":
+    case unreadNotice:
       return t.unread;
     case "The server stopped before this turn finished.":
       return t.serverStopped;
@@ -127,6 +127,19 @@ export function firstLine(text: string) {
   const line = text.split("\n").find((candidate) => candidate.trim()) ?? "";
   return line.trim().replaceAll(/^(?:#{1,6}|[-*>])\s+|\*\*|`/g, "");
 }
+
+const unreadNotice = "The agent did not read a message you sent during this turn.";
+
+/** The message a turn ended with. The unread notice comes after it and says nothing about it. */
+export function turnEnd(turn: readonly Message[]) {
+  return turn.findLast(
+    ({ kind, text }) =>
+      kind === "assistant" || kind === "error" || (kind === "notice" && text !== unreadNotice),
+  );
+}
+
+/** The Rofoundry tool that a message reports as failed. The agent goes on after it. */
+export const failedTool = (text: string) => /^([\w-]+) failed: /.exec(text)?.[1];
 
 type Activity = { id: string; kind: "activity"; events: Message[] };
 export type StandaloneMessage = Message & { kind: Exclude<Message["kind"], "file" | "tool"> };

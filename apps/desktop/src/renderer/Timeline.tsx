@@ -5,22 +5,18 @@ import {
   type Message,
   type PermissionMode,
   type ProjectId,
-  type Provider,
   type ThreadHistory,
   type ThreadId,
-  type TurnStartup,
 } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  Brain,
   ChevronDown,
   ChevronRight,
   CircleAlert,
   CircleCheck,
   FilePenLine,
   FileText,
-  GitBranch,
   Hammer,
   CircleHelp,
   CircleStop,
@@ -42,12 +38,11 @@ import { MessageText } from "./FileChip.tsx";
 import { ReplyFiles } from "./ReplyFiles.tsx";
 import { TurnFiles } from "./ComposerImages.tsx";
 import { SendingImages, TurnImages } from "./TurnImages.tsx";
-import { ProviderMark } from "./ProviderControls.tsx";
-import { useProviderNames } from "./providers.ts";
 import {
   agentReport,
   describeActivity,
   firstLine,
+  failedTool,
   messageRows,
   noticeLabel,
   type ActionLabel,
@@ -351,28 +346,13 @@ function UserMessage({ projectId, text }: { projectId: ProjectId; text: string }
   );
 }
 
-function StartupStatus({ step, provider }: { step: TurnStartup; provider: Provider }) {
-  const t = useMessages().threads;
-  const name = useProviderNames()[provider];
-  return (
-    <p className="thread-thinking" role="status">
-      {step === "workspace" ? <GitBranch size={15} /> : <ProviderMark id={provider} size={15} />}
-      <span className="tool-label running">
-        {step === "workspace" ? t.preparingWorkspace : t.startingAgent(name)}
-      </span>
-    </p>
-  );
-}
-
 /** The first message of a thread the server is creating, as the thread will show it. */
 export function StartingThread({
   id,
   projectId,
-  provider,
 }: {
   readonly id: DraftId;
   readonly projectId: ProjectId;
-  readonly provider: Provider;
 }) {
   const text = useAtomValue(draftMessage(id)) ?? "";
   const images = useAtomValue(draftImages(id));
@@ -383,7 +363,6 @@ export function StartingThread({
         {images.length > 0 && <SendingImages images={images} />}
         {files?.length ? <TurnFiles files={files} /> : null}
         <UserMessage projectId={projectId} text={text} />
-        <StartupStatus step="workspace" provider={provider} />
       </div>
     </div>
   );
@@ -431,13 +410,19 @@ const MessageRow = memo(function MessageRow({
       ) : null;
     case "cost":
       return null;
-    case "error":
+    case "error": {
+      const tool = failedTool(text);
       return (
-        <p data-message className="thread-note text-danger">
-          <CircleAlert size={15} aria-label={t.error} />
-          {text}
-        </p>
+        <details data-message className="thread-error">
+          <summary className="thread-note">
+            <CircleAlert size={15} />
+            {tool ? t.toolFailed(tool) : messages.workspace.turnFailed}
+            <ChevronRight size={13} />
+          </summary>
+          <p>{text}</p>
+        </details>
       );
+    }
     default:
       return text === "Build passed." ? (
         <p data-message className="thread-note text-success">
@@ -505,7 +490,6 @@ const History = memo(
 export function Timeline({
   threadId,
   projectId,
-  provider,
   mode,
   working,
   pinnedRef,
@@ -513,7 +497,6 @@ export function Timeline({
   readonly mode: PermissionMode;
   readonly threadId: ThreadId;
   readonly projectId: ProjectId;
-  readonly provider: Provider;
   readonly working: boolean;
   readonly pinnedRef: RefObject<boolean>;
 }) {
@@ -592,7 +575,8 @@ export function Timeline({
     view.addEventListener("toggle", onToggle, true);
     if (dock) resize.observe(dock, { box: "border-box" });
     resize.observe(view);
-    resize.observe(content.current);
+    // Its padding holds the room of the pill.
+    resize.observe(content.current, { box: "border-box" });
     return () => {
       view.removeEventListener("toggle", onToggle, true);
       resize.disconnect();
@@ -660,15 +644,6 @@ export function Timeline({
             </p>
           </div>
         )}
-        {working &&
-          !conversation?.activeToolIds.length &&
-          (conversation?.startup ? (
-            <StartupStatus step={conversation.startup} provider={provider} />
-          ) : (
-            <p className="thread-thinking" role="status">
-              <Brain size={15} /> {t.thinking}
-            </p>
-          ))}
       </div>
     </div>
   );

@@ -1,8 +1,7 @@
 import { Anvil } from "./Anvil.tsx";
-import { useMessages, type Messages } from "./i18n/runtime.ts";
+import { useMessages } from "./i18n/runtime.ts";
 import { threadPreferences, displayThreads } from "./threadPreferences.ts";
 import { SidebarControls, ThreadSidebar, useDraftLabel } from "./ThreadHistory.tsx";
-import { ThreadActivity } from "./ThreadActivity.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
 import { ProjectAssets } from "./assets/ProjectAssets.tsx";
 import { MyGame } from "./assets/MyGame.tsx";
@@ -19,7 +18,6 @@ import type {
   ProjectId,
   TurnInput,
   Conversation,
-  Permission,
   Thread,
   ThreadId,
   Provider,
@@ -42,7 +40,7 @@ import {
   resumeThreadAtom,
   respondAtom,
   sendMessageAtom,
-  threadActivityAtom,
+  pauseProjectAtom,
   threadsAtom,
 } from "./atoms.ts";
 import {
@@ -75,8 +73,8 @@ import {
   Pause,
   FileDiff,
   RefreshCw,
-  ShieldQuestionMark,
   Square,
+  CircleAlert,
   TriangleAlert,
   X,
 } from "./icons.tsx";
@@ -87,14 +85,22 @@ import {
   AttachFiles,
   ComposerFiles,
   ComposerImages,
-  ImageAlert,
+  useImageProblemFace,
   useFileIntake,
 } from "./ComposerImages.tsx";
 import { draftFiles, unsentFiles } from "./draftFiles.ts";
-import { draftImages, imageUploads, sendAfterImages, unsentImages } from "./draftImages.ts";
+import {
+  draftImages,
+  imageUploads,
+  preparingImages,
+  sendAfterImages,
+  unsentImages,
+} from "./draftImages.ts";
 import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
-import { DictationButton, VoiceIsland } from "./VoiceIndicator.tsx";
+import { DictationButton, useVoiceFace } from "./VoiceIndicator.tsx";
+import { type PillFace, PillSpinner, StatusPill } from "./StatusPill.tsx";
+import { describe, usePermissionFace, useSubagentFace, useWorkFace } from "./threadFaces.tsx";
 import { StartingThread, Timeline } from "./Timeline.tsx";
 import { QueuedMessages } from "./QueuedMessages.tsx";
 import { followUpFor, submitWay, unsentText } from "./followUp.ts";
@@ -102,13 +108,8 @@ import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 import { useProjectPaused } from "./ProjectPause.tsx";
 
-import { branchLabel, subagentsOf } from "./threadRows.ts";
+import { branchLabel, subagentsOf, turnEnd } from "./threadRows.ts";
 import "./workspace.css";
-
-function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
-  const reason = Cause.squash(cause);
-  return reason instanceof Error ? reason.message : t.serverError;
-}
 
 export function Workspace({
   settings,
@@ -267,7 +268,6 @@ export function Workspace({
             subagents={subagentsOf(active, available)}
             parent={available.find(({ id }) => id === thread.parentThreadId)}
             onOpen={open}
-            onCreate={create}
           />
         ) : (
           <section className="thread-chat">
@@ -300,7 +300,8 @@ function NewThread({
   /** Set on the dashboard, where the thread opens in the workspace. */
   readonly onOpen?: () => void;
 }) {
-  const t = useMessages().workspace;
+  const messages = useMessages();
+  const t = messages.workspace;
 
   const [setup = { provider: "claude" }, setSetup] = useAtom(draftSetup(id));
   const [request, start] = useAtom(startThreadAtom(id));
@@ -315,6 +316,8 @@ function NewThread({
   const [dismissed, dismissIntro] = useAtom(starterDismissed(project.id));
   const starting = busy && !onOpen;
   const label = useDraftLabel(id);
+  const failure = AsyncResult.isFailure(request) && !request.waiting ? request.cause : undefined;
+  const pausedFace = useProjectPausedFace(project.id, paused);
   const composer = (
     <Composer
       providersSettings={providers}
@@ -328,6 +331,25 @@ function NewThread({
       onProviderChange={(next, settings) => setSetup({ provider: next, settings })}
       pending={busy}
       paused={paused}
+      faces={[
+        starting
+          ? {
+              kind: "working",
+              key: "working",
+              icon: <PillSpinner />,
+              title: messages.threads.preparingWorkspace,
+            }
+          : undefined,
+        failure && {
+          kind: "problem",
+          key: "start",
+          icon: <CircleAlert size={15} />,
+          title: t.startFailed,
+          detail: <p>{describe(t, failure)}</p>,
+          dismiss: () => start(Atom.Reset),
+        },
+        pausedFace,
+      ]}
       onSend={(message) => {
         onOpen?.();
         start({
@@ -346,7 +368,7 @@ function NewThread({
           {controls}
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{label}</h2>
         </div>
-        <StartingThread id={id} projectId={project.id} provider={provider} />
+        <StartingThread id={id} projectId={project.id} />
         <div className="thread-dock">{composer}</div>
       </section>
     );
@@ -416,30 +438,25 @@ function NewThread({
             </div>
           )}
         </div>
-        <div className="thread-dock">
-          <div className="space-y-3">
-            {paused && <ProjectPaused />}
-            {composer}
-            {AsyncResult.isFailure(request) && !request.waiting && (
-              <p role="alert" className="px-3 text-danger wrap-anywhere">
-                {describe(t, request.cause)}
-              </p>
-            )}
-          </div>
-        </div>
+        <div className="thread-dock">{composer}</div>
       </div>
     </section>
   );
 }
 
-function ProjectPaused() {
+/** Why nothing goes out while the project is paused, with the way back. */
+function useProjectPausedFace(project: ProjectId, paused: boolean): PillFace | undefined {
   const t = useMessages().performance;
-  return (
-    <p role="status" className="surface-glass flex items-center gap-2 text-sm text-muted">
-      <Pause size={15} className="shrink-0" />
-      {t.projectPaused}
-    </p>
-  );
+  const [{ waiting }, setPaused] = useAtom(pauseProjectAtom(project));
+  return paused
+    ? {
+        kind: "problem",
+        key: "project-paused",
+        icon: <Pause size={15} />,
+        title: t.projectPaused,
+        ...(!waiting && { action: { label: t.resume, run: () => setPaused(false) } }),
+      }
+    : undefined;
 }
 
 function ThreadUsage({ threadId }: { threadId: ThreadId }) {
@@ -520,34 +537,25 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
   );
 }
 
-function DictationFailure({ draftKey }: { draftKey: DraftKey }) {
+function useDictationFailureFace(draftKey: DraftKey): PillFace | undefined {
   const t = useMessages().workspace;
-
   const dictation = useAtomValue(dictationControlAtom);
   const failure = useAtomValue(dictationAtom, (view) =>
     view.failure?.target === draftKey ? view.failure : null,
   );
   const openVoiceSettings = useAtomSet(voiceSettingsAtom);
-  if (!failure) return null;
-  return (
-    <div role="alert" className="surface-glass flex items-center gap-2 text-sm text-danger">
-      <MicOff size={15} className="shrink-0" />
-      <span className="min-w-0 flex-1 wrap-anywhere">{failure.message}</span>
-      {(failure.reason === "model" || failure.reason === "cleanup") && (
-        <button type="button" className="secondary" onClick={() => openVoiceSettings(true)}>
-          {t.voice}
-        </button>
-      )}
-      <button
-        type="button"
-        className="icon"
-        aria-label={t.dismissError}
-        onClick={() => dictation.dismiss()}
-      >
-        <X size={14} />
-      </button>
-    </div>
-  );
+  return failure
+    ? {
+        kind: "problem",
+        key: "dictation:" + failure.message,
+        icon: <MicOff size={15} />,
+        title: failure.message,
+        ...((failure.reason === "model" || failure.reason === "cleanup") && {
+          action: { label: t.voice, run: () => openVoiceSettings(true) },
+        }),
+        dismiss: () => dictation.dismiss(),
+      }
+    : undefined;
 }
 
 function Composer({
@@ -563,6 +571,8 @@ function Composer({
   paused = false,
   suggestion,
   delegated = false,
+  asking,
+  faces,
   onProviderChange,
   onSend,
   onStop,
@@ -581,7 +591,12 @@ function Composer({
   paused?: boolean;
   suggestion?: Conversation["suggestion"];
   delegated?: boolean;
-  onSend: (input: TurnInput, followUp: FollowUp) => void;
+  /** The permission the agent waits for. A message refuses it and says what to do instead. */
+  asking?: string | undefined;
+  /** What the pill above the composer can say, besides what the composer itself reports. */
+  faces: readonly (PillFace | undefined)[];
+  /** `refuses` is the permission that waited when the user sent the message. */
+  onSend: (input: TurnInput, followUp: FollowUp, refuses?: string) => void;
   onStop?: (() => void) | undefined;
 }) {
   const t = useMessages().workspace;
@@ -614,7 +629,22 @@ function Composer({
   const canSend = ready && hasDraft;
   // Set for one submit by the shortcut that sends a message the other way during a turn.
   const otherWay = useRef(false);
-  const usual = followUpFor(prefs.followUp, false);
+  const usual = asking ? "steer" : followUpFor(prefs.followUp, false);
+  const ownFaces = [
+    useVoiceFace(draftKey),
+    useDictationFailureFace(draftKey),
+    useImageProblemFace(draftKey),
+  ];
+  const missingModel: PillFace | undefined =
+    pref.enabled && unavailable
+      ? {
+          // It blocks the next message, which matters once the turn ended.
+          kind: running ? "notice" : "problem",
+          key: "model",
+          icon: <TriangleAlert size={15} />,
+          title: t.missingModel,
+        }
+      : undefined;
   useCommands({
     "composer.sendAlternate": (event) => {
       const form = composer.current?.closest("form");
@@ -624,8 +654,8 @@ function Composer({
       return true;
     },
   });
-  const submit = () => {
-    const { other, later } = submitWay(otherWay, () => latest.current());
+  const submit = (refuses: string | undefined) => {
+    const { other, later } = submitWay(otherWay, () => latest.current(refuses));
     if (dictation.submit(draftKey, later)) return;
     if (sendAfterImages(registry, draftKey, later)) return;
     const prompt = registry.get(draftMessage(draftKey));
@@ -643,7 +673,8 @@ function Composer({
           ...(effort && { effort }),
           ...(model ? { model } : {}),
         },
-        followUpFor(prefs.followUp, other),
+        refuses ? "steer" : followUpFor(prefs.followUp, other),
+        refuses,
       );
   };
   // A send that waits for a dictation or an image still goes out once the user left this thread.
@@ -653,26 +684,19 @@ function Composer({
   });
   return (
     <form
-      className="flex flex-col gap-3"
       aria-busy={pending || posting}
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        submit(asking);
       }}
     >
-      {pref.enabled && unavailable && (
-        <p role="status" className="surface-glass text-xs text-warning">
-          {t.missingModel}
-        </p>
-      )}
-      <DictationFailure draftKey={draftKey} />
-      <ImageAlert draftKey={draftKey} />
+      <StatusPill faces={[...ownFaces, ...faces, missingModel]} />
       <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2" {...intake}>
-        <VoiceIsland draftKey={draftKey} />
         <ComposerImages draftKey={draftKey} />
         <ComposerFiles draftKey={draftKey} />
         <PromptEditor
           suggestion={idle && suggest ? suggestion : undefined}
+          hint={asking ? t.redirect : undefined}
           projectId={projectId}
           draftKey={draftKey}
           name={name}
@@ -737,106 +761,22 @@ function Composer({
   );
 }
 
-function PermissionRequest({
-  permission,
-  name,
-  source,
-  disabled,
-  respond,
-}: {
-  readonly permission: Permission;
-  readonly name: string;
-  readonly source?: ReactNode;
-  readonly disabled: boolean;
-  readonly respond: (allow: boolean) => void;
-}) {
-  const t = useMessages().workspace;
-  return (
-    <div className="thread-permission dropdown-glass">
-      {source}
-      <h3 className="flex items-center gap-2 font-medium">
-        <ShieldQuestionMark size={17} className="text-ember" />
-        {t.permission(name, permission.tool)}
-      </h3>
-      <pre>{permission.description}</pre>
-      <div className="flex justify-end gap-2">
-        {[false, true].map((allow) => (
-          <button
-            key={String(allow)}
-            type="button"
-            className={allow ? "primary" : "secondary"}
-            disabled={disabled}
-            onClick={() => respond(allow)}
-          >
-            {allow ? t.allow : t.deny}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-type SubagentProps = { readonly thread: Thread; readonly onOpen: () => void };
-
-/** A subagent's permission request. Its thread is in no list, so the parent's panel asks for it. */
-function SubagentPermission(props: SubagentProps) {
-  const waiting = useAtomValue(
-    threadActivityAtom,
-    (result) =>
-      AsyncResult.isSuccess(result) && result.value.threads[props.thread.id] === "waiting",
-  );
-  return waiting && !props.thread.paused && <SubagentRequest {...props} />;
-}
-
-function SubagentRequest({ thread, onOpen }: SubagentProps) {
-  const messages = useMessages();
-  const name = useProviderNames()[thread.provider];
-  const permission = useAtomValue(conversationAtom(thread.id), (result) =>
-    AsyncResult.isSuccess(result) ? result.value.permission : null,
-  );
-  const [answer, respond] = useAtom(respondAtom(thread.id));
-  if (!permission) return null;
-  return (
-    <>
-      <PermissionRequest
-        permission={permission}
-        name={name}
-        source={
-          <button
-            type="button"
-            className="mb-2 block max-w-full truncate text-xs text-muted hover:underline"
-            title={messages.threads.viewThread}
-            onClick={onOpen}
-          >
-            {messages.threads.subagent} · {thread.title}
-          </button>
-        }
-        disabled={answer.waiting}
-        respond={(allow) => respond({ requestId: permission.id, allow })}
-      />
-      {AsyncResult.isFailure(answer) && !answer.waiting && (
-        <p className="surface-glass text-danger" role="alert">
-          {describe(messages.workspace, answer.cause)}
-        </p>
-      )}
-    </>
-  );
-}
-
 /** What a thread's requests are doing. It outlives the view, so leaving a thread loses no error. */
 const requestState = Atom.family((_id: ThreadId) =>
   Atom.make({
-    /** A stop, an answer or a resume that must finish before the next one. */
+    /** A stop, a refusal by message or a resume that must finish before the next one. */
     sending: false,
     /**
-     * A message on its way to the agent, which can take a moment to accept it into its turn. Stop
-     * and the answer to a permission stay usable meanwhile.
+     * A message or an answer on its way to the agent, which can take a moment to accept a message
+     * into its turn. The editor and Stop stay usable meanwhile.
      */
     posting: false,
     /** A change to the queue. The composer stays usable meanwhile, so it can take the focus after. */
     arranging: false,
     error: "",
     toolError: "",
+    /** The failed turn whose notice the user closed. */
+    dismissed: "",
   }).pipe(Atom.keepAlive),
 );
 
@@ -848,7 +788,6 @@ function Chat({
   parent,
   subagents,
   onOpen,
-  onCreate,
 }: {
   readonly thread: Thread;
   readonly projectPaused: boolean;
@@ -857,17 +796,17 @@ function Chat({
   readonly parent: Thread | undefined;
   readonly subagents: readonly Thread[];
   readonly onOpen: (id: ThreadId) => void;
-  readonly onCreate: () => void;
 }) {
-  const t = useMessages().workspace;
+  const messages = useMessages();
+  const t = messages.workspace;
 
   const threadId = thread.id;
-  const name = useProviderNames()[thread.provider];
+  const registry = useContext(RegistryContext);
   const [configured, configure] = useAtom(turnSettings(thread.id));
   const settings: TurnOptions = configured ?? thread.initialOptions ?? {};
   const mode = settings.mode ?? "ask";
   const [showChanges, setShowChanges] = useState(false);
-  const [{ sending, posting, arranging, error, toolError }, setRequest] = useAtom(
+  const [{ sending, posting, arranging, error, toolError, dismissed }, setRequest] = useAtom(
     requestState(threadId),
   );
   const setError = (text: string) => setRequest((request) => ({ ...request, error: text }));
@@ -927,6 +866,119 @@ function Chat({
     };
   const handle = track("sending");
   const post = track("posting");
+  const resumeThread = async () => {
+    if (await handle(resume(undefined))) pause(Atom.Reset);
+  };
+  const problem = <CircleAlert size={15} />;
+  const conversationFailed = useAtomValue(source, (result) => {
+    const log = AsyncResult.isSuccess(result) ? result.value.messages : [];
+    const last = turnEnd(log.slice(log.findLastIndex(({ kind }) => kind === "user") + 1));
+    return last?.kind === "error" ? last : undefined;
+  });
+  const failedPrompt = useAtomValue(source, (result) => {
+    const last = AsyncResult.isSuccess(result)
+      ? result.value.messages.findLast(({ kind }) => kind === "user")
+      : undefined;
+    return last && !last.senderThreadId && !last.images?.length && !last.files?.length
+      ? last.text
+      : undefined;
+  });
+  const hasText = useAtomValue(draft, (text) => !!text);
+  const images = useAtomValue(draftImages(threadId)).length;
+  const preparing = useAtomValue(preparingImages(threadId));
+  const files = useAtomValue(draftFiles(threadId))?.length;
+  const hasDraft = hasText || !!images || !!preparing || !!files;
+  const composer = useRef<HTMLDivElement>(null);
+  /** Sends the failed turn's message again, with what the composer is set to now. */
+  const again = (prompt: string) => {
+    setDraft(prompt);
+    composer.current?.querySelector("form")?.requestSubmit();
+  };
+  const faces: readonly (PillFace | undefined)[] = [
+    usePermissionFace(thread.paused ? null : permission, pending || posting, error, (allow) => {
+      if (permission) void post(respond({ requestId: permission.id, allow }));
+    }),
+    useSubagentFace(subagents, onOpen),
+    useWorkFace(thread, subagents, { open: onOpen, changes: () => setShowChanges(true) }),
+    error
+      ? {
+          kind: "problem",
+          key: "request:" + error,
+          icon: problem,
+          title: t.requestFailed,
+          detail: <p>{error}</p>,
+          dismiss: () => setError(""),
+        }
+      : undefined,
+    toolError
+      ? {
+          kind: "problem",
+          key: "tool:" + toolError,
+          icon: problem,
+          title: t.requestFailed,
+          detail: <p>{toolError}</p>,
+          dismiss: () => setToolError(""),
+        }
+      : undefined,
+    AsyncResult.isFailure(pauseRequest) && !pauseRequest.waiting
+      ? {
+          kind: "problem",
+          key: "cleanup",
+          icon: problem,
+          title: t.pauseError,
+          detail: <p>{describe(t, pauseRequest.cause)}</p>,
+        }
+      : undefined,
+    useProjectPausedFace(thread.projectId, projectPaused),
+    thread.paused
+      ? {
+          kind: "problem",
+          key: "paused",
+          icon: <Pause size={15} />,
+          title: t.threadPaused,
+          ...(!pending && {
+            action: { label: messages.performance.resume, run: () => void resumeThread() },
+          }),
+        }
+      : undefined,
+    AsyncResult.isFailure(review)
+      ? {
+          kind: checkoutFailed ? "problem" : "notice",
+          key: "review",
+          icon: problem,
+          title: checkoutFailed ? t.checkoutFailed : t.reviewFailed,
+          detail: (
+            <>
+              <p>{checkoutFailed ? t.checkThread : t.reviewError}</p>
+              <p className="text-muted">{describe(t, review.cause)}</p>
+            </>
+          ),
+          action: { label: t.retry, run: retry },
+        }
+      : undefined,
+    conversationFailed && !running && conversationFailed.id !== dismissed
+      ? {
+          kind: "failed",
+          key: conversationFailed.id,
+          icon: problem,
+          title: t.turnFailed,
+          detail: <p>{conversationFailed.text}</p>,
+          ...(failedPrompt !== undefined &&
+            !hasDraft && { action: { label: t.retry, run: () => again(failedPrompt) } }),
+          dismiss: () =>
+            setRequest((request) => ({ ...request, dismissed: conversationFailed.id })),
+        }
+      : undefined,
+    frozen
+      ? {
+          kind: "failed",
+          key: "frozen",
+          icon: <TriangleAlert size={15} />,
+          title: messages.threads.unresponsive,
+          detail: <p>{t.frozen}</p>,
+        }
+      : undefined,
+  ];
   return (
     <section className="thread-chat" aria-label={t.conversation}>
       <div className="thread-head">
@@ -953,7 +1005,6 @@ function Chat({
             <ThreadUsage threadId={threadId} />
           </div>
         </div>
-        <ThreadActivity thread={thread} />
         <div
           className="thread-toolbox"
           data-open={toolsOpen}
@@ -993,54 +1044,15 @@ function Chat({
                 setError("");
                 pause(undefined);
               }}
-              onResume={async () => {
-                if (await handle(resume(undefined))) pause(Atom.Reset);
-              }}
+              onResume={resumeThread}
               onError={setToolError}
             />
           </div>
         </div>
         {showChanges && <Changes thread={thread} dismiss={() => setShowChanges(false)} />}
       </div>
-      {(toolError || AsyncResult.isFailure(review)) && (
-        <div
-          className="flex max-h-[35%] shrink-0 flex-wrap items-center gap-2 overflow-auto border-b border-line px-3 py-2 text-xs"
-          role="alert"
-        >
-          <span className="min-w-32 flex-1 text-danger wrap-anywhere">
-            {toolError || (checkoutFailed ? t.checkThread : t.reviewError)}
-            {AsyncResult.isFailure(review) && (
-              <details>
-                <summary>{t.errorDetails}</summary>
-                {describe(t, review.cause)}
-              </details>
-            )}
-          </span>
-          {AsyncResult.isFailure(review) && (
-            <button
-              className="secondary"
-              onClick={() => {
-                setToolError("");
-                retry();
-              }}
-            >
-              {t.retry}
-            </button>
-          )}
-          {checkoutFailed && (
-            <button className="secondary" onClick={onCreate}>
-              {t.newThread}
-            </button>
-          )}
-          {toolError && (
-            <button className="icon" aria-label={t.dismiss} onClick={() => setToolError("")}>
-              <X size={14} />
-            </button>
-          )}
-        </div>
-      )}
       {state && AsyncResult.isFailure(state) ? (
-        <p role="alert" className="flex-1 p-5 text-danger">
+        <p role="alert" className="flex-1 p-5">
           {describe(t, state.cause)}
         </p>
       ) : state ? (
@@ -1051,49 +1063,12 @@ function Chat({
         <Timeline
           threadId={threadId}
           projectId={thread.projectId}
-          provider={thread.provider}
           working={running && !permission && !thread.paused}
           pinnedRef={pinned}
           mode={mode}
         />
       )}
-      <div className="thread-dock">
-        {projectPaused ? (
-          <ProjectPaused />
-        ) : thread.paused ? (
-          <p role="status" className="surface-glass flex items-center gap-2 text-sm text-muted">
-            <Pause size={15} className="shrink-0" />
-            {pauseFailed ? t.pauseError : t.resumeHint}
-          </p>
-        ) : (
-          frozen && (
-            <p role="alert" className="surface-glass flex items-center gap-2 text-sm text-warning">
-              <TriangleAlert size={15} className="shrink-0" />
-              {t.frozen}
-            </p>
-          )
-        )}
-        {permission && !thread.paused && (
-          <PermissionRequest
-            permission={permission}
-            name={name}
-            disabled={pending}
-            respond={(allow) => void handle(respond({ requestId: permission.id, allow }))}
-          />
-        )}
-        {subagents.map((agent) => (
-          <SubagentPermission key={agent.id} thread={agent} onOpen={() => onOpen(agent.id)} />
-        ))}
-        {pauseFailed && (
-          <p className="surface-glass text-danger" role="alert">
-            {describe(t, pauseRequest.cause)}
-          </p>
-        )}
-        {error && (
-          <p className="surface-glass text-danger" role="alert">
-            {error}
-          </p>
-        )}
+      <div className="thread-dock" ref={composer}>
         {!state && (
           <QueuedMessages
             threadId={threadId}
@@ -1116,10 +1091,18 @@ function Chat({
           posting={posting}
           paused={!!thread.paused}
           delegated={!!thread.parentThreadId}
+          asking={thread.paused ? undefined : permission?.id}
+          faces={faces}
           suggestion={suggestion}
           onStop={running && !thread.paused ? () => void handle(stop(undefined)) : undefined}
-          onSend={async (message, followUp) => {
+          onSend={async (message, followUp, refuses) => {
             pinned.current = true;
+            if (refuses && !(await handle(respond({ requestId: refuses, allow: false })))) {
+              const now = registry.get(source);
+              if (!AsyncResult.isSuccess(now) || now.value.permission?.id === refuses) return;
+              // The request ended on its own meanwhile, so nothing is left to refuse.
+              setError("");
+            }
             if (await post(send({ ...message, followUp }))) {
               setDraft((current) => unsentText(current, message.prompt));
               setImages((current) => unsentImages(current, message.images));

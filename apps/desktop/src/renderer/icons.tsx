@@ -29,7 +29,6 @@ export const Bookmark = icon("Bookmark");
 export const Bot = icon("Bot");
 export const Box = icon("Box");
 export const Boxes = icon("Boxes");
-export const Brain = icon("Brain");
 export const Calculator = icon("Calculator");
 export const ChartNoAxesColumn = icon("ChartNoAxesColumn");
 export const ChartNoAxesCombined = icon("ChartNoAxesCombined");

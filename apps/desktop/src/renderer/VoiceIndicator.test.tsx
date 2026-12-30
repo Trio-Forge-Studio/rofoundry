@@ -1,7 +1,6 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { DictationId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,10 +15,10 @@ import {
 import {
   defaultVoicePreferences,
   setVoicePreferences,
-  voicePreferencesAtom,
   type VoicePreferences,
 } from "./speech/preferences.ts";
-import { DictationButton, indicatorMode, useVoicePlate, VoiceIsland } from "./VoiceIndicator.tsx";
+import { StatusPill } from "./StatusPill.tsx";
+import { DictationButton, indicatorMode, useVoiceFace } from "./VoiceIndicator.tsx";
 
 const mine: DraftKey = "draft:mine";
 const other: DraftKey = "draft:other";
@@ -28,7 +27,9 @@ const view = (
   phase: "starting" | "recording" | "finishing" | "cleaning",
   target: DraftKey = mine,
 ): DictationView => ({
-  jobs: [{ id: DictationId.make(crypto.randomUUID()), phase, target, preview }],
+  jobs: [
+    { id: DictationId.make(crypto.randomUUID()), phase, target, preview, since: performance.now() },
+  ],
   failure: null,
 });
 const idle: DictationView = { jobs: [], failure: null };
@@ -57,15 +58,6 @@ beforeEach(() => {
   setVoicePreferences(defaultVoicePreferences);
 });
 
-function Plate({ draftKey }: { draftKey: DraftKey }) {
-  const island = useVoicePlate(draftKey, "island");
-  const composer = useVoicePlate(draftKey, "composer");
-  const plate = island ?? composer;
-  return (
-    <i data-plate={plate ? `${island ? "island" : "composer"} ${plate.mode} ${plate.look}` : ""} />
-  );
-}
-
 function render(dictation: DictationView, node: React.ReactNode) {
   const control = new Dictation(driver, () => undefined);
   return renderToStaticMarkup(
@@ -79,11 +71,6 @@ function render(dictation: DictationView, node: React.ReactNode) {
     </RegistryProvider>,
   );
 }
-
-const shown = (dictation: DictationView, preferences: Partial<VoicePreferences> = {}) => {
-  setVoicePreferences(preferences);
-  return render(dictation, <Plate draftKey={mine} />).match(/data-plate="([^"]*)"/)?.[1];
-};
 
 describe("indicatorMode", () => {
   it("listens while its composer records, though an earlier text still cleans", () => {
@@ -103,38 +90,23 @@ describe("indicatorMode", () => {
   });
 });
 
-describe("VoiceIndicator", () => {
-  it("follows the chosen position and look", () => {
-    expect(shown(view("recording"))).toBe("island listening dashes");
-    expect(shown(view("recording"), { position: "composer", look: "dots" })).toBe(
-      "composer listening dots",
-    );
-    expect(shown(view("finishing"), { position: "island" })).toBe("island processing dots");
-    expect(shown(view("recording", other))).toBe("");
-    expect(shown(idle)).toBe("");
+function Pill() {
+  return <StatusPill faces={[useVoiceFace(mine)]} />;
+}
+
+describe("useVoiceFace", () => {
+  it("shows the voice, with a time only while the microphone records", () => {
+    const recording = render(view("recording"), <Pill />);
+    expect(recording).toContain('data-mode="listening"');
+    expect(recording).toContain("0s");
+    const finishing = render(view("finishing"), <Pill />);
+    expect(finishing).toContain('data-mode="processing"');
+    expect(finishing).not.toContain("0s");
   });
 
-  it("is a decorative island on the composer's border", () => {
-    const html = render(view("recording"), <VoiceIsland draftKey={mine} />);
-    expect(html).toContain('data-position="island"');
-    expect(html).toContain('aria-hidden="true"');
-    expect(html).toContain("<canvas>");
-    expect(render(view("recording", other), <VoiceIsland draftKey={mine} />)).toBe("");
-    setVoicePreferences({ position: "composer" });
-    expect(render(view("recording"), <VoiceIsland draftKey={mine} />)).toBe("");
-  });
-
-  it("hears a change of preferences while it shows", () => {
-    const registry = AtomRegistry.make();
-    const seen: string[] = [];
-    registry.subscribe(
-      voicePreferencesAtom,
-      (preferences) => seen.push(`${preferences.position} ${preferences.look}`),
-      { immediate: true },
-    );
-    setVoicePreferences({ look: "dots" });
-    setVoicePreferences({ position: "composer" });
-    expect(seen).toEqual(["island dashes", "island dots", "composer dots"]);
+  it("stays quiet when nothing or another composer dictates", () => {
+    expect(render(idle, <Pill />)).not.toContain("<canvas");
+    expect(render(view("recording", other), <Pill />)).not.toContain("<canvas");
   });
 });
 
@@ -144,41 +116,32 @@ describe("DictationButton", () => {
     const html = render(dictation, <DictationButton draftKey={mine} disabled={false} />);
     const buttons = html.match(/<button[^>]*>/g) ?? [];
     expect(buttons).toHaveLength(1);
-    return { tag: buttons[0]!, html };
+    return buttons[0]!;
   };
 
-  it("stays one Dictate toggle button when the plate replaces the mic in the composer", () => {
-    const rest = button(idle, { position: "composer" });
-    expect(rest.tag).toContain('class="thread-mic"');
-    expect(rest.tag).toContain('aria-label="Dictate"');
-    expect(rest.tag).toContain('aria-pressed="false"');
-    expect(rest.html).not.toContain("<canvas");
-
-    const recording = button(view("recording"), { position: "composer" });
-    expect(recording.tag).toContain('class="voice-plate"');
-    expect(recording.tag).toContain('aria-label="Dictate"');
-    expect(recording.tag).toContain('aria-pressed="true"');
-    expect(recording.tag).toContain('aria-description="Stop dictation"');
-    expect(recording.html).toContain("<canvas>");
+  it("stays one Dictate toggle button that says what a click does", () => {
+    const rest = button(idle);
+    expect(rest).toContain('aria-label="Dictate"');
+    expect(rest).toContain('aria-pressed="false"');
+    const recording = button(view("recording"));
+    expect(recording).toContain('aria-label="Dictate"');
+    expect(recording).toContain('aria-pressed="true"');
+    expect(recording).toContain('aria-description="Stop dictation"');
   });
 
   it("offers to insert the text without cleanup while it cleans", () => {
-    for (const position of ["island", "composer"] as const) {
-      const { tag } = button(view("cleaning"), { position, cleanup: true });
-      expect(tag).toContain('aria-pressed="true"');
-      expect(tag).toContain('aria-description="Insert without cleanup"');
-    }
-    expect(button(view("finishing"), { cleanup: true }).tag).toContain(
+    const cleaning = button(view("cleaning"), { cleanup: true });
+    expect(cleaning).toContain('aria-pressed="true"');
+    expect(cleaning).toContain('aria-description="Insert without cleanup"');
+    expect(button(view("finishing"), { cleanup: true })).toContain(
       'aria-description="Insert without cleanup"',
     );
-    expect(button(view("finishing"), { cleanup: false }).tag).toContain(
+    expect(button(view("finishing"), { cleanup: false })).toContain(
       'aria-description="Transcribing"',
     );
   });
 
-  it("stays a plain mic in a composer whose neighbour dictates", () => {
-    const { tag } = button(view("recording", other), { position: "composer" });
-    expect(tag).toContain('class="thread-mic"');
-    expect(tag).toContain('aria-pressed="false"');
+  it("stays idle in a composer whose neighbour dictates", () => {
+    expect(button(view("recording", other))).toContain('aria-pressed="false"');
   });
 });

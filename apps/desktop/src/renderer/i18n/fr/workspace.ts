@@ -139,7 +139,6 @@ export const workspace = {
   unchanged: "Aucune modification pour le moment.",
   reading: "Lecture des modifications…",
   voice: "Paramètres vocaux",
-  dismissError: "Fermer le message d’erreur de dictée",
   missingModel:
     "Le modèle enregistré est indisponible. Choisissez un autre modèle ou activez-le dans les paramètres.",
   provider: "Fournisseur et modèle",
@@ -159,8 +158,7 @@ export const workspace = {
   queuedAction: (action: string, message: string) => `${action} : ${message}`,
   conversation: "Conversation",
   tools: "Outils de la discussion",
-  pauseError: "Discussion en pause. Relancez le nettoyage pour libérer les ressources.",
-  resumeHint: "Discussion en pause. Reprenez-la pour envoyer un message ou ouvrir Studio.",
+  pauseError: "En pause, mais le nettoyage a échoué",
   frozen:
     "Studio ne répond pas. Choisissez « Fermer Studio », puis « Ouvrir Studio » pour vous reconnecter.",
   allow: "Autoriser une fois",
@@ -207,7 +205,27 @@ export const workspace = {
   enable: (name: string) => `Activez ${name} dans les paramètres pour envoyer un message.`,
   openParent: (name: string) => `Ouvrir la discussion parente · ${name}`,
   subagent: (name: string) => `Sous-agent de ${name}`,
-  permission: (name: string, tool: string) => `Autoriser ${name} à utiliser ${tool} ?`,
+  elapsed: (seconds: number) => {
+    const rest = String(seconds % 60);
+    return seconds < 60
+      ? `${rest} s`
+      : `${Math.floor(seconds / 60)} min ${rest.padStart(2, "0")} s`;
+  },
+  ask: {
+    command: "Autoriser une commande ?",
+    edit: "Autoriser une modification ?",
+    tool: (name: string) => `Autoriser ${name} ?`,
+    subagent: "Un sous-agent attend",
+  },
+  redirect: "Écrivez pour refuser et réorienter l’agent…",
+  filesChanged: (count: number) =>
+    count > 1 ? `${count} fichiers modifiés` : `${count} fichier modifié`,
+  requestFailed: "L’action n’a pas abouti",
+  startFailed: "La discussion n’a pas démarré",
+  turnFailed: "L’agent s’est arrêté",
+  checkoutFailed: "Dossier de travail indisponible",
+  reviewFailed: "Historique de publication indisponible",
+  threadPaused: "Discussion en pause",
   message: (name: string) => `Écrire à ${name}`,
   frames: (fps: number, average: number, worst: number) =>
     `${Math.round(fps)} i/s · ${milliseconds.format(average)} ms · max. ${milliseconds.format(worst)} ms`,

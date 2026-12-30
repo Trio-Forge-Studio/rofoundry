@@ -129,7 +129,6 @@ function settingsGroups(
           Mic,
           a.dictation,
           a.dictionary,
-          a.indicator,
           a.clean,
           a.cleanupModel,
           a.downloadLabel,
