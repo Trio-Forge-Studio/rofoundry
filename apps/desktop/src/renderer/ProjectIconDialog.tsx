@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { Search, X } from "./icons.tsx";
 import { useRef, useState } from "react";
 
-import LucideMark, { searchIcons } from "./LucideMark.tsx";
+import PhosphorMark, { defaultIcon, iconLabel, searchIcons } from "./PhosphorMark.tsx";
 
 const defaultColor = "#3b82f6";
 const colors = [
@@ -75,9 +75,9 @@ export default function ProjectIconDialog({
 }) {
   const t = useMessages();
   const [tab, setTab] = useState<"Icons" | "Emoji">(icon.kind === "emoji" ? "Emoji" : "Icons");
-  const [name, setName] = useState(icon.kind === "lucide" ? icon.name : "FolderClosed");
+  const [name, setName] = useState(icon.kind === "phosphor" ? icon.name : defaultIcon);
   const [color, setColor] = useState(
-    icon.kind === "lucide" && icon.color ? icon.color.toLowerCase() : defaultColor,
+    icon.kind === "phosphor" && icon.color ? icon.color.toLowerCase() : defaultColor,
   );
   const customColor = !colors.some(([, hex]) => hex === color);
   const [emoji, setEmoji] = useState(icon.kind === "emoji" ? icon.value : "");
@@ -88,7 +88,7 @@ export default function ProjectIconDialog({
   const value = emoji.trim();
   const valid = isEmoji(value);
   const draft: ProjectIcon =
-    tab === "Emoji" ? { kind: "emoji", value } : { kind: "lucide", name, color };
+    tab === "Emoji" ? { kind: "emoji", value } : { kind: "phosphor", name, color };
   return (
     <Dialog.Portal>
       <Dialog.Backdrop forceRender className="dialog-backdrop" />
@@ -234,10 +234,10 @@ export default function ProjectIconDialog({
             className="mr-auto flex min-w-0 items-center gap-2 text-[13px] text-muted"
             aria-live="polite"
           >
-            {draft.kind === "lucide" ? (
+            {draft.kind === "phosphor" ? (
               <>
-                <LucideMark name={name} size={19} color={color} />
-                <span className="truncate">{name}</span>
+                <PhosphorMark name={name} size={19} color={color} />
+                <span className="truncate">{iconLabel(name)}</span>
               </>
             ) : (
               valid && <span className="text-lg">{value}</span>
@@ -279,18 +279,22 @@ function IconResults({
   const matches = searchIcons(query);
   const [limit, setLimit] = useState(60);
   return (
-    <div className="h-52 min-h-24 overflow-y-auto" role="group" aria-label={t.projects.lucideIcons}>
+    <div
+      className="h-52 min-h-24 overflow-y-auto"
+      role="group"
+      aria-label={t.projects.iconTabs.Icons}
+    >
       <div className="grid grid-cols-10 gap-y-0.5">
         {matches.slice(0, limit).map((name) => (
           <button
             key={name}
-            title={name}
-            aria-label={name}
+            title={iconLabel(name)}
+            aria-label={iconLabel(name)}
             className={tile}
             aria-pressed={name === selected}
             onClick={() => select(name)}
           >
-            <LucideMark name={name} size={18} color={color} />
+            <PhosphorMark name={name} size={18} color={color} />
           </button>
         ))}
       </div>
