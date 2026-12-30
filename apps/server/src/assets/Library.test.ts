@@ -251,32 +251,11 @@ it("loads a catalog with a saved Meshy model after restart", async () => {
   expect(await run(restart().forProject(projectId).list)).toEqual([model]);
 });
 
-it("only accepts model selections on agent 3D requests", () => {
-  const decode = Schema.decodeUnknownSync(AssetRequest);
-  const agent = { ...request, kind: "model", generator: "agent" };
-  const model = { provider: "codex", model: "custom", effort: "medium" };
-  expect(decode(agent)).toEqual(agent);
-  expect(decode({ ...agent, model }).model).toEqual(model);
-  for (const invalid of [
-    { ...request, model },
-    { ...agent, generator: "openai", model },
-    { ...agent, kind: "icon" },
-  ])
-    expect(() => decode(invalid)).toThrow(Schema.SchemaError);
-});
-
-it("asks for a 3D model when an agent request has no choice or default", async () => {
-  const { store } = await setup();
-  const result = await run(
-    Effect.flip(store.generate({ ...request, kind: "model", generator: "agent" })),
-  );
-  expect(result.reason).toContain("Choose a 3D model");
-});
-
-it("rejects new Meshy model requests", () => {
+it("reserves 3D generation for Art", () => {
   const model = { ...request, kind: "model" };
-  expect(Schema.is(AssetRequest)({ ...model, generator: "agent" })).toBe(true);
-  expect(Schema.is(AssetRequest)({ ...model, generator: "meshy" })).toBe(false);
+  for (const generator of ["agent", "meshy", "openai"]) {
+    expect(Schema.is(AssetRequest)({ ...model, generator })).toBe(false);
+  }
 });
 
 it("saves only kept variations, records the author and retains referenced files on restart", async () => {

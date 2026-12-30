@@ -12,6 +12,8 @@ import { adminStatement } from "../cloud/scripts/admin.ts";
 
 const port = await localPort();
 const site = "http://127.0.0.1:" + port;
+const apiPort = await localPort();
+const origin = "http://127.0.0.1:" + apiPort;
 const email = "player@example.com";
 const messages: string[] = [];
 // The emails to the address the admin invites.
@@ -21,28 +23,34 @@ const invited: string[] = [];
 const stripe = fakeStripe(site + "/account?purchase=complete");
 
 await using cleanup = new AsyncDisposableStack();
-const worker = await startLocal(
-  crypto.randomUUID(),
-  "accounts@example.com",
-  (mail) => {
-    if (mail.to === friend) {
-      invited.push(mail.text);
-    } else {
-      assert.equal(mail.to, email);
-      messages.push(mail.text);
-    }
-  },
-  "cloudflare",
-  {},
-  site,
-  stripe.local,
-);
-cleanup.defer(() => worker.dispose());
-
-const { origin } = await worker.ready;
-await promisify(execFile)("vp", ["build"], {
-  env: { ...process.env, ROFOUNDRY_AUTH_SMOKE: "1", API_ORIGIN: origin },
-});
+// The build only needs the Worker's address, so it runs while the Worker starts.
+const [worker] = await Promise.all([
+  startLocal(
+    crypto.randomUUID(),
+    "accounts@example.com",
+    (mail) => {
+      if (mail.to === friend) {
+        invited.push(mail.text);
+      } else {
+        assert.equal(mail.to, email);
+        messages.push(mail.text);
+      }
+    },
+    "cloudflare",
+    {},
+    site,
+    stripe.local,
+    undefined,
+    apiPort,
+  ).then((started) => {
+    cleanup.defer(() => started.dispose());
+    return started;
+  }),
+  promisify(execFile)("vp", ["build"], {
+    env: { ...process.env, ROFOUNDRY_AUTH_SMOKE: "1", API_ORIGIN: origin },
+  }),
+]);
+assert.equal((await worker.ready).origin, origin);
 // The build above records its output in .wrangler/deploy, and the Cloudflare plugin serves it.
 const server = await preview({
   preview: { host: "127.0.0.1", port, strictPort: true },
@@ -569,7 +577,7 @@ await shot("admin-overview", "desktop");
 {
   const slow = "**/_serverFn/**";
   await page.route(slow, async (route) => {
-    await new Promise((done) => setTimeout(done, 1500));
+    await new Promise((done) => setTimeout(done, 700));
     await route.continue();
   });
   await nav("Invitations");

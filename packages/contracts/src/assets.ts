@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-import { TextModel } from "./providers.ts";
 import { ThreadId } from "./ipc.ts";
 import { NativeVfx, rbxmMime } from "./rbxm.ts";
 
@@ -11,12 +10,8 @@ const generators = [...ImageGenerator.literals, "elevenlabs"] as const;
 export const AssetGenerator = Schema.Literals([...generators, "agent"]);
 export type AssetGenerator = typeof AssetGenerator.Type;
 export const vfxMime = "application/vnd.rofoundry.vfx+json";
-export const rigMime = "application/vnd.rofoundry.rig+json";
-export const animationMime = "application/vnd.rofoundry.animation+json";
 export const CommunityMime = Schema.Literals([
   vfxMime,
-  rigMime,
-  animationMime,
   "image/png",
   "audio/wav",
   "audio/mpeg",
@@ -47,20 +42,12 @@ const request = {
   count: Schema.Literals([1, 2, 4, 8]),
   reference: Schema.optionalKey(AssetId),
 };
-export const AssetRequest = Schema.Union([
-  Schema.Struct({
-    ...request,
-    kind: Schema.Literal("model"),
-    generator: Schema.Literal("agent"),
-    model: Schema.optionalKey(TextModel),
-  }),
-  Schema.Struct({
-    ...request,
-    kind: AssetKind,
-    generator: Schema.Literals(generators),
-    model: Schema.optionalKey(Schema.Never),
-  }),
-]);
+export const AssetRequest = Schema.Struct({
+  ...request,
+  kind: Schema.Literals(["thumbnail", "icon", "image", "sound", "music"]),
+  generator: Schema.Literals(generators),
+  model: Schema.optionalKey(Schema.Never),
+});
 export type AssetRequest = typeof AssetRequest.Type;
 export const AssetFile = Schema.Struct({ data: Schema.NonEmptyString, mime: AssetMime });
 export type AssetFile = typeof AssetFile.Type;

@@ -20,6 +20,7 @@ async function contribute(request: Request, env: CatalogEnv, userId: string) {
   const valid =
     ((kind === "image" || kind === "icon") && mime === "image/png") ||
     (kind === "model" && (mime === "model/gltf-binary" || mime === "model/fbx")) ||
+    (kind === "animation" && mime === "model/gltf-binary") ||
     (kind === "sound" && (mime === "audio/wav" || mime === "audio/mpeg"));
   if (!valid || !digest || !/^[a-f0-9]{64}$/.test(digest) || !request.body)
     return new Response(null, { status: 400 });

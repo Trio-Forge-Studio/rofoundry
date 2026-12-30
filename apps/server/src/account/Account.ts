@@ -207,7 +207,12 @@ export function make({
       if (!response.ok) return yield* fail("failed");
       return yield* read(References, yield* body(response));
     }),
-    contribute: Effect.fn("Account.contribute")(function* (revision: AssetRevision, data: Buffer) {
+    contribute: Effect.fn("Account.contribute")(function* (
+      revision: Pick<AssetRevision, "mime" | "sha256"> & {
+        kind: AssetRevision["kind"] | "animation";
+      },
+      data: Buffer,
+    ) {
       if (!origin || !store) return;
       const token = yield* store.read;
       if (!token) return;

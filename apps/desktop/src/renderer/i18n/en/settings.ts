@@ -44,8 +44,6 @@ export const settings = {
     "Traces never include prompts, file contents, paths, keys or account details. Turning this off discards queued traces immediately.",
   textModel: "Text model",
   textHint: "Names threads and worktrees.",
-  scriptModel: "3D model",
-  scriptHint: "Default for 3D assets.",
   assetSourcing: "How agents get assets",
   sourcingOptions: { catalog: "Search only", hybrid: "Hybrid", generate: "Generate only" },
   sourcingHints: {

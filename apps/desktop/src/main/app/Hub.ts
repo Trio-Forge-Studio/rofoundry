@@ -1,7 +1,7 @@
 import * as NodePath from "node:path";
 import * as NodeFS from "node:fs/promises";
 import {
-  UploadInput,
+  AssetUploadInput,
   ApiKeySettings,
   ElevenLabsConnection,
   ProjectId,
@@ -14,7 +14,7 @@ import {
   confirmUpload,
   holdOpen,
   uploadAssetWithProjectKey,
-  uploadWithProjectKey,
+  publishWithProjectKey,
 } from "../publishing/Approval.ts";
 import { readCreator } from "../publishing/Keys.ts";
 import * as Deferred from "effect/Deferred";
@@ -191,7 +191,7 @@ const run = (
                     owner,
                     () => Electron.dialog.showMessageBox(owner, confirmation(input)),
                     "Publication cancelled.",
-                    uploadWithProjectKey(
+                    publishWithProjectKey(
                       paths.dataDirectory,
                       input,
                       publish,
@@ -214,7 +214,7 @@ const run = (
             if (!mainWindow.isTrustedSender(event))
               return { ok: false, message: "Open the asset library to approve an upload." };
             const owner = Electron.BrowserWindow.fromWebContents(event.sender);
-            const request = Schema.decodeUnknownOption(UploadInput)(input);
+            const request = Schema.decodeUnknownOption(AssetUploadInput)(input);
             if (!owner || Option.isNone(request)) {
               return {
                 ok: false,

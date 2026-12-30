@@ -131,6 +131,11 @@ export const threads = {
     "La dernière version de préproduction est en ligne. Publiez une nouvelle version en préproduction pour continuer.",
   stageNew: "Publiez une nouvelle version en préproduction pour pouvoir la mettre en ligne.",
   publishRoblox: "Publier sur Roblox",
+  uploads: "Modèles et animations",
+  uploadNew: "Nouveau",
+  uploadChanged: "Modifié",
+  uploadAgain: "Envoyer à nouveau…",
+  shareUploads: "Les partager avec la communauté",
   cloudKey: "Clé Open Cloud du projet",
   reuseKey: "Laissez ce champ vide pour réutiliser la clé enregistrée",
   enterKey: "Saisissez votre clé Open Cloud",
@@ -166,6 +171,8 @@ export const threads = {
   film: "Vidéo",
   player: (player: string) => "Joueur " + player,
   filmLabel: (scenario: string, player: number) => "Vidéo de " + scenario + ", joueur " + player,
+  captureRate: (n: number) =>
+    n.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " i/s à la capture",
   frames: (n: number) =>
     n.toLocaleString("fr-FR") + (n > 1 ? " images capturées" : " image capturée") + " · Sans son",
   verdict: { PASS: "RÉUSSITE", FAIL: "ÉCHEC", INCONCLUSIVE: "NON CONCLUANT" },

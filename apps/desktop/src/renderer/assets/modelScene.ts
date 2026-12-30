@@ -22,7 +22,7 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { loadGlb } from "./art/glb.ts";
 
 export function frameModel(model: Group, generator: AssetSample["generator"]) {
   const blenderMaterials = new Set<MeshLambertMaterial | MeshPhongMaterial>();
@@ -68,8 +68,7 @@ export async function parseModel(
   manager: LoadingManager,
 ) {
   if (mime === "model/fbx") return new FBXLoader(manager).parse(bytes, "");
-  if (mime === "model/gltf-binary")
-    return (await new GLTFLoader(manager).parseAsync(bytes, "")).scene;
+  if (mime === "model/gltf-binary") return (await loadGlb(bytes)).scene;
   throw new Error(registry.get(messagesAtom).assets.unsupported);
 }
 

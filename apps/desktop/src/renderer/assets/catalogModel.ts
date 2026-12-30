@@ -1,8 +1,6 @@
 import {
   rbxmMime,
   vfxMime,
-  rigMime,
-  animationMime,
   type Asset,
   type AssetFile,
   type AssetMime,
@@ -15,7 +13,6 @@ import {
   LayoutGrid,
   Monitor,
   Music2,
-  Network,
   PanelsTopLeft,
   Shapes,
   Sparkles,
@@ -30,7 +27,6 @@ export const kindIcons = {
   sound: Waves,
   music: Music2,
   vfx: Sparkles,
-  rig: Network,
   animation: Clapperboard,
 };
 
@@ -38,8 +34,6 @@ export const typeFilters = [
   { value: "all", Icon: LayoutGrid },
   { value: "thumbnail", Icon: kindIcons.thumbnail },
   { value: "ui", Icon: PanelsTopLeft },
-  { value: "animation", Icon: kindIcons.animation },
-  { value: "rig", Icon: kindIcons.rig },
   { value: "vfx", Icon: Sparkles },
   { value: "icon", Icon: kindIcons.icon },
   { value: "image", Icon: kindIcons.image },
@@ -47,10 +41,10 @@ export const typeFilters = [
   { value: "audio", Icon: kindIcons.sound },
 ] as const;
 
-export type TypeFilter = (typeof typeFilters)[number]["value"];
+export type TypeFilter = (typeof typeFilters)[number]["value"] | "models";
 
 export function isPlayback(kind: TypeFilter) {
-  return kind === "vfx" || kind === "animation" || kind === "rig";
+  return kind === "vfx" || kind === "models";
 }
 
 export type StatusFilter = AssetRevision["status"] | "all" | "favorites";
@@ -84,8 +78,6 @@ export const formats = {
   "model/gltf-binary": "GLB",
   "model/fbx": "FBX",
   [rbxmMime]: "RBXM",
-  [rigMime]: "Rig JSON",
-  [animationMime]: "Animation JSON",
   [vfxMime]: "VFX JSON",
 } satisfies Record<AssetMime, string>;
 

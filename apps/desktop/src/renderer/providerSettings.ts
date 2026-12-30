@@ -5,7 +5,6 @@ import {
   type AssetSourcing,
   type FollowUp,
   type Provider,
-  type Model,
   type TextModel,
 } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
@@ -16,7 +15,6 @@ import {
   type Preference,
   ProviderSettings,
   availableTextModel,
-  availableScriptModel,
   availableOwnCleanupModel,
   defaults,
 } from "./modelPreferences.ts";
@@ -40,7 +38,6 @@ function save(settings: ProviderSettings) {
   const next = {
     ...settings,
     textModel: availableTextModel(settings),
-    scriptModel: availableScriptModel(settings),
     cleanupModel: availableOwnCleanupModel(settings),
   };
   localStorage.setItem(key, JSON.stringify(next));
@@ -69,14 +66,6 @@ export function setCleanupModel(cleanupModel: TextModel | undefined) {
 export function setAssetSourcing(assetSourcing: AssetSourcing) {
   save({ ...prefs, assetSourcing });
 }
-export function setScriptModel(scriptModel: TextModel | undefined, models?: readonly Model[]) {
-  const provider = scriptModel?.provider;
-  save({
-    ...prefs,
-    ...(provider && models && { [provider]: { ...prefs[provider], models } }),
-    scriptModel,
-  });
-}
 /** The settings as they are now, for code outside React. */
 export const providerSettings = () => prefs;
 export const usePreferences = () =>
@@ -100,7 +89,6 @@ export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
       assetSourcing: prefs.assetSourcing ?? "hybrid",
       providers: access(prefs),
       textModel: availableTextModel(prefs),
-      scriptModel: availableScriptModel(prefs),
     }),
   );
   yield* update;

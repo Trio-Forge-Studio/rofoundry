@@ -22,7 +22,9 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
+    "@types/three": "catalog:",
     "drizzle-kit": "catalog:",
+    "three": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:"
   }

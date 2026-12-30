@@ -1,4 +1,5 @@
 import {
+  ArtSlug,
   type AccountError,
   type CommunityAction,
   CommunityItem,
@@ -12,14 +13,11 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import { importAnimation } from "../art/Art.ts";
 import { problem } from "../threads/Conversation.ts";
 import { communityPreview, validateCommunityFile } from "./CommunityFile.ts";
 import type { make } from "./Library.ts";
 import { saveVfx } from "./VfxFiles.ts";
-import { save as saveRig } from "./RigFiles.ts";
-import { save as saveAnimation } from "./AnimationFiles.ts";
-
-const saveDocument = { vfx: saveVfx, rig: saveRig, animation: saveAnimation };
 
 type Request = (
   path: string,
@@ -28,6 +26,18 @@ type Request = (
 type Store = ReturnType<ReturnType<typeof make>["forProject"]>;
 const invalid = () => problem("The community library returned an invalid response.");
 const decodeItem = Schema.decodeUnknownSync(Schema.fromJsonString(CommunityItem));
+const isArtSlug = Schema.is(ArtSlug);
+
+function animationSlug(item: CommunityItem) {
+  const slug = item.name
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 64)
+    .replace(/^-|-$/g, "");
+  return isArtSlug(slug) ? slug : "animation-" + item.id.slice(0, 8);
+}
 
 export function communityLibrary(request: Request) {
   const transfers = Semaphore.makeUnsafe(2);
@@ -74,8 +84,6 @@ export function communityLibrary(request: Request) {
         )
           throw invalid();
         if (item.kind === "vfx" && item.bytes > 128 * 1024) throw invalid();
-        if ((item.kind === "rig" || item.kind === "animation") && item.bytes > 256 * 1024)
-          throw invalid();
         const data = Buffer.alloc(item.bytes);
         let offset = 0;
         for await (const chunk of response.body) {
@@ -122,12 +130,16 @@ export function communityLibrary(request: Request) {
             try: () => {
               if (item.status !== "approved" || item.kind !== kind) throw invalid();
               validateCommunityFile(item, data);
-              return data.toString("utf8");
+              return { item, data };
             },
             catch: invalid,
           }),
         ),
-        Effect.flatMap((source) => saveDocument[kind](folder, source)),
+        Effect.flatMap(({ item, data }) =>
+          kind === "animation"
+            ? importAnimation(folder, animationSlug(item), data)
+            : saveVfx(folder, data.toString("utf8")),
+        ),
       ),
     importApproved: (store: Store, id: string, threadId?: ThreadId) =>
       download(id, "import").pipe(
