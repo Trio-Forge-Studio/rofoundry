@@ -126,6 +126,15 @@
   }
 }
 
+/* Whole pixels keep the icons and the text at the same distance in every row. */
+.thread-list :is(h3, .thread-line, .thread-status) {
+  line-height: round(up, 1.35em, 1px);
+}
+/* The font's letters sit below the middle of their line. */
+.thread-open svg {
+  translate: 0 1px;
+}
+
 /* The open thread stands out, then the ones that need the user. A thread at work recedes. */
 [data-section="settled"] .thread-open:not([aria-current="true"]) .thread-title {
   color: color-mix(in srgb, var(--color-sidebar-ink) 45%, var(--color-sidebar-muted));
