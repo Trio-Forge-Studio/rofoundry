@@ -18,8 +18,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Decides on Linux whether a release is due, so the half-hourly schedule starts no Windows runner
-  # when it skips. The checks and tests run here too. Windows runs the tests that need it, then builds.
+  # Decides on Linux whether a release is due, so the half-hourly schedule starts no other job
+  # when it skips. Then the checks run on Linux while Windows builds, and publishing waits for both.
   prepare:
     # A fork that enables Actions must not publish canaries on a schedule.
     if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || github.repository == 'Trio-Forge-Studio/rofoundry')
@@ -51,33 +51,44 @@ jobs:
           PAUSE_CANARY: ${{ vars.PAUSE_CANARY }}
         run: vp exec node apps/desktop/scripts/prepare-release.ts
 
-      - name: Check and test
-        if: steps.prepare.outputs.version
-        run: vp install --frozen-lockfile && vp run check && vp run test
+  verify:
+    needs: prepare
+    if: needs.prepare.outputs.version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
 
-  release:
+      - &setup
+        uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
+        with:
+          node-version-file: .node-version
+          run-install: false
+
+      - run: vp install --frozen-lockfile
+      - run: vp run check
+      - run: vp run test
+
+  build:
     needs: prepare
     if: needs.prepare.outputs.version
     runs-on: windows-2025
     timeout-minutes: 40
     permissions:
-      contents: write
-    # Holds the R2 credentials of the downloads bucket. Restrict it to main.
-    environment: downloads
+      contents: read
     env:
       CHANNEL: ${{ inputs.channel || 'canary' }}
       VERSION: ${{ needs.prepare.outputs.version }}
       SETUP: out/windows/Rofoundry-Setup-${{ needs.prepare.outputs.version }}-x64.exe
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: ${{ needs.prepare.outputs.commit }}
-          persist-credentials: false
-
-      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
-        with:
-          node-version-file: .node-version
-          run-install: false
+      - *checkout
+      - *setup
 
       - name: Stamp the release version
         run: vp exec node apps/desktop/scripts/stamp-release.ts $env:VERSION
@@ -113,6 +124,41 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "Setup exited with code $($setup.ExitCode)" }
           vp exec node apps/desktop/scripts/smoke.ts "--packaged=$directory\Rofoundry.exe"
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: installer
+          path: |
+            ${{ env.SETUP }}
+            ${{ env.SETUP }}.blockmap
+            out/windows/latest.yml
+          if-no-files-found: error
+          # The installer is compressed already.
+          compression-level: 0
+          retention-days: 7
+
+  # Nothing leaves the workflow before the checks and the tested installer have both passed.
+  publish:
+    needs: [prepare, verify, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    # Holds the R2 credentials of the downloads bucket. Restrict it to main.
+    environment: downloads
+    env:
+      CHANNEL: ${{ inputs.channel || 'canary' }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      SETUP: out/windows/Rofoundry-Setup-${{ needs.prepare.outputs.version }}-x64.exe
+    steps:
+      - *checkout
+      - *setup
+      - run: vp install --frozen-lockfile --filter=rofoundry --filter=@rofoundry/desktop...
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: installer
+          path: out/windows
+
       # Installed builds read their updates from here. Forks have no credentials and skip it.
       - name: Publish to the downloads bucket
         if: github.repository == 'Trio-Forge-Studio/rofoundry'
@@ -127,7 +173,7 @@ jobs:
       # repository is public.
       - name: Publish the update metadata under the canary name too
         if: env.CHANNEL == 'canary'
-        run: Copy-Item out/windows/latest.yml out/windows/canary.yml
+        run: cp out/windows/latest.yml out/windows/canary.yml
 
       # The release and its tag record what was published. The next run reads them.
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65
@@ -147,7 +193,7 @@ jobs:
 
   # Commits the next patch version straight to main, so canaries resume without a pull request to merge.
   bump:
-    needs: [prepare, release]
+    needs: [prepare, publish]
     if: inputs.channel == 'stable'
     runs-on: ubuntu-24.04
     permissions:
