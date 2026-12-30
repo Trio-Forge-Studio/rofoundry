@@ -11,7 +11,6 @@ const symbols = {
   ArrowUp: ["arrow-up", "arrow-up", "arrow-up"],
   ArrowUpRight: ["arrow-up-right", "arrow-right-up", "arrow-right-up"],
   AudioLines: ["waveform", "soundwave", "audio-waveform"],
-  BookOpen: ["book-open", "book", "book-2"],
   Bookmark: ["bookmark-simple", "bookmark", "bookmark"],
   BookmarkCheck: ["bookmark-simple", "bookmark-opened", "bookmark"],
   Bot: ["robot", "chat-square", "robot"],

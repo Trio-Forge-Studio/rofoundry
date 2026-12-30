@@ -1,4 +1,3 @@
-import * as Memory from "../projects/Memory.ts";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -28,15 +27,8 @@ it.skipIf(process.env.ROFOUNDRY_TEST_CODEX !== "1")(
       createdAt: "",
     };
     let requests = 0;
-    const bodies: string[] = [];
     const model = createServer((request, response) => {
-      let body = "";
-      request
-        .setEncoding("utf8")
-        .on("data", (chunk: string) => {
-          body += chunk;
-        })
-        .on("end", () => bodies.push(body));
+      request.resume();
       if (request.url !== "/v1/responses") {
         response.writeHead(404).end();
         return;
@@ -120,18 +112,9 @@ it.skipIf(process.env.ROFOUNDRY_TEST_CODEX !== "1")(
     const probe = vi.fn(() => Effect.succeed({ structuredContent: { ok: true } }));
     await Effect.runPromise(
       Effect.gen(function* () {
-        const memory = Memory.make(home);
-        const store = memory.forProject(thread.projectId);
-        yield* store.save(
-          { kind: "decision", title: "Use a shared score", body: "Hidden until requested." },
-          undefined,
-          "You",
-        );
-        const services = yield* makeServices(
-          home,
-          [{ name: "probe", description: "Verify thread routing", parameters: {}, run: probe }],
-          memory,
-        );
+        const services = yield* makeServices(home, [
+          { name: "probe", description: "Verify thread routing", parameters: {}, run: probe },
+        ]);
         const prediction = Promise.withResolvers<string>();
         const turn = (sessionId?: string) =>
           services.run({
@@ -157,11 +140,6 @@ it.skipIf(process.env.ROFOUNDRY_TEST_CODEX !== "1")(
           });
         const session = yield* turn();
         expect(session).toBeTruthy();
-        yield* store.save(
-          { kind: "lesson", title: "Check the HUD", body: "Always test mobile." },
-          undefined,
-          "You",
-        );
         expect(yield* turn(session)).toBe(session);
         expect(yield* Effect.promise(() => prediction.promise)).toBe(
           "Check the counter on mobile.",
@@ -174,9 +152,6 @@ it.skipIf(process.env.ROFOUNDRY_TEST_CODEX !== "1")(
       {},
     );
     expect(requests).toBe(5);
-    expect(bodies[0]).toContain("Use a shared score");
-    expect(bodies[0]).not.toContain("Hidden until requested.");
-    expect(bodies[3]).toContain("Check the HUD");
     expect(probe).toHaveBeenCalledOnce();
     expect(messages).toEqual([
       { kind: "tool", text: "probe" },

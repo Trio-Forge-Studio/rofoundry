@@ -7,15 +7,12 @@ import type { Asset, Project, Thread, ThreadId } from "@rofoundry/contracts";
 import { projectViews, type ProjectView } from "../projectViews.tsx";
 import { catalogView } from "./catalogView.ts";
 import { Anvil } from "../Anvil.tsx";
-import { historyMode } from "../threadPreferences.ts";
-import { ProjectMemory } from "../ProjectTools.tsx";
 import {
   ArrowLeft,
   GitBranch,
   Plus,
   Clapperboard,
   Sparkles,
-  Brain,
   Settings,
   Boxes,
   Globe,
@@ -58,7 +55,6 @@ export function ProjectAssets({
 }) {
   const t = useMessages();
   const api = useAssets(project.id);
-  const [history, setHistory] = useAtom(historyMode(project.id));
   const [importError, setImportError] = useState("");
   const [importing, setImporting] = useState(false);
   const pngInput = useRef<HTMLInputElement>(null);
@@ -192,21 +188,14 @@ export function ProjectAssets({
         ))}
         <button
           className="mt-auto"
-          title={t.threads.memory}
-          aria-label={t.threads.memory}
-          onClick={() => setHistory("memory")}
+          title={t.workspace.settings}
+          aria-label={t.workspace.settings}
+          onClick={settings}
         >
-          <Brain />
-          <span>{t.threads.shortMemory}</span>
-        </button>
-        <button title={t.workspace.settings} aria-label={t.workspace.settings} onClick={settings}>
           <Settings />
           <span>{t.workspace.settings}</span>
         </button>
       </nav>
-      {history === "memory" && (
-        <ProjectMemory projectId={project.id} threads={threads} dismiss={() => setHistory(null)} />
-      )}
       <header className="m5-project-toolbar" data-view={view}>
         <div className="m5-project-toolbar-start">
           {view === "map" && <h1 className="view-title">{t.projects.gameMap}</h1>}

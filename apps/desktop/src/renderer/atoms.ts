@@ -1,9 +1,7 @@
 import { registry as appRegistry, messagesAtom } from "./i18n/runtime.ts";
 import type {
   BranchReview,
-  FactInput,
   FollowUp,
-  FactVersion,
   MapAction,
   NewProject,
   SetupStep,
@@ -427,15 +425,4 @@ export const declineReviewAtom = runtime.fn((input: { threadId: ThreadId; reques
 
 export const changesAtom = Atom.family((threadId: ThreadId) =>
   runtime.atom(Session.use(({ client }) => client.threadChanges({ threadId }))),
-);
-
-export const memoryAtom = Atom.family((projectId: ProjectId) =>
-  runtime.atom(Stream.unwrap(Session.useSync(({ client }) => client.watchMemory({ projectId })))),
-);
-export const saveFactAtom = runtime.fn(
-  (input: { projectId: ProjectId; fact: FactInput; previous?: FactVersion }) =>
-    Session.use(({ client }) => client.saveFact(input)),
-);
-export const deleteFactAtom = runtime.fn((input: { projectId: ProjectId; previous: FactVersion }) =>
-  Session.use(({ client }) => client.deleteFact(input)),
 );

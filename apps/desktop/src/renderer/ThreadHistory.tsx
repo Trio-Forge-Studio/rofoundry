@@ -1,6 +1,6 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
-import { threadPreferences, historyMode, historyCollapsed } from "./threadPreferences.ts";
+import { threadPreferences, historyOpen, historyCollapsed } from "./threadPreferences.ts";
 import { searchThreadsAtom } from "./atoms.ts";
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Project, StudioSession, Thread } from "@rofoundry/contracts";
@@ -66,7 +66,7 @@ export function ThreadHistory({
 }) {
   const messages = useMessages();
   const t = messages.threads;
-  const [open, setOpen] = useAtom(historyMode(project.id));
+  const [open, setOpen] = useAtom(historyOpen(project.id));
   const waiting = useAtomValue(threadActivityAtom, (state) =>
     AsyncResult.isSuccess(state) ? state.value.projects[project.id]?.waiting : undefined,
   );
@@ -81,12 +81,12 @@ export function ThreadHistory({
     },
     () => false,
   );
-  const expanded = wide && (!collapsed || open === "history");
+  const expanded = wide && (!collapsed || open);
   useEffect(() => {
-    if (open !== "history" || !expanded || !history.current) return;
+    if (!open || !expanded || !history.current) return;
     setCollapsed(false);
     history.current.querySelector("input")?.focus();
-    setOpen(null);
+    setOpen(false);
   }, [open, setOpen, setCollapsed, expanded]);
   const approval = waiting ? t.waitingCount(waiting) : undefined;
   return (
@@ -105,7 +105,12 @@ export function ThreadHistory({
                 <Plus size={16} />
               </button>
             </div>
-            <ThreadList project={project} {...list} visible={visible} close={() => setOpen(null)} />
+            <ThreadList
+              project={project}
+              {...list}
+              visible={visible}
+              close={() => setOpen(false)}
+            />
           </nav>
         </aside>
       )}
@@ -121,10 +126,7 @@ export function ThreadHistory({
             <PanelLeft size={17} />
           </button>
         ) : (
-          <Popover.Root
-            open={open === "history" && !wide}
-            onOpenChange={(next) => setOpen(next ? "history" : null)}
-          >
+          <Popover.Root open={open && !wide} onOpenChange={(next) => setOpen(next)}>
             <Popover.Trigger
               className="toolbar history-popup"
               title={approval ? `${t.history} · ${approval}` : t.history}
@@ -146,7 +148,7 @@ export function ThreadHistory({
               <Popover.Positioner className="z-50" align="end" sideOffset={6}>
                 <Popover.Popup className="thread-history" aria-label={t.history}>
                   <nav aria-label={t.discussions}>
-                    <ThreadList project={project} {...list} close={() => setOpen(null)} />
+                    <ThreadList project={project} {...list} close={() => setOpen(false)} />
                   </nav>
                 </Popover.Popup>
               </Popover.Positioner>

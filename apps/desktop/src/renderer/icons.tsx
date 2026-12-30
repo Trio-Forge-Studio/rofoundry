@@ -25,7 +25,6 @@ export const ArrowLeftRight = icon("ArrowLeftRight");
 export const ArrowUp = icon("ArrowUp");
 export const ArrowUpRight = icon("ArrowUpRight");
 export const AudioLines = icon("AudioLines");
-export const BookOpen = icon("BookOpen");
 export const Bookmark = icon("Bookmark");
 export const BookmarkCheck = icon("BookmarkCheck");
 export const Bot = icon("Bot");

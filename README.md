@@ -2,7 +2,7 @@
 
 Rofoundry is a Windows desktop hub for building Roblox games with coding agents. Open each game in a tab. Claude Code and Codex can work on the same game in parallel. Each thread has its own Git worktree and opens its own Studio on demand.
 
-You can review tool requests and Studio map additions, track usage per thread and share project memory between agents. Review each commit before publishing to staging or live.
+You can review tool requests and Studio map additions and track usage per thread. Review each commit before publishing to staging or live.
 
 Hold Right Ctrl in a composer to dictate a message. Transcription runs on your computer after a one-time model download on the **Voice** page in **Settings**. Words you add to the dictionary on that page correct the spelling of the inserted text, not of the live preview. Turn on **Clean up transcripts** there to have a model fix punctuation, filler words and corrections before the text is inserted. Cleanup is off by default and sends text, never audio. The same page sets the key to hold, and the style and position of the recording indicator.
 

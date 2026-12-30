@@ -80,10 +80,6 @@ export const workspace = {
   resumeBatch: "Reprendre la sélection non enregistrée",
   replaceText: "Remplacer le texte",
   appendText: "Ajouter",
-  factPending:
-    "Les modifications restent sur cet appareil jusqu’à leur enregistrement ou leur abandon.",
-  discardText: "Supprimer le brouillon",
-  discardConfirm: "Confirmer la suppression",
   projectsError: "Impossible de lire les projets.",
   tryAgain: "Réessayer",
   createError: "Le serveur n’a pas pu créer le projet.",

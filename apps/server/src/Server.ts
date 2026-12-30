@@ -11,7 +11,6 @@ import {
   type ThreadId,
 } from "@rofoundry/contracts";
 import * as MapEdits from "./threads/MapEdits.ts";
-import * as Memory from "./projects/Memory.ts";
 import * as Stream from "effect/Stream";
 import { changes } from "./threads/Changes.ts";
 import * as FilePreviews from "./threads/FilePreviews.ts";
@@ -115,7 +114,6 @@ export const layer = (
       const stories = yield* Stories.Stories;
       const approvals = yield* Approvals.make(dataDirectory);
       const branches = yield* BranchReview.make(dataDirectory);
-      const memory = Memory.make(dataDirectory);
       const catalog = Providers.agentCatalog();
       const lifetime = yield* Effect.scope;
       if (inLinuxEngine) yield* removeLinuxModels(dataDirectory).pipe(Effect.forkIn(lifetime));
@@ -137,23 +135,19 @@ export const layer = (
       });
       const services: Threads.Services =
         injected.threads ??
-        (yield* makeServices(
-          dataDirectory,
-          [
-            ...studio.tools,
-            approvals.tool,
-            ...orchestrator.tools,
-            ...assetTools(library, account.community, catalog),
-            referenceTool(account.references),
-            VfxFiles.validationTool((id, projectId) => verified(id, projectId), starter.template),
-            AnimationFiles.validationTool(
-              (id, projectId) => verified(id, projectId),
-              starter.template,
-            ),
-            RigFiles.validationTool((id, projectId) => verified(id, projectId)),
-          ],
-          memory,
-        ).pipe(Effect.orDie));
+        (yield* makeServices(dataDirectory, [
+          ...studio.tools,
+          approvals.tool,
+          ...orchestrator.tools,
+          ...assetTools(library, account.community, catalog),
+          referenceTool(account.references),
+          VfxFiles.validationTool((id, projectId) => verified(id, projectId), starter.template),
+          AnimationFiles.validationTool(
+            (id, projectId) => verified(id, projectId),
+            starter.template,
+          ),
+          RigFiles.validationTool((id, projectId) => verified(id, projectId)),
+        ]).pipe(Effect.orDie));
       const {
         verified,
         verifiedWorkspace,
@@ -286,20 +280,6 @@ export const layer = (
                 ? tell(revision.threadId, commentMessage(ref.assetId, revision, comment))
                 : Effect.fail(problem("No thread made this asset.")),
             ),
-          ),
-        watchMemory: ({ projectId }) =>
-          Stream.unwrap(
-            getProject(projectId).pipe(
-              Effect.map((project) => memory.forProject(project.id).watch),
-            ),
-          ),
-        saveFact: ({ projectId, fact, previous }) =>
-          getProject(projectId).pipe(
-            Effect.flatMap((project) => memory.forProject(project.id).save(fact, previous, "You")),
-          ),
-        deleteFact: ({ projectId, previous }) =>
-          getProject(projectId).pipe(
-            Effect.flatMap((project) => memory.forProject(project.id).remove(previous)),
           ),
         providerInfo: ({ provider, limits }) => Providers.info(provider, limits),
         providerInstall: ({ provider }) => Providers.install(provider),

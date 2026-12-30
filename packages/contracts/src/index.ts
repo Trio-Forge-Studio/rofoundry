@@ -145,26 +145,6 @@ export class ProjectError extends Schema.TaggedError<ProjectError>()("ProjectErr
 
 export const PermissionMode = Schema.Literals(["ask", "acceptEdits", "auto", "full"]);
 export type PermissionMode = typeof PermissionMode.Type;
-export const FactKind = Schema.Literals(["decision", "convention", "lesson", "reference"]);
-export const FactId = Schema.String.check(Schema.isUUID());
-export const FactInput = Schema.Struct({
-  kind: FactKind,
-  title: Schema.NonEmptyString.check(Schema.isMaxLength(120), Schema.isPattern(/^[^\r\n]+$/)),
-  body: Schema.NonEmptyString.check(Schema.isMaxLength(16000)),
-});
-export type FactInput = typeof FactInput.Type;
-export const FactVersion = Schema.Struct({
-  id: FactId,
-  revision: Schema.String.check(Schema.isUUID()),
-});
-export type FactVersion = typeof FactVersion.Type;
-export const Fact = Schema.Struct({
-  ...FactInput.fields,
-  ...FactVersion.fields,
-  updatedAt: Schema.String,
-  author: Schema.String,
-});
-export type Fact = typeof Fact.Type;
 export const TurnOptions = Schema.Struct({
   mode: Schema.optionalKey(PermissionMode),
   model: Schema.optionalKey(ModelId),
@@ -707,18 +687,6 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("closeStudio", { payload: thread, error: ThreadError }),
-  Rpc.make("watchMemory", {
-    payload: project,
-    success: Schema.Array(Fact),
-    stream: true,
-    error: ThreadError,
-  }),
-  Rpc.make("saveFact", {
-    payload: { ...project, fact: FactInput, previous: Schema.optionalKey(FactVersion) },
-    success: Fact,
-    error: ThreadError,
-  }),
-  Rpc.make("deleteFact", { payload: { ...project, previous: FactVersion }, error: ThreadError }),
   Rpc.make("listThreads", { payload: project, success: Schema.Array(Thread), error: ThreadError }),
   Rpc.make("createThread", {
     payload: {

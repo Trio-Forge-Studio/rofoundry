@@ -2,7 +2,7 @@ import { useMessages } from "./i18n/runtime.ts";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { threadsAtom } from "./atoms.ts";
-import { displayThreads, threadPreferences, historyMode } from "./threadPreferences.ts";
+import { displayThreads, threadPreferences, historyOpen } from "./threadPreferences.ts";
 import { projectPanels, openPanel, type DraftKey } from "./drafts.ts";
 import { registry } from "./i18n/runtime.ts";
 import { catalogView } from "./assets/catalogView.ts";
@@ -177,14 +177,14 @@ export default function CommandPalette({
           icon: <Plus size={16} />,
           run: () => show(`draft:${projectId}:${crypto.randomUUID()}`),
         },
-        ...(["history", "memory"] as const).map((mode) => ({
-          label: m.threads[mode],
+        {
+          label: m.threads.history,
           icon: <Search size={16} />,
           run: () => {
-            registry.set(historyMode(projectId), mode);
+            registry.set(historyOpen(projectId), true);
             active.switchView("agents");
           },
-        })),
+        },
         {
           label: m.projects.createAsset,
           icon: <Plus size={16} />,
