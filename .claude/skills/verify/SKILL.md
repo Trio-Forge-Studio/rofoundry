@@ -26,6 +26,7 @@ Run the cheapest check that proves the change, then name the command and what it
 Use `vp run headless` to look at or try a change. It needs `vp run build`, shows no window, and keeps its profile, log and screenshots in `.headless/`. A visible window (`vp run start`, `vp run dev` or `--headed`) takes over the user's desktop, so open one only when the user asks.
 
 - `vp run headless start --size 760x520` starts it. `vp run headless` with no command lists the rest: `eval`, `wait`, `hover`, `click`, `type`, `press`, `theme`, `shot` and `stop`.
+- For more than one step, use `vp run headless run steps.txt`, or pipe the steps to `vp run headless run`. The file holds one command per line, such as `click .button`, `wait document.querySelector(".panel")` or `shot after.png`. Every separate command starts Node again, so 12 steps take about 3 s in a run and 14 s one by one.
 - For a project with a thread, run `vp run smoke` once, then start with `--profile <folder>\home`, where `<folder>` holds the `window.png` that the smoke printed. `--profile` refuses the real and dev data folders.
 - If `start` exits with code 13, retry once.
 - A click on a link opens no browser in a headless or smoke run. The app writes `link <url>` to `.headless/electron.log` instead.
