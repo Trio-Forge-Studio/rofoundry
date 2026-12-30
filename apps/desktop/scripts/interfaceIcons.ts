@@ -26,6 +26,7 @@ const glyphs = {
   ChevronRight: "caret-right",
   ChevronUp: "caret-up",
   Circle: "circle",
+  CircleArrowUp: "arrow-circle-up",
   CircleAlert: "warning-circle",
   CircleCheck: "check-circle",
   CircleHelp: "question",

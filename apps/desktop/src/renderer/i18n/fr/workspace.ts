@@ -84,6 +84,12 @@ export const workspace = {
   newProject: "Nouveau projet",
   palette: "Palette de commandes",
   restart: "Redémarrer pour mettre à jour",
+  update: "Mise à jour",
+  updateReady: "Mise à jour prête à installer",
+  moreChanges: (count: number) =>
+    count === 1
+      ? "1 autre correction ou amélioration"
+      : `${count} autres corrections et améliorations`,
   usage: "Utilisation",
   dismiss: "Fermer",
   open: "Ouvrir",
@@ -203,7 +209,6 @@ export const workspace = {
   listening: "Écoute…",
   cleaning: "Correction…",
   closeName: (name: string) => `Fermer ${name}`,
-  install: (version: string) => `Installer Rofoundry ${version}`,
   preparing: (name: string) => `Préparation de ${name}…`,
   ready: (name: string) => `${name} est prêt`,
   creationFailed: (name: string) => `Impossible de créer ${name}.`,

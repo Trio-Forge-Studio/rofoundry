@@ -40,6 +40,7 @@ export const ChevronLeft = icon("ChevronLeft");
 export const ChevronRight = icon("ChevronRight");
 export const ChevronUp = icon("ChevronUp");
 export const Circle = icon("Circle");
+export const CircleArrowUp = icon("CircleArrowUp");
 export const CircleAlert = icon("CircleAlert");
 export const CircleCheck = icon("CircleCheck");
 export const CircleHelp = icon("CircleHelp");

@@ -624,7 +624,7 @@
     & .titlebar {
       padding-left: 6px;
     }
-    & .titlebar :is(.brand, [data-settings]) {
+    & .titlebar :is(.brand, [data-settings], [data-update]) {
       display: none;
     }
   }
