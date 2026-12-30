@@ -164,7 +164,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `ci.yml`           | Every pull request, and called by `cloud-deploy.yml`   | `vp run check`, `vp run @rofoundry/cloud#test` and `vp run smoke:auth` on `ubuntu-24.04` | None             |
 | `cloud-deploy.yml` | By hand on `main` only. It has no push trigger yet     | `verify`, `production-plan`, `production`                                                | Two environments |
 | `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `production`. See [The website](#the-website)                                            | `production`     |
-| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | `prepare` on Linux, then the Windows installer. See [the spec](spec.md)                  | `downloads`      |
+| `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | `prepare`, `verify` beside the Windows `build`, then `publish`. See [the spec](spec.md)  | `downloads`      |
 
 `ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
@@ -230,7 +230,7 @@ The guard treats a status it does not know as a failure. Both production jobs gu
 
 - A pull request from a fork gets a read-only token and no secret. No workflow uses `pull_request_target`.
 - Deploy secrets live only in the environments.
-- Every workflow pins each action to a commit SHA. `ci.yml`, `cloud-deploy.yml` and `web-deploy.yml` set `permissions: contents: read`, and the cloud deploy jobs add `deployments: read` for the guard. `release.yml` grants `contents: read` to the job that picks the version, `contents: write` to its Windows job to publish a release, and to its stable bump job to commit the next version to `main`.
+- Every workflow pins each action to a commit SHA. `ci.yml`, `cloud-deploy.yml` and `web-deploy.yml` set `permissions: contents: read`, and the cloud deploy jobs add `deployments: read` for the guard. `release.yml` grants `contents: read` to the jobs that pick the version, run the checks and build the installer, `contents: write` to its publish job, and to its stable bump job to commit the next version to `main`.
 - The Cloudflare tokens carry an expiry date. Cloudflare has no short-lived OIDC exchange for GitHub Actions.
 
 ### Token permissions
