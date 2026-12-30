@@ -1,35 +1,17 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { cp, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
-  main,
-  compatibility,
   licenseKeyPair,
-  migrations,
   authRateLimit,
   assetRateLimit,
   previewRateLimit,
   telemetryRateLimit,
   testTurnstile,
 } from "./runtime.ts";
-import { makeD1MigrationExecutor } from "@alchemy.run/cloudflare/D1/ApplyMigrations";
-import {
-  getCompatibility,
-  getToolingCompatibility,
-} from "@alchemy.run/cloudflare/Workers/Compatibility";
-import {
-  WorkerBundle,
-  workerBundleOptions,
-} from "@alchemy.run/cloudflare/Workers/Sources/Rolldown";
-import {
-  MigrationError,
-  normalizeMigrationsInput,
-  runMigrations,
-} from "@alchemy.run/sql/Migrations";
-import { splitSqliteStatements } from "@alchemy.run/sql/SqlFile";
-import { PlatformServices } from "alchemy/Util/PlatformServices";
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 import {
   fetch as outboundFetch,
   Miniflare,
@@ -75,6 +57,30 @@ export interface LocalStripe {
   priceId: string;
 }
 
+export const BuiltWorker = Schema.Struct({
+  date: Schema.String,
+  flags: Schema.Array(Schema.String),
+  mainModule: Schema.String,
+  modules: Schema.Record(
+    Schema.String,
+    Schema.Struct({ type: Schema.Literal("esm"), contents: Schema.String }),
+  ),
+});
+
+// Bundling the Worker and migrating its databases takes longer than most tests, and importing
+// Alchemy for it does too. test-setup.ts does it once, and each test starts from a copy.
+async function prepareWorker() {
+  const directory = process.env.CLOUD_TEST_DIRECTORY;
+  if (!directory) {
+    const { bundleWorker, migrate } = await import("./build.ts");
+    return { ...(await bundleWorker()), state: undefined, migrate };
+  }
+  const state = join(directory, crypto.randomUUID());
+  await cp(join(directory, "state"), state, { recursive: true });
+  const built = JSON.parse(await readFile(join(directory, "worker.json"), "utf8"));
+  return { ...Schema.decodeUnknownSync(BuiltWorker)(built), state, migrate: undefined };
+}
+
 export async function startLocal(
   secret: string,
   from: string,
@@ -106,35 +112,11 @@ export async function startLocal(
       }
     },
   };
-  const props = { main: resolve(import.meta.dirname, main), compatibility, isExternal: true };
-  const runtime = getCompatibility(props);
-  const { files } = await Effect.runPromise(
-    Effect.gen(function* () {
-      const bundler = yield* WorkerBundle;
-      return yield* bundler.build(
-        workerBundleOptions({
-          id: "Cloud",
-          props,
-          compatibility: getToolingCompatibility(runtime, props.main),
-          stack: { name: "Rofoundry", stage: "dev_local" },
-        }),
-      );
-    }).pipe(Effect.scoped, Effect.provide(PlatformServices)),
-  );
-  const modules = Object.fromEntries(
-    files
-      .filter((file) => !file.path.endsWith(".map"))
-      .map(({ path, content }) => [
-        path,
-        {
-          type: "esm" as const,
-          contents: typeof content === "string" ? content : new TextDecoder().decode(content),
-        },
-      ]),
-  );
+  const { date, flags, mainModule, modules, state, migrate } = await prepareWorker();
+  const persistence = resourcePersistencePath ?? state;
   const baseUrl = { type: "text" as const, value: site };
   const options = {
-    ...(resourcePersistencePath && { resourcePersistencePath }),
+    ...(persistence && { resourcePersistencePath: persistence }),
     host: "127.0.0.1",
     port: 0,
     workers: [
@@ -142,10 +124,10 @@ export async function startLocal(
         dev: provider === "resend" || stripe ? { outboundService } : {},
         config: {
           name: "cloud",
-          compatibilityDate: runtime.date,
-          compatibilityFlags: runtime.flags,
+          compatibilityDate: date,
+          compatibilityFlags: [...flags],
           manifest: {
-            mainModule: files[0].path,
+            mainModule,
             modules,
           },
           env: {
@@ -205,7 +187,7 @@ export async function startLocal(
         dev: { outboundService },
         config: {
           name: "mailbox",
-          compatibilityDate: runtime.date,
+          compatibilityDate: date,
           manifest: {
             mainModule: "mailbox.js",
             modules: { "mailbox.js": { type: "esm", contents: mailbox } },
@@ -219,27 +201,7 @@ export async function startLocal(
     // Miniflare keeps its assigned port across updates when both configs request port 0.
     baseUrl.value = (await worker.ready).origin;
     await worker.setOptions(options);
-    const migrate = async (binding: string, directory: string) => {
-      const db = await worker.getD1Database(binding);
-      const executor = makeD1MigrationExecutor((sql) =>
-        Effect.tryPromise({
-          try: async () => ({
-            result: await db.batch(
-              splitSqliteStatements(sql).map((statement) => db.prepare(statement)),
-            ),
-          }),
-          catch: (cause) => new MigrationError({ message: "Local D1 query failed", cause }),
-        }),
-      );
-      await Effect.runPromise(
-        runMigrations({
-          input: normalizeMigrationsInput(resolve(import.meta.dirname, directory)),
-          stamped: {},
-          withExecutor: (apply) => apply(executor),
-        }).pipe(Effect.provide(PlatformServices)),
-      );
-    };
-    await Promise.all([migrate("DB", migrations), migrate("CATALOG", "./catalog")]);
+    await migrate?.(worker);
     return Object.assign(worker, { licenseKey: license.publicKey });
   } catch (error) {
     await worker.dispose();
