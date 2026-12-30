@@ -116,6 +116,7 @@ export async function launchLinux(distro: string, home: string, root: string, sp
           ...process.env,
           WSL_UTF8: "1",
           ROFOUNDRY_TELEMETRY_HOME: home,
+          ROFOUNDRY_ART_TRANSFER: host.transferRoot,
           // Stories draw with Studio's fonts. WSL translates this path to its Windows drive mount.
           ROFOUNDRY_STUDIO_VERSIONS: join(
             process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
@@ -125,6 +126,7 @@ export async function launchLinux(distro: string, home: string, root: string, sp
           WSLENV: [
             process.env.WSLENV,
             "ROFOUNDRY_STUDIO_VERSIONS/p",
+            "ROFOUNDRY_ART_TRANSFER/p",
             "ROFOUNDRY_SMOKE_DIR",
             "ROFOUNDRY_HEADLESS",
             "ROFOUNDRY_TELEMETRY_HOME/p",

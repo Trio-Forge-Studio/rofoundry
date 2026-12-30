@@ -11,20 +11,22 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# One job per suite, so a run takes as long as its slowest suite.
 jobs:
   check:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      # Depth 2 brings the base: the first parent of a pull request's merge commit, or of main.
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 2
 
       - name: Keep existing cloud migrations intact
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
         run: |
-          git diff --exit-code --name-status --no-renames --diff-filter=a "$BASE" HEAD -- apps/cloud/drizzle
+          git diff --exit-code --name-status --no-renames --diff-filter=a HEAD^1 HEAD -- apps/cloud/drizzle
 
       - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
         with:
@@ -33,7 +35,58 @@ jobs:
 
       - run: vp install --frozen-lockfile
       - run: vp run check
-      - run: vp run @rofoundry/cloud#test
-      - run: vp exec playwright-core install chromium --only-shell
+
+  cloud:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+
+      # A pull request that changes none of these files cannot change the result. If Git cannot
+      # compare, the tests run.
+      - &affected
+        name: Decide whether the change can affect this suite
+        id: affected
+        env:
+          SUITE: ${{ github.job }}
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          paths=(.github/workflows/ci.yml .node-version package.json pnpm-lock.yaml pnpm-workspace.yaml
+            tsconfig.base.json vite.config.ts packages/contracts apps/cloud)
+          if [ "$SUITE" = website ]; then
+            # The site also imports a few files of the desktop renderer.
+            mapfile -t shared < <(git grep -hoE 'desktop/src/renderer/[^"]+' -- apps/web/src | sort -u)
+            paths+=(apps/web "${shared[@]/#/apps/}")
+          fi
+          if [ "$PULL_REQUEST" = true ] && git diff --quiet HEAD^1 HEAD -- "${paths[@]}"; then
+            echo "::notice::Skipped the $SUITE suite. The change touches none of: ${paths[*]}"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - &setup-affected
+        if: steps.affected.outputs.run
+        uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
+        with:
+          node-version-file: .node-version
+          run-install: false
+
+      - if: steps.affected.outputs.run
+        run: vp install --frozen-lockfile --filter=rofoundry --filter=@rofoundry/cloud...
+      - if: steps.affected.outputs.run
+        run: vp run @rofoundry/cloud#test
+
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *affected
+      - *setup-affected
+      - if: steps.affected.outputs.run
+        run: vp install --frozen-lockfile --filter=rofoundry --filter=@rofoundry/web... --filter=@rofoundry/cloud...
+      - if: steps.affected.outputs.run
+        run: vp exec playwright-core install chromium --only-shell
         working-directory: apps/web
-      - run: vp run smoke:auth
+      - if: steps.affected.outputs.run
+        run: vp run smoke:auth

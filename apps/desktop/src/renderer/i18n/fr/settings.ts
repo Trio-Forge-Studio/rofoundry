@@ -45,8 +45,6 @@ export const settings = {
     "Les traces ne contiennent jamais vos instructions, le contenu de vos fichiers, les chemins d’accès, les clés ou les informations de compte. Si vous désactivez le partage, les traces en attente sont immédiatement supprimées.",
   textModel: "Modèle de texte",
   textHint: "Nomme les discussions et les arbres de travail.",
-  scriptModel: "Modèle 3D",
-  scriptHint: "Par défaut pour les ressources 3D.",
   assetSourcing: "Comment les agents obtiennent les ressources",
   sourcingOptions: {
     catalog: "Recherche uniquement",

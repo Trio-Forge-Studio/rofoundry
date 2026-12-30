@@ -1,16 +1,13 @@
-import * as Effect from "effect/Effect";
-import { providers } from "../agents/Adapters.ts";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ProjectId, ThreadError } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vitest";
-import { blenderModel, inspectModel } from "../assets/Models.ts";
-import { generate, inspect } from "../assets/Providers.ts";
+import { inspectModel } from "../assets/Models.ts";
+import { inspect } from "../assets/Providers.ts";
 import { host, HostRequest } from "./Channel.ts";
-import { WslError } from "./Setup.ts";
+import { remoteBuild, remoteProbe, receiveBuild } from "../art/Transfer.ts";
 import { windowsHost } from "./WindowsHost.ts";
 
 vi.mock(import("./Channel.ts"), async (original) => ({
@@ -18,96 +15,7 @@ vi.mock(import("./Channel.ts"), async (original) => ({
   inLinuxEngine: true,
   host: vi.fn(),
 }));
-vi.mock("../assets/Models.ts", () => ({ blenderModel: vi.fn(), inspectModel: vi.fn() }));
-
-const request = { script: "import bpy", seed: 7 };
-const base = {
-  kind: "model",
-  prompt: "teal crystals",
-  seed: 7,
-  projectId: ProjectId.make(randomUUID()),
-} as const;
-const input = { ...base, script: request.script };
-const output = {
-  bytes: Buffer.from([0, 128, 255]),
-  mime: "model/fbx",
-  model: "Blender",
-  name: "Crystal cluster",
-  preview: "data:image/png;base64,AA==",
-} as const;
-
-it("accepts only validated script jobs for a Windows render without a Studio session", async () => {
-  const home = await mkdtemp(join(tmpdir(), "rofoundry-host-"));
-  try {
-    const windows = await windowsHost(home, home, home);
-    const render = (arg: unknown) =>
-      windows.handle(
-        HostRequest.make({
-          type: "host",
-          id: randomUUID(),
-          method: "blender",
-          args: [arg],
-        }),
-      );
-    await expect(render({ ...request, seed: "7" })).rejects.toThrow(Schema.SchemaError);
-    await expect(render({ ...request, path: "other.py" })).rejects.toThrow(Schema.SchemaError);
-    await Promise.all(
-      [
-        { ...request, seed: 0 },
-        { ...request, script: "a".repeat(65537) },
-        { ...request, prompt: "bad" },
-        { seed: 7 },
-      ].map((bad) => expect(render(bad)).rejects.toThrow(Schema.SchemaError)),
-    );
-    vi.mocked(blenderModel).mockResolvedValueOnce(output);
-    await expect(render(request)).resolves.toEqual({ ...output, bytes: "AID/" });
-    expect(blenderModel).toHaveBeenCalledWith(request, expect.any(AbortSignal));
-  } finally {
-    await rm(home, { recursive: true, force: true });
-  }
-});
-
-it("sends only the agent's script and recovers the binary model", async () => {
-  vi.mocked(host).mockImplementationOnce(async (schema, method, args) => {
-    expect(method).toBe("blender");
-    expect(args).toEqual([request]);
-    return Schema.decodeSync(schema)({ ...output, bytes: "AID/" });
-  });
-  await expect(generate("agent", input, new AbortController().signal)).resolves.toEqual({
-    ...output,
-    name: input.prompt,
-    model: "Blender · thread agent",
-    script: request.script,
-  });
-});
-
-it("keeps cancelled requests and unsupported references off the Windows channel", async () => {
-  vi.mocked(host).mockClear();
-  await expect(generate("agent", input, AbortSignal.abort())).rejects.toThrow(
-    "Blender was cancelled.",
-  );
-  const reference = { ...base, bytes: output.bytes, mime: output.mime };
-  await expect(
-    generate("agent", { ...input, reference }, new AbortController().signal),
-  ).rejects.toThrow("Blender model generation requires a text prompt alone.");
-  expect(host).not.toHaveBeenCalled();
-});
-
-it("preserves the Windows installation advice as a thread error", async () => {
-  const message = "Install Blender 5.3 and add blender to PATH.";
-  vi.mocked(host).mockRejectedValueOnce(new WslError({ message }));
-  await expect(generate("agent", input, new AbortController().signal)).rejects.toEqual(
-    new ThreadError({ reason: message }),
-  );
-});
-
-it("discards a Windows render if the caller cancelled while waiting", async () => {
-  const controller = new AbortController();
-  vi.mocked(host).mockResolvedValueOnce({ ...output, bytes: "AID/" });
-  const result = generate("agent", input, controller.signal);
-  controller.abort();
-  await expect(result).rejects.toThrow("Blender was cancelled.");
-});
+vi.mock("../assets/Models.ts", () => ({ inspectModel: vi.fn() }));
 
 it("sends a stored model to Windows for inspection and accepts nothing else", async () => {
   const file = { mime: "model/fbx", data: "AID/" } as const;
@@ -142,78 +50,6 @@ it("sends a stored model to Windows for inspection and accepts nothing else", as
   }
 });
 
-const choice = { provider: "codex", model: "custom", effort: "high" } as const;
-const requestAI = { ...base, agent: { cwd: "home", model: choice } };
-
-it("repairs once on Linux and sends only the script job to Windows", async () => {
-  const write = vi
-    .spyOn(providers.codex, "generateText")
-    .mockReturnValueOnce(Effect.succeed("bad"))
-    .mockReturnValueOnce(Effect.succeed("import bpy"));
-  vi.mocked(host)
-    .mockRejectedValueOnce(new WslError({ message: "Blender script: SyntaxError" }))
-    .mockResolvedValueOnce({ ...output, bytes: "AID/" });
-  try {
-    expect(await generate("agent", requestAI, new AbortController().signal)).toMatchObject({
-      model: "Blender · codex/custom",
-    });
-    expect(write).toHaveBeenCalledTimes(2);
-    expect(write.mock.calls[1]![1]).toMatchObject({ model: "custom", effort: "high" });
-    expect(JSON.parse(write.mock.calls[1]![1].input)).toEqual({
-      prompt: input.prompt,
-      seed: 7,
-      previous: "bad",
-      error: "Blender script: SyntaxError",
-    });
-    expect(vi.mocked(host).mock.calls.at(-1)?.[2]).toEqual([{ script: "import bpy", seed: 7 }]);
-  } finally {
-    write.mockRestore();
-  }
-});
-
-it("edits the previous script for a revision and keeps it through a repair", async () => {
-  const write = vi
-    .spyOn(providers.codex, "generateText")
-    .mockReturnValueOnce(Effect.succeed(""))
-    .mockReturnValueOnce(Effect.succeed("import bpy"));
-  vi.mocked(host).mockResolvedValueOnce({ ...output, bytes: "AID/" });
-  try {
-    const revision = { ...requestAI, previous: "import math" };
-    expect(await generate("agent", revision, new AbortController().signal)).toMatchObject({
-      script: "import bpy",
-    });
-    const inputs = write.mock.calls.map(([, { input: text }]) => JSON.parse(text));
-    const revised = { prompt: input.prompt, seed: 7, previous: "import math" };
-    expect(inputs).toEqual([
-      revised,
-      { ...revised, error: expect.stringContaining("Expected one Python script") },
-    ]);
-  } finally {
-    write.mockRestore();
-  }
-});
-
-it("stops after two script failures and never retries a host failure or cancellation", async () => {
-  const write = vi.spyOn(providers.codex, "generateText").mockReturnValue(Effect.succeed(""));
-  const controller = new AbortController();
-  const run = () => generate("agent", requestAI, controller.signal);
-  try {
-    await expect(run()).rejects.toThrow("two attempts");
-    expect(write).toHaveBeenCalledTimes(2);
-    write.mockReturnValue(Effect.succeed("pass"));
-    vi.mocked(host).mockRejectedValueOnce(new WslError({ message: "Blender is busy" }));
-    await expect(run()).rejects.toThrow("Blender is busy");
-    expect(write).toHaveBeenCalledTimes(3);
-    write.mockReturnValue(Effect.never);
-    const pending = run();
-    controller.abort();
-    await expect(pending).rejects.toThrow();
-    expect(write).toHaveBeenCalledTimes(4);
-  } finally {
-    write.mockRestore();
-  }
-});
-
 it("forgets the Windows copy of one thread's worktree when its project is deleted", async () => {
   const home = await mkdtemp(join(tmpdir(), "rofoundry-host-"));
   try {
@@ -234,5 +70,72 @@ it("forgets the Windows copy of one thread's worktree when its project is delete
     expect(await readdir(join(home, "worktrees"))).toEqual([kept]);
   } finally {
     await rm(home, { recursive: true, force: true });
+  }
+});
+
+it("transfers Blender binaries separately from host messages and verifies file digests", async () => {
+  const root = await mkdtemp(join(tmpdir(), "art-transfer-"));
+  vi.stubEnv("ROFOUNDRY_ART_TRANSFER", root);
+  const signal = new AbortController().signal;
+  const source = Buffer.alloc(1024 * 1024, 73).toString("base64");
+  const job = {
+    kind: "animation",
+    name: "wave",
+    preset: "R6",
+    source,
+    loop: true,
+    seed: 1,
+  } as const;
+  const result = {
+    facts: { rig: "R6", joints: ["Torso"], duration: 1 },
+    output: "",
+    source,
+    product: "YWJj",
+    preview: "ZGVm",
+    sheet: "Z2hp",
+  };
+  const seen = {
+    scene: { triangles: 0, size: [0, 0, 0], count: 0, objects: [], materials: [], warnings: [] },
+    output: "1",
+  } as const;
+  const probe = vi.fn(async () => seen);
+  try {
+    vi.mocked(host).mockImplementationOnce(async (schema, method, args) => {
+      expect(method).toBe("artBuild");
+      expect(JSON.stringify(args).length).toBeLessThan(512);
+      const reply = await receiveBuild(root, args?.[0], signal, {
+        probe,
+        build: async (received) => {
+          expect(received).toEqual(job);
+          return result;
+        },
+      });
+      expect(JSON.stringify(reply).length).toBeLessThan(512);
+      return Schema.decodeSync(schema)(reply);
+    });
+    expect(await remoteBuild(job, signal)).toEqual(result);
+    expect(await readdir(root)).toEqual([]);
+    vi.mocked(host).mockImplementationOnce(async (schema, _method, args) => {
+      const reply = await receiveBuild(root, args?.[0], signal, {
+        probe,
+        build: async () => result,
+      });
+      return Schema.decodeSync(schema)({ ...reply, product: "a".repeat(64) });
+    });
+    await expect(remoteBuild(job, signal)).rejects.toThrow("Missing or modified");
+    vi.mocked(host).mockImplementationOnce(async (schema, _method, args) =>
+      Schema.decodeSync(schema)(
+        await receiveBuild(root, args?.[0], signal, {
+          probe,
+          build: () => Promise.reject(new Error("A probe must not build")),
+        }),
+      ),
+    );
+    expect(await remoteProbe({ ...job, script: "print(1)" }, signal)).toEqual(seen);
+    expect(probe).toHaveBeenCalledExactlyOnceWith({ ...job, script: "print(1)" }, signal);
+    expect(await readdir(root)).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
   }
 });

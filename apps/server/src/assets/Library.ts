@@ -36,7 +36,7 @@ type Providers = {
   generate: typeof generate;
   inspect: typeof inspect;
   keyedImageGenerators: typeof keyedImageGenerators;
-  catalog: Pick<ReturnType<typeof agentCatalog>, "chatGPT" | "resolveScriptModel" | "scriptModel">;
+  catalog: Pick<ReturnType<typeof agentCatalog>, "chatGPT">;
   upload: typeof uploadRobloxAsset;
   contribute?: (revision: AssetRevision, data: Buffer) => Effect.Effect<void>;
 };
@@ -92,15 +92,6 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
     if (data.length !== sample.bytes || digest(data) !== sample.sha256)
       throw problem("This file changed since generation. Generate a new version.");
     return data;
-  }
-  /** Models made before scripts were kept, and imported ones, have none. */
-  async function script(id: string) {
-    try {
-      return (await read(path(id, "py"), 64 * 1024)).toString("utf8");
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
-      throw error;
-    }
   }
   async function load() {
     if (closed) throw deleting;
@@ -173,17 +164,8 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
     return ["chatgpt" as const, ...others];
   });
 
-  /** A 3D model starts from the script of the sample in `revises`, or uses `written` as it is. */
-  const generate = (
-    request: AssetRequest,
-    threadId?: ThreadId,
-    { revises, written }: { revises?: string | undefined; written?: string | undefined } = {},
-  ) =>
+  const generate = (request: AssetRequest, threadId?: ThreadId) =>
     Effect.gen(function* () {
-      const choice =
-        request.generator === "agent" && !written
-          ? yield* providers.catalog.resolveScriptModel(request.model)
-          : undefined;
       yield* collect;
       return yield* attempt(async (signal) => {
         const { generator, kind, prompt, reference, count } = request;
@@ -198,12 +180,9 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
               },
             }
           : {};
-        const previous = revises && (choice || written) ? await script(revises) : undefined;
-        // The script draws its random details from the seed, so a revision keeps it.
-        const kept = revises && previous ? (await metadata(revises)).seed : undefined;
         return Array.fromAsync({ length: count }, async () => {
           signal.throwIfAborted();
-          const seed = kept ?? randomInt(1, 2 ** 31);
+          const seed = randomInt(1, 2 ** 31);
           const output = await providers.generate(
             generator,
             {
@@ -212,18 +191,14 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
               prompt,
               seed,
               ...input,
-              ...(written ? { script: written } : previous && { previous }),
-              ...(choice && { agent: { cwd: directory, model: choice } }),
             },
             signal,
           );
           const { bytes: data, model, mime, preview, name } = output;
           const valid =
-            kind === "model"
-              ? mime === "model/fbx" || mime === "model/gltf-binary"
-              : kind === "music" || kind === "sound"
-                ? mime === "audio/mpeg" || mime === "audio/wav"
-                : mime === "image/png";
+            kind === "music" || kind === "sound"
+              ? mime === "audio/mpeg" || mime === "audio/wav"
+              : mime === "image/png";
           if (
             !valid ||
             !data.length ||
@@ -250,8 +225,6 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
             ...(reference ? { reference } : {}),
           });
           await writeFile(path(id, "bin"), data, { flag: "wx", mode: 0o600, signal });
-          if (output.script)
-            await writeFile(path(id, "py"), output.script, { flag: "wx", mode: 0o600, signal });
           await writeFile(path(id, "json"), JSON.stringify(sample), {
             flag: "wx",
             mode: 0o600,
@@ -479,7 +452,6 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
         }),
       ),
     );
-  const readScript = (id: string) => attempt(() => script(id));
   const inspect = (id: string) =>
     attempt(async (signal) => {
       const sample = await metadata(id);
@@ -494,7 +466,6 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
     list,
     imageGenerators,
     generate,
-    readScript,
     inspect,
     save,
     importImage,
@@ -527,8 +498,5 @@ export function make(home: string, providers: Providers) {
       forProject(projectId)
         .close(erase)
         .pipe(Effect.tap(() => Effect.sync(() => stores.delete(projectId)))),
-    get scriptModel() {
-      return providers.catalog.scriptModel;
-    },
   };
 }

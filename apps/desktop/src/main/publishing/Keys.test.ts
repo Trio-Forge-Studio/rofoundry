@@ -18,8 +18,8 @@ import {
   confirmation,
   confirmUpload,
   holdOpen,
+  publishWithProjectKey,
   uploadAssetWithProjectKey,
-  uploadWithProjectKey,
 } from "./Approval.ts";
 
 vi.mock("electron", async () => ({
@@ -170,7 +170,7 @@ it("confirms each destination separately and rotates one shared key only after s
   );
   const warn = vi.fn();
   const accept = (input: PublishInput) =>
-    Effect.runPromise(uploadWithProjectKey(dataDirectory, input, upload, Effect.sync(warn)));
+    Effect.runPromise(publishWithProjectKey(dataDirectory, input, upload, Effect.sync(warn)));
   expect((await accept({ ...staging, apiKey: "" })).ok).toBe(false);
   expect(upload).not.toHaveBeenCalled();
   expect((await accept(staging)).ok).toBe(true);
@@ -181,6 +181,14 @@ it("confirms each destination separately and rotates one shared key only after s
   expect((await accept({ ...staging, apiKey: "" })).ok).toBe(true);
   expect(upload).toHaveBeenLastCalledWith({ ...staging, apiKey: "rotated" });
   expect(readdirSync(join(dataDirectory, "publishing"))).toHaveLength(1);
+  const creator = { type: "group", id: "12345" } as const;
+  const assets = { creator, contribute: false, again: false };
+  expect(confirmation({ ...staging, assets }).detail).toContain("group 12345");
+  const remembered = () => Effect.runPromise(readCreator({ dataDirectory, projectId }));
+  await accept({ ...staging, assets, apiKey: "rejected" });
+  expect(await remembered()).toBeNull();
+  await accept({ ...staging, assets, apiKey: "" });
+  expect(await remembered()).toEqual(creator);
   expect(warn).not.toHaveBeenCalled();
   vi.spyOn(safeStorage, "encryptStringAsync").mockRejectedValueOnce(new Error("locked"));
   expect((await accept(staging)).ok).toBe(true);

@@ -25,6 +25,14 @@ import { Database } from "../persistence/Database.ts";
 import { publications, threads } from "../persistence/schema.ts";
 import { problem } from "../threads/Conversation.ts";
 import { snapshot } from "../playtest/Evidence.ts";
+import type { uploadRobloxAsset } from "../assets/RobloxAssets.ts";
+import {
+  describeUpload,
+  pendingUploads,
+  recordIds,
+  uploadArt,
+  type PendingUpload,
+} from "./ArtUploads.ts";
 import * as Publisher from "./Publisher.ts";
 
 const failed = (message: string): PublishResult => ({ ok: false, message });
@@ -33,6 +41,11 @@ const unavailable = () => problem("Could not read the publication history.");
 export const make = Effect.fn("Approvals.make")(function* (
   dataDirectory: string,
   publish: typeof Publisher.publish = Publisher.publish,
+  art?: {
+    readonly upload: typeof uploadRobloxAsset;
+    /** Shares published models and animations with the community. */
+    readonly share: (uploads: readonly PendingUpload[], folder: string) => Effect.Effect<void>;
+  },
 ) {
   const db = yield* Database;
   const gate = yield* Semaphore.make(1);
@@ -98,7 +111,14 @@ export const make = Effect.fn("Approvals.make")(function* (
       stagedCommit: stage?.commit,
     }).pipe(Effect.mapError((error) => problem(error.message)));
     const evidence = yield* snapshot(dataDirectory, thread, commit);
+    const uploads =
+      target === "staging"
+        ? yield* pendingUploads(thread.folder, commit).pipe(
+            Effect.mapError((error) => problem(error.message)),
+          )
+        : [];
     const review: Review = {
+      uploads: uploads.map(describeUpload),
       projectId: thread.projectId,
       threadId: thread.id,
       requestId: randomUUID(),
@@ -121,7 +141,7 @@ export const make = Effect.fn("Approvals.make")(function* (
   const tool: Tool = {
     name: "publish_request",
     description:
-      "Ask the human to review the current clean Git commit for staging. Only the desktop can authorize an upload.",
+      "Ask the human to review the current clean Git commit for staging. Accepting also uploads every new or changed model and animation of the commit to Roblox and records their IDs in this branch. Only the desktop can authorize an upload.",
     parameters: {},
     run: ({ threadId, folder }) =>
       Effect.gen(function* () {
@@ -148,7 +168,7 @@ export const make = Effect.fn("Approvals.make")(function* (
   };
 
   const finish = Effect.fnUntraced(function* (input: PublishInput, thread: Thread) {
-    const { projectId, threadId, commit, requestId, placeId, universeId, target } = input;
+    const { projectId, threadId, commit, requestId, placeId, universeId, target, assets } = input;
     const queue = yield* SubscriptionRef.get(pending);
     const review = queue.get(threadId);
     if (
@@ -204,9 +224,30 @@ export const make = Effect.fn("Approvals.make")(function* (
       acceptedBy: userInfo().username,
       acceptedAt: new Date().toISOString(),
     };
+    const uploads = review.uploads.length > 0 ? yield* pendingUploads(thread.folder, commit) : [];
+    if (uploads.length > 0 && (!assets || !art))
+      return failed("Choose the Roblox creator of the new models and animations.");
+    let additions: Publisher.Additions | undefined;
+    if (assets && art && uploads.length > 0) {
+      // Staging never starts with an asset that players cannot load.
+      additions = yield* uploadArt(
+        {
+          home: dataDirectory,
+          projectId,
+          folder: thread.folder,
+          commit,
+          creator: assets.creator,
+          apiKey: input.apiKey,
+          again: assets.again,
+        },
+        uploads,
+        art.upload,
+      );
+      yield* recordIds(thread.folder, additions);
+    }
     const upload =
       target === "staging"
-        ? publish({ ...approved, target })
+        ? publish({ ...approved, target, additions })
         : stage?.artifactSha256 &&
             stage.id === rows[0]?.id &&
             stage.id === review.stagedId &&
@@ -241,13 +282,23 @@ export const make = Effect.fn("Approvals.make")(function* (
     const result = { ok: true, version: receipt.version } satisfies PublishResult;
     yield* close(result);
     if (stage?.artifactSha256) yield* Publisher.discard(dataDirectory, stage.id);
+    if (assets?.contribute && art) yield* art.share(uploads, thread.folder);
     return result;
   });
   const accept = (input: PublishInput, thread: Thread) =>
     finish(input, thread).pipe(
       Effect.uninterruptible,
       gate.withPermits(1),
-      Effect.catch((error) => Effect.succeed(failed(error.message))),
+      Effect.catch((error) =>
+        Effect.succeed<PublishResult>({
+          ...failed(
+            input.apiKey ? error.message.replaceAll(input.apiKey, "[redacted]") : error.message,
+          ),
+          ...("operation" in error && error.operation === "uncertainUpload"
+            ? { uncertain: true }
+            : {}),
+        }),
+      ),
     );
   /** Drops the project's pending reviews, after an upload that is under way. */
   const forget = (projectId: string) =>

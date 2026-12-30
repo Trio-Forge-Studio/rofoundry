@@ -13,7 +13,6 @@ export {
   setFollowUp,
   setSuggestNextPrompt,
   setTextModel,
-  setScriptModel,
   usePreferences,
 } from "./providerSettings.ts";
 export const ids = ["codex", "claude"] as const;
