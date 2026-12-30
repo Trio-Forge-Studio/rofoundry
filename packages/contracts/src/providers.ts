@@ -57,7 +57,6 @@ export type AssetSourcing = typeof AssetSourcing.Type;
 export const AgentModelSettings = Schema.Struct({
   providers: AgentModels,
   textModel: Schema.optional(TextModel),
-  scriptModel: Schema.optional(TextModel),
   assetSourcing: Schema.optional(AssetSourcing),
   continueAfterRestart: Schema.optional(Schema.Boolean),
 });

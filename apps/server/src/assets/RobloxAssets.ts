@@ -88,7 +88,7 @@ export async function uploadRobloxAsset(
   if (!validName(name)) throw problem("Enter a valid asset name.");
   if (!/^[!-~]+$/.test(apiKey)) throw problem("Enter a valid Roblox Open Cloud API key.");
   const format = formats[mime];
-  if (!format) throw problem("Roblox uploads in Rofoundry require PNG, MP3, or FBX files.");
+  if (!format) throw problem("Roblox uploads in Rofoundry require PNG, MP3, FBX or RBXMX files.");
   if (bytes.length === 0 || bytes.length > maxBytes)
     throw problem("The Roblox asset file must contain data and be at most 20 MB.");
   if (interrupt?.aborted) throw problem("The Roblox asset upload was canceled.");

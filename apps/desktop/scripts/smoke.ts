@@ -6,6 +6,7 @@
 // every upgrading user. It holds one project, "Seeded Game", and one thread, "Release launch check",
 // with one turn. The thread and turn use the removed "review" permission mode, which a later
 // migration rewrites to "ask". The script points their folders at temporary ones before launch.
+import { artFiles } from "./artFiles.ts";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import { createRequire } from "node:module";
@@ -61,6 +62,10 @@ if (packaged) {
   ]) {
     if (!NodeFS.statSync(NodePath.join(rur, file)).size)
       throw new Error("Missing packaged story renderer file " + file);
+  }
+  for (const relative of artFiles) {
+    if (!NodeFS.statSync(NodePath.join(app, relative)).isFile())
+      throw new Error("Missing packaged Blender pipeline file " + relative);
   }
   const elevenLabs = runtime.resolve("@elevenlabs/cli-win32-x64");
   const version = NodeChildProcess.execFileSync(elevenLabs, ["--version"], {

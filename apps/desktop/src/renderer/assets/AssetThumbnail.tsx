@@ -1,7 +1,5 @@
 import {
-  animationMime,
   decodeVfx,
-  rigMime,
   vfxMime,
   type AssetFile,
   type AssetSample,
@@ -13,7 +11,6 @@ import type { AssetsApi } from "./useAssets.ts";
 
 type Props = {
   fallback: ReactNode;
-  motionCanvas?: React.RefObject<HTMLCanvasElement | null>;
 } & (
   | { effect: Vfx; asset?: never; file?: never }
   | {
@@ -33,15 +30,8 @@ async function renderFile(
   source: AssetFile,
   generator: AssetSample["generator"],
   signal: AbortSignal,
-  motionCanvas: Props["motionCanvas"],
 ) {
   signal.throwIfAborted();
-  if (source.mime === rigMime || source.mime === animationMime) {
-    const { snapshot } = await import("./animation/CommunityMotion.tsx");
-    signal.throwIfAborted();
-    if (!motionCanvas?.current) throw new Error("Missing motion preview canvas");
-    return snapshot(motionCanvas.current, source.data, source.mime);
-  }
   if (source.mime === vfxMime) {
     const effect = decodeVfx(new TextDecoder().decode(Uint8Array.fromBase64(source.data)));
     return renderVfx(effect, signal);
@@ -57,7 +47,7 @@ async function localThumbnail(effect: Vfx, signal: AbortSignal) {
   return cachedThumbnail(vfxThumbnailKey(hash), signal, () => renderVfx(effect, signal));
 }
 
-export function AssetThumbnail({ effect, asset, file, fallback, motionCanvas }: Props) {
+export function AssetThumbnail({ effect, asset, file, fallback }: Props) {
   const ref = useRef<HTMLSpanElement>(null);
   const [image, setImage] = useState<string>();
   const { id, mime, sha256, generator = "community" } = asset ?? {};
@@ -72,7 +62,7 @@ export function AssetThumbnail({ effect, asset, file, fallback, motionCanvas }: 
       const key =
         mime === vfxMime ? vfxThumbnailKey(sha256) : modelThumbnailKey({ generator, mime, sha256 });
       return cachedThumbnail(key, signal, async () =>
-        renderFile(await file(id, signal), generator, signal, motionCanvas),
+        renderFile(await file(id, signal), generator, signal),
       );
     }
     const observer = new IntersectionObserver((entries) => {
@@ -91,7 +81,7 @@ export function AssetThumbnail({ effect, asset, file, fallback, motionCanvas }: 
       observer.disconnect();
       controller.abort();
     };
-  }, [effect, id, mime, sha256, generator, file, motionCanvas]);
+  }, [effect, id, mime, sha256, generator, file]);
   return (
     <span className="asset-thumbnail" ref={ref}>
       {image ? <img alt="" src={image} decoding="async" draggable={false} /> : fallback}

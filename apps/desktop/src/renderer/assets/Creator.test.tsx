@@ -67,8 +67,8 @@ function setup() {
   const atom = creatorState(game.id);
   const api: AssetsApi = {
     importImage: vi.fn(),
-    uploadAnimation: vi.fn(),
-    commentAnimation: vi.fn(),
+    commentArt: vi.fn(),
+    artPreview: vi.fn(),
     comment: vi.fn(),
     creator: vi.fn(),
     rename: vi.fn(),
@@ -93,7 +93,14 @@ function setup() {
   const render = () =>
     renderToStaticMarkup(
       <RegistryContext.Provider value={registry}>
-        <Creator project={game} api={api} active start={null} onCatalog={vi.fn()} />
+        <Creator
+          project={game}
+          api={api}
+          active
+          start={null}
+          onCatalog={vi.fn()}
+          onModel={vi.fn()}
+        />
       </RegistryContext.Provider>,
     );
   return { registry, atom, render, api };
@@ -334,54 +341,8 @@ it("preserves peaks in both channels and displays elapsed minutes", () => {
   expect(clock(69.95)).toBe("1:09");
 });
 
-it("reserves the interactive model viewer for the focused variation", () => {
-  const { registry, atom, render, api } = setup();
-  const model = startCreation(registry.get(atom), { kind: "model", nonce: 1 });
-  registry.set(atom, model);
-  expect(render()).toContain("Crystals");
-  const one = sample({
-    kind: "model",
-    generator: "blender",
-    mime: "model/fbx",
-    name: "Crystal cluster",
-  });
-  const two = { ...one, id: crypto.randomUUID() };
-  const session = {
-    ...sessionFor(model),
-    batches: [{ prompt: one.prompt, results: [one, two] }],
-    selected: one.id,
-    kept: [two],
-  };
-  registry.set(atom, { ...model, sessions: { model: session } });
-  const html = render();
-  expect(html.match(/<canvas/g)).toHaveLength(1);
-  expect(html).toContain("Expand preview");
-  expect(html).toContain("Save to catalog");
-  expect(html).toContain('aria-expanded="false"');
-  registry.set(atom, { ...model, sessions: { model: { ...session, board: true } } });
-  expect(render()).not.toContain("<canvas");
-  expect(api.file).not.toHaveBeenCalled();
-});
-
-it("picks the 3D generator from the model picker alone and offers one result", () => {
-  const { atom, registry, render } = setup();
-  const source = sample({ kind: "model", generator: "agent", mime: "model/fbx" });
-  const state = startCreation(registry.get(atom), {
-    kind: "model",
-    nonce: 1,
-    asset: asset(source, 1),
-  });
-  const session = sessionFor(state);
-  expect(session.count).toBe(1);
-  registry.set(atom, state);
-  const html = render();
-  expect(html).toContain('aria-label="3D model"');
-  expect(html).not.toContain('aria-label="Generator"');
-  expect(html).toContain("Choose an available 3D model.");
-  expect(html).not.toContain("default for threads");
-  const model = { provider: "claude", model: "custom", effort: "high" } as const;
-  expect(makeRequest("model", session, model)).toMatchObject({ model, generator: "agent" });
-  expect(makeRequest("sound", { ...session, generator: "elevenlabs" }, model)).not.toHaveProperty(
-    "model",
-  );
+it("routes the 3D shortcut out of the media generator", () => {
+  const { render } = setup();
+  expect(render()).toContain("3D");
+  expect(render()).not.toContain('aria-label="3D model"');
 });

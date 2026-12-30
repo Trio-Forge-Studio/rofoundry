@@ -1,53 +1,22 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { extractScript, scriptedModel } from "./Script.ts";
+import { localBuild } from "../art/Blender.ts";
 import { expect, it } from "vitest";
 
-import type { BlenderJob } from "./Script.ts";
-import { blenderModel, inspectModel } from "./Models.ts";
+import { inspectModel } from "./Models.ts";
 import { decodePng } from "./ImagePng.ts";
 
 const input = {
   script: "import bpy\nbpy.ops.mesh.primitive_cube_add()",
   seed: 7,
-} satisfies BlenderJob;
+};
 
-it("extracts a single script and limits UTF-8 bytes", () => {
-  expect(extractScript("```python\nimport math\n```")).toBe("import math");
-  for (const bad of ["", "é".repeat(32769), "```py\nx=1\n```\n```py\nx=2\n```"])
-    expect(() => extractScript(bad)).toThrow("one Python script");
-});
+function blenderModel(job: typeof input, signal = new AbortController().signal) {
+  return localBuild(
+    { ...job, preset: "Static", kind: "model", name: "Static test", loop: false },
+    signal,
+  );
+}
 
 const blender = it.runIf(process.env.ROFOUNDRY_TEST_BLENDER === "1");
-
-blender(
-  "rejects unsafe scripts before running any code",
-  async () => {
-    const dir = await mkdtemp(join(tmpdir(), "blender-guard-"));
-    const file = JSON.stringify(join(dir, "probe.blend"));
-    try {
-      await Array.fromAsync(
-        [
-          ["import os", "Forbidden import: os"],
-          ["open(" + file + ', "w")', "Forbidden name: open"],
-          ["import bpy\nbpy.ops.wm.save_as_mainfile(filepath=" + file + ")", "Forbidden name:"],
-          ["().__class__", "Forbidden name: __class__"],
-          ["from bpy import app", "Forbidden name: app"],
-          ["__builtins__", "Forbidden name: __builtins__"],
-          ["match 1:\n    case int(__class__=x): pass", "Forbidden name: __class__"],
-        ] as const,
-        async ([source, reason]) => {
-          await expect(blenderModel({ seed: 7, script: source })).rejects.toThrow(reason);
-          expect(await readdir(dir)).toEqual([]);
-        },
-      );
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  },
-  90000,
-);
 
 blender(
   "builds an FBX and a small preview from an agent's own script, and draws the seed's details",
@@ -57,20 +26,14 @@ bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=random.uniform(0.3, 1), dept
 paint = bpy.data.materials.new("Teal")
 paint.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0, 0.4, 0.4, 1)
 bpy.context.object.data.materials.append(paint)`;
-    const render = (seed: number) =>
-      scriptedModel(
-        { prompt: "A teal  crystal", seed },
-        script,
-        blenderModel,
-        new AbortController().signal,
-      );
+    const render = (seed: number) => blenderModel({ script, seed });
     const [first, next] = [await render(7), await render(91)];
-    expect(first).toMatchObject({ name: "A teal crystal", mime: "model/fbx", script });
-    expect(first.model).toMatch(/^Blender 5\.3\.\d+ · thread agent$/);
-    expect(first.bytes.toString("latin1", 0, 18)).toBe("Kaydara FBX Binary");
-    const png = decodePng(Buffer.from(first.preview.split(",")[1]!, "base64"));
-    expect(png).toMatchObject({ width: 192, height: 192 });
-    expect(next.preview).not.toBe(first.preview);
+    expect(Buffer.from(first.product, "base64").toString("latin1", 0, 18)).toBe(
+      "Kaydara FBX Binary",
+    );
+    const png = decodePng(Buffer.from(first.sheet, "base64"));
+    expect(png?.width).toBeGreaterThan(0);
+    expect(next.sheet).not.toBe(first.sheet);
   },
   90000,
 );
@@ -90,8 +53,7 @@ blender(
         "import random\nbpy.ops.mesh.primitive_cube_add(size=random.uniform(1,divmod(5,2)[0]))",
       ),
     ).resolves.toMatchObject({
-      mime: "model/fbx",
-      preview: expect.stringMatching(/^data:image\/png/),
+      facts: expect.objectContaining({ rig: "Static" }),
     });
   },
   90000,
@@ -117,10 +79,10 @@ ${flip ? "cube.data.flip_normals()" : ""}`,
     const models = [cube(false), cube(true)];
     cancelled.abort();
     await expect(waiting).rejects.toThrow("Blender was cancelled.");
-    const pink = async (model: Promise<{ bytes: Buffer }>) => {
+    const pink = async (model: Promise<{ product: string }>) => {
       const { sheet, facts } = await inspectModel({
         mime: "model/fbx",
-        data: (await model).bytes.toString("base64"),
+        data: (await model).product,
       });
       expect(facts).toEqual({
         meshes: 1,

@@ -16,6 +16,7 @@ import { useState } from "react";
 import { declineReviewAtom, requestReviewAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { ReviewDetails } from "./ReviewDetails.tsx";
+import { ReviewUploads, uploadChoices } from "./ReviewUploads.tsx";
 
 function History({ history }: { readonly history: readonly Publication[] }) {
   const messages = useMessages();
@@ -71,6 +72,8 @@ export default function ReviewDialog({
   const [review, setReview] = useState<Review | null>(status.pending);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The review whose upload nobody could confirm. Only the user can send that file again.
+  const [uncertain, setUncertain] = useState<string>();
   const [notice, setNotice] = useState<{
     target: PublishTarget;
     version: number;
@@ -113,6 +116,7 @@ export default function ReviewDialog({
               return typeof value === "string" ? value.trim() : "";
             };
             const { projectId, commit, requestId, target } = review;
+            const choices = review.uploads.length > 0 ? uploadChoices(fields) : undefined;
             setBusy(true);
             setError("");
             try {
@@ -125,12 +129,16 @@ export default function ReviewDialog({
                 universeId: field("universeId"),
                 placeId: field("placeId"),
                 apiKey: field("apiKey"),
+                ...(choices ? { assets: { ...choices, again: uncertain === requestId } } : {}),
               });
               const result = Schema.decodeUnknownSync(PublishResult)(response);
               if (result.ok) {
                 setReview(null);
                 setNotice({ target, version: result.version, commit: commit.slice(0, 8) });
-              } else setError(result.message);
+              } else {
+                setError(result.message);
+                setUncertain(result.uncertain ? requestId : undefined);
+              }
             } catch {
               setError(t.uploadError(t.destination[target]));
             }
@@ -141,6 +149,14 @@ export default function ReviewDialog({
             <p className="text-warning">{t.promoting(review.stagingVersion)}</p>
           )}
           <ReviewDetails review={review} />
+          {review.uploads.length > 0 && (
+            <ReviewUploads
+              key={review.requestId}
+              uploads={review.uploads}
+              projectId={review.projectId}
+              disabled={busy}
+            />
+          )}
           <div className="flex gap-3">
             <label className="min-w-0 flex-1">
               {t.universeId(t.target[review.target])}
@@ -175,7 +191,13 @@ export default function ReviewDialog({
             />
           </label>
           <p className="text-xs text-muted">
-            {t.keyBefore} <code>universe:publish</code> {t.keyAfter}
+            {t.keyBefore} <code>universe:publish</code>
+            {review.uploads.length > 0 && (
+              <>
+                , <code>asset:read</code>, <code>asset:write</code>
+              </>
+            )}{" "}
+            {t.keyAfter}
           </p>
           {stale && !busy && (
             <p role="alert" className="text-warning">
@@ -214,7 +236,11 @@ export default function ReviewDialog({
               {t.publications}
             </button>
             <button type="submit" className="primary" disabled={busy || !!stale}>
-              {busy ? t.awaiting : t.confirmPublication(t.destination[review.target])}
+              {busy
+                ? t.awaiting
+                : uncertain === review.requestId
+                  ? t.uploadAgain
+                  : t.confirmPublication(t.destination[review.target])}
             </button>
           </div>
         </form>

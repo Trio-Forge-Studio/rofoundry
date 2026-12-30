@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi, onTestFinished } from "vitest";
 import ReviewDialog from "./ReviewDialog.tsx";
 import { ReviewFilm } from "./ReviewDetails.tsx";
+import { uploadChoices } from "./ReviewUploads.tsx";
 import * as atoms from "./atoms.ts";
 
 vi.mock("./Dialogs.tsx", () => ({
@@ -69,6 +70,7 @@ it("reviews a live build with its diff, verdict, reasons and on-demand captures"
     stagingVersion: staged.version,
     target: "live",
     commit: staged.commit,
+    uploads: [],
     diff: "+new lobby",
     universeId: "2000",
     placeId: "2222",
@@ -107,6 +109,42 @@ it("reviews a live build with its diff, verdict, reasons and on-demand captures"
   expect(html).not.toContain("<img");
   expect(html).not.toContain("<video");
   expect(html).not.toContain("Download MP4");
+});
+
+it("lists the models and animations that staging uploads, and asks for their creator", () => {
+  const review: Review = {
+    threadId,
+    projectId: ProjectId.make(staged.projectId),
+    requestId: crypto.randomUUID(),
+    stagedId: null,
+    stagingVersion: null,
+    target: "staging",
+    commit: staged.commit,
+    uploads: [
+      { file: "dragon", kind: "model", name: "Dragon", changed: true, imported: false },
+      { file: "roar", kind: "animation", name: "Roar", changed: false, imported: true },
+    ],
+    diff: "",
+    universeId: "1000",
+    placeId: "1111",
+    evidence: [],
+  };
+  const html = render(staged, review);
+  expect(html).toMatch(/Dragon.*Changed.*Roar.*New/);
+  expect(html).toContain("asset:write");
+  expect(html).toContain("Share them with the community");
+  const imported = { ...review, uploads: review.uploads.slice(1) };
+  expect(render(staged, imported)).not.toContain("Share them with the community");
+  expect(html).not.toContain("No changes since the base commit");
+  const empty = render(staged, { ...review, uploads: [] });
+  expect(empty).toContain("No changes since the base commit");
+  expect(empty).not.toContain("asset:write");
+  const form = new FormData();
+  form.set("creatorType", "group");
+  form.set("creatorId", " 42 ");
+  expect(uploadChoices(form)).toEqual({ creator: { type: "group", id: "42" }, contribute: false });
+  form.set("creatorId", "none");
+  expect(uploadChoices(form)).toBeUndefined();
 });
 
 it("plays and downloads the same local film for the selected round", () => {

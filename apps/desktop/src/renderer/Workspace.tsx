@@ -230,6 +230,11 @@ export function Workspace({
     "thread.previous": () => step(-1),
   });
   const thread = available.find(({ id }) => id === active);
+  const ask = (text: string, asked?: Thread) => {
+    const id: DraftKey = asked?.id ?? `draft:${project.id}:${crypto.randomUUID()}`;
+    registry.update(draftMessage(id), (draft) => (draft ? draft + "\n\n" + text : text));
+    open(id);
+  };
   const dashboardId: DraftId = `draft:${project.id}:home`;
   const rail = (
     <ProjectAssets
@@ -239,6 +244,7 @@ export function Workspace({
       view={view}
       onView={setView}
       settings={settings}
+      ask={ask}
       onThread={open}
     />
   );

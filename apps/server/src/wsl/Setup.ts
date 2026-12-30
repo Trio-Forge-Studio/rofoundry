@@ -159,6 +159,7 @@ export async function prepareLinux(
       "apps/server/dist/speechWorker.cjs",
       "apps/server/drizzle",
       "packages/game-template/template",
+      "packages/art-blender",
       ...(rur && !staged ? [renderer] : []),
     ],
     {

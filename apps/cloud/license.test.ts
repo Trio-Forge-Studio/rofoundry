@@ -1,4 +1,4 @@
-import { decodeAnimation, decodeRig, decodeVfx } from "@rofoundry/contracts";
+import { decodeVfx } from "@rofoundry/contracts";
 import {
   contributionPath,
   referencePath,
@@ -383,7 +383,11 @@ test(
         act: async (input: CommunityAction) => (await send("action", input)).status,
         file: (id: string, importing = false) =>
           fetch(url + id + (importing ? "?intent=import" : ""), { headers }),
-        upload: async (body: string) => {
+        upload: async (
+          body: string | Uint8Array<ArrayBuffer>,
+          kind = "icon",
+          mime = "image/png",
+        ) => {
           const digest = Buffer.from(
             await crypto.subtle.digest("SHA-256", Buffer.from(body)),
           ).toString("hex");
@@ -392,14 +396,14 @@ test(
             body,
             headers: {
               ...headers,
-              "content-type": "image/png",
-              "x-asset-kind": "icon",
+              "content-type": mime,
+              "x-asset-kind": kind,
               "x-asset-sha256": digest,
               "x-asset-name": "Private name",
               "x-asset-prompt": "Private prompt",
             },
           });
-          expect(response.status).toBe(202);
+          return response.status;
         },
       };
     }
@@ -416,7 +420,7 @@ test(
       (await fetch(url + "browse", { method: "POST", headers: { cookie: cloud.cookie } })).status,
     ).toBe(401);
     expect((await viewer.browse("community")).status).toBe(403);
-    await owner.upload("asset");
+    expect(await owner.upload("asset")).toBe(202);
     const mine = await owner.page("mine");
     expect(mine).toMatchObject({
       canReview: false,
@@ -431,51 +435,59 @@ test(
     });
     const pending = mine.items[0]!;
     const { id } = pending;
-    await owner.upload("asset");
+    expect(await owner.upload("asset")).toBe(202);
     expect(await owner.page("mine")).toEqual(mine);
     expect((await viewer.file(id)).status).toBe(403);
     await cloud.run(grantStatement("viewer@example.com"));
     expect((await viewer.browse("review")).status).toBe(403);
     expect((await viewer.browse("community", { offset: -1 })).status).toBe(400);
     expect((await viewer.page("community")).items).toEqual([]);
-    const motion = await viewer.page("community", { includeMotion: true });
-    expect(motion.items.map((entry) => entry.name).toSorted()).toEqual([
-      "Aureole Moth",
-      "Cairn Warden",
-      "Crane Form",
-      "Hello, There!",
-      "Long Stride",
-      "Victory Hop",
-    ]);
-    expect(
-      (await viewer.page("community", { kind: "rig", query: "ground slam" })).items,
-    ).toMatchObject([{ name: "Cairn Warden" }]);
-    expect(
-      (await viewer.page("community", { kind: "animation", query: "r15" })).items,
-    ).toHaveLength(2);
+    expect((await viewer.page("community", { includeMotion: true })).items).toEqual([]);
+    const catalog = await cloud.worker.getD1Database("CATALOG");
+    const { results: legacyMotion } = await catalog
+      .prepare(`SELECT id, motionDocument IS NOT NULL AS hasDocument FROM contribution
+        WHERE owner='rofoundry:gallery' AND kind IN ('rig','animation')`)
+      .all<{ id: string; hasDocument: number }>();
+    expect(legacyMotion).toHaveLength(6);
     await Promise.all(
-      motion.items.map(async (entry) => {
-        const response = await viewer.file(entry.id, true);
-        expect(response.headers.get("content-type")).toBe(entry.mime);
-        const bytes = await response.arrayBuffer();
-        expect(bytes.byteLength).toBe(entry.bytes);
-        expect(Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex")).toBe(
-          entry.sha256,
-        );
-        const source = new TextDecoder().decode(bytes);
-        if (entry.kind === "rig") {
-          const model = decodeRig(source);
-          expect(model.name).toBe(entry.name);
-          expect(model.clips.map((clip) => clip.name)).toEqual(
-            entry.name === "Cairn Warden"
-              ? ["Ember Drift", "Ground Slam"]
-              : ["Lantern Drift", "Lantern Salute"],
-          );
-        } else {
-          expect(decodeAnimation(source).name).toBe(entry.name);
-        }
+      legacyMotion.map(async (entry) => {
+        expect(entry).toMatchObject({ hasDocument: 1 });
+        expect((await viewer.file(entry.id)).status).toBe(404);
+        expect((await viewer.file(entry.id, true)).status).toBe(404);
+        expect(await viewer.act({ action: "favorite", id: entry.id, value: true })).toBe(403);
       }),
     );
+    expect(
+      await owner.upload("legacy motion", "animation", "application/vnd.rofoundry.animation+json"),
+    ).toBe(400);
+    const animationJson = Buffer.from('{"asset":{"version":"2.0"},"animations":[{"name":"Wave"}]}');
+    const animationSize = Math.ceil(animationJson.length / 4) * 4;
+    const animation = Buffer.alloc(20 + animationSize, 0x20);
+    animation.write("glTF");
+    animation.writeUInt32LE(2, 4);
+    animation.writeUInt32LE(animation.length, 8);
+    animation.writeUInt32LE(animationSize, 12);
+    animation.write("JSON", 16);
+    animationJson.copy(animation, 20);
+    expect(await owner.upload(animation, "animation", "model/gltf-binary")).toBe(202);
+    const animationReview = await admin.page("review", { kind: "animation" });
+    expect(animationReview.items).toMatchObject([
+      { kind: "animation", mime: "model/gltf-binary", status: "pending" },
+    ]);
+    const clipId = animationReview.items[0]!.id;
+    expect(await admin.act({ action: "approve", id: clipId, name: "Wave", tags: "greet" })).toBe(
+      204,
+    );
+    expect((await viewer.page("community", { includeMotion: true })).items).toMatchObject([
+      { id: clipId, kind: "animation", mime: "model/gltf-binary" },
+    ]);
+    expect(
+      (await viewer.page("community", { kind: "animation", query: "greet" })).items,
+    ).toMatchObject([{ id: clipId }]);
+    expect((await viewer.page("community")).items).toEqual([]);
+    const clip = await viewer.file(clipId, true);
+    expect(clip.headers.get("content-type")).toBe("model/gltf-binary");
+    expect(Buffer.from(await clip.arrayBuffer())).toEqual(animation);
     const gallery = await viewer.page("community", { includeVfx: true });
     expect(gallery.items.map((entry) => entry.name).toSorted()).toEqual([
       "Astral eclipse",

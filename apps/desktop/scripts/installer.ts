@@ -1,3 +1,4 @@
+import { artFiles } from "./artFiles.ts";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
@@ -63,7 +64,7 @@ async function copyRuntime(app: string) {
     "apps/server/dist/speechWorker.cjs",
     "apps/studio-plugin/Companion.lua",
     "apps/studio-plugin/rojo",
-    ...tracked.split("\0").filter(Boolean),
+    ...new Set([...tracked.split("\0").filter(Boolean), ...artFiles]),
   ]) {
     cpSync(join(repositoryRoot, file), join(app, file), { recursive: true });
   }

@@ -6,13 +6,11 @@ import { DatabaseSync } from "node:sqlite";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, it } from "@effect/vitest";
 import {
-  type AnimationClip,
   vfxGuideExample,
   LicenseRequired,
   ProjectId,
   ProjectIcon,
   ProjectSettings,
-  type RigModel,
   rpcUrl,
 } from "@rofoundry/contracts";
 import { storyUrl } from "@rofoundry/contracts/ipc";
@@ -166,51 +164,7 @@ it.live(
 );
 
 it.live(
-  "lists animations from the verified worktree and reports invalid edits",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped();
-      const client = yield* connect(yield* startAt(home, true));
-      const project = yield* client.createProject({ name: "Animations", parentFolder: home });
-      const first = yield* client.createThread({ projectId: project.id, title: "First" });
-      const second = yield* client.createThread({ projectId: project.id, title: "Second" });
-      const input = { threadId: first.id };
-      assert.deepEqual(yield* client.listAnimations(input), []);
-      const folder = Path.join(first.folder, "animations");
-      yield* fs.makeDirectory(folder);
-      const file = "nod.animation.json";
-      const clip: AnimationClip = {
-        version: 1,
-        name: "Nod",
-        rig: "R6",
-        duration: 1,
-        loop: false,
-        tracks: [{ joint: "Head", keys: [{ time: 0.5, rotation: [20, 0, 0] }] }],
-      };
-      yield* fs.writeFileString(Path.join(folder, file), JSON.stringify(clip));
-      const [listed] = yield* client.listAnimations(input);
-      assert.deepInclude(listed, { file, clip });
-      assert.deepEqual(yield* client.listAnimations({ threadId: second.id }), []);
-      yield* fs.writeFileString(Path.join(folder, file), '{"version":');
-      const [invalid] = yield* client.listAnimations(input);
-      assert.equal(invalid?.file, file);
-      assert.property(invalid, "error");
-      execFileSync("git", ["switch", "--detach"], {
-        cwd: first.folder,
-        windowsHide: true,
-        stdio: "pipe",
-      });
-      assert.include(
-        (yield* Effect.flip(client.listAnimations(input))).message,
-        "registration or branch changed",
-      );
-    }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
-  30_000,
-);
-
-it.live(
-  "registers rig authoring and lists revisions from the verified worktree",
+  "registers Blender authoring and lists revisions from the verified worktree",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -255,7 +209,6 @@ it.live(
         title: "First",
         provider: "codex",
       });
-      const second = yield* client.createThread({ projectId: project.id, title: "Second" });
       yield* client.sendMessage({ threadId: first.id, prompt: "List tools" });
       const {
         result: { tools },
@@ -266,46 +219,17 @@ it.live(
       )(yield* Deferred.await(discovered).pipe(Effect.timeout("5 seconds")));
       assert.include(
         tools.map(({ name }) => name),
-        "rig_validate",
+        "art_create",
       );
       const input = { threadId: first.id };
-      assert.deepEqual(yield* client.listRigs(input), []);
-      const folder = Path.join(first.folder, "rigs");
-      yield* fs.makeDirectory(folder);
-      const file = "beacon.rig.json";
-      const path = Path.join(folder, file);
-      const model: RigModel = {
-        version: 1,
-        name: "Beacon",
-        rootHeight: 0,
-        joints: [
-          {
-            name: "Base",
-            parent: "HumanoidRootPart",
-            offset: [0, 0, 0],
-            parts: [{ shape: "Block", size: [1, 1, 1], position: [0, 0, 0], color: "#ffffff" }],
-          },
-        ],
-        clips: [],
-      };
-      yield* fs.writeFileString(path, JSON.stringify(model));
-      assert.deepEqual(yield* client.listRigs(input), [{ file, model }]);
-      assert.deepEqual(yield* client.listRigs({ threadId: second.id }), []);
-      yield* fs.writeFileString(path, JSON.stringify({ ...model, rootHeight: -1 }));
-      const [invalid] = yield* client.listRigs(input);
-      assert.equal(invalid?.file, file);
-      assert.property(invalid, "error");
-      yield* fs.writeFileString(path, JSON.stringify(model));
-      assert.deepEqual(yield* client.listRigs(input), [{ file, model }]);
-      yield* fs.remove(path);
-      assert.deepEqual(yield* client.listRigs(input), []);
+      assert.deepEqual(yield* client.listArt(input), []);
       execFileSync("git", ["switch", "--detach"], {
         cwd: first.folder,
         windowsHide: true,
         stdio: "pipe",
       });
       assert.include(
-        (yield* Effect.flip(client.listRigs(input))).message,
+        (yield* Effect.flip(client.listArt(input))).message,
         "registration or branch changed",
       );
     }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),

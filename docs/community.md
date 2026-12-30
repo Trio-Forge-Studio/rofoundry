@@ -10,11 +10,11 @@ Open **Assets > Community** in a project. Browsing requires a signed-in, license
 
 The [cloud catalog](cloud.md#reference-catalog-and-community-contributions) starts with verified thumbnail and VFX flipbook imports from Virality. Those imports receive automatic approval. Creators and agents search, rank and import them alongside approved community submissions. Moderators can see the original source URL when investigating reports.
 
-### Using rigs, animations, thumbnails and effects
+### Using models, animations, thumbnails and effects
 
-Choose **Rigs** to preview Cairn Warden or Aureole Moth. Each rig includes its geometry, joint hierarchy and two motions. Select **Animations** for standalone R6 and R15 clips. Search by model or motion name, such as Ground Slam. Open a card to orbit, scrub or switch motions, then choose a thread and click **Add to worktree**. The imported file opens in [Rigs](custom-rigs.md) or [Animations](animations.md).
+Select **Animations** to preview standalone GLB clips. Choose a thread and click **Add to worktree** to import the animation. Agents use `community_search` with `kind=animation` and `community_import`. The hub verifies the digest and embedded data, then Blender imports the animation into a new editable scene. A conflicting slug stops the import. Model assets enter the project catalog. Use `art_import_model` with the catalog asset ID, version, destination slug and skeleton preset to create an editable Blender scene.
 
-Agents use `community_search` with `kind=rig` or `kind=animation` and then `community_import` to add editable JSON to `rigs/` or `animations/`. The hub verifies the digest and validates the entire document. Reimporting an unchanged document reopens it. If the file contains edits, the import stops and leaves the edits intact. No script or Roblox binary is imported.
+For an original [Blender asset](art.md), check the community sharing box in the staging review to submit the standalone GLB of each uploaded asset for moderation. It includes the visible geometry, textures, skeleton and baked motion. Keep the box unchecked for private work. Imported assets are excluded. The original Blender source, scripts and edit history stay in the worktree.
 
 Select **VFX** to browse the seven original playground effects. Open a card to orbit, zoom and scrub the effect before importing it. Choose a worktree and click **Add to worktree** to open the editable file in [Assets → VFX](vfx.md). Reimporting an unchanged effect opens it again. A different file with the same name stays untouched.
 
@@ -50,7 +50,7 @@ A creator submission starts as `pending`. A different account with administrator
 1. A creator previews the asset before deciding whether to import it. Previewing leaves the project unchanged.
 2. An agent uses `community_search` with short search terms, inspects icons or images with `community_preview`, and calls `community_import` with an ID from its current turn's search. It has no moderation or private collection tools.
 3. For either desktop or agent imports, the server checks that the item is still approved and verifies the file size and SHA-256 digest. A mismatch leaves no draft.
-4. Rigs, animations and VFX go directly into the selected worktree. For other assets, a manual import creates a draft and an agent import creates a proposal for review in the active project. Repeating an import returns the existing project asset. The creator still needs to accept the revision, which also uploads it to Roblox.
+4. Animations and VFX go directly into the selected worktree. For other assets, a manual import creates a draft and an agent import creates a proposal for review in the active project. Repeating an import returns the existing project asset. The creator still needs to accept the revision, which also uploads it to Roblox.
 
 ### How agents get assets
 

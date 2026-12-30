@@ -1,10 +1,4 @@
-import {
-  vfxMime,
-  isWorktreeKind,
-  rigMime,
-  animationMime,
-  type WorktreeKind,
-} from "@rofoundry/contracts";
+import { vfxMime, isWorktreeKind, type WorktreeKind } from "@rofoundry/contracts";
 import type {
   CommunityAction,
   CommunityItem,
@@ -34,7 +28,7 @@ import { ModelPreview } from "./ModelPreview.tsx";
 import { AssetThumbnail } from "./AssetThumbnail.tsx";
 import type { AssetsApi } from "./useAssets.ts";
 
-const CommunityMotion = lazy(() => import("./animation/CommunityMotion.tsx"));
+const CatalogGlb = lazy(() => import("./art/CatalogGlb.tsx"));
 const CommunityVfx = lazy(() => import("./vfx/CommunityVfx.tsx"));
 const collections = [
   { value: "community", Icon: Globe },
@@ -67,7 +61,6 @@ interface CommunityProps {
 export function Community({ api, projectName, onImported, worktreeTarget }: CommunityProps) {
   const { assets: t } = useMessages();
   const c = t.community;
-  const thumbnail = useRef<HTMLCanvasElement>(null);
   const [query, setQuery] = useState(initial);
   const [result, setResult] = useState<{
     query: CommunityQuery;
@@ -145,12 +138,12 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
             label={t.assetType}
             variant="ghost"
             value={query.kind}
-            items={(
-              ["all", "icon", "image", "model", "sound", "rig", "animation", "vfx"] as const
-            ).map((value) => ({
-              value,
-              label: t.filters[value === "sound" ? "audio" : value],
-            }))}
+            items={(["all", "icon", "image", "model", "sound", "animation", "vfx"] as const).map(
+              (value) => ({
+                value,
+                label: t.filters[value === "sound" ? "audio" : value],
+              }),
+            )}
             onValueChange={(kind) => filter({ kind })}
           />
           <Select<CommunityQuery["sort"]>
@@ -165,7 +158,6 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
           />
         </div>
       </div>
-      <canvas ref={thumbnail} className="community-snapshot" aria-hidden="true" />
       <div className="m5-catalog-scroll" aria-busy={!page && !error}>
         {error ? (
           <div className="m5-catalog-error">
@@ -200,7 +192,6 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
                 item={item}
                 projectName={projectName}
                 worktreeTarget={worktreeTarget}
-                thumbnail={thumbnail}
                 onImported={onImported}
                 review={page.canReview && query.collection === "review"}
                 refresh={refresh}
@@ -244,10 +235,7 @@ interface CardProps extends CommunityProps {
   refresh: () => void;
 }
 
-function CommunityCard({
-  thumbnail,
-  ...props
-}: CardProps & { thumbnail: React.RefObject<HTMLCanvasElement | null> }) {
+function CommunityCard(props: CardProps) {
   const { assets: t, tag } = useMessages();
   const { item, api } = props;
   const { file } = api.community;
@@ -255,7 +243,6 @@ function CommunityCard({
   const [image, setImage] = useState<string>();
   const cover = useRef<HTMLSpanElement>(null);
   const Icon = kindIcons[item.kind];
-  const motion = item.mime === rigMime || item.mime === animationMime;
   useEffect(() => {
     const target = cover.current;
     if (!target || item.mime !== "image/png") return undefined;
@@ -280,17 +267,8 @@ function CommunityCard({
   }, [item.id, item.mime, file]);
   const fallback = <Icon className="m5-preview-placeholder" aria-hidden="true" />;
   const preview =
-    motion ||
-    item.mime === vfxMime ||
-    item.mime === "model/fbx" ||
-    item.mime === "model/gltf-binary" ? (
-      <AssetThumbnail
-        key={item.sha256}
-        asset={item}
-        file={file}
-        motionCanvas={thumbnail}
-        fallback={fallback}
-      />
+    item.mime === vfxMime || item.mime === "model/fbx" || item.mime === "model/gltf-binary" ? (
+      <AssetThumbnail key={item.sha256} asset={item} file={file} fallback={fallback} />
     ) : item.mime !== "image/png" ? (
       fallback
     ) : image === undefined ? (
@@ -353,16 +331,9 @@ export function CommunityDetail({
   preview,
   close,
 }: CardProps & { preview: ReactNode; close: () => void }) {
-  const { assets: t, tag, animation, rigs } = useMessages();
+  const { assets: t, tag, art } = useMessages();
   const c = t.community;
-  const destination =
-    item.kind === "animation"
-      ? animation
-      : item.kind === "rig"
-        ? rigs
-        : item.kind === "vfx"
-          ? t.vfx
-          : null;
+  const destination = item.kind === "animation" ? art : item.kind === "vfx" ? t.vfx : null;
   const { id, mine, status, reported } = item;
   const approved = status === "approved";
   const moderate = review && !mine && (status === "pending" || (approved && reported));
@@ -415,9 +386,9 @@ export function CommunityDetail({
       icon={<Icon size={17} />}
     >
       <div className="community-detail m5-upload-form">
-        {item.kind === "rig" || item.kind === "animation" ? (
+        {item.kind === "animation" ? (
           <Suspense fallback={<p role="status">{t.loading}</p>}>
-            <CommunityMotion id={id} file={file} />
+            <CatalogGlb id={id} name={item.name} file={file} animated />
           </Suspense>
         ) : item.kind === "vfx" ? (
           <Suspense fallback={<p role="status">{t.loading}</p>}>

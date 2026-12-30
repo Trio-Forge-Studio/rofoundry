@@ -1,4 +1,5 @@
 import { adopt, heavyTask } from "../resources/Workload.ts";
+import { syncArt } from "../art/Store.ts";
 import { syncBuild } from "../wsl/LinuxStudio.ts";
 import { execFile } from "node:child_process";
 
@@ -64,6 +65,8 @@ const execute = (
 
 export const build = Effect.fn("Build.build")(function* (dataDirectory: string, folder: string) {
   const tools = yield* Toolchain.prepare(dataDirectory, folder);
+  // A new worktree has the art sources of its branch, and Studio needs the files made from them.
+  const warnings = yield* syncArt(folder);
   const lint = yield* execute(tools, folder, [
     "x",
     "--no-install",
@@ -107,6 +110,11 @@ export const build = Effect.fn("Build.build")(function* (dataDirectory: string, 
     });
   return {
     isError: errors.length > 0,
-    structuredContent: { ok: errors.length === 0, filesLinted: report.number_of_files, errors },
+    structuredContent: {
+      ok: errors.length === 0,
+      filesLinted: report.number_of_files,
+      errors,
+      ...(warnings.length ? { warnings } : {}),
+    },
   };
 }, heavyTask);

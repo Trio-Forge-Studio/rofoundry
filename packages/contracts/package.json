@@ -10,7 +10,6 @@
     "./community": "./src/community.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./ipc": "./src/ipc.ts",
-    "./motion": "./src/motion/index.ts",
     "./release": "./src/release.ts",
     "./telemetry": "./src/telemetry.ts",
     "./vfx": "./src/vfxSimulation.ts"

@@ -1,4 +1,10 @@
-import type { AssetUploadResult, PublishInput, UploadInput } from "@rofoundry/contracts/ipc";
+import type {
+  AssetCreator,
+  AssetUploadInput,
+  AssetUploadResult,
+  PublishInput,
+  PublishResult,
+} from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import { app, type Event, type MessageBoxOptions } from "electron";
 import { readKey, writeCreator, writeKey } from "./Keys.ts";
@@ -18,6 +24,11 @@ export function confirmation(input: PublishInput): MessageBoxOptions {
       "Universe " + input.universeId,
       "Place " + input.placeId,
       "Commit " + input.commit,
+      ...(input.assets
+        ? [
+            `New models and animations go to ${input.assets.creator.type} ${input.assets.creator.id}`,
+          ]
+        : []),
       live
         ? "Accept uploads the staged build immediately. Players can receive this version."
         : "Check that this is a staging place. Accept uploads this version immediately.",
@@ -79,18 +90,40 @@ export const uploadWithProjectKey = Effect.fnUntraced(
   Effect.catch((error) => Effect.succeed({ ok: false as const, message: error.message })),
 );
 
-/** Uploads an accepted asset, then remembers its creator for the project's next Accept. */
-export const uploadAssetWithProjectKey = Effect.fnUntraced(function* <Input extends UploadInput>(
+/** Runs an accepted upload, then remembers the creator of its assets for the project's next Accept. */
+const rememberingCreator = Effect.fnUntraced(function* <
+  Input extends { projectId: string; apiKey: string },
+  Result extends { ok: boolean },
+>(
   dataDirectory: string,
   input: Input,
-  upload: (input: Input) => Effect.Effect<AssetUploadResult>,
+  creator: AssetCreator | undefined,
+  upload: (input: Input) => Effect.Effect<Result>,
   storageWarning: Effect.Effect<void>,
 ) {
   const result = yield* uploadWithProjectKey(dataDirectory, input, upload, storageWarning);
-  if (result.ok)
-    yield* writeCreator(
-      { type: input.creatorType, id: input.creatorId },
-      { dataDirectory, projectId: input.projectId },
-    ).pipe(Effect.ignore);
+  if (result.ok && creator)
+    yield* writeCreator(creator, { dataDirectory, projectId: input.projectId }).pipe(Effect.ignore);
   return result;
 });
+
+export const uploadAssetWithProjectKey = (
+  dataDirectory: string,
+  input: AssetUploadInput,
+  upload: (input: AssetUploadInput) => Effect.Effect<AssetUploadResult>,
+  storageWarning: Effect.Effect<void>,
+) =>
+  rememberingCreator(
+    dataDirectory,
+    input,
+    { type: input.creatorType, id: input.creatorId },
+    upload,
+    storageWarning,
+  );
+
+export const publishWithProjectKey = (
+  dataDirectory: string,
+  input: PublishInput,
+  publish: (input: PublishInput) => Effect.Effect<PublishResult>,
+  storageWarning: Effect.Effect<void>,
+) => rememberingCreator(dataDirectory, input, input.assets?.creator, publish, storageWarning);
