@@ -166,7 +166,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `web-deploy.yml`   | Every push to `main` that touches the site, or by hand | `production`. See [The website](#the-website)                                            | `production`     |
 | `release.yml`      | Every half hour, or by hand with `canary` or `stable`  | `prepare` on Linux, then the Windows installer. See [the spec](spec.md)                  | `downloads`      |
 
-`ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
+`ci.yml` has no path filter. A filtered workflow that does not run leaves a required check pending forever. Instead, on a pull request, the `cloud` and `website` jobs compare the change with the files their suite reads and end early when it touches none of them. `cloud-deploy.yml` always runs both. It also rejects a pull request that edits or deletes a file under `apps/cloud/drizzle` that exists on `main`.
 
 | Command in `apps/cloud`                  | What it does                                                                      |
 | ---------------------------------------- | --------------------------------------------------------------------------------- |
