@@ -2,7 +2,7 @@ import type { Thread, ThreadState } from "@rofoundry/contracts";
 
 import { useMessages } from "./i18n/runtime.ts";
 import { CircleAlert, CircleCheck, CirclePause, LoaderCircle, Pause } from "./icons.tsx";
-import { shellScript, toolText } from "./threadRows.ts";
+import { requestText, toolText } from "./threadRows.ts";
 
 /** The second line of a thread's row: what it waits for, does or left. Nothing once it is settled. */
 export function ThreadActivity({
@@ -28,7 +28,7 @@ export function ThreadActivity({
   if (status === "waiting")
     return show(
       <CirclePause size={14} className="text-warning" aria-label={t.approval} />,
-      tool?.detail ? shellScript(tool.detail) : tool ? toolText(tool, messages) : t.approval,
+      tool ? requestText(tool, messages) : t.approval,
     );
   if (status === "working")
     return show(

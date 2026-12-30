@@ -107,9 +107,9 @@ Unsent drafts come first in the list. The threads follow in three sections:
 
 1. **Needs you**: threads that wait for a permission, then threads whose turn ended or failed since you last looked. The second line shows what the agent wants to run, or how many files it changed.
 2. **Working**: threads whose agent or subagents run, with the current step.
-3. **Settled**: all the others. Click the title to fold it. It then shows how many threads it holds, and only the open one stays listed. A search ignores the fold.
+3. **Settled**: all the others. This section stays at the bottom of the list. Click its title to fold it. It then shows how many threads it holds, and only the open one stays listed. A search ignores the fold.
 
-Opening a thread that ended moves it to **Settled**. A turn that ends in the thread on screen settles at once if the app has the focus, else when you come back to it. The hub stores what you have not seen, so it survives a restart. A thread that waited for a permission when the app closed also stays in **Needs you**. Each section puts pinned threads first, then the latest activity. Press Ctrl+T for a new thread, and Alt+Up or Alt+Down to move through the list.
+Opening a thread that ended moves it to **Settled**. A turn that ends in the thread on screen settles at once if the app has the focus and no dialog covers it, else when you come back to it. The hub stores what you have not seen, so it survives a restart. If closing the app cuts off work that does not continue on its own, such as a turn that waited for a permission, its thread also stays in **Needs you**. An archived thread never waits there. Each section puts pinned threads first, then the latest activity. Press Ctrl+T for a new thread, and Alt+Up or Alt+Down to move through the list. The threads that needed you keep their order until you leave them.
 
 A pill above the composer says what the thread is doing, one thing at a time. The most pressing one shows first:
 

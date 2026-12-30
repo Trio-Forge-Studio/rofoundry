@@ -277,6 +277,51 @@ it.effect("keeps how a turn ended across a restart until the user sees the threa
   }).pipe(Effect.provide(database)),
 );
 
+it.effect("a request that a subagent loses when the hub stops leaves its thread to the user", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const run = ({ prompt, ask }: LiveTurn) => {
+      if (prompt !== "ask") return Effect.succeed("session");
+      void ask({ tool: "Bash", description: "wally install" });
+      return Effect.never;
+    };
+    const open = make({ ...services, generateTitle: () => Effect.succeed("Child"), run });
+    const parent = yield* Effect.gen(function* () {
+      const hub = yield* open;
+      const { id } = yield* hub.createThread({ projectId, title: "Parent" });
+      const child = yield* hub.agents.launch(
+        { projectId, prompt: "ask", provider: "codex" },
+        { senderThreadId: id, parentThreadId: id },
+      );
+      yield* snapshot(
+        hub.watchThread({ threadId: child.id }).pipe(Stream.filter((s) => !!s.permission)),
+      );
+      return id;
+    }).pipe(Effect.scoped);
+    const hub = yield* open;
+    assert.deepStrictEqual((yield* snapshot(hub.watchThreadActivity())).threads, {
+      [parent]: { status: "failed" },
+    });
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("work cut off by a stop that nothing continues leaves its thread to the user", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const off = yield* interruptedThread((_, hub) => hub.syncRestarts(false));
+    const continued = yield* interruptedThread();
+    const hub = yield* make(services);
+    assert.deepStrictEqual((yield* snapshot(hub.watchThreadActivity())).threads, {
+      [off]: { status: "failed" },
+    });
+    yield* hub.syncRestarts(false);
+    assert.deepStrictEqual((yield* snapshot(hub.watchThreadActivity())).threads, {
+      [off]: { status: "failed" },
+      [continued]: { status: "failed" },
+    });
+  }).pipe(Effect.provide(database)),
+);
+
 const interruptedThread = (
   beforeShutdown?: (
     input: LiveTurn,
@@ -382,6 +427,11 @@ it.effect("allows another clean restart but limits a chain to three in five minu
         assert.strictEqual((yield* snapshot(hub.watchThread({ threadId }))).running, attempt <= 3);
         if (attempt <= 3) yield* Deferred.await(started);
         assert.lengthOf(calls, Math.min(attempt, 3));
+        // The thread that no longer continues needs the user.
+        assert.strictEqual(
+          (yield* snapshot(hub.watchThreadActivity())).threads[threadId]?.status,
+          attempt <= 3 ? "working" : "failed",
+        );
       }).pipe(Effect.scoped);
     }
     assert.isTrue(calls.every((input) => input.sessionId === "native"));

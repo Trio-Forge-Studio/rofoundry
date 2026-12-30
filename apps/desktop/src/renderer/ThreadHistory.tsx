@@ -8,7 +8,7 @@ import {
   settledFolded,
 } from "./threadPreferences.ts";
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Project, StudioSession, Thread, ThreadState } from "@rofoundry/contracts";
+import type { Project, StudioSession, Thread, ThreadId, ThreadState } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
 import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -60,8 +60,8 @@ function useSidebar(project: Project) {
   return { open, setOpen, setCollapsed, wide, shown: wide && (!collapsed || open) };
 }
 
-/** The sections of these threads, as the list shows them. */
-function useSections(project: Project, listed: readonly Thread[]) {
+/** The sections of these threads, as the list shows them. `except` counts as doing nothing. */
+function useSections(project: Project, listed: readonly Thread[], except?: DraftKey) {
   const [options = {}] = useAtom(threadPreferences(project.id));
   const states = useAtomValue(threadActivityAtom, (state) =>
     AsyncResult.isSuccess(state) ? state.value.threads : {},
@@ -69,7 +69,8 @@ function useSections(project: Project, listed: readonly Thread[]) {
   const threads = useAtomValue(threadsAtom(project.id), (state) =>
     AsyncResult.isSuccess(state) ? state.value : [],
   );
-  return threadSections(listed, threads, states, (id) => !!options[id]?.pinned);
+  const others = Object.fromEntries(Object.entries(states).filter(([id]) => id !== except));
+  return threadSections(listed, threads, others, (id) => !!options[id]?.pinned);
 }
 
 type SidebarProps = {
@@ -79,6 +80,8 @@ type SidebarProps = {
   readonly drafts: readonly DraftId[];
   /** The thread or the draft on screen. For a subagent, the thread it works for. */
   readonly current: DraftKey;
+  /** The thread or the draft on screen itself. */
+  readonly active: DraftKey;
   readonly onOpen: (id: DraftKey) => void;
   readonly create: () => void;
 };
@@ -106,9 +109,11 @@ export function SidebarControls(props: SidebarProps) {
   const messages = useMessages();
   const t = messages.threads;
   const { open, setOpen, setCollapsed, wide, shown } = useSidebar(props.project);
-  const waiting = useSections(props.project, props.threads)
-    .find(({ id }) => id === "needsYou")
-    ?.rows.filter(({ thread }) => thread.id !== props.current).length;
+  const [options = {}] = useAtom(threadPreferences(props.project.id));
+  const elsewhere = props.threads.filter(({ id }) => id !== props.active && !options[id]?.archived);
+  const waiting = useSections(props.project, elsewhere, props.active).find(
+    ({ id }) => id === "needsYou",
+  )?.rows.length;
   const toggle = {
     className: waiting && !shown ? "toolbar shrink-0" : "icon shrink-0",
     "aria-label": t.history,
@@ -221,6 +226,9 @@ function StudioIndicator({ phase }: { readonly phase: StudioSession["phase"] }) 
 const itemClass =
   "row cursor-pointer gap-2 text-sm outline-none data-highlighted:bg-raised data-highlighted:text-raised-ink";
 
+/** The new title that the user types. Its row can change section meanwhile, so the list holds it. */
+type Renaming = { readonly id: ThreadId; readonly text?: string };
+
 type Entry = { title?: string; pinned?: boolean; archived?: boolean };
 
 function ThreadRow({
@@ -232,6 +240,8 @@ function ThreadRow({
   now,
   pinned,
   archived,
+  renaming,
+  setRenaming,
   onOpen,
   update,
 }: {
@@ -243,18 +253,19 @@ function ThreadRow({
   readonly now: Date;
   readonly pinned: boolean;
   readonly archived: boolean;
+  readonly renaming: Renaming | undefined;
+  readonly setRenaming: (renaming: Renaming | undefined) => void;
   readonly onOpen: () => void;
   readonly update: (patch: Entry) => void;
 }) {
   const messages = useMessages();
   const w = messages.workspace;
   const active = lastActive(thread);
-  const [renaming, setRenaming] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const row = useRef<HTMLButtonElement>(null);
   // The keyboard goes back to the row. Leaving the field keeps the focus where it went.
   const leave = () => {
-    flushSync(() => setRenaming(false));
+    flushSync(() => setRenaming(undefined));
     row.current?.focus();
   };
   const rename = (title: string) => {
@@ -269,7 +280,7 @@ function ThreadRow({
             onContextMenu={(event) => event.stopPropagation()}
             onSubmit={(event) => {
               event.preventDefault();
-              const title = field.current!.value;
+              const title = renaming.text ?? thread.title;
               leave();
               rename(title);
             }}
@@ -278,10 +289,17 @@ function ThreadRow({
               ref={field}
               aria-label={w.renameItem}
               maxLength={120}
-              defaultValue={thread.title}
-              onFocus={(event) => event.target.select()}
+              value={renaming.text ?? thread.title}
+              // The row came back in another section.
+              autoFocus={renaming.text !== undefined}
+              onChange={(event) => setRenaming({ id: thread.id, text: event.target.value })}
+              onFocus={(event) => {
+                if (renaming.text !== undefined) return;
+                event.target.select();
+                setRenaming({ id: thread.id, text: thread.title });
+              }}
               onBlur={(event) => {
-                setRenaming(false);
+                setRenaming(undefined);
                 rename(event.target.value);
               }}
               onKeyDown={(event) => {
@@ -320,7 +338,7 @@ function ThreadRow({
             className="dropdown-glass min-w-36 rounded-lg p-1 outline-none"
             finalFocus={() => field.current ?? row.current}
           >
-            <ContextMenu.Item className={itemClass} onClick={() => setRenaming(true)}>
+            <ContextMenu.Item className={itemClass} onClick={() => setRenaming({ id: thread.id })}>
               <Pencil size={15} />
               {w.renameItem}
             </ContextMenu.Item>
@@ -362,6 +380,7 @@ function ThreadList({
   const w = messages.workspace;
   const [options = {}, setOptions] = useAtom(threadPreferences(project.id));
   const [archive, setArchive] = useState(false);
+  const [renaming, setRenaming] = useState<Renaming>();
   const searchMessages = useAtomSet(searchThreadsAtom(project.id), { mode: "promiseExit" });
   const term = query.trim().toLocaleLowerCase(messages.tag);
   const [found, setFound] = useState<{
@@ -496,6 +515,8 @@ function ThreadList({
                 now={now}
                 pinned={!!options[thread.id]?.pinned}
                 archived={archive}
+                renaming={renaming?.id === thread.id ? renaming : undefined}
+                setRenaming={setRenaming}
                 onOpen={() => show(thread.id)}
                 update={(patch) => update(thread, patch)}
               />

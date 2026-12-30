@@ -27,7 +27,15 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   changesAtom,
@@ -114,6 +122,7 @@ import {
   branchLabel,
   listedAs,
   shownRows,
+  stepOrder,
   subagentsOf,
   threadSections,
   turnEnd,
@@ -124,10 +133,13 @@ export function Workspace({
   settings,
   project,
   providers,
+  covered,
 }: {
   settings: () => void;
   providers: () => void;
   readonly project: Project;
+  /** Whether a dialog hides the thread. */
+  readonly covered: boolean;
 }) {
   const t = useMessages().workspace;
 
@@ -177,23 +189,37 @@ export function Workspace({
   const listed = available.filter(({ parentThreadId }) => !parentThreadId);
   const active = selection?.active;
   const current = active && listedAs(active, available);
-  /** Opens the row above or below the one on screen, in the order the list shows them. */
-  function step(by: 1 | -1) {
-    if (view !== "agents" || !selection || !current) return false;
+  const inbox = listed.filter(({ id }) => !options[id]?.archived);
+  const sectionsNow = () => {
     const activity = registry.get(threadActivityAtom);
-    const folded = !!registry.get(settledFolded(project.id));
-    const sections = threadSections(
-      listed.filter(({ id }) => !options[id]?.archived),
+    return threadSections(
+      inbox,
       available,
       AsyncResult.isSuccess(activity) ? activity.value.threads : {},
       (id) => !!options[id]?.pinned,
     );
-    const rows: readonly DraftKey[] = [
-      ...selection.drafts,
-      ...sections.flatMap((section) =>
+  };
+  /** The threads that needed the user when they opened the first of them. */
+  const queue = useRef<readonly ThreadId[]>([]);
+  const enter = useEffectEvent((id: DraftKey | undefined) => {
+    if (queue.current.some((queued) => queued === id)) return;
+    const rows = sectionsNow().find((section) => section.id === "needsYou")?.rows ?? [];
+    const waiting = rows.map((row) => row.thread.id);
+    queue.current = waiting.some((queued) => queued === id) ? waiting : [];
+  });
+  useLayoutEffect(() => enter(current), [current]);
+  /** Opens the row above or below the one on screen, in the order the list shows them. */
+  function step(by: 1 | -1) {
+    if (view !== "agents" || !selection || !current) return false;
+    const folded = !!registry.get(settledFolded(project.id));
+    const rows = stepOrder(
+      selection.drafts,
+      sectionsNow().flatMap((section) =>
         shownRows(section, folded, current).map(({ thread: { id } }) => id),
       ),
-    ];
+      queue.current.filter((queued) => inbox.some(({ id }) => id === queued)),
+      current,
+    );
     const next = rows[rows.indexOf(current) + by];
     if (next) open(next);
     return true;
@@ -265,6 +291,7 @@ export function Workspace({
     threads: listed,
     drafts: selection.drafts,
     current: current ?? active,
+    active,
     onOpen: open,
     create,
   };
@@ -293,6 +320,7 @@ export function Workspace({
           <Chat
             key={active}
             thread={thread}
+            covered={covered}
             projectPaused={projectPaused}
             providers={providers}
             controls={controls}
@@ -811,26 +839,27 @@ const requestState = Atom.family((_id: ThreadId) =>
   }).pipe(Atom.keepAlive),
 );
 
-/** Tells the hub that the user saw how the thread's turn ended, once the app has the focus. */
-function useSeen({ id }: Thread) {
+/** Tells the hub that the user saw how the thread's turn ended, once it shows and has the focus. */
+function useSeen({ id }: Thread, covered: boolean) {
   const mark = useAtomSet(markThreadSeenAtom(id));
   const ended = useAtomValue(threadActivityAtom, (result) => {
     const status = AsyncResult.isSuccess(result) ? result.value.threads[id]?.status : undefined;
     return status === "done" || status === "failed";
   });
   useEffect(() => {
-    if (!ended) return undefined;
+    if (!ended || covered) return undefined;
     const see = () => {
       if (document.hasFocus()) mark();
     };
     see();
     window.addEventListener("focus", see);
     return () => window.removeEventListener("focus", see);
-  }, [ended, mark]);
+  }, [ended, covered, mark]);
 }
 
 function Chat({
   thread,
+  covered,
   projectPaused,
   providers,
   controls,
@@ -839,6 +868,7 @@ function Chat({
   onOpen,
 }: {
   readonly thread: Thread;
+  readonly covered: boolean;
   readonly projectPaused: boolean;
   readonly providers: () => void;
   readonly controls: ReactNode;
@@ -851,7 +881,7 @@ function Chat({
 
   const threadId = thread.id;
   const registry = useContext(RegistryContext);
-  useSeen(thread);
+  useSeen(thread, covered);
   const [configured, configure] = useAtom(turnSettings(thread.id));
   const settings: TurnOptions = configured ?? thread.initialOptions ?? {};
   const mode = settings.mode ?? "ask";

@@ -17,7 +17,9 @@ import {
   listedAs,
   messageRows,
   shellScript,
+  requestText,
   shownRows,
+  stepOrder,
   threadAge,
   threadSections,
   threadState,
@@ -96,6 +98,26 @@ it("lists what needs the user first, then what works, then the rest by latest ac
   expect(shown(false, ask)).toEqual([3, 2, 4]);
   expect(shown(true, ask)).toEqual([3, 2, 0]);
   expect(shown(true, recent)).toEqual([3, 2, 1]);
+});
+
+it("keeps the threads that needed the user in place while stepping through them", () => {
+  const id = () => thread("Thread", new Date()).id;
+  const [a, b, c, late, old] = [id(), id(), id(), id(), id()];
+  const draft = "draft:p:1";
+  // A settled when it opened, and another thread ended meanwhile.
+  const rows = [late, b, c, a, old];
+  expect(stepOrder([draft], rows, [a, b, c], a)).toEqual([draft, a, b, c, late, old]);
+  expect(stepOrder([draft], rows, [a, b, c], old)).toEqual([draft, ...rows]);
+});
+
+it.each([
+  [{ name: "Bash", detail: "/bin/bash -lc 'wally install'" }, "wally install"],
+  [{ name: "Edit", detail: "src/Main.luau" }, "src/Main.luau"],
+  [{ name: "Apply changes", detail: "[" }, "Editing files"],
+  [{ name: "mcp__rofoundry__run_playtest", detail: "{" }, "run playtest"],
+  [{ name: "playtest", detail: "{}" }, "playtest"],
+])("says what a thread asks for with %o", (tool, text) => {
+  expect(requestText(tool)).toBe(text);
 });
 
 it("dates a thread by its last turn, or by its creation before the first one", () => {
@@ -306,6 +328,8 @@ it.each([
   ["/bin/bash -lc 'wally install'", "wally install"],
   ["wally install", "wally install"],
   ['"C:/tools/git.exe" status', '"C:/tools/git.exe" status'],
+  ["rm -rf build/ && bash -c 'ls'", "rm -rf build/ && bash -c 'ls'"],
+  [`"C:/Program Files/PowerShell/7/pwsh.exe" -NoProfile -Command "ls"`, "ls"],
 ])("reads %s without the shell around it", (command, script) => {
   expect(shellScript(command)).toBe(script);
 });

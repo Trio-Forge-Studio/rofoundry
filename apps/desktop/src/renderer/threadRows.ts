@@ -82,6 +82,20 @@ export function shownRows({ id, rows }: ThreadSection, folded: boolean, current:
   return folded && id === "settled" ? rows.filter(({ thread }) => thread.id === current) : rows;
 }
 
+/**
+ * What Alt+Up and Alt+Down move through. Opening a thread that ended settles it, so the threads that
+ * needed the user when they opened the first one keep their places until they leave them.
+ */
+export function stepOrder(
+  drafts: readonly DraftKey[],
+  rows: readonly ThreadId[],
+  queue: readonly ThreadId[],
+  current: DraftKey,
+): readonly DraftKey[] {
+  const kept = queue.some((id) => id === current) ? queue : [];
+  return [...drafts, ...kept, ...rows.filter((id) => !kept.includes(id))];
+}
+
 export function threadAge(createdAt: string, now: Date, messages = registry.get(messagesAtom)) {
   const { age } = messages.threads;
   const minutes = Math.floor((now.getTime() - Date.parse(createdAt)) / 60_000);
@@ -196,10 +210,10 @@ function fileName(path: string, fallback: string) {
   return path.slice(separator + 1) || fallback;
 }
 
-/** A command without the shell that an agent wraps it in. */
+/** A command without the shell that an agent wraps it in. What runs before a shell stays. */
 export function shellScript(command: string) {
   const script = command.replace(
-    /^.*?\b(?:pwsh|powershell|bash|zsh|sh|cmd)(?:\.exe)?["']?\s+(?:-\w+\s+)*?(?:-command|-lc|-c|\/c)\s+/i,
+    /^\s*(?:"(?:[^"]*[\\/])?|'(?:[^']*[\\/])?|(?:[^\s"']*[\\/])?)(?:pwsh|powershell|bash|zsh|sh|cmd)(?:\.exe)?["']?\s+(?:-\w+\s+)*?(?:-command|-lc|-c|\/c)\s+/i,
     "",
   );
   // The hub sends only the start of a long command, so its closing quote can be missing.
@@ -239,6 +253,8 @@ export type ActionLabel = {
     | (typeof verdictKinds)[Verdict];
   text: string;
 };
+
+export const toolName = (tool: string) => tool.replace(/^mcp__.+?__/, "").replaceAll("_", " ");
 
 function toolLabel(event: Message, running: boolean, threads: Messages["threads"]): ActionLabel {
   const t = threads.activity;
@@ -280,8 +296,7 @@ function toolLabel(event: Message, running: boolean, threads: Messages["threads"
       };
     }
     default: {
-      const name = event.text.replace(/^mcp__.+?__/, "").replaceAll("_", " ");
-      return { kind: "tool", text: t.call(name, running) };
+      return { kind: "tool", text: t.call(toolName(event.text), running) };
     }
   }
 }
@@ -293,6 +308,27 @@ export function toolText(
 ) {
   const event: Message = { id: "", kind: "tool", text: name, ...(detail && { detail }) };
   return toolLabel(event, true, messages.threads).text;
+}
+
+/** What a thread asks to do. The arguments of a Rofoundry tool say little, so its name stands in. */
+export function requestText(
+  { name, detail = "" }: NonNullable<ThreadState["tool"]>,
+  messages = registry.get(messagesAtom),
+) {
+  switch (name) {
+    case "Bash":
+    case "PowerShell":
+    case "Run command":
+      return shellScript(detail) || toolName(name);
+    case "Edit":
+    case "Write":
+    case "NotebookEdit":
+      return detail || toolName(name);
+    case "Apply changes":
+      return toolText({ name: "Edit files" }, messages);
+    default:
+      return toolName(name);
+  }
 }
 
 export function describeActivity(
