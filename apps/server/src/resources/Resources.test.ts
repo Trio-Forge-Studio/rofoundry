@@ -39,38 +39,45 @@ it.effect("keeps the preset across a restart, and starts on Automatic without a 
   }).pipe(Effect.scoped, Effect.provide(database)),
 );
 
-it.live("shows what each thread uses, and leaves out the threads that do nothing", () =>
-  Effect.gen(function* () {
-    const db = yield* Database.Database;
-    yield* db.insert(projects).values({ id: "game", name: "Game", folder: "game", createdAt: "0" });
-    for (const id of ["busy", "idle"])
-      yield* db.insert(threads).values({
-        id: randomUUID(),
-        projectId: "game",
-        title: id,
-        folder: "worktree-" + id,
-        branch: id,
-        baseCommit: "base",
-        createdAt: "0",
-      });
-    yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        adopt(spawn(process.execPath, ["-e", "for (;;);"], { stdio: "ignore" }), "worktree-busy"),
-      ),
-      (child) =>
-        Effect.promise(async () => {
-          child.kill("SIGKILL");
-          await once(child, "exit");
-        }),
-    );
-    const { watch } = yield* make(yield* profile, () => new Map());
-    const state = Option.getOrThrow(yield* Stream.runHead(watch));
-    assert.deepEqual(
-      state.threads.map(({ title }) => title),
-      ["busy"],
-    );
-    assert.isAbove(state.threads[0]!.cpu, 0);
-    assert.isAbove(state.threads[0]!.memoryBytes, 0);
-    assert.isAtMost(state.computer.memoryBytes, state.computer.totalBytes);
-  }).pipe(Effect.scoped, Effect.provide(database)),
+it.live(
+  "shows what each thread uses, and leaves out the threads that do nothing",
+  () =>
+    Effect.gen(function* () {
+      const db = yield* Database.Database;
+      yield* db
+        .insert(projects)
+        .values({ id: "game", name: "Game", folder: "game", createdAt: "0" });
+      for (const id of ["busy", "idle"])
+        yield* db.insert(threads).values({
+          id: randomUUID(),
+          projectId: "game",
+          title: id,
+          folder: "worktree-" + id,
+          branch: id,
+          baseCommit: "base",
+          createdAt: "0",
+        });
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          adopt(spawn(process.execPath, ["-e", "for (;;);"], { stdio: "ignore" }), "worktree-busy"),
+        ),
+        (child) =>
+          Effect.promise(async () => {
+            child.kill("SIGKILL");
+            await once(child, "exit");
+          }),
+      );
+      const { watch } = yield* make(yield* profile, () => new Map());
+      // The busy process has a low priority, so on a loaded computer the first samples can be 0.
+      const ran = watch.pipe(Stream.filter((state) => state.threads.some(({ cpu }) => cpu > 0)));
+      const state = Option.getOrThrow(yield* Stream.runHead(ran));
+      assert.deepEqual(
+        state.threads.map(({ title }) => title),
+        ["busy"],
+      );
+      assert.isAbove(state.threads[0]!.cpu, 0);
+      assert.isAbove(state.threads[0]!.memoryBytes, 0);
+      assert.isAtMost(state.computer.memoryBytes, state.computer.totalBytes);
+    }).pipe(Effect.scoped, Effect.provide(database)),
+  30_000,
 );

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,17 +9,14 @@ import { ProjectId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 
+import { repositoryTemplate } from "../testRepository.ts";
 import { changes } from "../threads/Changes.ts";
 import { cleanup, create, rename, verify, WorktreeError } from "./Worktrees.ts";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true, stdio: "pipe" }).trim();
 
-function fixture() {
-  const dataDirectory = mkdtempSync(join(tmpdir(), "worktree & test "));
-  onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true, maxRetries: 3 }));
-  const folder = join(dataDirectory, "game");
-  mkdirSync(folder);
+const createRepository = repositoryTemplate((folder) => {
   git(folder, "init", "-b", "main");
   git(folder, "config", "user.name", "Test");
   git(folder, "config", "user.email", "test@example.invalid");
@@ -28,6 +25,13 @@ function fixture() {
   writeFileSync(join(folder, ".gitignore"), "ignored.txt\n");
   git(folder, "add", ".");
   git(folder, "commit", "-m", "base");
+});
+
+function fixture() {
+  const dataDirectory = mkdtempSync(join(tmpdir(), "worktree & test "));
+  onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true, maxRetries: 3 }));
+  const folder = join(dataDirectory, "game");
+  createRepository(folder);
   const project = {
     id: ProjectId.make(randomUUID()),
     name: "Game",
