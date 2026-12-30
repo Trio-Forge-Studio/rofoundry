@@ -495,7 +495,6 @@ export function ProjectAssets({
                         key={project.id}
                         {...viewer}
                         kind={playback === "models" ? "model" : "animation"}
-                        projectName={project.name}
                         api={api}
                       />
                     )

@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { copyFile, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { ResourcePreset } from "@rofoundry/contracts";
-import { localBuild } from "../art/Blender.ts";
+import { localBuild, localProbe } from "../art/Blender.ts";
 import { receiveBuild } from "../art/Transfer.ts";
 import { ModelFile } from "../assets/Script.ts";
 import * as Effect from "effect/Effect";
@@ -55,7 +55,9 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
         if (typeof args[0] === "string") renders.get(args[0])?.abort();
         return undefined;
       case "artBuild":
-        return render(id, (signal) => receiveBuild(transferRoot, args[0], signal, localBuild));
+        return render(id, (signal) =>
+          receiveBuild(transferRoot, args[0], signal, { build: localBuild, probe: localProbe }),
+        );
       case "inspectModel": {
         const [file] = inspectionInput(args);
         return render(id, (signal) => inspectModel(file, signal));

@@ -3,7 +3,7 @@ import { Download, LoaderCircle, Minus, Pause, Play, Plus, RotateCcw } from "../
 import { useMessages } from "../../i18n/runtime.ts";
 import { message } from "../Review.tsx";
 import { mountArt, type PlaybackState } from "./artScene.ts";
-import { disposeGlb, loadGlb } from "./glb.ts";
+import { disposeGlb, openPreview, type PreviewData } from "./glb.ts";
 import "../model.css";
 import "./art.css";
 
@@ -13,7 +13,7 @@ export type PreviewRequest = {
   animated: boolean;
   joints?: readonly string[];
   loop?: boolean;
-  load: (signal: AbortSignal) => Promise<string>;
+  load: (signal: AbortSignal) => Promise<PreviewData>;
 };
 
 export function ArtPlayer({
@@ -27,7 +27,7 @@ export function ArtPlayer({
   unavailable?: string | undefined;
   idle?: string | undefined;
   retryList?: (() => void) | undefined;
-  children?: (current: boolean) => ReactNode;
+  children?: ReactNode;
 }) {
   const t = useMessages();
   const a = t.art;
@@ -74,7 +74,7 @@ export function ArtPlayer({
       try {
         const data = await request.load(signal);
         if (signal.aborted) return;
-        const gltf = await loadGlb(Uint8Array.fromBase64(data).buffer);
+        const gltf = await openPreview(data);
         if (signal.aborted) {
           disposeGlb(gltf.scenes);
           return;
@@ -309,7 +309,7 @@ export function ArtPlayer({
         </div>
       )}
       {recordError && recordError === key && <p role="alert">{a.recordingFailed}</p>}
-      {children?.(current)}
+      {children}
     </div>
   );
 }

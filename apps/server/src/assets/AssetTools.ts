@@ -280,7 +280,7 @@ export function assetTools(
     ),
     tool(
       "art_import_model",
-      "Open a project catalog model (including a community import) as an editable Blender model in this worktree. Choose a new slug and the matching preset. Continue with art_execute and art_submit.",
+      "Open a project catalog model (including a community import) as an editable Blender model in this worktree. Choose a new slug and the matching preset. Continue with art_execute.",
       { assetId: AssetId, version: AssetRef.fields.version, file: ArtSlug, preset: ArtPreset },
       (store, { assetId, version, file, preset }, _thread, _searches, folder) =>
         Effect.gen(function* () {
@@ -317,7 +317,7 @@ export function assetTools(
     ),
     tool(
       "asset_generate",
-      "Stage a thumbnail, icon, image, sound or music for review. For models and animations, use art_list, art_create, art_execute, art_inspect, art_build and art_submit. In hybrid mode, search community assets of this kind when available and explain why any matches do not fit in rejection. Describe the subject, style, colors and background of images. Omit generator to use the best connected image generator (chatgpt, openai or google). If one fails, try another connected generator from the error. Sound and music require a saved ElevenLabs key. To revise an asset, pass revises with its asset ID and a complete new prompt. End your turn after staging. The creator's decision arrives in this thread with the Roblox ID once accepted.",
+      "Stage a thumbnail, icon, image, sound or music for review. For models and animations, use art_list, art_create, art_execute, art_inspect and art_build. In hybrid mode, search community assets of this kind when available and explain why any matches do not fit in rejection. Describe the subject, style, colors and background of images. Omit generator to use the best connected image generator (chatgpt, openai or google). If one fails, try another connected generator from the error. Sound and music require a saved ElevenLabs key. To revise an asset, pass revises with its asset ID and a complete new prompt. End your turn after staging. The creator's decision arrives in this thread with the Roblox ID once accepted.",
       {
         kind: GeneratedKind,
         prompt: AssetPrompt,

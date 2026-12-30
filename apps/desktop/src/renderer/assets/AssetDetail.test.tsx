@@ -58,7 +58,6 @@ it("keeps the version on screen when an agent adds one, until the creator opens 
     },
     file: vi.fn<AssetsApi["file"]>(() => new Promise(() => {})),
     upload: vi.fn(),
-    uploadArt: vi.fn(),
     commentArt: vi.fn(),
     artPreview: vi.fn(),
   };

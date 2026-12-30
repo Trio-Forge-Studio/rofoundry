@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
-import { constants } from "node:fs";
-import { access, lstat, mkdtemp, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { constants, rmSync } from "node:fs";
+import { access, lstat, mkdtemp, readdir, realpath, stat, writeFile } from "node:fs/promises";
+import { tmpdir, totalmem } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 
@@ -98,59 +98,67 @@ async function windowsBlender() {
   throw new Error("Install Blender and add blender.exe to PATH.");
 }
 
-async function runWindows(directory: string, signal: AbortSignal) {
-  const systemRoot = process.env.SystemRoot;
-  if (!systemRoot || !isAbsolute(systemRoot)) throw new Error("Windows SystemRoot is unavailable.");
-  const blender = await windowsBlender();
+async function compileLauncher(systemRoot: string) {
   const compiler = join(systemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
   await access(compiler).catch(() => {
     throw new Error("The Windows Blender sandbox requires the 64-bit .NET Framework C# compiler.");
   });
-  const build = await mkdtemp(join(tmpdir(), "rofoundry-sandbox-"));
-  try {
-    const env = {
-      SystemRoot: systemRoot,
-      WINDIR: systemRoot,
-      PATH: join(systemRoot, "System32"),
-      APPDATA: build,
-      LOCALAPPDATA: build,
-      USERPROFILE: build,
-      TEMP: build,
-      TMP: build,
-    };
-    const source = join(build, "Launcher.cs");
-    const launcher = join(build, "Launcher.exe");
-    await writeFile(source, windowsLauncher, { flag: "wx", signal });
-    const compile = promisify(execFile)(
-      compiler,
-      ["/nologo", "/target:exe", "/out:" + launcher, source],
-      {
-        cwd: build,
-        env,
-        signal,
-        timeout: 30_000,
-        windowsHide: true,
-      },
-    );
-    // Wait for the compiler to close before deleting its working directory, including on abort.
-    const [compiled] = await Promise.allSettled([
-      compile,
-      new Promise<void>((resolve) => compile.child.once("close", () => resolve())),
-    ]);
-    signal.throwIfAborted();
-    if (compiled.status === "rejected") {
-      throw new Error("Could not compile the Windows Blender sandbox.", { cause: compiled.reason });
-    }
-    await launch(
-      launcher,
-      [blender, directory, ...blenderArguments, directory],
-      build,
-      env,
-      signal,
-    );
-  } finally {
-    await rm(build, { recursive: true, force: true, maxRetries: 3 });
-  }
+  const directory = await mkdtemp(join(tmpdir(), "rofoundry-sandbox-"));
+  process.once("exit", () => rmSync(directory, { recursive: true, force: true }));
+  const env = {
+    SystemRoot: systemRoot,
+    WINDIR: systemRoot,
+    PATH: join(systemRoot, "System32"),
+    APPDATA: directory,
+    LOCALAPPDATA: directory,
+    USERPROFILE: directory,
+    TEMP: directory,
+    TMP: directory,
+  };
+  const source = join(directory, "Launcher.cs");
+  const file = join(directory, "Launcher.exe");
+  await writeFile(source, windowsLauncher, { flag: "wx" });
+  await promisify(execFile)(compiler, ["/nologo", "/target:exe", "/out:" + file, source], {
+    cwd: directory,
+    env,
+    timeout: 30_000,
+    windowsHide: true,
+  }).catch((cause: unknown) => {
+    throw new Error("Could not compile the Windows Blender sandbox.", { cause });
+  });
+  return { file, directory, env };
+}
+
+let launcher: ReturnType<typeof compileLauncher> | undefined;
+/** Compiles the launcher once for this process, and again if a cleanup of the temporary folder took it. */
+async function windowsSandbox(systemRoot: string) {
+  const current = launcher;
+  const ready = await current?.then(
+    ({ file }) =>
+      access(file).then(
+        () => true,
+        () => false,
+      ),
+    () => false,
+  );
+  if (!ready && launcher === current) launcher = compileLauncher(systemRoot);
+  return launcher!;
+}
+
+async function runWindows(directory: string, signal: AbortSignal) {
+  const systemRoot = process.env.SystemRoot;
+  if (!systemRoot || !isAbsolute(systemRoot)) throw new Error("Windows SystemRoot is unavailable.");
+  const blender = await windowsBlender();
+  const sandbox = await windowsSandbox(systemRoot);
+  // A runaway script must not take the memory of the whole computer.
+  const memory = String(Math.floor(totalmem() * 0.6));
+  await launch(
+    sandbox.file,
+    [blender, directory, memory, ...blenderArguments, directory],
+    sandbox.directory,
+    sandbox.env,
+    signal,
+  );
 }
 
 async function runLinux(directory: string, signal: AbortSignal) {

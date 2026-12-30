@@ -445,13 +445,13 @@ test(
     expect((await viewer.page("community", { includeMotion: true })).items).toEqual([]);
     const catalog = await cloud.worker.getD1Database("CATALOG");
     const { results: legacyMotion } = await catalog
-      .prepare(`SELECT id, status, motionDocument IS NOT NULL AS hasDocument FROM contribution
+      .prepare(`SELECT id, motionDocument IS NOT NULL AS hasDocument FROM contribution
         WHERE owner='rofoundry:gallery' AND kind IN ('rig','animation')`)
-      .all<{ id: string; status: string; hasDocument: number }>();
+      .all<{ id: string; hasDocument: number }>();
     expect(legacyMotion).toHaveLength(6);
     await Promise.all(
       legacyMotion.map(async (entry) => {
-        expect(entry).toMatchObject({ status: "withdrawn", hasDocument: 1 });
+        expect(entry).toMatchObject({ hasDocument: 1 });
         expect((await viewer.file(entry.id)).status).toBe(404);
         expect((await viewer.file(entry.id, true)).status).toBe(404);
         expect(await viewer.act({ action: "favorite", id: entry.id, value: true })).toBe(403);

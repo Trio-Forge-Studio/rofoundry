@@ -1,43 +1,63 @@
-# Créer et revoir des modèles et animations
+# Créer des modèles et des animations
 
-Pour animer un joueur, sélectionner le preset correspondant au personnage du jeu. R6 et R15 incluent un mannequin et les articulations de référence. Un clip de joueur se publie seul. Le mannequin sert à la revue.
+L’agent crée les modèles et les animations dans Blender. Studio les charge dès le build suivant, sans envoi à Roblox et sans validation. La publication en préproduction envoie en une fois ceux qui sont nouveaux ou modifiés.
 
-## Du premier geste à la revue
+## Créer
 
-1. Dans le thread du jeu, appeler `art_list({})` pour retrouver les brouillons et les révisions existantes. `art_inspect({})` renvoie le [SDK Blender](../packages/art-blender/README.md) et quatre exemples.
-2. Appeler `art_create({ file: "esquive", name: "Esquive", kind: "animation", preset: "R6" })`. Le nom de fichier est unique dans le worktree et utilise des minuscules, chiffres et traits d’union.
-3. Passer le contenu de [R6.py](../packages/art-blender/examples/R6.py) à `art_execute({ file: "esquive", script, loop: false })`. Blender ouvre la scène, exécute la modification et évalue l’Action active. Examiner la planche de poses et la durée. Pour retoucher le geste, réutiliser le même fichier et son `sha256`.
-4. Appeler `art_build({ file: "esquive", sha256 })` pour contrôler les fichiers et resynchroniser la séquence Studio. Déclencher `playAnimation("esquive", character)` dans le jeu et vérifier le mouvement pendant un playtest.
-5. Avec l’empreinte obtenue, appeler `art_submit({ file: "esquive", sha256 })`. Le créateur peut utiliser **Assets → Animations** pour choisir un modèle compatible, contrôler la pose, les os et le temps de lecture, commenter et accepter. Le serveur vérifie les révisions affichées avant l’envoi et avant d’enregistrer l’identifiant.
+Pour animer un joueur, choisir le preset du personnage du jeu. R6 et R15 fournissent un mannequin et les articulations de référence. Le clip ne contient que le mouvement.
 
-Pour une créature, créer un modèle `Custom`, le construire, puis créer une animation `Custom` en passant le slug du modèle dans `model`. Le clip conserve la référence exacte du modèle initial. Une retouche géométrique peut être visualisée avec le même clip. Un changement de parent ou de pivot modifie la signature du squelette. Créer une autre Action pour une autre structure.
+1. `art_list({})` retrouve les modèles et les animations du worktree. `art_inspect({})` renvoie le [SDK Blender](../packages/art-blender/README.md) et quatre exemples. Dans un jeu créé avec un ancien starter, il renvoie aussi les fichiers et les réglages qui manquent.
+2. `art_create({ file: "esquive", name: "Esquive", kind: "animation", preset: "R6" })` crée un brouillon. Le nom de fichier utilise des minuscules, des chiffres et des traits d’union.
+3. `art_execute({ file: "esquive", script, loop: false })` ouvre la scène, exécute le script Python et enregistre une révision. Un long script peut rester dans un fichier `.py` du worktree, passé dans `path`. Le résultat contient le rendu, la description de la scène et ce que le script a affiché.
+4. `build` transmet la révision à Studio. Le jeu appelle `playAnimation("esquive", character)` ou `loadModel("<slug>")`. Un playtest vérifie le résultat.
 
-Pour un accessoire rigide, créer un modèle `Static` avec sa géométrie seule. Un modèle du catalogue peut être repris avec `art_import_model({ assetId, version, file, preset })`. Le template fournit [loadModel et equipModel](../packages/game-template/template/src/server/model.ts) pour charger le modèle accepté et le fixer à un membre.
+`priority` règle la façon dont un clip se mélange aux autres. `marker(nom, image)` nomme un moment du clip, par exemple l’impact d’un coup. Le jeu l’écoute avec `track.GetMarkerReachedSignal(nom)`.
 
-## Créer et revoir un mouvement
+Pour une créature, créer un modèle `Custom`, puis une animation `Custom` avec le slug du modèle dans `model`. Pour un accessoire rigide, créer un modèle `Static` et l’attacher avec `equipModel`. `art_import_model({ assetId, version, file, preset })` reprend un modèle du catalogue.
 
-**Créer** dans Modèles ou Animations ouvre un brouillon dans la discussion sélectionnée. Sans discussion disponible, un nouveau brouillon est proposé. Le créateur complète la demande avant l’envoi. La reprise d’un modèle du catalogue précise son identifiant et sa version.
+## Reprendre
 
-L’agent peut enchaîner des transitions `tween`, régler les poses et examiner le champ `motion` de `art_inspect`. Il indique le plus grand déplacement et la plus grande rotation entre deux échantillons, avec le nom de l’articulation et le temps en secondes. Les valeurs `seam` mesurent le raccord d’une boucle. Un pic peut être voulu pendant un impact.
+- **Regarder d’abord.** `art_inspect({ file })` montre le rendu, les objets, leurs dimensions, leurs matériaux et les avertissements. Avec un `script`, il exécute du Python en lecture seule et renvoie ce qui est affiché. Rien n’est enregistré.
+- **Modifier.** `art_execute` repart de la dernière scène enregistrée. `fresh: true` repart du preset.
+- **Suivre un modèle corrigé.** `art_list` marque avec `modelChanged` un clip créé sur une version précédente de son modèle. `art_build({ file, model })` le passe sur la version actuelle. Si les articulations ont bougé, le clip doit être refait.
+- **Retoucher à la main.** Enregistrer une copie dans `art/<slug>.blend`, puis appeler `art_build({ file, edited: true })`. `rebuild: true` recrée les exports depuis la source.
+- **Supprimer.** `art_delete({ file })` retire l’asset, ses fichiers et son identifiant Roblox enregistré. Il retire aussi un manifeste illisible, par exemple après un conflit Git.
 
-La visionneuse propose le téléchargement WebM pour les clips jusqu’à 60 secondes. Elle calcule chaque image à 60 i/s depuis le GLB affiché, avec le cadrage et la visibilité des os choisis. Le fichier couvre le clip entier à vitesse normale. Pour le jeu, vérifier aussi les collisions, les effets et la direction du mouvement dans Studio. Le compte rendu indique la cadence de capture réelle du film Studio.
+## Regarder et commenter
 
-## Reprendre un travail
+**Assets → Modèles** et **Assets → Animations** affichent les assets de la discussion choisie. Un clip peut être joué sur n’importe quel modèle compatible. Chaque asset est nouveau, sur Roblox ou modifié depuis la dernière publication. Le créateur envoie un commentaire à l’agent depuis la même page.
 
-`art_inspect({ file })` indique le chemin du fichier Blender. Conserver cette source immuable. Pour une retouche manuelle, enregistrer une copie dans `art/<slug>.blend`, puis appeler `art_build({ file, edited: true, sha256 })`. Pour recréer les sorties depuis la source enregistrée, utiliser `rebuild: true`. Une nouvelle empreinte implique une nouvelle revue.
+La visionneuse exporte en WebM les clips jusqu’à 60 secondes, à 60 i/s. Le compte rendu d’un playtest indique la cadence réelle du film Studio.
 
-Versionner ensemble le manifeste `art/<slug>.json`, les fichiers qu’il référence, le marqueur de soumission et les fichiers de jeu. Les sources et les exports sont stockés dans Git par empreinte. Un autre poste peut ainsi reprendre le travail depuis le dépôt. Les révisions binaires augmentent sa taille. Le cache des combinaisons affichées est temporaire.
+## Publier
 
-La revue charge un GLB autonome. Le [catalogue communautaire](community.md) peut recevoir ce GLB sur choix du créateur. L’import reconstruit une scène éditable depuis le rendu exporté. Les contrôleurs IK, les contraintes d’auteur et les scripts restent dans le projet d’origine.
+L’examen de préproduction liste les modèles et les animations nouveaux ou modifiés du commit et demande l’utilisateur ou le groupe Roblox qui les possède. **Accepter** les envoie d’abord, puis publie le jeu avec leurs identifiants. Le hub enregistre ces identifiants dans `models/<slug>.roblox.json` et `animations/<slug>.roblox.json`, puis les ajoute à la branche de la discussion.
 
-## Studio et publication
+Tous les assets du commit sont envoyés, car le jeu peut composer un nom à l’exécution. Supprimer ceux qui ne servent pas. Si Roblox refuse un asset, la préproduction s’arrête et le lieu ne change pas. Un reçu par fichier évite un second envoi. Si la réponse de Roblox s’est perdue, seul le créateur peut choisir de renvoyer le fichier. La mise en production reprend les octets de la préproduction.
 
-Blender produit un FBX pour un modèle et une KeyframeSequence RBXMX pour un clip. Studio joue la séquence locale via Rojo. L’acceptation utilise les reçus d’envoi Roblox et enregistre l’identifiant avec l’empreinte dans `models/<slug>.roblox.json` ou `animations/<slug>.roblox.json`. Le build public exclut le dossier `art/` et les séquences locales. Une modification ultérieure conserve le dernier identifiant accepté.
+Les images, les icônes, les sons et la musique du catalogue gardent leur propre bouton Accepter.
+
+Le partage avec la [communauté](community.md) est une case de cet examen, décochée par défaut. Il envoie le GLB affiché, sans la source Blender. Les assets importés en sont exclus.
+
+## Fichiers
+
+| Fichier                      | Contenu                                                       | Git    |
+| ---------------------------- | ------------------------------------------------------------- | ------ |
+| `art/<slug>.json`            | Manifeste de la révision actuelle                             | Suivi  |
+| `art/<empreinte>.*`          | Source Blender, aperçu GLB, planche et export Roblox          | Suivi  |
+| `<type>s/<slug>.roblox.json` | Identifiant Roblox et empreinte de la version envoyée         | Suivi  |
+| `models/<slug>.draft.json`   | Géométrie que `loadModel` construit dans Studio, tirée du GLB | Ignoré |
+| `animations/<slug>.rbxmx`    | Séquence que `playAnimation` joue dans Studio                 | Ignoré |
+
+Le hub recrée les fichiers ignorés à chaque build. Une nouvelle révision supprime du dossier les fichiers de la précédente. Git garde ceux qui ont été commités. Dans un jeu publié, `loadModel` et `playAnimation` utilisent les identifiants Roblox.
+
+Blender produit un FBX pour un modèle et une KeyframeSequence RBXMX pour un clip. Une MeshPart affiche une texture et des couleurs de sommets. L’export convertit donc les couleurs des matériaux et avertit de ce que Roblox ne montrera pas.
 
 ## Vérification locale
 
 - `vp run check` et `vp run build` contrôlent l’application. `bun packages/game-template/verify.mjs` vérifie le template, sa compilation et le build Rojo.
 - Pour les essais avec Blender 5.3, activer `ROFOUNDRY_TEST_BLENDER=1` et `ROFOUNDRY_TEST_BLENDER_SANDBOX=1`, puis lancer `vp test run apps/server/src/art apps/server/src/assets/Models.test.ts --maxWorkers=1`.
 - `node apps/server/src/studio/verifyAnimation.ts <répertoire-de-sortie>` crée les clips R6, R15 et R6 en boucle, compare les poses dans Three.js et Studio, et conserve les mesures et films. Définir `ROFOUNDRY_VERIFY_BLENDER` si Blender est absent du PATH. Les tolérances sont de 0,5° et 0,01 stud.
-- Pour vérifier Open Cloud, utiliser un créateur de test autorisé et un projet Studio temporaire. Copier les fichiers `.roblox.json` acceptés sans les séquences locales, pour obliger le lecteur à charger les identifiants Roblox. Aucune publication du jeu n’est nécessaire.
+- Pour vérifier Open Cloud, utiliser un créateur de test autorisé et un projet Studio temporaire. Copier les fichiers `.roblox.json` sans `models/<slug>.draft.json` ni les séquences locales, pour obliger le jeu à charger les identifiants Roblox. Aucune publication du jeu n’est nécessaire.
+- Le chargement local d’un modèle se vérifie dans Studio en comparant les tailles, les positions et les couleurs avec l’import Roblox du même FBX.
 - Sur le modèle Custom, appeler `loadModel` côté serveur, placer le modèle dans Workspace et appeler `playAnimation` sur ce même modèle. Contrôler la hauteur de 2 studs, la position de la nageoire et les 61 poses de Body et Tip dans le repère du RootPart. Pour un accessoire statique, vérifier le pivot et les soudures de chaque pièce avec `equipModel`.

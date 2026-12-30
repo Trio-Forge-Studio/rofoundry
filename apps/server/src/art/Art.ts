@@ -1,28 +1,28 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import {
   ArtKind,
   ArtPreset,
+  ArtPriority,
   ArtSlug,
   ArtDigest,
   ThreadId,
   ThreadError,
   type ProjectId,
 } from "@rofoundry/contracts";
-import type { ArtUploadInput } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import { problem } from "../threads/Conversation.ts";
 import type { Tool, ToolResult } from "../mcp/Gateway.ts";
-import { animationMime, type uploadRobloxAsset } from "../assets/RobloxAssets.ts";
-import { uploadReceipt } from "../assets/UploadReceipt.ts";
-import { build, sdk, type Job } from "./Blender.ts";
+import { readRegularFile, safeDirectory } from "../assets/WorktreeAssetFiles.ts";
+import { build, probe, sdk, type Job, type Output } from "./Blender.ts";
+import { scriptLimit } from "./Transfer.ts";
+import { gameSetup } from "./Setup.ts";
 import * as Store from "./Store.ts";
 
 const writers = new Map<string, { lock: Semaphore.Semaphore; active: number }>();
-function writeAsset<A, E>(folder: string, file: string, task: Effect.Effect<A, E>) {
-  const key = join(folder, file);
+function locked<A, E>(key: string, task: Effect.Effect<A, E>) {
   return Effect.acquireUseRelease(
     Effect.sync(() => {
       const writer = writers.get(key) ?? { lock: Semaphore.makeUnsafe(1), active: 0 };
@@ -37,6 +37,8 @@ function writeAsset<A, E>(folder: string, file: string, task: Effect.Effect<A, E
       }),
   );
 }
+const writeAsset = <A, E>(folder: string, file: string, task: Effect.Effect<A, E>) =>
+  locked(join(folder, file), task);
 const io = <T>(fn: (signal: AbortSignal) => Promise<T>) =>
   Effect.tryPromise({
     try: fn,
@@ -45,327 +47,356 @@ const io = <T>(fn: (signal: AbortSignal) => Promise<T>) =>
         ? e
         : problem(e instanceof Error ? e.message.slice(-2000) : "Could not process art asset."),
   });
+/** Assets can share files in `art/`, so one change at a time saves, points to them and removes them. */
+const exclusive = <T>(folder: string, fn: () => Promise<T>) =>
+  Effect.runPromise(locked(join(folder, "art") + "/*", io(fn)));
 const art = (folder: string) => Store.directory(folder, "art");
 export const list = (folder: string) => io(() => Store.catalog(folder));
 export const find = (folder: string, file: string) =>
   io(async () => Store.revision(await art(folder), file));
 
-async function job(
-  folder: string,
-  draft: Store.Draft | Store.Revision,
-  override?: Store.Revision,
-): Promise<Job> {
+async function job(folder: string, draft: Store.Draft | Store.Revision): Promise<Job> {
   const dir = await art(folder);
-  const model = override?.source ?? draft.model;
-  const { kind, preset, name, loop } = draft;
+  const { kind, preset, name, loop, priority } = draft;
+  const read = async (id: string) => (await Store.blob(dir, id, ".blend")).toString("base64");
+  const source = "source" in draft ? await read(draft.source) : undefined;
+  // A saved clip keeps its own scene. A merge can lose the model that it was made on.
+  const model =
+    draft.model &&
+    (await read(draft.model).catch((error: unknown) => {
+      if (!source) throw error;
+      return undefined;
+    }));
   return {
     kind,
     preset,
     name,
     loop,
+    ...(priority ? { priority } : {}),
     seed: 1,
-    ...("source" in draft
-      ? { source: (await Store.blob(dir, draft.source, ".blend")).toString("base64") }
-      : {}),
-    ...(model ? { model: (await Store.blob(dir, model, ".blend")).toString("base64") } : {}),
+    ...(source ? { source } : {}),
+    ...(model ? { model } : {}),
   };
 }
 
-const previews = new Map<string, Buffer>();
-function cache(key: string, data: Buffer) {
-  previews.set(key, data);
-  let total = 0;
-  for (const [id, bytes] of [...previews.entries()].toReversed()) {
-    total += bytes.length;
-    if (total > 96 * 1024 * 1024) previews.delete(id);
-  }
-}
-export const preview = (
-  folder: string,
-  input: { file: string; sha256: string; model?: string; modelSha256?: string },
-) =>
-  io(async (signal) => {
-    const { file, sha256, model, modelSha256 } = input;
-    if (file === "R6" || file === "R15") {
-      const hit = previews.get(file);
-      if (hit) return hit.toString("base64");
-      const result = await build(
-        { kind: "model", name: file, preset: file, loop: false, seed: 1 },
-        signal,
-      );
-      cache(file, Buffer.from(result.preview, "base64"));
-      return result.preview;
-    }
+export const preview = (folder: string, { file, sha256 }: { file: string; sha256: string }) =>
+  io(async () => {
+    if (file === "R6" || file === "R15")
+      return readFile(join(sdk, "presets", file + ".glb"), "base64");
     const dir = await art(folder);
     const rev = await Store.revision(dir, file, sha256);
-    if (!model) return (await Store.blob(dir, rev.preview, ".glb")).toString("base64");
-    if (!modelSha256) throw problem("Choose a model revision.");
-    const target = await Store.revision(dir, model, modelSha256);
-    if (rev.kind !== "animation" || target.kind !== "model" || target.rig !== rev.rig)
-      throw problem("Select a model with matching skeleton: " + rev.rig);
-    const key = sha256 + ":" + modelSha256;
-    const hit = previews.get(key);
-    if (hit) return hit.toString("base64");
-    const output = await build(await job(folder, rev, target), signal);
-    if (output.facts.rig !== rev.rig) throw problem("The target skeleton changed.");
-    cache(key, Buffer.from(output.preview, "base64"));
-    return output.preview;
+    return (await Store.blob(dir, rev.preview, ".glb")).toString("base64");
   });
 
-export const accept = (
-  home: string,
-  folder: string,
-  input: ArtUploadInput,
-  upload: typeof uploadRobloxAsset,
-) =>
-  writeAsset(
-    folder,
-    input.file,
-    io(async (signal) => {
-      const { projectId, file, sha256, creatorType, creatorId, apiKey, again } = input;
-      const dir = await art(folder);
-      const rev = await Store.revision(dir, file, sha256);
-      const { kind } = rev;
-      const checkCompanion = async () => {
-        if (!input.companion) return;
-        const other = await Store.revision(dir, input.companion.file, input.companion.sha256);
-        if (other.kind === kind || other.rig !== rev.rig || rev.rig === "Static")
-          throw problem("Incompatible preview.");
-        await Store.blob(dir, other.source, ".blend");
-      };
-      await checkCompanion();
-      await Store.blob(dir, rev.source, ".blend");
-      if (rev.model) await Store.blob(dir, rev.model, ".blend");
-      const review = await Store.blob(dir, rev.preview, ".glb");
-      if (!review.length) throw problem("Missing preview.");
-      await submitted(dir, file, sha256);
-      const bytes = await Store.blob(dir, rev.product, Store.extension(kind));
-      const id = await upload(
-        {
-          name: Array.from(rev.name.trim().replaceAll(/\s+/g, " ")).slice(0, 50).join("").trim(),
-          mime: kind === "model" ? "model/fbx" : animationMime,
-          bytes,
-          creatorType,
-          creatorId,
-          apiKey,
-          again,
-        },
-        uploadReceipt(home, projectId, rev.product, { type: creatorType, id: creatorId }),
-        signal,
-      );
-      await Store.revision(dir, file, sha256);
-      await checkCompanion();
-      await submitted(dir, file, sha256);
-      const destination = await Store.directory(folder, kind + "s");
-      await Store.atomic(
-        destination,
-        file + ".roblox.json",
-        JSON.stringify({ [kind + "Id"]: id, sha256 }, null, 2) + "\n",
-      );
-      return {
-        id,
-        kind,
-        ...(input.contribute && !rev.imported && review.length <= 32 * 1024 * 1024
-          ? { contribution: { bytes: review, sha256: rev.preview } }
-          : {}),
-      };
-    }),
-  );
+/** The GLB that the community receives, unless someone else made the asset. */
+export const contribution = (folder: string, rev: Store.Revision) =>
+  io(async () => {
+    if (rev.imported) return undefined;
+    const data = await Store.blob(await art(folder), rev.preview, ".glb");
+    return data.length <= 32 * 1024 * 1024 ? data : undefined;
+  });
 
-async function submitted(dir: Awaited<ReturnType<typeof art>>, file: string, sha256: string) {
-  const marker = await Store.read(dir, file + ".submitted", 128);
-  if (marker?.toString() !== sha256) throw problem("Submit the latest revision first.");
-}
+/** Saves a build as the current revision and gives it to Studio. */
+const commit = (folder: string, draft: Store.Draft, output: Output, model?: string) =>
+  exclusive(folder, async () => {
+    const dir = await art(folder);
+    // Another change can have removed the model that this build started from.
+    if (model) await Store.put(dir, model, ".blend");
+    const rev = await Store.save(dir, draft, output);
+    await Store.atomic(dir, rev.file + ".json", JSON.stringify(rev, null, 2) + "\n");
+    await Store.prune(folder);
+    return { rev, warnings: await Store.sync(folder) };
+  });
 
-async function commit(folder: string, rev: Store.Revision) {
-  const dir = await art(folder);
-  if (rev.kind === "animation") {
-    const animation = await Store.blob(dir, rev.product, ".rbxmx");
-    await Store.atomic(await Store.directory(folder, "animations"), rev.file + ".rbxmx", animation);
-  }
-  await Store.atomic(dir, rev.file + ".json", JSON.stringify(rev, null, 2) + "\n");
-}
-async function submit(folder: string, rev: Store.Revision) {
-  const dir = await art(folder);
-  const hash = Store.version(rev);
-
-  await Store.atomic(dir, rev.file + ".submitted", hash);
-}
-
-const fileParam = { file: ArtSlug };
+const text = (max: number) => Schema.NonEmptyString.check(Schema.isMaxLength(max));
 const args = Schema.Struct({
   file: Schema.optionalKey(ArtSlug),
   kind: Schema.optionalKey(ArtKind),
   preset: Schema.optionalKey(ArtPreset),
-  name: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(80))),
+  name: Schema.optionalKey(text(80)),
   model: Schema.optionalKey(ArtSlug),
-  script: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(128 * 1024))),
+  script: Schema.optionalKey(text(scriptLimit)),
+  path: Schema.optionalKey(text(512)),
+  fresh: Schema.optionalKey(Schema.Boolean),
   rebuild: Schema.optionalKey(Schema.Boolean),
   edited: Schema.optionalKey(Schema.Boolean),
   loop: Schema.optionalKey(Schema.Boolean),
+  priority: Schema.optionalKey(ArtPriority),
   sha256: Schema.optionalKey(ArtDigest),
 });
 const fields = args.fields;
+const fileParam = { file: ArtSlug };
+const scriptParams = { script: fields.script, path: fields.path };
 const operations = [
   [
     "art_list",
-    "List Blender models and animations in this thread, including revision digests.",
+    "List the Blender models and animations of this thread with their digests. A row with an error names a manifest to repair or delete. modelChanged marks a clip made on an older revision of its model.",
     {},
   ],
   [
     "art_create",
-    "Create a Blender draft with a lowercase hyphenated slug. Choose R6 or R15 for players, Static for props, Custom for a new skeleton. Pass model for a compatible character.",
+    "Create a Blender draft with a lowercase hyphenated slug. Choose R6 or R15 for players, Static for props, Custom for a new skeleton. Pass model to animate a character of this project.",
     { ...fileParam, kind: ArtKind, preset: ArtPreset, name: fields.name, model: fields.model },
   ],
   [
     "art_execute",
-    "Apply Python to the current .blend in isolation, save a new revision and inspect it. Use art_inspect without file for the SDK. Pass sha256 to protect a specific revision.",
-    { ...fileParam, script: Schema.NonEmptyString, loop: fields.loop, sha256: fields.sha256 },
+    "Run Python on the current .blend in isolation, save a new revision and return its render, scene and printed output. Studio loads it at the next build. Pass the code in script, or a file of this worktree in path. fresh starts again from the preset instead of the saved scene. model moves a clip to the current revision of that model. priority sets how a clip mixes with others (Action by default). Pass sha256 to protect a specific revision. Use art_inspect without file for the SDK.",
+    {
+      ...fileParam,
+      ...scriptParams,
+      fresh: fields.fresh,
+      model: fields.model,
+      loop: fields.loop,
+      priority: fields.priority,
+      sha256: fields.sha256,
+    },
   ],
   [
     "art_inspect",
-    "Get the Blender SDK and examples, or inspect a revision and view its render.",
-    { file: args.fields.file },
+    "Without file, get the Blender SDK and examples. With file, view the render of the current revision and its scene: objects, sizes, materials and warnings. Add script or path to run Python that only reads the scene and return what it prints. Nothing is saved.",
+    { file: fields.file, ...scriptParams },
   ],
   [
     "art_build",
-    "Validate and sync to Studio. Use rebuild to re-export the saved source, or edited to import a manually edited copy at art/<file>.blend. Both create a new revision.",
-    { ...fileParam, sha256: fields.sha256, rebuild: fields.rebuild, edited: fields.edited },
+    "Check the files of a revision and give it to Studio. Use rebuild to export the saved source again, model to move a clip to the current revision of that model, or edited to import a manually edited copy at art/<file>.blend. These three create a new revision.",
+    {
+      ...fileParam,
+      sha256: fields.sha256,
+      rebuild: fields.rebuild,
+      edited: fields.edited,
+      model: fields.model,
+    },
   ],
   [
-    "art_submit",
-    "Submit exactly this built revision for review in Assets. Integration and playtests are required. The creator accepts or comments.",
-    { ...fileParam, sha256: ArtDigest },
+    "art_delete",
+    "Delete a draft, model or animation with its files and its recorded Roblox ID. Every model and animation in the published commit is uploaded, so delete the ones that the game does not use.",
+    { ...fileParam, sha256: fields.sha256 },
   ],
 ] as const;
-async function execute(
+
+const sheetViews = {
+  model:
+    "Top row: front three-quarter, right side, back three-quarter. Bottom row: left side, top, underneath. Pink faces point away from the viewer. Roblox does not draw them.",
+  animation:
+    "Eight moments, at sheetTimes in seconds. Rows 1 and 2 show the first four from the front and from the right side. Rows 3 and 4 show the last four. Pink faces point away from the viewer.",
+};
+
+async function summary(folder: string, item: Store.Draft | Store.Revision, sources: Sources) {
+  const { file, kind, preset, name, priority, modelFile } = item;
+  if (!("source" in item)) return { file, kind, preset, name, draft: true };
+  const { joints, ...entry } = await Store.entry(folder, item);
+  const latest = modelFile && sources.get(modelFile);
+  return {
+    ...entry,
+    preset,
+    ...(priority ? { priority } : {}),
+    ...(item.markers?.length ? { markers: item.markers.map((marker) => ({ ...marker })) } : {}),
+    ...(latest && latest !== item.model ? { modelChanged: true } : {}),
+    joints: Array.from(joints),
+  };
+}
+type Sources = ReadonlyMap<string, string>;
+const sourcesOf = (rows: Awaited<ReturnType<typeof Store.manifests>>): Sources =>
+  new Map(
+    rows.flatMap((row) =>
+      "item" in row && "source" in row.item ? [[row.file, row.item.source] as const] : [],
+    ),
+  );
+
+async function describe(
   folder: string,
-  operation: string,
-  input: typeof args.Type,
-  signal: AbortSignal,
+  rev: Store.Revision,
+  extra: { output?: string; warnings?: string[] } = {},
 ): Promise<ToolResult> {
-  if (operation === "art_list")
-    return {
-      structuredContent: {
-        assets: await Promise.all(
-          (await Store.manifests(folder)).map(async (item) => {
-            if (!("source" in item))
-              return {
-                file: item.file,
-                kind: item.kind,
-                preset: item.preset,
-                name: item.name,
-                draft: true,
-              };
-            const { joints, ...summary } = await Store.entry(folder, item);
-            return Object.assign(summary, { joints: Array.from(joints) });
-          }),
-        ),
-      },
-    };
-  if (operation === "art_inspect" && !input.file) {
-    const instructions = await readFile(join(sdk, "README.md"), "utf8");
-    const examples = await Promise.all(
-      ["Static", "R6", "R15", "Custom"].map(async (key) => [
-        key,
-        await readFile(join(sdk, "examples", key + ".py"), "utf8"),
-      ]),
-    );
-    return { structuredContent: { instructions, examples: Object.fromEntries(examples) } };
-  }
-  if (!input.file) throw problem("Choose an asset file.");
-  const file = Store.slug(input.file);
+  const { scene, sheetTimes, keyframes } = rev;
+  const sheet = await Store.blob(await art(folder), rev.sheet, ".png");
+  const facts = {
+    ...(await summary(folder, rev, sourcesOf(await Store.manifests(folder)))),
+    ...(keyframes ? { keyframes } : {}),
+    ...(scene ? { scene } : {}),
+    sheet: sheetViews[rev.kind],
+    ...(sheetTimes ? { sheetTimes } : {}),
+    source: "art/" + rev.source + ".blend",
+    ...(extra.output ? { output: extra.output } : {}),
+    ...(extra.warnings?.length ? { warnings: extra.warnings } : {}),
+  };
+  return {
+    structuredContent: toJson(facts),
+    images: [{ mimeType: "image/png", data: sheet.toString("base64") }],
+  };
+}
+const toJson = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json));
+
+async function scriptOf(folder: string, { script, path }: typeof args.Type) {
+  if (script && path) throw problem("Pass script or path, not both.");
+  if (!path) return script;
+  const file = normalize(path);
+  if (isAbsolute(file) || file.startsWith("..") || !file.endsWith(".py"))
+    throw problem("Pass the path of a .py file in this worktree.");
+  const dir = await safeDirectory(join(folder, dirname(file)));
+  const data = dir && (await readRegularFile(dir, basename(file), scriptLimit));
+  if (!data) throw problem(`No script at ${path}.`);
+  if ("error" in data) throw problem(data.error);
+  return Buffer.from(data.bytes).toString("utf8");
+}
+
+async function rigged(dir: Awaited<ReturnType<typeof art>>, file: string, preset?: string) {
+  const target = await Store.revision(dir, file);
+  if (target.kind !== "model" || target.rig === "Static" || target.preset !== preset)
+    throw problem("Choose a rigged model matching the animation preset.");
+  return target;
+}
+
+async function sdkGuide(folder: string, template: string): Promise<ToolResult> {
+  const instructions = await readFile(join(sdk, "README.md"), "utf8");
+  const examples = await Promise.all(
+    ["Static", "R6", "R15", "Custom"].map(async (key) => [
+      key,
+      await readFile(join(sdk, "examples", key + ".py"), "utf8"),
+    ]),
+  );
+  const setup = await gameSetup(folder, template);
+  return {
+    structuredContent: {
+      instructions,
+      examples: Object.fromEntries(examples),
+      ...(setup ? { setup } : {}),
+    },
+  };
+}
+
+async function create(
+  folder: string,
+  template: string,
+  file: string,
+  input: typeof args.Type,
+): Promise<ToolResult> {
   const dir = await art(folder);
-  const current = await Store.load(dir, file);
-  if (operation === "art_create") {
-    if (current) throw problem("This slug exists. Use art_execute on the existing source.");
-    const target = input.model ? await Store.revision(dir, input.model) : undefined;
-    if (
-      target &&
-      (target.kind !== "model" ||
-        target.rig === "Static" ||
-        target.preset !== input.preset ||
-        input.kind !== "animation")
-    )
-      throw problem("Choose a rigged model matching the animation preset.");
-    if (
-      input.kind === "animation" &&
-      (input.preset === "Static" || (input.preset === "Custom" && !target))
-    )
-      throw problem("An animation needs R6, R15, or a rigged model.");
-    const draft = Schema.decodeUnknownSync(Store.Draft)({
+  if (await Store.load(dir, file))
+    throw problem("This slug exists. Use art_execute on the existing source.");
+  if (input.model && input.kind !== "animation")
+    throw problem("Choose a rigged model matching the animation preset.");
+  if (
+    input.kind === "animation" &&
+    (input.preset === "Static" || (input.preset === "Custom" && !input.model))
+  )
+    throw problem("An animation needs R6, R15, or a rigged model.");
+  const draft = await exclusive(folder, async () => {
+    const target = input.model ? await rigged(dir, input.model, input.preset) : undefined;
+    const item = Schema.decodeUnknownSync(Store.Draft)({
       file,
       kind: input.kind,
       preset: input.preset,
       name: input.name ?? file,
       loop: false,
       rig: target?.rig ?? input.preset,
-      ...(target ? { model: target.source } : {}),
+      ...(target ? { model: target.source, modelFile: target.file } : {}),
       ...(target?.imported ? { imported: true } : {}),
     });
-    await Store.atomic(dir, file + ".json", JSON.stringify(draft, null, 2) + "\n");
-    return {
-      structuredContent: {
-        ...draft,
-        next: "Use art_execute with your script. Inspect the render and submit the revision.",
-      },
-    };
+    await Store.atomic(dir, file + ".json", JSON.stringify(item, null, 2) + "\n");
+    return item;
+  });
+  const setup = await gameSetup(folder, template);
+  return {
+    structuredContent: {
+      ...draft,
+      next: "Use art_execute with your script, then inspect the render.",
+      ...(setup ? { setup: "Call art_inspect without file. This game needs changes first." } : {}),
+    },
+  };
+}
+
+async function execute(
+  { folder, template }: { folder: string; template: string },
+  operation: string,
+  input: typeof args.Type,
+  signal: AbortSignal,
+): Promise<ToolResult> {
+  if (operation === "art_list") {
+    const rows = await Store.manifests(folder);
+    const sources = sourcesOf(rows);
+    const assets = await Promise.all(
+      rows.map(async (row) => {
+        if ("error" in row) return row;
+        return summary(folder, row.item, sources).catch((error: unknown) => ({
+          file: row.file,
+          error: error instanceof Error ? error.message : "Cannot read this asset.",
+        }));
+      }),
+    );
+    return { structuredContent: toJson({ assets }) };
   }
+  if (operation === "art_inspect" && !input.file) return sdkGuide(folder, template);
+  if (!input.file) throw problem("Choose an asset file.");
+  const file = Store.slug(input.file);
+  if (operation === "art_create") return create(folder, template, file, input);
+  const dir = await art(folder);
+  if (operation === "art_delete" && !input.sha256) {
+    const rows = await Store.manifests(folder);
+    if (!rows.some((row) => row.file === file)) throw problem("No asset has this slug.");
+    await exclusive(folder, () => Store.remove(folder, file));
+    return { structuredContent: { deleted: file } };
+  }
+  const current = await Store.load(dir, file);
   if (!current) throw problem("Create this asset first.");
   if (input.sha256 && (!("source" in current) || input.sha256 !== Store.version(current)))
     throw problem("Revision changed.");
-  let rev: Store.Revision;
-  if (
-    operation === "art_execute" ||
-    (operation === "art_build" && (input.rebuild || input.edited || !("source" in current)))
-  ) {
-    if (operation === "art_execute" && !input.script) throw problem("A Python script is required.");
-    const request = await job(folder, current);
-    if (input.edited) {
-      const source = await Store.read(dir, file + ".blend", 96 * 1024 * 1024);
-      if (!source?.length) throw problem("Save the edited copy at art/" + file + ".blend first.");
-      Object.assign(request, { source: source.toString("base64") });
-    }
-    const loop = input.loop ?? current.loop;
-    const result = await build(
-      { ...request, loop, ...(input.script ? { script: input.script } : {}) },
-      signal,
-    );
-    const fresh = await Store.load(dir, file);
-    if (JSON.stringify(fresh) !== JSON.stringify(current))
-      throw problem("Source changed during build.");
-    rev = await Store.save(
-      dir,
-      { ...current, loop, ...(input.edited ? { imported: true } : {}) },
-      result,
-    );
-    await commit(folder, rev);
-  } else {
-    rev = await Store.revision(dir, file, input.sha256);
-    if (operation === "art_build" || operation === "art_submit") {
-      await Store.blob(dir, rev.sheet, ".png");
-      if (rev.model) await Store.blob(dir, rev.model, ".blend");
-      await Store.blob(dir, rev.source, ".blend");
-      await Store.blob(dir, rev.preview, ".glb");
-      await Store.blob(dir, rev.product, Store.extension(rev.kind));
-      if (operation === "art_build") await commit(folder, rev);
-      else await submit(folder, rev);
-    }
+  if (operation === "art_delete") {
+    await exclusive(folder, () => Store.remove(folder, file));
+    return { structuredContent: { deleted: file } };
   }
-  const item = await Store.entry(folder, rev);
-  const sheet = await Store.blob(dir, rev.sheet, ".png");
-  return {
-    structuredContent: {
-      ...item,
-      joints: [...item.joints],
-      source: "art/" + rev.source + ".blend",
-    },
-    images: [{ mimeType: "image/png", data: sheet.toString("base64") }],
+  const script = await scriptOf(folder, input);
+  if (operation === "art_inspect") {
+    if (!script) return describe(folder, await Store.revision(dir, file));
+    const result = await probe({ ...(await job(folder, current)), script }, signal);
+    return { structuredContent: toJson({ file, ...result }) };
+  }
+  if (operation === "art_execute" && !script) throw problem("Pass a Python script or its path.");
+  const changes =
+    operation === "art_execute" || input.rebuild || input.edited || input.model !== undefined;
+  if (!changes && "source" in current) {
+    for (const [id, suffix] of [
+      [current.source, ".blend"],
+      [current.preview, ".glb"],
+      [current.product, Store.extension(current.kind)],
+    ] as const)
+      // eslint-disable-next-line no-await-in-loop -- One large file in memory at a time.
+      await Store.blob(dir, id, suffix);
+    return describe(folder, current, {
+      warnings: await exclusive(folder, () => Store.sync(folder)),
+    });
+  }
+  if (input.fresh && current.imported && !current.model)
+    throw problem("An imported asset has no preset to start from.");
+  if (input.model && current.kind !== "animation") throw problem("Only a clip follows a model.");
+  const target = input.model ? await rigged(dir, input.model, current.preset) : undefined;
+  const draft = {
+    ...current,
+    loop: input.loop ?? current.loop,
+    ...(input.priority ? { priority: input.priority } : {}),
+    ...(input.edited ? { imported: true } : {}),
+    ...(target ? { model: target.source, modelFile: target.file, rig: target.rig } : {}),
   };
+  const { source, ...request } = await job(folder, draft);
+  let scene = input.fresh ? undefined : source;
+  if (input.edited) {
+    const edited = await Store.read(dir, file + ".blend", 96 * 1024 * 1024);
+    if (!edited?.length) throw problem("Save the edited copy at art/" + file + ".blend first.");
+    scene = edited.toString("base64");
+  }
+  const output = await build(
+    { ...request, ...(scene ? { source: scene } : {}), ...(script ? { script } : {}) },
+    signal,
+  );
+  if (JSON.stringify(await Store.load(dir, file)) !== JSON.stringify(current))
+    throw problem("Source changed during build.");
+  const { rev, warnings } = await commit(folder, draft, output, request.model);
+  return describe(folder, rev, { output: output.output, warnings });
 }
 
 export function tools(
   verify: (id: ThreadId, project: ProjectId) => Effect.Effect<{ folder: string }, ThreadError>,
+  template: string,
 ): Tool[] {
   return operations.map(([name, description, parameters]) => ({
     name,
@@ -380,7 +411,7 @@ export function tools(
           onExcessProperty: "error",
         });
         const input = yield* Schema.decodeEffect(args)(checked);
-        const task = io((signal) => execute(folder, name, input, signal));
+        const task = io((signal) => execute({ folder, template }, name, input, signal));
         return yield* name === "art_inspect" || name === "art_list"
           ? task
           : writeAsset(folder, input.file ?? "", task);
@@ -428,9 +459,8 @@ export const importModel = (
         signal,
       );
       if (await Store.load(dir, file)) throw problem("Model created during import.");
-      const rev = await Store.save(dir, draft, result);
-      await commit(folder, rev);
-      return execute(folder, "art_inspect", { file }, signal);
+      const { rev, warnings } = await commit(folder, draft, result);
+      return describe(folder, rev, { warnings });
     }),
   );
 
@@ -493,9 +523,7 @@ export const importAnimation = (folder: string, file: string, bytes: Buffer) =>
         signal,
       );
       if (await Store.load(dir, file)) throw problem("Animation created during import.");
-      const rev = await Store.save(dir, draft, output);
-      await commit(folder, rev);
-      await submit(folder, rev);
+      await commit(folder, draft, output);
       return file;
     }),
   );

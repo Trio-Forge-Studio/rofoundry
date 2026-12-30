@@ -11,7 +11,7 @@ import type {
   ProjectId,
   ThreadId,
 } from "@rofoundry/contracts";
-import type { AssetCreator, UploadInput } from "@rofoundry/contracts/ipc";
+import type { AssetCreator, AssetUploadInput } from "@rofoundry/contracts/ipc";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -40,7 +40,7 @@ async function run<A, E>(request: Effect.Effect<A, E>, signal?: AbortSignal) {
   return exit.value;
 }
 
-async function acceptUpload(input: UploadInput) {
+async function acceptUpload(input: AssetUploadInput) {
   const reply = await window.rofoundry.acceptAssetUpload(input);
   if (reply.ok) return reply.robloxId;
   throw reply.uncertain ? new UncertainUpload(reply.message) : new Error(reply.message);
@@ -115,35 +115,9 @@ export function useAssets(projectId: ProjectId) {
         });
       },
       artPreview: async (
-        request: {
-          threadId: ThreadId;
-          file: string;
-          sha256: string;
-          model?: string;
-          modelSha256?: string;
-        },
+        request: { threadId: ThreadId; file: string; sha256: string },
         signal: AbortSignal,
       ) => run(rpc().artPreview(request), signal),
-      uploadArt: async (
-        art: {
-          threadId: ThreadId;
-          file: string;
-          sha256: string;
-          companion?: { file: string; sha256: string };
-          contribute?: boolean;
-        },
-        creator: AssetCreator,
-        apiKey: string,
-        again: boolean,
-      ) =>
-        acceptUpload({
-          projectId,
-          ...art,
-          creatorType: creator.type,
-          creatorId: creator.id,
-          apiKey,
-          again,
-        }),
       commentArt: async (threadId: ThreadId, file: string, comment: string) =>
         run(rpc().commentArt({ threadId, file, comment })),
     };

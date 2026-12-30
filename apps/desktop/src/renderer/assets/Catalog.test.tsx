@@ -78,7 +78,6 @@ function api(assets: readonly Asset[] = []): AssetsApi {
     save: vi.fn(),
     favorite: vi.fn(),
     accept: vi.fn(),
-    uploadArt: vi.fn(),
     commentArt: vi.fn(),
     artPreview: vi.fn(),
     comment: vi.fn(),

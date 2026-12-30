@@ -7,7 +7,7 @@ import { expect, it, vi } from "vitest";
 import { inspectModel } from "../assets/Models.ts";
 import { inspect } from "../assets/Providers.ts";
 import { host, HostRequest } from "./Channel.ts";
-import { remoteBuild, receiveBuild } from "../art/Transfer.ts";
+import { remoteBuild, remoteProbe, receiveBuild } from "../art/Transfer.ts";
 import { windowsHost } from "./WindowsHost.ts";
 
 vi.mock(import("./Channel.ts"), async (original) => ({
@@ -88,18 +88,27 @@ it("transfers Blender binaries separately from host messages and verifies file d
   } as const;
   const result = {
     facts: { rig: "R6", joints: ["Torso"], duration: 1 },
+    output: "",
     source,
     product: "YWJj",
     preview: "ZGVm",
     sheet: "Z2hp",
   };
+  const seen = {
+    scene: { triangles: 0, size: [0, 0, 0], count: 0, objects: [], materials: [], warnings: [] },
+    output: "1",
+  } as const;
+  const probe = vi.fn(async () => seen);
   try {
     vi.mocked(host).mockImplementationOnce(async (schema, method, args) => {
       expect(method).toBe("artBuild");
       expect(JSON.stringify(args).length).toBeLessThan(512);
-      const reply = await receiveBuild(root, args?.[0], signal, async (received) => {
-        expect(received).toEqual(job);
-        return result;
+      const reply = await receiveBuild(root, args?.[0], signal, {
+        probe,
+        build: async (received) => {
+          expect(received).toEqual(job);
+          return result;
+        },
       });
       expect(JSON.stringify(reply).length).toBeLessThan(512);
       return Schema.decodeSync(schema)(reply);
@@ -107,10 +116,23 @@ it("transfers Blender binaries separately from host messages and verifies file d
     expect(await remoteBuild(job, signal)).toEqual(result);
     expect(await readdir(root)).toEqual([]);
     vi.mocked(host).mockImplementationOnce(async (schema, _method, args) => {
-      const reply = await receiveBuild(root, args?.[0], signal, async () => result);
+      const reply = await receiveBuild(root, args?.[0], signal, {
+        probe,
+        build: async () => result,
+      });
       return Schema.decodeSync(schema)({ ...reply, product: "a".repeat(64) });
     });
     await expect(remoteBuild(job, signal)).rejects.toThrow("Missing or modified");
+    vi.mocked(host).mockImplementationOnce(async (schema, _method, args) =>
+      Schema.decodeSync(schema)(
+        await receiveBuild(root, args?.[0], signal, {
+          probe,
+          build: () => Promise.reject(new Error("A probe must not build")),
+        }),
+      ),
+    );
+    expect(await remoteProbe({ ...job, script: "print(1)" }, signal)).toEqual(seen);
+    expect(probe).toHaveBeenCalledExactlyOnceWith({ ...job, script: "print(1)" }, signal);
     expect(await readdir(root)).toEqual([]);
   } finally {
     vi.unstubAllEnvs();

@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
 import process from "node:process";
 import { ThreadError } from "@rofoundry/contracts";
-import {
-  ProjectId,
-  ThreadId,
-  type ArtUploadInput,
-  type AssetUploadInput,
-  type UploadInput,
-} from "@rofoundry/contracts/ipc";
+import { ProjectId, type AssetUploadInput } from "@rofoundry/contracts/ipc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
@@ -40,18 +34,8 @@ it("routes validated private asset commands and removes its listener on scope ex
     nonce: randomUUID(),
     input: { ...input, version: 2, again: true },
   };
-  const animation: ArtUploadInput = {
-    projectId: input.projectId,
-    threadId: ThreadId.make(randomUUID()),
-    file: "greeting",
-    sha256: input.sha256,
-    creatorType: "user",
-    creatorId: "123",
-    apiKey: "fixture-key",
-  };
-  const clip = { ...command, nonce: randomUUID(), input: animation };
-  const upload = vi.fn((request: UploadInput) =>
-    !("version" in request) || request.version === 1
+  const upload = vi.fn((request: AssetUploadInput) =>
+    request.version === 1
       ? Effect.succeed("789")
       : Effect.fail(
           new ThreadError({ operation: "uncertainUpload", reason: "Rejected " + request.apiKey }),
@@ -65,7 +49,7 @@ it("routes validated private asset commands and removes its listener on scope ex
       const replies: unknown[] = [];
       send.mockImplementation((message) => {
         replies.push(message);
-        if (replies.length === 4) Deferred.doneUnsafe(done, Effect.void);
+        if (replies.length === 3) Deferred.doneUnsafe(done, Effect.void);
         return true;
       });
       yield* listenAssetUploads(upload);
@@ -75,9 +59,8 @@ it("routes validated private asset commands and removes its listener on scope ex
       process.emit("message", { ...command, input: { ...input, extra: true } }, undefined);
       process.emit("message", withoutKey, undefined);
       process.emit("message", rejected, undefined);
-      process.emit("message", clip, undefined);
       yield* Deferred.await(done);
-      expect(upload.mock.calls).toEqual([[input], [rejected.input], [animation]]);
+      expect(upload.mock.calls).toEqual([[input], [rejected.input]]);
       expect(replies).toEqual([
         {
           type: "asset-upload-result",
@@ -93,11 +76,6 @@ it("routes validated private asset commands and removes its listener on scope ex
           type: "asset-upload-result",
           nonce: rejected.nonce,
           result: { ok: false, message: "Rejected [redacted]", uncertain: true },
-        },
-        {
-          type: "asset-upload-result",
-          nonce: clip.nonce,
-          result: { ok: true, robloxId: "789" },
         },
       ]);
     }).pipe(Effect.scoped),

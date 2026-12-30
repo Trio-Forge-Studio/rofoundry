@@ -119,17 +119,38 @@ export const publicationRequest = {
   commit: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/)),
 };
 
+export const AssetCreator = Schema.Struct({
+  type: Schema.Literals(["user", "group"]),
+  id: TargetId,
+});
+export type AssetCreator = typeof AssetCreator.Type;
+
 export const PublishInput = Schema.Struct({
   ...publicationRequest,
   universeId: TargetId,
   placeId: TargetId,
   apiKey: Schema.String,
+  /** Where the new models and animations of the commit go, when it has some. */
+  assets: Schema.optionalKey(
+    Schema.Struct({
+      creator: AssetCreator,
+      /** Whether publishing also shares them with the community. */
+      contribute: Schema.Boolean,
+      /** Sends a file again after an upload that nobody could confirm. */
+      again: Schema.Boolean,
+    }),
+  ),
 });
 export type PublishInput = typeof PublishInput.Type;
 
 export const PublishResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), version: Schema.Int }),
-  Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
+  Schema.Struct({
+    ok: Schema.Literal(false),
+    message: Schema.String,
+    /** Roblox may already have a model or an animation, so only the creator can send it again. */
+    uncertain: Schema.optionalKey(Schema.Boolean),
+  }),
 ]);
 export type PublishResult = typeof PublishResult.Type;
 
@@ -144,12 +165,6 @@ export const PublishReply = Schema.Struct({
   nonce: Schema.String,
   result: PublishResult,
 });
-
-export const AssetCreator = Schema.Struct({
-  type: Schema.Literals(["user", "group"]),
-  id: TargetId,
-});
-export type AssetCreator = typeof AssetCreator.Type;
 
 const uploadOwner = {
   creatorType: Schema.Literals(["user", "group"]),
@@ -172,26 +187,6 @@ export const AssetUploadInput = Schema.Struct({
 });
 export type AssetUploadInput = typeof AssetUploadInput.Type;
 
-/** Review of a worktree asset and, optionally, the companion used in playback. */
-export const ArtUploadInput = Schema.Struct({
-  contribute: Schema.optionalKey(Schema.Boolean),
-  companion: Schema.optionalKey(
-    Schema.Struct({
-      file: Schema.NonEmptyString.check(Schema.isMaxLength(64)),
-      sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
-    }),
-  ),
-  projectId: ProjectId,
-  threadId: ThreadId,
-  file: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(96)),
-  sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
-  ...uploadOwner,
-});
-export type ArtUploadInput = typeof ArtUploadInput.Type;
-
-export const UploadInput = Schema.Union([AssetUploadInput, ArtUploadInput]);
-export type UploadInput = typeof UploadInput.Type;
-
 export const AssetUploadResult = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), robloxId: Schema.String }),
   Schema.Struct({
@@ -206,7 +201,7 @@ export type AssetUploadResult = typeof AssetUploadResult.Type;
 export const AssetUploadCommand = Schema.Struct({
   type: Schema.Literal("upload-asset"),
   nonce: Schema.String.check(Schema.isUUID()),
-  input: UploadInput,
+  input: AssetUploadInput,
 });
 
 export const AssetUploadReply = Schema.Struct({

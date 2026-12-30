@@ -14,7 +14,7 @@ The [cloud catalog](cloud.md#reference-catalog-and-community-contributions) star
 
 Select **Animations** to preview standalone GLB clips. Choose a thread and click **Add to worktree** to import the animation. Agents use `community_search` with `kind=animation` and `community_import`. The hub verifies the digest and embedded data, then Blender imports the animation into a new editable scene. A conflicting slug stops the import. Model assets enter the project catalog. Use `art_import_model` with the catalog asset ID, version, destination slug and skeleton preset to create an editable Blender scene.
 
-For an original [Blender asset](art.md), check the community sharing box before accepting to submit the standalone GLB for moderation. It includes the visible geometry, textures, skeleton and baked motion. Keep the box unchecked for private work. Imported assets are excluded. The original Blender source, scripts and edit history stay in the worktree.
+For an original [Blender asset](art.md), check the community sharing box in the staging review to submit the standalone GLB of each uploaded asset for moderation. It includes the visible geometry, textures, skeleton and baked motion. Keep the box unchecked for private work. Imported assets are excluded. The original Blender source, scripts and edit history stay in the worktree.
 
 Select **VFX** to browse the seven original playground effects. Open a card to orbit, zoom and scrub the effect before importing it. Choose a worktree and click **Add to worktree** to open the editable file in [Assets → VFX](vfx.md). Reimporting an unchanged effect opens it again. A different file with the same name stays untouched.
 

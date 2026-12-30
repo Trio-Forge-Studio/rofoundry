@@ -13,7 +13,7 @@ internal static class Launcher
 {
     private const uint Suspended = 0x4, UnicodeEnvironment = 0x400, ExtendedStartup = 0x80000,
         NoWindow = 0x08000000, UseStdHandles = 0x100;
-    private const uint ActiveProcessLimit = 0x8, KillOnJobClose = 0x2000, Infinite = 0xffffffff;
+    private const uint ActiveProcessLimit = 0x8, JobMemoryLimit = 0x200, KillOnJobClose = 0x2000, Infinite = 0xffffffff;
     private const int HandleList = 0x20002, SecurityCapabilities = 0x20009, JobList = 0x2000d;
     private const int ExtendedJobInformation = 9;
     private const int TokenIsAppContainer = 29, TokenCapabilities = 30;
@@ -125,6 +125,21 @@ internal static class Launcher
         Directory.SetAccessControl(path, access);
     }
 
+    // Windows checks the folder rights of the container as well as those of the user.
+    private static void RequireContainerAccess(string blender)
+    {
+        var rules = File.GetAccessControl(blender, AccessControlSections.Access)
+            .GetAccessRules(true, true, typeof(SecurityIdentifier));
+        foreach (FileSystemAccessRule rule in rules)
+        {
+            string id = rule.IdentityReference.Value;
+            if (rule.AccessControlType == AccessControlType.Allow && (id == "S-1-15-2-1" || id == "S-1-15-2-2")
+                && (rule.FileSystemRights & FileSystemRights.ReadAndExecute) == FileSystemRights.ReadAndExecute) return;
+        }
+        throw new InvalidOperationException("Windows does not let isolated apps read " + Path.GetDirectoryName(blender)
+            + ". Install Blender in Program Files, with its own installer or with Steam.");
+    }
+
     private static void AddAttribute(IntPtr attributes, int key, IntPtr value, int size, string name)
     {
         Check(UpdateProcThreadAttribute(attributes, 0, (IntPtr)key, value, (IntPtr)size, IntPtr.Zero, IntPtr.Zero),
@@ -177,7 +192,11 @@ internal static class Launcher
         {
             var limits = new JobLimits
             {
-                Basic = new BasicLimits { Flags = ActiveProcessLimit | KillOnJobClose, ActiveProcesses = 1 }
+                Basic = new BasicLimits
+                {
+                    Flags = ActiveProcessLimit | JobMemoryLimit | KillOnJobClose, ActiveProcesses = 1
+                },
+                JobMemory = new UIntPtr(ulong.Parse(args[2]))
             };
             Check(SetInformationJobObject(job, ExtendedJobInformation, ref limits, Marshal.SizeOf(typeof(JobLimits))),
                 "Set Blender process limits");
@@ -215,7 +234,7 @@ internal static class Launcher
                 "\0SystemRoot=" + windows + "\0TEMP=" + directory + "\0TMP=" + directory +
                 "\0USERPROFILE=" + directory + "\0WINDIR=" + windows + "\0");
             var command = new StringBuilder(Quote(blender));
-            for (int i = 2; i < args.Length; i++) command.Append(' ').Append(Quote(args[i]));
+            for (int i = 3; i < args.Length; i++) command.Append(' ').Append(Quote(args[i]));
 
             if (cancelled.WaitOne(0)) return 130;
             Check(CreateProcess(blender, command, IntPtr.Zero, IntPtr.Zero, true,
@@ -268,6 +287,7 @@ internal static class Launcher
             Marshal.ThrowExceptionForHR(CreateAppContainerProfile(profile, profile, profile, IntPtr.Zero, 0, out sid));
             try
             {
+                RequireContainerAccess(args[0]);
                 GrantJobAccess(args[1], sid);
                 return Run(args, profile, sid, cancelled);
             }

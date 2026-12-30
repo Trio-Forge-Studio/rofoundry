@@ -56,7 +56,7 @@ import * as BranchReview from "./worktrees/BranchReview.ts";
 import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
 import { problem } from "./threads/Conversation.ts";
 import * as Library from "./assets/Library.ts";
-import { acceptedArt, acceptedMessage, artComment, commentMessage } from "./assets/Verdict.ts";
+import { acceptedMessage, artComment, commentMessage } from "./assets/Verdict.ts";
 import { assetTools, referenceTool } from "./assets/AssetTools.ts";
 import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate, inspect, keyedImageGenerators } from "./assets/Providers.ts";
@@ -107,7 +107,6 @@ export const layer = (
       const resources = yield* Resources.make(dataDirectory, studio.processes);
       const maps = MapEdits.make(dataDirectory, studio.connected);
       const stories = yield* Stories.Stories;
-      const approvals = yield* Approvals.make(dataDirectory);
       const branches = yield* BranchReview.make(dataDirectory);
       const memory = Memory.make(dataDirectory);
       const catalog = Providers.agentCatalog();
@@ -122,6 +121,30 @@ export const layer = (
           Effect.forkIn(lifetime),
           Effect.asVoid,
         );
+      const approvals = yield* Approvals.make(dataDirectory, undefined, {
+        upload: uploadRobloxAsset,
+        share: (uploads, folder) =>
+          Effect.forEach(
+            uploads,
+            ({ revision }) =>
+              Art.contribution(folder, revision).pipe(
+                Effect.flatMap((data) =>
+                  data
+                    ? shareAsset(
+                        {
+                          kind: revision.kind,
+                          mime: "model/gltf-binary",
+                          sha256: revision.preview,
+                        },
+                        data,
+                      )
+                    : Effect.void,
+                ),
+                Effect.catch(() => Effect.logWarning("Community asset contribution failed.")),
+              ),
+            { discard: true },
+          ),
+      });
       const library = Library.make(dataDirectory, {
         catalog,
         generate,
@@ -141,7 +164,7 @@ export const layer = (
             ...assetTools(library, account.community, catalog),
             referenceTool(account.references),
             VfxFiles.validationTool((id, projectId) => verified(id, projectId), starter.template),
-            ...Art.tools((id, projectId) => verified(id, projectId)),
+            ...Art.tools((id, projectId) => verified(id, projectId), starter.template),
           ],
           memory,
         ).pipe(Effect.orDie));
@@ -174,29 +197,11 @@ export const layer = (
       yield* listenAssetUploads((input) =>
         holdProject(
           input.projectId,
-          "file" in input
-            ? verified(input.threadId, input.projectId).pipe(
-                Effect.flatMap(({ folder }) =>
-                  Art.accept(dataDirectory, folder, input, uploadRobloxAsset),
-                ),
-                Effect.tap(({ kind, contribution }) =>
-                  contribution
-                    ? shareAsset(
-                        { kind, mime: "model/gltf-binary", sha256: contribution.sha256 },
-                        contribution.bytes,
-                      )
-                    : Effect.void,
-                ),
-                Effect.tap(({ id, kind }) =>
-                  announce(input.threadId, acceptedArt(input.file, id, kind)),
-                ),
-                Effect.map(({ id }) => id),
-              )
-            : assets(input.projectId).pipe(
-                Effect.flatMap((store) => store.upload(input)),
-                Effect.tap((revision) => tellAccepted(input.assetId, revision)),
-                Effect.map(({ robloxId }) => robloxId),
-              ),
+          assets(input.projectId).pipe(
+            Effect.flatMap((store) => store.upload(input)),
+            Effect.tap((revision) => tellAccepted(input.assetId, revision)),
+            Effect.map(({ robloxId }) => robloxId),
+          ),
         ),
       );
       return {

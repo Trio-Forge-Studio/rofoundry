@@ -47,12 +47,13 @@ try {
     "art_execute",
     "art_inspect",
     "art_build",
-    "art_submit",
+    "art_delete",
   ])
     assert.ok(instructions.includes(tool), tool);
   for (const file of [
     "animations/<slug>.rbxmx",
     "animations/<slug>.roblox.json",
+    "models/<slug>.draft.json",
     "models/<slug>.roblox.json",
   ])
     assert.ok(instructions.includes(file), file);

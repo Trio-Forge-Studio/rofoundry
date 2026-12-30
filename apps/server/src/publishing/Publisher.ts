@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import * as Effect from "effect/Effect";
@@ -54,6 +54,7 @@ const files = [
   "--",
   ".",
   ":(exclude,icase,glob)animations/*.rbxmx",
+  ":(exclude,icase,glob)models/*.draft.json",
   ":(exclude,icase,glob)art/**",
   ...[
     ".forge",
@@ -148,6 +149,23 @@ const source = Effect.fn("Publisher.source")(function* (folder: string, stagedCo
     )
   )
     return yield* failure("Commit all game changes before requesting review.");
+  // The review ignores the art files. An uncommitted manifest means that Studio played another version.
+  if (
+    yield* run(
+      folder,
+      [
+        "-c",
+        "core.autocrlf=input",
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+        "--",
+        ":(glob)art/*.json",
+      ],
+      { GIT_INDEX_FILE: index },
+    )
+  )
+    return yield* failure("Commit the art folder before requesting review.");
   return { run, commit };
 });
 
@@ -181,6 +199,59 @@ export const review = Effect.fn("Publisher.review")(function* ({
   return { commit, diff };
 }, Effect.scoped);
 
+/** Reads files of a commit, whatever the worktree holds now. A missing file gives no entry. */
+export const committedFiles = Effect.fn("Publisher.committedFiles")(function* (
+  folder: string,
+  commit: string,
+  names: readonly string[],
+) {
+  if (!hash.test(commit) || names.some((name) => /[\r\n]/.test(name)))
+    return yield* failure("Invalid commit.");
+  const output = yield* io("Cannot read the art files of this commit.", async (signal) => {
+    const child = execute(
+      "git",
+      ["--no-replace-objects", "--no-lazy-fetch", "cat-file", "--batch"],
+      {
+        cwd: folder,
+        env: {
+          ...withoutGit(process.env),
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+        },
+        signal,
+        windowsHide: true,
+        encoding: "buffer",
+        maxBuffer: 512 * 1024 * 1024,
+      },
+    );
+    child.child.stdin?.end(names.map((name) => `${commit}:${name}\n`).join(""));
+    return (await child).stdout;
+  });
+  const found = new Map<string, Buffer>();
+  let at = 0;
+  for (const name of names) {
+    const end = output.indexOf("\n", at);
+    const size = /^[a-f0-9]+ blob (\d+)$/.exec(output.toString("utf8", at, end))?.[1];
+    at = end + 1;
+    if (size === undefined) continue;
+    found.set(name, output.subarray(at, at + Number(size)));
+    at += Number(size) + 1;
+  }
+  return found;
+});
+
+export const committedNames = Effect.fn("Publisher.committedNames")(function* (
+  folder: string,
+  commit: string,
+  folders: readonly string[],
+) {
+  if (!hash.test(commit)) return yield* failure("Invalid commit.");
+  const list = yield* git(folder, ["ls-tree", "-r", "-z", "--name-only", commit, "--", ...folders]);
+  return list.split("\0").filter(Boolean);
+});
+
+/** Text files that a staging build adds to the approved commit. */
+export type Additions = ReadonlyMap<string, string>;
 type Approved = {
   readonly dataDirectory: string;
   readonly folder: string;
@@ -189,7 +260,11 @@ type Approved = {
   readonly placeId: string;
   readonly apiKey: string;
 } & (
-  | { readonly target: "staging"; readonly requestId: string }
+  | {
+      readonly target: "staging";
+      readonly requestId: string;
+      readonly additions?: Additions | undefined;
+    }
   | { readonly target: "live"; readonly stagedId: string; readonly artifactSha256: string }
 );
 
@@ -197,7 +272,10 @@ const build = Effect.fn("Publisher.build")(function* ({
   dataDirectory,
   folder,
   commit,
-}: Pick<Approved, "dataDirectory" | "folder" | "commit">) {
+  additions = new Map(),
+}: Pick<Approved, "dataDirectory" | "folder" | "commit"> & {
+  additions?: Additions | undefined;
+}) {
   const [objects, format] = (yield* git(folder, layout)).trimEnd().split(/\r?\n/);
   const { root, run: checkout } = yield* repository(objects, format);
   if (/^(120000|160000) /m.test(yield* checkout(folder, ["ls-tree", "-r", commit])))
@@ -205,6 +283,14 @@ const build = Effect.fn("Publisher.build")(function* ({
   const cwd = join(root, "game");
   yield* io("Cannot create the staging checkout.", () => mkdir(cwd));
   yield* checkout(cwd, ["restore", "--worktree", `--source=${commit}`, ...files]);
+  yield* io("Cannot add the Roblox asset IDs to the staging build.", async () => {
+    for (const [file, text] of additions) {
+      // eslint-disable-next-line no-await-in-loop -- A few small files.
+      await mkdir(dirname(join(cwd, file)), { recursive: true });
+      // eslint-disable-next-line no-await-in-loop -- The folder must exist first.
+      await writeFile(join(cwd, file), text);
+    }
+  });
   const { bun, rojo, env } = yield* prepare(dataDirectory, cwd).pipe(
     Effect.mapError(() => failure("Could not prepare the pinned game toolchain.")),
   );
@@ -259,7 +345,8 @@ export const publish = Effect.fnUntraced(function* (input: Approved) {
     const version = yield* upload(input, body);
     return { version, artifactSha256: input.artifactSha256 };
   }
-  const body = yield* build({ dataDirectory, folder: input.folder, commit });
+  const { folder, additions } = input;
+  const body = yield* build({ dataDirectory, folder, commit, additions });
   const artifactSha256 = digest(body);
   yield* io(
     "Could not save the staged build. Check disk space and request a new review.",

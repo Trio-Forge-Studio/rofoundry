@@ -13,9 +13,6 @@ export function acceptedMessage(assetId: typeof AssetId.Type, revision: AssetRev
   }`;
 }
 
-export const acceptedArt = (file: string, id: string, kind: "model" | "animation") =>
-  `I accepted ${file} as ${kind} asset ${id}. The hub wrote ${kind}s/${file}.roblox.json. Integrate it in the game${kind === "animation" ? " with playAnimation(" + JSON.stringify(file) + ", character)" : ""}, run a playtest through the feature, and commit the source, manifest, and game files. Report any unverified behavior.`;
-
 export const artComment = (file: string, comment: string) => `My feedback on art/${file}:
 
 ${comment}`;

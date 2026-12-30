@@ -6,8 +6,12 @@ export const art = {
   downloadMotion: "Télécharger à 60 i/s",
   recording: "Rendu en cours…",
   recordingFailed: "Impossible de générer la vidéo.",
-  draft: "Brouillon en attente de soumission par l’agent.",
-  share: "Proposer le GLB à la communauté après acceptation",
+  status: {
+    new: "Nouveau",
+    changed: "Modifié depuis la dernière publication",
+    current: "Sur Roblox",
+  },
+  unreadable: (file: string) => `Impossible de lire ${file}.`,
   models: "Modèles",
   worktree: "Répertoire de travail 3D",
   loading: "Chargement des ressources 3D…",
@@ -16,8 +20,7 @@ export const art = {
   preparing: "Préparation de l’aperçu…",
   previewFailed: "Impossible d’ouvrir cet aperçu 3D.",
   webgl: "WebGL n’a pas pu démarrer ou l’aperçu a perdu son contexte graphique.",
-  stale: (name: string) =>
-    `Dernier aperçu valide de ${name}. L’approbation nécessite un aperçu à jour.`,
+  stale: (name: string) => `Dernier aperçu valide de ${name}.`,
   empty: {
     model: "Aucun modèle dans ce répertoire de travail.",
     animation: "Aucune animation dans ce répertoire de travail.",
@@ -45,5 +48,4 @@ export const art = {
   pair: (animation: string, model: string) => `${animation} sur ${model}`,
   missingPair: "La ressource associée est indisponible dans ce répertoire de travail.",
   missingSelection: "La ressource choisie est indisponible dans ce répertoire de travail.",
-  reviewUnavailable: "Chargez l’aperçu à jour avant d’approuver.",
 };

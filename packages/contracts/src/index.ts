@@ -17,7 +17,7 @@ import { CommunityAction, CommunityQuery, CommunityPage, WorktreeKind } from "./
 export * from "./community.ts";
 import { StoryBundle, StoryCatalog } from "./stories.ts";
 import { VfxEntry } from "./vfx.ts";
-import { ArtEntry } from "./art.ts";
+import { ArtKind, ArtRow, ArtSlug } from "./art.ts";
 export * from "./art.ts";
 
 export * from "./vfx.ts";
@@ -477,8 +477,19 @@ export const BranchReview = Schema.Struct({
 });
 export type BranchReview = typeof BranchReview.Type;
 
+/** A model or an animation of the commit that Roblox does not have yet. */
+export const ReviewUpload = Schema.Struct({
+  file: ArtSlug,
+  kind: ArtKind,
+  name: Schema.String,
+  /** Whether an earlier version is on Roblox. */
+  changed: Schema.Boolean,
+  imported: Schema.Boolean,
+});
+export type ReviewUpload = typeof ReviewUpload.Type;
 export const Review = Schema.Struct({
   ...publicationRequest,
+  uploads: Schema.Array(ReviewUpload),
   stagedId: Schema.NullOr(Schema.String),
   stagingVersion: Schema.NullOr(Schema.Int),
   evidence: Schema.Array(ReviewEvidence),
@@ -546,7 +557,7 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("listArt", {
     payload: thread,
-    success: Schema.Array(ArtEntry),
+    success: Schema.Array(ArtRow),
     error: ThreadError,
   }),
   Rpc.make("commentArt", {
@@ -558,8 +569,6 @@ export const Hub = RpcGroup.make(
       ...thread,
       file: Schema.String,
       sha256: Schema.String,
-      model: Schema.optionalKey(Schema.String),
-      modelSha256: Schema.optionalKey(Schema.String),
     },
     success: Schema.String,
     error: ThreadError,

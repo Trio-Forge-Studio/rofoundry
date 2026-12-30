@@ -1,5 +1,5 @@
 import { useAtomRefresh } from "@effect/atom-react";
-import type { ArtEntry, ThreadId } from "@rofoundry/contracts";
+import { isArtProblem, type ArtEntry, type ArtRow, type ThreadId } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -15,7 +15,7 @@ import { usePolledResult } from "./usePolledResult.ts";
 const list = Atom.family((threadId: ThreadId | undefined) =>
   threadId
     ? runtime.atom(Session.use(({ client }) => client.listArt({ threadId })))
-    : Atom.make(AsyncResult.success<readonly ArtEntry[]>([])),
+    : Atom.make(AsyncResult.success<readonly ArtRow[]>([])),
 );
 const presets = ["R6", "R15"] as const;
 type Choice = { file: string; pairing?: string };
@@ -24,21 +24,21 @@ export default function ArtLibrary({
   kind,
   threadId,
   initialFile,
-  projectName,
   api,
 }: {
   kind: ArtEntry["kind"];
   threadId: ThreadId | undefined;
   initialFile?: string | undefined;
-  projectName: string;
-  api: Pick<AssetsApi, "artPreview" | "creator" | "uploadArt" | "commentArt">;
+  api: Pick<AssetsApi, "artPreview" | "commentArt">;
 }) {
   const t = useMessages();
   const a = t.art;
   const source = list(threadId);
   const result = usePolledResult(source, threadId !== undefined);
   const refresh = useAtomRefresh(source);
-  const entries = AsyncResult.getOrElse(result, () => []);
+  const listed: readonly ArtRow[] = AsyncResult.getOrElse(result, () => []);
+  const entries = listed.filter((row): row is ArtEntry => !isArtProblem(row));
+  const unreadable = listed.filter(isArtProblem);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const scope = JSON.stringify([threadId, kind]);
   const choice = choices[scope];
@@ -90,19 +90,31 @@ export default function ArtLibrary({
   const jointNames = model?.joints ?? animation?.joints;
   let request: PreviewRequest | undefined;
   if (threadId && !unavailable && (target || preset)) {
-    const input = {
-      threadId,
-      file: target?.file ?? preset!,
-      sha256: target?.sha256 ?? "",
-      ...(animation && model ? { model: model.file, modelSha256: model.sha256 } : {}),
-    };
+    const preview = ({ file: slug, sha256 }: ArtEntry, signal: AbortSignal) =>
+      api.artPreview({ threadId, file: slug, sha256 }, signal);
     request = {
-      key: JSON.stringify(input),
+      key: JSON.stringify([
+        threadId,
+        target?.file ?? preset,
+        target?.sha256,
+        animation && model?.sha256,
+      ]),
       name: animation && model ? a.pair(animation.name, model.name) : (target?.name ?? file),
       animated: animation !== undefined,
       ...(animation ? { loop: animation.loop } : {}),
       ...(jointNames ? { joints: jointNames } : {}),
-      load: (signal) => api.artPreview(input, signal),
+      load: async (signal) => {
+        if (animation && model) {
+          const [body, motion] = await Promise.all([
+            preview(model, signal),
+            preview(animation, signal),
+          ]);
+          return { model: body, motion };
+        }
+        return target
+          ? preview(target, signal)
+          : api.artPreview({ threadId, file: preset!, sha256: "" }, signal);
+      },
     };
   }
 
@@ -135,6 +147,11 @@ export default function ArtLibrary({
           !AsyncResult.isInitial(result) &&
           !listError && <p>{threadId ? a.empty[kind] : a.noWorktree}</p>
         )}
+        {unreadable.map(({ file: slug, error }) => (
+          <p key={slug} role="alert" title={error}>
+            {a.unreadable(slug)}
+          </p>
+        ))}
         <div className="art-presets" role="group" aria-label={a.presets}>
           {presets.map((value) => (
             <button
@@ -185,20 +202,14 @@ export default function ArtLibrary({
         idle={threadId ? a.loading : a.noWorktree}
         retryList={listError ? refresh : undefined}
       >
-        {(current) =>
-          primary &&
-          threadId && (
-            <ArtReview
-              key={JSON.stringify([primary.kind, primary.file])}
-              threadId={threadId}
-              entry={primary}
-              companion={companion}
-              previewKey={current ? request?.key : undefined}
-              project={projectName}
-              api={api}
-            />
-          )
-        }
+        {primary && threadId && (
+          <ArtReview
+            key={JSON.stringify([primary.kind, primary.file])}
+            threadId={threadId}
+            entry={primary}
+            api={api}
+          />
+        )}
       </ArtPlayer>
     </div>
   );

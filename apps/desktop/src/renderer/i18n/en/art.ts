@@ -6,8 +6,8 @@ export const art = {
   downloadMotion: "Download at 60 fps",
   recording: "Rendering…",
   recordingFailed: "Could not render the video.",
-  draft: "Draft awaiting submission by the agent.",
-  share: "Submit the GLB to the community after approval",
+  status: { new: "New", changed: "Changed since the last publication", current: "On Roblox" },
+  unreadable: (file: string) => `Cannot read ${file}.`,
   models: "Models",
   worktree: "Art worktree",
   loading: "Loading worktree art…",
@@ -16,8 +16,7 @@ export const art = {
   preparing: "Preparing preview…",
   previewFailed: "Could not open this 3D preview.",
   webgl: "The preview lost its graphics context or could not start WebGL.",
-  stale: (name: string) =>
-    `Showing the last valid preview of ${name}. Approval requires the current preview.`,
+  stale: (name: string) => `Showing the last valid preview of ${name}.`,
   empty: {
     model: "No models in this worktree.",
     animation: "No animations in this worktree.",
@@ -44,5 +43,4 @@ export const art = {
   pair: (animation: string, model: string) => `${animation} on ${model}`,
   missingPair: "The selected companion is unavailable in this worktree.",
   missingSelection: "The selected asset is unavailable in this worktree.",
-  reviewUnavailable: "Load the current preview before approving.",
 };

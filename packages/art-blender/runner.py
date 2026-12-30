@@ -1,6 +1,7 @@
 """Blender-side SDK and exporters for a RoFoundry art job."""
 
 import hashlib
+import io
 import json
 import math
 import random
@@ -9,14 +10,14 @@ import struct
 import sys
 import tempfile
 import traceback
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from uuid import uuid4
 import xml.etree.ElementTree as ET
-from array import array
 from dataclasses import dataclass
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Euler, Matrix, Quaternion, Vector
 
 
@@ -58,6 +59,12 @@ R15 = (
 PRESETS = {"R6": (3, R6), "R15": (3.1925, R15)}
 COMPONENTS = ("X", "Y", "Z", "R00", "R01", "R02", "R10", "R11", "R12", "R20", "R21", "R22")
 SAMPLE_RATE = 60
+PRIORITIES = {"Idle": 0, "Movement": 1, "Action": 2, "Action2": 3, "Action3": 4, "Action4": 5}
+# Largest gap between a dropped key and Roblox's own interpolation, for each joint.
+KEY_DEGREES = 0.05
+KEY_STUDS = 0.001
+# Open Cloud refuses larger files.
+UPLOAD_LIMIT = 20_000_000
 
 
 @dataclass
@@ -267,6 +274,18 @@ def tween(rig, joint, start, end, *, rotation, position=None, ease="smooth"):
         bone.location = origin.lerp(offset, t)
         key_pose(rig, joint, frame)
     return bone
+
+
+def marker(name, frame):
+    """Name a moment of the clip. The game receives it with GetMarkerReachedSignal(name)."""
+    if not isinstance(name, str) or not 1 <= len(name) <= 64:
+        raise ValueError("A marker needs a name of 1 to 64 characters")
+    scene = bpy.context.scene
+    known = scene.timeline_markers.get(name)
+    if known is not None:
+        scene.timeline_markers.remove(known)
+    # Blender keeps whole marker frames.
+    return scene.timeline_markers.new(name, frame=round(frame))
 
 
 def mirror_pose(rig, original, mirrored, *, frame=None):
@@ -509,7 +528,7 @@ def sample_action(scene, rig, root, joints, action):
         raise ValueError("An animation can span at most one hour and 512 joints")
     count = max(1, math.ceil(duration * SAMPLE_RATE - 1e-6))
     if (count + 1) * len(joints) > 100000:
-        raise ValueError("The sampled poses exceed the Roblox sequence byte limit. Shorten this clip.")
+        raise ValueError(f"{count + 1} samples of {len(joints)} joints exceed the limit of 100000 sampled poses. Shorten this clip or split it.")
     samples = []
     for index in range(count + 1):
         fraction = index / count
@@ -540,7 +559,53 @@ def motion_report(samples, joints, loop):
     return report
 
 
-def write_sequence(path, job, root, joints, samples):
+def key_indices(times, positions, rotations):
+    """Drop samples that linear interpolation between the remaining ones reproduces."""
+    kept = {0, len(times) - 1}
+    spans = [(0, len(times) - 1)]
+    while spans:
+        start, end = spans.pop()
+        if end - start < 2:
+            continue
+        inner = slice(start + 1, end)
+        t = ((times[inner] - times[start]) / (times[end] - times[start]))[:, None]
+        moved = np.linalg.norm(positions[inner] - (positions[start] + t * (positions[end] - positions[start])), axis=1)
+        a, b = rotations[start], rotations[end]
+        cosine = float(a @ b)
+        if cosine < 0:
+            b, cosine = -b, -cosine
+        angle = math.acos(min(1.0, cosine))
+        if angle < 1e-5:
+            turned = a + t * (b - a)
+        else:
+            turned = (np.sin((1 - t) * angle) * a + np.sin(t * angle) * b) / math.sin(angle)
+        turned /= np.linalg.norm(turned, axis=1)[:, None]
+        # The chord stays accurate for tiny angles, unlike the arc cosine of a dot product.
+        actual = rotations[inner]
+        chord = np.minimum(np.linalg.norm(actual - turned, axis=1), np.linalg.norm(actual + turned, axis=1))
+        degrees = np.degrees(4 * np.arcsin(np.clip(chord / 2, 0, 1)))
+        error = np.maximum(moved / KEY_STUDS, degrees / KEY_DEGREES)
+        worst = int(np.argmax(error))
+        if error[worst] <= 1:
+            continue
+        middle = start + 1 + worst
+        kept.add(middle)
+        spans.extend(((start, middle), (middle, end)))
+    return kept
+
+
+def clip_markers(scene, action, duration):
+    start, end = action.frame_range
+    markers = [
+        {"name": item.name, "at": duration * (item.frame - start) / (end - start)}
+        for item in scene.timeline_markers if start <= item.frame <= end
+    ]
+    if len(markers) > 64:
+        raise ValueError("A clip can have at most 64 markers")
+    return sorted(markers, key=lambda item: (item["at"], item["name"]))
+
+
+def write_sequence(path, job, root, joints, samples, markers):
     document = ET.Element("roblox", version="4")
     next_ref = 0
 
@@ -556,34 +621,59 @@ def write_sequence(path, job, root, joints, samples):
     sequence, _ = item(document, "KeyframeSequence", [
         ("string", "Name", job["name"]),
         ("bool", "Loop", str(job["loop"]).lower()),
+        ("token", "Priority", PRIORITIES[job.get("priority", "Action")]),
     ])
     children = {}
     for name, joint in joints.items():
         children.setdefault(joint.parent, []).append(name)
 
-    def add_pose(parent, name, motor):
-        node, props = item(parent, "Pose", [("string", "Name", name), ("token", "EasingStyle", 0)])
+    def add_pose(parent, name, motor, keyed=True):
+        # A pose without its own key only holds the poses below it. Weight 0 tells Roblox to skip it.
+        node, props = item(parent, "Pose", [
+            ("string", "Name", name), ("token", "EasingStyle", 0), *([] if keyed else [("float", "Weight", 0)]),
+        ])
         cframe = ET.SubElement(props, "CoordinateFrame", name="CFrame")
-        for tag, value in zip(COMPONENTS, components(motor)):
-            ET.SubElement(cframe, tag).text = str(value)
+        for tag, value in zip(COMPONENTS, (*motor.translation, *(motor[row][col] for row in range(3) for col in range(3)))):
+            ET.SubElement(cframe, tag).text = f"{0.0 if abs(value) < 5e-7 else value:.6g}"
         return node
 
     parent_inverse = {name: joint.c0.inverted() for name, joint in joints.items()}
     part_offset = {name: joint.rest.inverted() @ joint.part for name, joint in joints.items()}
-    for time, matrices in samples:
-        frame, _ = item(sequence, "Keyframe", [("float", "Time", time)])
-        root_pose = add_pose(frame, ROOT, IDENTITY)
+    motors = {name: [] for name in joints}
+    for _, matrices in samples:
         parts = {ROOT: roblox(root)}
         parts.update({name: roblox(matrix @ part_offset[name]) for name, matrix in matrices.items()})
+        for name, joint in joints.items():
+            motors[name].append(parent_inverse[name] @ parts[joint.parent].inverted() @ parts[name] @ joint.c1)
+    times = np.array([time for time, _ in samples])
+    keys = {}
+    for name, frames in motors.items():
+        rotations = np.array([matrix.to_quaternion().normalized() for matrix in frames])
+        keys[name] = key_indices(times, np.array([matrix.translation for matrix in frames]), rotations)
+    named = {}
+    for entry in markers:
+        named.setdefault(int(np.argmin(np.abs(times - entry["at"]))), []).append(entry["name"])
+
+    keyframes = sorted(set(named).union(*keys.values()))
+    for index in keyframes:
+        frame, _ = item(sequence, "Keyframe", [("float", "Time", samples[index][0])])
+        for name in named.get(index, ()):
+            item(frame, "KeyframeMarker", [("string", "Name", name), ("string", "Value", "")])
+
+        def needed(name):
+            return index in keys[name] or any(needed(child) for child in children.get(name, ()))
 
         def branch(parent_node, parent_name):
             for name in children.get(parent_name, ()):
-                relative = parts[parent_name].inverted() @ parts[name]
-                motor = parent_inverse[name] @ relative @ joints[name].c1
-                branch(add_pose(parent_node, name, motor), name)
+                if needed(name):
+                    branch(add_pose(parent_node, name, motors[name][index], index in keys[name]), name)
 
-        branch(root_pose, ROOT)
+        branch(add_pose(frame, ROOT, IDENTITY), ROOT)
     ET.ElementTree(document).write(path, encoding="utf-8", xml_declaration=True)
+    size = path.stat().st_size
+    if size > UPLOAD_LIMIT:
+        raise ValueError(f"The clip takes {size / 1e6:.1f} MB and Roblox accepts 20 MB. Shorten it or animate fewer joints.")
+    return len(keyframes)
 
 
 def bake_preview(scene, rig, name, duration, samples):
@@ -711,6 +801,28 @@ def texture_scratch(directory):
         tempfile.TemporaryDirectory = original
 
 
+@contextmanager
+def png_images():
+    """Embed PNG images of at most 1024 pixels, so that the hub can read them for Studio."""
+    originals = []
+    for image in [image for image in bpy.data.images if image.users and image.type == "IMAGE" and image.has_data]:
+        largest = max(image.size)
+        if image.file_format == "PNG" and largest <= 1024:
+            continue
+        copy = image.copy()
+        if largest > 1024:
+            copy.scale(max(1, image.size[0] * 1024 // largest), max(1, image.size[1] * 1024 // largest))
+        copy.file_format = "PNG"
+        image.user_remap(copy)
+        originals.append((image, copy))
+    try:
+        yield
+    finally:
+        for image, copy in originals:
+            copy.user_remap(image)
+            bpy.data.images.remove(copy)
+
+
 def export_glb(path, animated):
     result = bpy.ops.export_scene.gltf(
         filepath=str(path),
@@ -743,32 +855,227 @@ def label_preview(path, job, signature):
     path.write_bytes(header + b"JSON" + payload + glb[end:])
 
 
-def export_flat_color(obj):
-    mesh = obj.data
-    if mesh.color_attributes or len(obj.material_slots) != 1:
-        return
-    mat = obj.material_slots[0].material
-    if not mat or not mat.node_tree:
-        return
-    shader = mat.node_tree.nodes.get("Principled BSDF")
-    if not shader or shader.inputs["Base Color"].is_linked:
-        return
-    # Open Cloud ignores the untextured FBX diffuse color.
-    if mesh.users > 1:
-        mesh = obj.data = mesh.copy()
-    layer = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
-    color = tuple(shader.inputs["Base Color"].default_value)
-    layer.data.foreach_set("color", color * len(layer.data))
+def base_color(socket, depth=0):
+    """Reduce a Base Color input to what Roblox keeps: a flat color, a color attribute and an image."""
+    flat = np.array(tuple(socket.default_value)[:3])
+    if not socket.is_linked:
+        return flat, None, None, True
+    node = socket.links[0].from_node
+    white = np.ones(3)
+    if node.type == "TEX_IMAGE" and node.image is not None:
+        return white, None, node.image, True
+    if node.type in ("VERTEX_COLOR", "ATTRIBUTE"):
+        return white, node.layer_name if node.type == "VERTEX_COLOR" else node.attribute_name, None, True
+    if node.type == "RGB":
+        return np.array(tuple(node.outputs[0].default_value)[:3]), None, None, True
+    if node.type == "REROUTE" and depth < 16:
+        return base_color(node.inputs[0], depth + 1)
+    if node.type in ("MIX", "MIX_RGB") and node.blend_type == "MULTIPLY" and depth < 16:
+        inputs = [item for item in node.inputs if item.enabled and item.type == "RGBA"]
+        factor = next(item for item in node.inputs if item.enabled and item.type == "VALUE")
+        if len(inputs) == 2 and not factor.is_linked and factor.default_value == 1:
+            (a, first, image, known), (b, second, other, valid) = (base_color(item, depth + 1) for item in inputs)
+            if known and valid and not (first and second) and not (image and other):
+                return a * b, first or second, image or other, True
+    return flat, None, None, False
+
+
+def surface(mat):
+    """Return a material's color, color attribute, image, and whether Roblox can keep them."""
+    shader = mat.node_tree and mat.node_tree.nodes.get("Principled BSDF")
+    if not shader:
+        return np.array(tuple(mat.diffuse_color)[:3]), None, None, mat.node_tree is None
+    return base_color(shader.inputs["Base Color"])
+
+
+def material_warnings(materials):
+    warnings, metallic, glowing, clear = [], [], [], []
+    for mat in materials:
+        if not surface(mat)[3]:
+            warnings.append(f"{mat.name}: Roblox drops this node setup. Bake its Base Color to an image or a color attribute.")
+        shader = mat.node_tree and mat.node_tree.nodes.get("Principled BSDF")
+        if not shader:
+            continue
+        def used(name, limit):
+            socket = shader.inputs[name]
+            return socket.is_linked or socket.default_value > limit
+        if used("Metallic", 0.3):
+            metallic.append(mat.name)
+        if used("Emission Strength", 0) and (
+            shader.inputs["Emission Color"].is_linked or max(tuple(shader.inputs["Emission Color"].default_value)[:3]) > 0
+        ):
+            glowing.append(mat.name)
+        if shader.inputs["Alpha"].is_linked or shader.inputs["Alpha"].default_value < 1:
+            clear.append(mat.name)
+    for names, lost, instead in (
+        (metallic, "metal", "Set MeshPart.Material in the game"),
+        (glowing, "glow", "Set MeshPart.Material to Neon in the game"),
+        (clear, "transparency", "Set MeshPart.Transparency in the game"),
+    ):
+        if names:
+            warnings.append(f"Roblox drops the {lost} of {', '.join(sorted(names)[:8])}. Put these faces in their own object. {instead}.")
+    return warnings
+
+
+def flatten_colors(objects):
+    """Bake each face's material color into one color attribute. Open Cloud ignores untextured FBX materials."""
+    for obj in objects:
+        mesh = obj.data
+        if mesh.users > 1:
+            mesh = obj.data = mesh.copy()
+        corners = len(mesh.loops)
+        if not corners:
+            continue
+        slots = [surface(slot.material) if slot.material else None for slot in obj.material_slots] or [None]
+        sources = {}
+
+        def attribute(name):
+            if name not in sources:
+                source = mesh.color_attributes.get(name) if name else mesh.color_attributes.active_color
+                if source is None:
+                    sources[name] = np.ones((corners, 3))
+                else:
+                    values = np.empty(len(source.data) * 4, dtype=np.float32)
+                    source.data.foreach_get("color", values)
+                    values = values.reshape(-1, 4)[:, :3]
+                    if source.domain == "POINT":
+                        vertices = np.empty(corners, dtype=np.int32)
+                        mesh.loops.foreach_get("vertex_index", vertices)
+                        values = values[vertices]
+                    sources[name] = values
+            return sources[name]
+
+        faces = np.empty(len(mesh.polygons), dtype=np.int32)
+        mesh.polygons.foreach_get("material_index", faces)
+        totals = np.empty(len(mesh.polygons), dtype=np.int32)
+        mesh.polygons.foreach_get("loop_total", totals)
+        starts = np.empty(len(mesh.polygons), dtype=np.int32)
+        mesh.polygons.foreach_get("loop_start", starts)
+        order = np.argsort(starts)
+        slot_of = np.repeat(np.minimum(faces, len(slots) - 1)[order], totals[order])
+        colors = np.ones((corners, 4), dtype=np.float32)
+        for index, slot in enumerate(slots):
+            here = slot_of == index
+            if not here.any():
+                continue
+            if slot is None:
+                colors[here, :3] = attribute(None)[here]
+                continue
+            flat, name, _, _ = slot
+            colors[here, :3] = flat * attribute(name)[here] if name is not None else flat
+        for layer in list(mesh.color_attributes):
+            mesh.color_attributes.remove(layer)
+        layer = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
+        layer.data.foreach_set("color", np.clip(colors, 0, 1).ravel())
+        mesh.color_attributes.active_color = layer
+        mesh.color_attributes.render_color_index = mesh.color_attributes.active_color_index
+        if len(obj.material_slots) > 1 and not any(slot and slot[2] for slot in slots):
+            # One material keeps the object in one MeshPart. Its colors are in the attribute now.
+            first = next((slot.material for slot in obj.material_slots if slot.material), None)
+            mesh.materials.clear()
+            mesh.materials.append(first)
+            mesh.polygons.foreach_set("material_index", np.zeros(len(mesh.polygons), dtype=np.int32))
+
+
+def export_meshes():
+    """Turn the selected curves, texts and metaballs into meshes, and bake every color, in the export copy."""
+    selected = [obj for obj in bpy.context.selected_objects if obj.type in GEOMETRY and obj.type != "MESH"]
+    chosen = list(bpy.context.selected_objects)
+    if selected:
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in selected:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = selected[0]
+        bpy.ops.object.convert(target="MESH")
+        for obj in chosen:
+            if obj.name in bpy.context.view_layer.objects:
+                obj.select_set(True)
+    meshes = [obj for obj in bpy.context.selected_objects if obj.type == "MESH"]
+    flatten_colors(meshes)
+    return meshes
+
+
+def world_points(obj, depsgraph):
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+    try:
+        points = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+        mesh.vertices.foreach_get("co", points)
+        matrix = np.array(evaluated.matrix_world)
+        return points.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
+    finally:
+        evaluated.to_mesh_clear()
+
+
+def faces_inward(mesh, matrix):
+    """Report a closed mesh whose faces point inside. Roblox would show only its far side."""
+    edges = np.zeros(len(mesh.edges), dtype=np.int32)
+    loops = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("edge_index", loops)
+    np.add.at(edges, loops, 1)
+    if not len(edges) or not (edges == 2).all():
+        return False
+    points = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", points)
+    points = points.reshape(-1, 3)
+    triangles = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
+    mesh.loop_triangles.foreach_get("vertices", triangles)
+    a, b, c = (points[triangles.reshape(-1, 3)[:, corner]] for corner in range(3))
+    volume = float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum()) * (1 if matrix.determinant() > 0 else -1)
+    return volume < -1e-9
+
+
+def scene_facts():
+    """Describe the visible geometry so that an agent can continue a scene that it did not write."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    objects, materials, warnings = [], {}, []
+    low, high = np.full(3, np.inf), np.full(3, -np.inf)
+    rounded = lambda values: [round(float(value), 3) for value in values]
+    geometry = geometry_objects()
+    for obj in geometry:
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        try:
+            triangles = len(mesh.loop_triangles)
+            inward = triangles > 0 and faces_inward(mesh, evaluated.matrix_world)
+        finally:
+            evaluated.to_mesh_clear()
+        points = world_points(obj, depsgraph)
+        if not len(points):
+            points = np.array([obj.matrix_world.translation])
+        bottom, top = points.min(axis=0), points.max(axis=0)
+        low, high = np.minimum(low, bottom), np.maximum(high, top)
+        used = [slot.material for slot in obj.material_slots if slot.material]
+        materials.update((mat.name, mat) for mat in used)
+        if inward:
+            warnings.append(f"{obj.name}: its faces point inward. Recalculate the normals.")
+        images = {image.name for image in (surface(mat)[2] for mat in used) if image}
+        if len(images) > 1:
+            warnings.append(f"{obj.name}: a MeshPart keeps one texture and this object has {len(images)}. Split it.")
+        entry = {"name": obj.name, "triangles": triangles, "center": rounded((bottom + top) / 2),
+                 "size": rounded(top - bottom), "materials": [mat.name for mat in used]}
+        if obj.parent_type == "BONE" and obj.parent_bone:
+            entry["bone"] = obj.parent_bone
+        elif any(modifier.type == "ARMATURE" for modifier in obj.modifiers):
+            entry["skinned"] = True
+        objects.append(entry)
+    warnings.extend(material_warnings(materials.values()))
+    clip = lambda text: text if len(text) <= 300 else text[:299] + "…"
+    return {
+        "triangles": sum(entry["triangles"] for entry in objects),
+        "size": rounded(high - low) if objects else [0, 0, 0],
+        "count": len(objects),
+        "objects": objects[:200],
+        "materials": [{"name": name, "color": rounded(surface(mat)[0])} for name, mat in sorted(materials.items())][:100],
+        "warnings": [clip(text) for text in warnings[:40]],
+    }
 
 
 def export_fbx(path):
     # Open Cloud drops bone parenting. Give each rigid attachment full weight
     # on its bone in the export copy, after saving the editable scene and GLB.
     for obj in bpy.context.selected_objects:
-        if obj.type != "MESH":
-            continue
-        export_flat_color(obj)
-        if obj.parent_type != "BONE":
+        if obj.type != "MESH" or obj.parent_type != "BONE":
             continue
         rig, joint, world = obj.parent, obj.parent_bone, obj.matrix_world.copy()
         obj.parent_type = "OBJECT"
@@ -796,40 +1103,56 @@ def export_fbx(path):
         raise RuntimeError("Blender did not produce the model FBX")
 
 
+# Camera directions around a subject that faces Blender's +Y. The front is three-quarter.
+FRONT, SIDE = (-0.38, 0.92, 0.3), (1, 0, 0.12)
+MODEL_VIEWS = (FRONT, SIDE, (0.38, -0.92, 0.3), (-1, 0, 0.12), (-0.25, 0.6, 2.4), (0.5, 0.8, -1.1))
+
+
+def back_faces(objects, depsgraph, pink):
+    """Copy the posed geometry with its faces reversed. Roblox draws one side, so the other side shows pink."""
+    copies = []
+    for obj in objects:
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = bpy.data.meshes.new_from_object(evaluated)
+        mesh.flip_normals()
+        mesh.materials.clear()
+        mesh.materials.append(pink)
+        for layer in list(mesh.color_attributes):
+            mesh.color_attributes.remove(layer)
+        layer = mesh.color_attributes.new(name="Color", type="BYTE_COLOR", domain="CORNER")
+        layer.data.foreach_set("color", (1.0, 0.0, 0.5, 1.0) * len(mesh.loops))
+        copy = bpy.data.objects.new("Back faces", mesh)
+        copy.matrix_world = evaluated.matrix_world.copy()
+        bpy.context.scene.collection.objects.link(copy)
+        copies.append(copy)
+    return copies
+
+
 def render_sheet(path, scene, objects, *, end=None):
+    """Render six views of a model, or eight moments of a clip from the front and from its right side."""
     width, height = 360, 320
-    frame_indices = [0] * 4 if end is None else [round(end * index / 3) for index in range(4)]
     if end is None:
-        frame_indices = [scene.frame_current_final] * 4
-    angles = [-24, 24, 96, 156] if end is None else [-22] * 4
-    views = []
-    for frame, angle in zip(frame_indices, angles):
+        frames, directions, columns, rows = [scene.frame_current_final], MODEL_VIEWS, 3, 2
+        place = lambda moment, view: (view // 3, view % 3)
+    else:
+        frames, directions, columns, rows = [round(end * index / 7) for index in range(8)], (FRONT, SIDE), 4, 4
+        place = lambda moment, view: (moment // 4 * 2 + view, moment % 4)
+    rotations = [(-Vector(direction)).to_track_quat("-Z", "Y") for direction in directions]
+    bounds = [[np.full(3, np.inf), np.full(3, -np.inf)] for _ in directions]
+    for frame in dict.fromkeys(frames):
         set_frame(scene, frame)
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        rotation = Vector((math.sin(math.radians(angle)), math.cos(math.radians(angle)), 0.30))
-        rotation = (-rotation).to_track_quat("-Z", "Y")
-        inverse = rotation.inverted()
-        points = []
-        for obj in objects:
-            evaluated = obj.evaluated_get(depsgraph)
-            points.extend(inverse @ (evaluated.matrix_world @ Vector(corner)) for corner in evaluated.bound_box)
-        minimum = Vector(tuple(min(point[axis] for point in points) for axis in range(3)))
-        maximum = Vector(tuple(max(point[axis] for point in points) for axis in range(3)))
-        views.append((frame, rotation, minimum, maximum))
-    if end is not None:
-        minimum = Vector(tuple(min(view[2][axis] for view in views) for axis in range(3)))
-        maximum = Vector(tuple(max(view[3][axis] for view in views) for axis in range(3)))
-        views = [(frame, rotation, minimum, maximum) for frame, rotation, _, _ in views]
-    spans = [maximum - minimum for _, _, minimum, maximum in views]
-    scale = 1.15 * max(0.1, *(max(span.x, span.y * width / height) for span in spans))
+        points = np.concatenate([world_points(obj, depsgraph) for obj in objects])
+        for box_, rotation in zip(bounds, rotations):
+            seen = points @ np.array(rotation.to_matrix())
+            box_[0], box_[1] = np.minimum(box_[0], seen.min(axis=0)), np.maximum(box_[1], seen.max(axis=0))
 
     camera_data = bpy.data.cameras.new("Contact sheet")
     camera = bpy.data.objects.new("Contact sheet", camera_data)
     scene.collection.objects.link(camera)
     scene.camera = camera
     camera_data.type = "ORTHO"
-    camera_data.ortho_scale = scale
-    camera_data.clip_end = scale + max(span.z for span in spans) * 2 + 100
+    camera.rotation_mode = "QUATERNION"
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.render.resolution_x = width
     scene.render.resolution_y = height
@@ -842,12 +1165,18 @@ def render_sheet(path, scene, objects, *, end=None):
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
     scene.render.image_settings.color_depth = "8"
+    scene.render.dither_intensity = 0
     scene.view_settings.view_transform = "Standard"
     shading = scene.display.shading
     shading.light = "STUDIO"
-    shading.color_type = "TEXTURE"
+    materials = {slot.material for obj in objects for slot in obj.material_slots if slot.material}
+    # Show the baked colors, or the images when the model has some.
+    shading.color_type = "TEXTURE" if any(surface(mat)[2] for mat in materials) else "VERTEX"
+    for mat in materials:
+        mat.diffuse_color = (*surface(mat)[0], 1)
     shading.show_shadows = True
     shading.show_cavity = True
+    shading.show_backface_culling = True
     shading.background_type = "WORLD"
     if scene.world is None:
         scene.world = bpy.data.worlds.new("Contact sheet")
@@ -855,37 +1184,45 @@ def render_sheet(path, scene, objects, *, end=None):
     for obj in scene.objects:
         if obj.type in GEOMETRY and obj not in objects:
             obj.hide_render = True
+    pink = bpy.data.materials.new("Back faces")
+    pink.diffuse_color = (1.0, 0.0, 0.5, 1.0)
 
-    row_size = width * 4
-    sheet_pixels = array("f", [0.0]) * (width * height * 16)
+    sheet = np.zeros((height * rows, width * columns, 4), dtype=np.float32)
     image_path = path.with_name("tile.png")
-    for index, (frame, rotation, minimum, maximum) in enumerate(views):
+    pixels = np.empty(width * height * 4, dtype=np.float32)
+    for moment, frame in enumerate(frames):
         set_frame(scene, frame)
-        center_x, center_y, _ = (minimum + maximum) / 2
-        distance = maximum.z + max(scale, 1)
-        camera.location = rotation @ Vector((center_x, center_y, distance))
-        camera.rotation_mode = "QUATERNION"
-        camera.rotation_quaternion = rotation
-        scene.render.filepath = str(image_path)
-        bpy.ops.render.render(write_still=True)
-        tile = bpy.data.images.load(str(image_path), check_existing=False)
-        tile.colorspace_settings.name = "Non-Color"
-        pixels = array("f", [0.0]) * (width * height * 4)
-        tile.pixels.foreach_get(pixels)
-        bpy.data.images.remove(tile)
-        row_offset = (1 - index // 2) * height
-        col_offset = (index % 2) * row_size
-        for row in range(height):
-            cursor = (row_offset + row) * 2 * row_size + col_offset
-            sheet_pixels[cursor:cursor + row_size] = pixels[row * row_size:(row + 1) * row_size]
-    image = bpy.data.images.new("Contact sheet", width=width * 2, height=height * 2, alpha=True)
+        copies = back_faces(objects, bpy.context.evaluated_depsgraph_get(), pink)
+        for view, (rotation, (low, high)) in enumerate(zip(rotations, bounds)):
+            span = high - low
+            scale = 1.08 * max(0.1, span[0], span[1] * width / height)
+            camera_data.ortho_scale = scale
+            camera_data.clip_end = float(scale + span[2] * 2 + 100)
+            center = (low + high) / 2
+            camera.location = rotation @ Vector((center[0], center[1], high[2] + max(scale, 1)))
+            camera.rotation_quaternion = rotation
+            scene.render.filepath = str(image_path)
+            bpy.ops.render.render(write_still=True)
+            tile = bpy.data.images.load(str(image_path), check_existing=False)
+            tile.colorspace_settings.name = "Non-Color"
+            tile.pixels.foreach_get(pixels)
+            bpy.data.images.remove(tile)
+            row, column = place(moment, view)
+            # Blender stores the bottom row first.
+            bottom, left = (rows - 1 - row) * height, column * width
+            sheet[bottom:bottom + height, left:left + width] = pixels.reshape(height, width, 4)
+        for copy in copies:
+            mesh = copy.data
+            bpy.data.objects.remove(copy, do_unlink=True)
+            bpy.data.meshes.remove(mesh)
+    image = bpy.data.images.new("Contact sheet", width=width * columns, height=height * rows, alpha=True)
     image.colorspace_settings.name = "Non-Color"
-    image.pixels.foreach_set(sheet_pixels)
+    image.pixels.foreach_set(sheet.ravel())
     image.filepath_raw = str(path)
     image.file_format = "PNG"
     image.save()
     image_path.unlink()
-    return [float(frame) for frame in frame_indices]
+    return frames
 
 
 def open_scene(path):
@@ -903,6 +1240,8 @@ def read_job(directory):
         raise ValueError("job.name must be a nonempty string without control characters")
     if type(job.get("loop")) is not bool or type(job.get("seed")) not in (int, float) or not math.isfinite(job["seed"]):
         raise ValueError("job.loop must be a boolean and job.seed a finite number")
+    if job.get("priority", "Action") not in PRIORITIES:
+        raise ValueError(f"job.priority must be one of {', '.join(PRIORITIES)}")
     if job["kind"] == "animation" and job["preset"] == "Static":
         raise ValueError("The Static preset supports model jobs only")
     return job
@@ -948,16 +1287,29 @@ def run_job(directory):
             "seed": job["seed"], "job": job.copy(), "job_dir": directory, "scene": scene, "rig": rig, "rng": random.Random(job["seed"]),
             "ROOT": ROOT, "material": material, "box": box, "create_rig": create_rig, "use_rig": use_rig,
             "bind_mesh": bind_mesh, "attach": attach, "new_action": new_action, "pose": pose, "key_pose": key_pose,
-            "tween": tween, "mirror_pose": mirror_pose, "add_ik": add_ik, "sample_pose": sample_pose,
+            "tween": tween, "marker": marker, "mirror_pose": mirror_pose, "add_ik": add_ik, "sample_pose": sample_pose,
         }
         random.seed(job["seed"])
-        exec(compile(edit.read_bytes(), str(edit), "exec"), api)
+        printed = io.StringIO()
+        try:
+            with redirect_stdout(printed):
+                exec(compile(edit.read_bytes(), str(edit), "exec"), api)
+        finally:
+            # The caller shows this stream when the job fails.
+            print(printed.getvalue())
+            (directory / "output.txt").write_text(printed.getvalue()[-16000:], encoding="utf-8")
     scene = bpy.context.scene
     rig = find_rig(scene)
     bpy.context.view_layer.update()
+    if job.get("probe"):
+        write_json(directory / "info.json", {"scene": scene_facts()})
+        return
     descriptor = inspect_rig(rig, preset)
     if preview_descriptor is not None:
-        same_rig(descriptor, preview_descriptor)
+        try:
+            same_rig(descriptor, preview_descriptor)
+        except ValueError as error:
+            raise ValueError(f"{error}. The clip was made on another skeleton. Start it again with fresh.") from None
     signature, root, joints = descriptor
     info = {
         "kind": job["kind"], "name": job["name"], "preset": preset, "rig": signature, "duration": 0.0,
@@ -991,7 +1343,8 @@ def run_job(directory):
         action.use_fake_user = True
         info.update(motion=motion_report(samples, joints, job["loop"]), duration=duration, action=action.name, sampleCount=len(samples),
                     frameRange=list(action.frame_range), fps=scene.render.fps / scene.render.fps_base)
-        write_sequence(output / "export.rbxmx", job, root, joints, samples)
+        info["markers"] = clip_markers(scene, action, duration)
+        info["keyframes"] = write_sequence(output / "export.rbxmx", job, root, joints, samples, info["markers"])
         write_json(output / "poses.json", [
             {"time": time, "joints": part_components(root, joints, matrices)}
             for time, matrices in samples
@@ -1009,15 +1362,17 @@ def run_job(directory):
     elif rig is not None:
         rig.data.pose_position = "REST"
         bpy.context.view_layer.update()
-    geometry = select_export_objects(rig)
-    with texture_scratch(output):
+    select_export_objects(rig)
+    info["scene"] = scene_facts()
+    with texture_scratch(output), png_images():
         export_glb(output / "preview.glb", animated)
     label_preview(output / "preview.glb", job, signature)
+    geometry = export_meshes()
     if not animated:
         export_fbx(output / "export.fbx")
     frames = render_sheet(output / "sheet.png", scene, geometry, end=len(samples) - 1 if animated else None)
     if animated:
-        info["sheetTimes"] = [samples[int(frame)][0] for frame in frames]
+        info["sheetTimes"] = [samples[frame][0] for frame in frames]
     write_json(output / "info.json", info)
 
 
