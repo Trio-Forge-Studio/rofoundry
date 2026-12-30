@@ -8,7 +8,7 @@ import { projectViews, type ProjectView } from "../projectViews.tsx";
 import { catalogView } from "./catalogView.ts";
 import { Anvil } from "../Anvil.tsx";
 import { ArrowLeft, GitBranch, Plus, Sparkles, Settings, Box, Boxes, Globe } from "../icons.tsx";
-import { lazy, Suspense, type ReactNode, useState, useRef } from "react";
+import { lazy, Suspense, useState, useRef } from "react";
 import { Select } from "../ui/select.tsx";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
@@ -34,7 +34,6 @@ export function ProjectAssets({
   settings,
   ask,
   onThread,
-  agentTools,
 }: {
   project: Project;
   activeThread: ThreadId | null | undefined;
@@ -44,7 +43,6 @@ export function ProjectAssets({
   settings: () => void;
   ask: (text: string, thread?: Thread) => void;
   onThread: (id: ThreadId) => void;
-  agentTools?: ReactNode;
 }) {
   const t = useMessages();
   const api = useAssets(project.id);
@@ -201,146 +199,147 @@ export function ProjectAssets({
           </button>
         </div>
       </nav>
-      <header className="m5-project-toolbar" data-view={view}>
-        <div className="m5-project-toolbar-start">
-          {view === "assets" &&
-            (creating || selected || preview || community ? (
-              <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>
-                <ArrowLeft size={15} /> {t.projects.catalog}
-              </button>
-            ) : (
-              <span className="m5-catalog-heading">
-                {ui ? (
-                  t.projects.uiPreviews
-                ) : playback ? (
-                  playback === "models" ? (
-                    t.art.models
+      {view !== "agents" && (
+        <header className="m5-project-toolbar" data-view={view}>
+          <div className="m5-project-toolbar-start">
+            {view === "assets" &&
+              (creating || selected || preview || community ? (
+                <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>
+                  <ArrowLeft size={15} /> {t.projects.catalog}
+                </button>
+              ) : (
+                <span className="m5-catalog-heading">
+                  {ui ? (
+                    t.projects.uiPreviews
+                  ) : playback ? (
+                    playback === "models" ? (
+                      t.art.models
+                    ) : (
+                      t.assets.filters[playback]
+                    )
                   ) : (
-                    t.assets.filters[playback]
-                  )
-                ) : (
-                  <>
-                    {t.projects.catalog}{" "}
-                    <span className="m5-catalog-count">
-                      {matching.length.toLocaleString(t.tag)}
-                    </span>
-                  </>
-                )}
-              </span>
-            ))}
-        </div>
-        {view === "agents" && agentTools}
-        <div className="m5-project-toolbar-end">
-          {section && (
-            <>
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => library(section === "models" ? "model" : "all")}
-              >
-                <Boxes size={15} />
-                {t.projects.catalog}
-              </button>
-              <button
-                type="button"
-                className="icon"
-                title={t.assets.community.collections.community}
-                aria-label={t.assets.community.collections.community}
-                onClick={() =>
-                  setCatalog((state) => ({ ...state, selection: { community: true } }))
-                }
-              >
-                <Globe size={16} />
-              </button>
-            </>
-          )}
-          <PauseButton project={project} compact />
-          {view === "assets" && ui && owner && (
-            <span
-              className="flex min-w-0 items-center gap-1.5 text-xs text-muted"
-              title={owner.branch}
-            >
-              <GitBranch size={14} className="shrink-0" />
-              <span className="truncate">{owner.title}</span>
-            </span>
-          )}
-          {view === "assets" && worktreeView && !preview && checkout && (
-            <>
-              <GitBranch size={14} className="shrink-0 text-muted" />
-              <Select<ThreadId>
-                variant="ghost"
-                label={labels?.worktree ?? t.projects.storyWorktree}
-                value={checkout.id}
-                items={available.map(({ id, title }) => ({ value: id, label: title }))}
-                onValueChange={(worktree) => setCatalog((state) => ({ ...state, worktree }))}
-              />
-            </>
-          )}
-          {view === "assets" && !creating && !worktreeView && !community && !selected && (
-            <>
-              <input
-                hidden
-                type="file"
-                ref={pngInput}
-                accept=".png,image/png"
-                onChange={async (event) => {
-                  const chosen = event.target.files?.[0];
-                  event.target.value = "";
-                  if (!chosen) return;
-                  setImportError("");
-                  setImporting(true);
-                  try {
-                    const item = await api.importImage(
-                      chosen,
-                      filters.kind === "icon"
-                        ? "icon"
-                        : filters.kind === "thumbnail"
-                          ? "thumbnail"
-                          : "image",
-                      chosen.name
-                        .replace(/\.png$/i, "")
-                        .trim()
-                        .slice(0, 96)
-                        .trim() || "PNG",
-                    );
-                    showCatalog([item]);
-                  } catch (error) {
-                    setImportError(
-                      error instanceof ThreadError && error.operation === "importImage"
-                        ? t.workspace.pngHint
-                        : error instanceof Error
-                          ? error.message
-                          : t.assets.operationFailed,
-                    );
-                  } finally {
-                    setImporting(false);
+                    <>
+                      {t.projects.catalog}{" "}
+                      <span className="m5-catalog-count">
+                        {matching.length.toLocaleString(t.tag)}
+                      </span>
+                    </>
+                  )}
+                </span>
+              ))}
+          </div>
+          <div className="m5-project-toolbar-end">
+            {section && (
+              <>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => library(section === "models" ? "model" : "all")}
+                >
+                  <Boxes size={15} />
+                  {t.projects.catalog}
+                </button>
+                <button
+                  type="button"
+                  className="icon"
+                  title={t.assets.community.collections.community}
+                  aria-label={t.assets.community.collections.community}
+                  onClick={() =>
+                    setCatalog((state) => ({ ...state, selection: { community: true } }))
                   }
-                }}
-              />
+                >
+                  <Globe size={16} />
+                </button>
+              </>
+            )}
+            <PauseButton project={project} compact />
+            {view === "assets" && ui && owner && (
+              <span
+                className="flex min-w-0 items-center gap-1.5 text-xs text-muted"
+                title={owner.branch}
+              >
+                <GitBranch size={14} className="shrink-0" />
+                <span className="truncate">{owner.title}</span>
+              </span>
+            )}
+            {view === "assets" && worktreeView && !preview && checkout && (
+              <>
+                <GitBranch size={14} className="shrink-0 text-muted" />
+                <Select<ThreadId>
+                  variant="ghost"
+                  label={labels?.worktree ?? t.projects.storyWorktree}
+                  value={checkout.id}
+                  items={available.map(({ id, title }) => ({ value: id, label: title }))}
+                  onValueChange={(worktree) => setCatalog((state) => ({ ...state, worktree }))}
+                />
+              </>
+            )}
+            {view === "assets" && !creating && !worktreeView && !community && !selected && (
+              <>
+                <input
+                  hidden
+                  type="file"
+                  ref={pngInput}
+                  accept=".png,image/png"
+                  onChange={async (event) => {
+                    const chosen = event.target.files?.[0];
+                    event.target.value = "";
+                    if (!chosen) return;
+                    setImportError("");
+                    setImporting(true);
+                    try {
+                      const item = await api.importImage(
+                        chosen,
+                        filters.kind === "icon"
+                          ? "icon"
+                          : filters.kind === "thumbnail"
+                            ? "thumbnail"
+                            : "image",
+                        chosen.name
+                          .replace(/\.png$/i, "")
+                          .trim()
+                          .slice(0, 96)
+                          .trim() || "PNG",
+                      );
+                      showCatalog([item]);
+                    } catch (error) {
+                      setImportError(
+                        error instanceof ThreadError && error.operation === "importImage"
+                          ? t.workspace.pngHint
+                          : error instanceof Error
+                            ? error.message
+                            : t.assets.operationFailed,
+                      );
+                    } finally {
+                      setImporting(false);
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="secondary"
+                  title={t.workspace.pngHint}
+                  disabled={importing}
+                  onClick={() => pngInput.current?.click()}
+                >
+                  {t.workspace.importPng}
+                </button>
+              </>
+            )}
+            {view === "assets" && !creating && !worktreeView && !community && (
               <button
                 type="button"
-                className="secondary"
-                title={t.workspace.pngHint}
-                disabled={importing}
-                onClick={() => pngInput.current?.click()}
+                className="primary"
+                aria-label={t.projects.createAsset}
+                title={t.projects.createAsset}
+                onClick={() => create()}
               >
-                {t.workspace.importPng}
+                <Plus size={15} /> <span>{t.projects.createAsset}</span>
               </button>
-            </>
-          )}
-          {view === "assets" && !creating && !worktreeView && !community && (
-            <button
-              type="button"
-              className="primary"
-              aria-label={t.projects.createAsset}
-              title={t.projects.createAsset}
-              onClick={() => create()}
-            >
-              <Plus size={15} /> <span>{t.projects.createAsset}</span>
-            </button>
-          )}
-        </div>
-      </header>
+            )}
+          </div>
+        </header>
+      )}
       <PauseError project={project} />
       <Tabs.Panel
         value="assets"

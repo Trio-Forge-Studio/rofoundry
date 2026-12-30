@@ -6,12 +6,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 50px;
   padding: 0 var(--gap);
   flex: none;
-}
-.m5-project-toolbar:not([data-view="agents"]) {
-  min-height: 50px;
 }
 .m5-project-toolbar-end {
   margin-left: auto;

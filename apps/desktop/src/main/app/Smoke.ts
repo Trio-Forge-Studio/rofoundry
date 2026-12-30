@@ -118,8 +118,7 @@ const readPage = `(async () => {
     if (reducedTransparency ? alpha !== 255 : !(alpha > 0 && alpha < 255 && style.backdropFilter.includes("blur(")))
       throw new Error("Unexpected glass on " + element.className + ": " + style.backgroundColor + " " + style.backdropFilter);
   };
-  const activePanel = () => find('.mosaic-panel[data-active="true"]');
-  const inPanel = selector => activePanel()?.querySelector(selector);
+  const inPanel = selector => find(".thread-view")?.querySelector(selector);
   const prompt = () => inPanel('.thread-composer [role="textbox"]');
   const game = "Seeded Game";
   await waitFor(() => projectName() === game &&

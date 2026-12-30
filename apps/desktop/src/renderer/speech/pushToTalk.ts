@@ -85,11 +85,7 @@ function activeComposer(dictation: Dictation) {
     focused?.closest<HTMLElement>("[data-prompt-editor]") ??
     (focused?.closest(editable)
       ? undefined
-      : [
-          ...document.querySelectorAll<HTMLElement>(
-            '.mosaic-panel[data-active="true"] [data-prompt-editor]',
-          ),
-        ].find((element) => element.checkVisibility()));
+      : document.querySelector<HTMLElement>(".thread-view [data-prompt-editor]"));
   const target = dictation.attached(editor?.dataset.promptEditor);
   const field = editor?.querySelector<HTMLElement>('.cm-content[contenteditable="true"]');
   return target && field ? { target, field } : undefined;

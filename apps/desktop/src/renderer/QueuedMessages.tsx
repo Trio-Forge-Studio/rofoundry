@@ -1,9 +1,10 @@
-import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ThreadId } from "@rofoundry/contracts";
 import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { ArrowUp, Check, Image, Paperclip, Pencil, X } from "./icons.tsx";
-import { useContext, useRef, useState } from "react";
+import { useContext, useRef } from "react";
 
 import {
   conversationAtom,
@@ -14,6 +15,13 @@ import {
 } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
 import { Hint } from "./ui/tooltip.tsx";
+
+/** The edit of a queued message that is not saved yet. It stays while another thread is on screen. */
+const queuedEdit = Atom.family((_id: ThreadId) =>
+  Atom.make<{ readonly id: string; readonly prompt: string } | undefined>(undefined).pipe(
+    Atom.keepAlive,
+  ),
+);
 
 /** The messages waiting for the running turn to end, above the composer. */
 export function QueuedMessages({
@@ -39,7 +47,7 @@ export function QueuedMessages({
   // A message with images or files is edited in the composer, which is where they are added and
   // removed.
   const take = useAtomSet(takeQueuedAtom(threadId), { mode: "promiseExit" });
-  const [editing, setEditing] = useState<{ id: string; prompt: string }>();
+  const [editing, setEditing] = useAtom(queuedEdit(threadId));
   const section = useRef<HTMLElement>(null);
   // The row whose Edit button takes the focus back when its editor closes.
   const edited = useRef<string>(undefined);

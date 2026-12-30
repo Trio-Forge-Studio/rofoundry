@@ -249,7 +249,7 @@ const thread = ThreadId.make(crypto.randomUUID());
 
 /**
  * A window with one composer and the surfaces that are open over it. The focus is in the composer,
- * or on a message of its panel.
+ * or on a message of its thread.
  */
 function page(
   open: readonly string[] = [],
@@ -270,7 +270,6 @@ function page(
   const editor = {
     dataset: { promptEditor: thread },
     querySelector: () => field,
-    checkVisibility: () => true,
   };
   vi.stubGlobal("window", {
     addEventListener: (type: string, listener: (event: unknown) => void) =>
@@ -283,8 +282,10 @@ function page(
       closest: (selector: string) =>
         focused === "composer" && selector === "[data-prompt-editor]" ? editor : null,
     },
-    querySelector: (selector: string) => (open.some((role) => selector.includes(role)) ? {} : null),
-    querySelectorAll: () => [editor],
+    querySelector: (selector: string) => {
+      if (selector.endsWith("[data-prompt-editor]")) return editor;
+      return open.some((role) => selector.includes(role)) ? {} : null;
+    },
   });
   const dictation = new Dictation(
     {

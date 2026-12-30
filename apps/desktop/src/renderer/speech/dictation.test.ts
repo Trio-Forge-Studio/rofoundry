@@ -16,7 +16,7 @@ import * as Queue from "effect/Queue";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Stream from "effect/Stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { draftMessage, projectPanels, type DraftKey } from "../drafts.ts";
+import { draftMessage, threadSelection, type DraftKey } from "../drafts.ts";
 import { MicrophoneError, type Capture } from "./capture.ts";
 import {
   composerPhase,
@@ -1245,7 +1245,7 @@ describe("keepDictation", () => {
     vi.unstubAllGlobals();
   });
 
-  it("lists a draft again when its panel was dropped before its text arrived", () => {
+  it("lists a draft again when it left the list before its text arrived", () => {
     const entries = new Map<string, string>();
     vi.stubGlobal("window", {
       localStorage: {
@@ -1257,19 +1257,14 @@ describe("keepDictation", () => {
     const registry = AtomRegistry.make();
     const project = ProjectId.make(crypto.randomUUID());
     const draft = `draft:${project}:${crypto.randomUUID()}` as const;
-    registry.set(projectPanels(project), {
-      layout: thread,
-      active: thread,
-      focused: false,
-      hiddenDrafts: [],
-    });
+    registry.set(threadSelection(project), { active: thread, drafts: [] });
     keepDictation(registry, draft, "Make it red.");
     expect(registry.get(draftMessage(draft))).toBe("Make it red.");
-    expect(registry.get(projectPanels(project))?.hiddenDrafts).toEqual([draft]);
+    expect(registry.get(threadSelection(project))?.drafts).toEqual([draft]);
 
     keepDictation(registry, draft, "And blue.");
     expect(registry.get(draftMessage(draft))).toBe("Make it red. And blue.");
-    expect(registry.get(projectPanels(project))?.hiddenDrafts).toEqual([draft]);
+    expect(registry.get(threadSelection(project))?.drafts).toEqual([draft]);
   });
 });
 

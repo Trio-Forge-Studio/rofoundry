@@ -1,8 +1,5 @@
 import type { Messages } from "../en/index.ts";
 export const threads = {
-  columns: "Aligner les discussions en colonnes",
-  grid: "Répartir les discussions en mosaïque",
-  onScreen: "À l’écran",
   history: "Historique des discussions",
   discussions: "Discussions",
   waiting: "En attente d’autorisation",

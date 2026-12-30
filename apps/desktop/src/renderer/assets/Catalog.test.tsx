@@ -162,7 +162,6 @@ it("renders the project tabs without a generation prompt before the first creati
     activeThread: undefined,
     onView: vi.fn(),
     settings: vi.fn(),
-    agentTools: <button aria-label="New thread" />,
     ask: vi.fn(),
     onThread: vi.fn(),
   };
@@ -174,7 +173,6 @@ it("renders the project tabs without a generation prompt before the first creati
     expect(html).toContain("1 asset needs review");
     expect(html).not.toContain('aria-label="Generation prompt"');
   }
-  expect(agents).toContain('aria-label="New thread"');
   expect(agents).not.toContain('aria-label="Search catalog"');
   expect(assets).toContain('aria-label="Create asset"');
   expect(assets).toContain('aria-label="Search catalog"');

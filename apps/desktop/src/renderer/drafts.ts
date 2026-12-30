@@ -2,7 +2,7 @@ import {
   ProjectId,
   Provider,
   type Thread,
-  type ThreadId,
+  ThreadId,
   type TurnInput,
   TurnOptions,
 } from "@rofoundry/contracts";
@@ -12,21 +12,12 @@ import * as Schema from "effect/Schema";
 import type { ProjectView } from "./projectViews.tsx";
 import { readWorkspaceValue, workspaceValue } from "./workspaceStorage.ts";
 import { draftFiles, unsentFiles } from "./draftFiles.ts";
-import { draftImages, unsentImages } from "./draftImages.ts";
-
-import {
-  addPanel,
-  mosaic,
-  panelIds,
-  removePanel,
-  replacePanel,
-  splitPanel,
-  type Layout,
-} from "./mosaic.ts";
+import { draftImages, preparingImages, unsentImages } from "./draftImages.ts";
 
 const DraftId = Schema.TemplateLiteral(["draft:", Schema.String]);
 export type DraftId = typeof DraftId.Type;
-export type DraftKey = ThreadId | DraftId;
+const DraftKey = Schema.Union([DraftId, ThreadId]);
+export type DraftKey = typeof DraftKey.Type;
 export function isDraft(id: string): id is DraftId {
   return id.startsWith("draft:");
 }
@@ -35,28 +26,50 @@ export const projectView = Atom.family((_id: ProjectId | undefined) =>
   Atom.make<ProjectView>("agents").pipe(Atom.keepAlive),
 );
 
-const savedLayout: Schema.Codec<Layout> = Schema.Union([
+const Selection = Schema.Struct({
+  /** The thread or the draft on screen. */
+  active: DraftKey,
+  /** Unsent new threads, newest first. The one on screen is among them. */
+  drafts: Schema.Array(DraftId),
+});
+export type Selection = typeof Selection.Type;
+const selectionKey = (id: ProjectId) => `thread-selection-v1:${id}`;
+
+type Tiles = string | { readonly first: Tiles; readonly second: Tiles };
+const Tiles: Schema.Codec<Tiles> = Schema.Union([
   Schema.String,
   Schema.Struct({
-    axis: Schema.Literals(["x", "y"]),
-    first: Schema.suspend(() => savedLayout),
-    second: Schema.suspend(() => savedLayout),
-    ratio: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan(1)),
+    first: Schema.suspend(() => Tiles),
+    second: Schema.suspend(() => Tiles),
   }),
 ]);
-const Panels = Schema.Struct({
-  layout: savedLayout,
-  active: Schema.String,
-  focused: Schema.Boolean,
+/** What a version that tiled several threads saved. Its drafts must not get lost. */
+const Mosaic = Schema.Struct({
+  layout: Tiles,
+  active: DraftKey,
   hiddenDrafts: Schema.Array(DraftId),
 });
-export type Panels = typeof Panels.Type;
-const layoutKey = (id: ProjectId) => `mosaic-v1:${id}`;
+const tileIds = (tiles: Tiles): readonly string[] =>
+  typeof tiles === "string" ? [tiles] : [...tileIds(tiles.first), ...tileIds(tiles.second)];
+
+function savedSelection(id: ProjectId): Selection | undefined {
+  const saved = readWorkspaceValue(selectionKey(id), Selection);
+  if (saved) return saved;
+  const mosaic = readWorkspaceValue(`mosaic-v1:${id}`, Mosaic);
+  return (
+    mosaic && {
+      active: mosaic.active,
+      drafts: [...tileIds(mosaic.layout).filter(isDraft), ...mosaic.hiddenDrafts],
+    }
+  );
+}
+
 export const starterDismissed = Atom.family((id: ProjectId) =>
   workspaceValue("starter-dismissed:" + id, Schema.Boolean),
 );
-export const projectPanels = Atom.family((id: ProjectId) =>
-  workspaceValue(layoutKey(id), Panels, false).pipe(Atom.keepAlive),
+/** Undefined until the project's threads are known. */
+export const threadSelection = Atom.family((id: ProjectId) =>
+  workspaceValue(selectionKey(id), Selection, false).pipe(Atom.keepAlive),
 );
 export const draftSetup = Atom.family((id: DraftId) => workspaceValue(`setup-v1:${id}`, Setup));
 export const turnSettings = Atom.family((id: ThreadId) =>
@@ -66,77 +79,36 @@ export const draftMessage = Atom.family((id: DraftKey) =>
   workspaceValue(`prompt-v1:${id}`, Schema.String),
 );
 
-export function initialPanels(projectId: ProjectId, threads: readonly Thread[]): Panels {
-  const saved = readWorkspaceValue(layoutKey(projectId), Panels);
-  if (saved) {
-    const known = new Set<string>(threads.map((thread) => thread.id));
-    const belongs = (id: DraftId) =>
-      id === `draft:${projectId}` || id.startsWith(`draft:${projectId}:`);
-    const visible = new Set<string>();
-    function restore(layout: Layout): Layout | undefined {
-      if (typeof layout === "string") {
-        if (visible.has(layout) || !(isDraft(layout) ? belongs(layout) : known.has(layout)))
-          return undefined;
-        visible.add(layout);
-        return layout;
-      }
-      const first = restore(layout.first);
-      const second = restore(layout.second);
-      return first && second ? { ...layout, first, second } : (first ?? second);
-    }
-    const layout = restore(saved.layout);
-    const hiddenDrafts = [...new Set(saved.hiddenDrafts)].filter(
-      (id) => belongs(id) && !visible.has(id),
-    );
-    if (layout)
-      return {
-        layout,
-        active: visible.has(saved.active) ? saved.active : panelIds(layout)[0]!,
-        focused: saved.focused && visible.size > 1,
-        hiddenDrafts,
-      };
-    if (hiddenDrafts.length)
-      return {
-        layout: hiddenDrafts[0]!,
-        active: hiddenDrafts[0]!,
-        focused: false,
-        hiddenDrafts: hiddenDrafts.slice(1),
-      };
-  }
-  const recent = threads
-    .filter((thread) => !thread.parentThreadId)
-    .slice(-3)
-    .toReversed()
-    .map((thread) => thread.id);
-  const active = recent[0] ?? `draft:${projectId}`;
-  return {
-    layout: mosaic(recent.length ? recent : [active]),
-    active,
-    focused: false,
-    hiddenDrafts: [],
-  };
+/** The unsent new threads a project had when it was last open. */
+function savedDrafts(projectId: ProjectId, saved = savedSelection(projectId)) {
+  return [...new Set(saved?.drafts)].filter((id) => draftProject(id) === projectId);
 }
 
-export function openPanel(state: Panels, id: DraftKey, axis?: "x" | "y"): Panels {
-  const ids = panelIds(state.layout);
-  if (ids.includes(id)) return { ...state, active: id };
+export function initialSelection(projectId: ProjectId, threads: readonly Thread[]): Selection {
+  const saved = savedSelection(projectId);
+  const drafts = savedDrafts(projectId, saved);
+  if (
+    saved &&
+    (threads.some(({ id }) => id === saved.active) || drafts.some((id) => id === saved.active))
+  )
+    return { active: saved.active, drafts };
+  const recent = threads.findLast((thread) => !thread.parentThreadId);
+  if (recent) return { active: recent.id, drafts };
+  const draft: DraftId = drafts[0] ?? `draft:${projectId}`;
+  return { active: draft, drafts: drafts.length ? drafts : [draft] };
+}
+
+/** The selection for a thread that opens before the project's own is known, as from an alert. */
+export function selectionFor(projectId: ProjectId, id: DraftKey): Selection {
+  return showThread({ active: id, drafts: savedDrafts(projectId) }, id, true);
+}
+
+/** Puts a thread or a draft on screen. The draft it replaces stays listed only with `keep`. */
+export function showThread({ active, drafts }: Selection, id: DraftKey, keep: boolean): Selection {
+  const listed = keep || active === id ? drafts : drafts.filter((draft) => draft !== active);
   return {
-    layout: axis ? splitPanel(state.layout, state.active, id, axis) : addPanel(state.layout, id),
     active: id,
-    focused: false,
-    hiddenDrafts: state.hiddenDrafts.filter((draft) => draft !== id),
-  };
-}
-
-export function hidePanel(state: Panels, id: string, keepDraft: boolean): Panels {
-  const ids = panelIds(state.layout);
-  const next = ids.find((key) => key !== id);
-  if (!next) return state;
-  return {
-    layout: removePanel(state.layout, id),
-    active: state.active === id ? next : state.active,
-    focused: false,
-    hiddenDrafts: keepDraft && isDraft(id) ? [...state.hiddenDrafts, id] : state.hiddenDrafts,
+    drafts: isDraft(id) && !listed.includes(id) ? [id, ...listed] : listed,
   };
 }
 
@@ -145,31 +117,22 @@ export function draftProject(id: DraftId) {
   return ProjectId.make(id.slice("draft:".length).split(":")[0]!);
 }
 
-/**
- * Decides whether hiding a draft's panel keeps the draft in the drafts list.
- * A draft with text, images or files, or with dictated text still on the way, stays.
- * Hiding forgets the setup of any other draft.
- */
-export function keepHiddenDraft(
-  registry: AtomRegistry.AtomRegistry,
-  id: DraftId,
-  dictating: boolean,
-) {
-  const keep =
-    dictating ||
+/** Whether a draft has text, images or files that leaving it must not lose. */
+export function draftHasContent(registry: AtomRegistry.AtomRegistry, id: DraftId) {
+  return (
     !!registry.get(draftMessage(id)) ||
     registry.get(draftImages(id)).length > 0 ||
-    !!registry.get(draftFiles(id))?.length;
-  if (!keep) registry.set(draftSetup(id), undefined);
-  return keep;
+    registry.get(preparingImages(id)) > 0 ||
+    !!registry.get(draftFiles(id))?.length
+  );
 }
 
-/** Lists a draft among the hidden drafts when neither a panel nor that list holds it. */
+/** Lists a draft that lost its place in the list before its text arrived. */
 export function revealDraft(registry: AtomRegistry.AtomRegistry, id: DraftId) {
-  const atom = projectPanels(draftProject(id));
+  const atom = threadSelection(draftProject(id));
   const state = registry.get(atom);
-  if (!state || panelIds(state.layout).includes(id) || state.hiddenDrafts.includes(id)) return;
-  registry.set(atom, { ...state, hiddenDrafts: [...state.hiddenDrafts, id] });
+  if (!state || state.drafts.includes(id)) return;
+  registry.set(atom, { ...state, drafts: [id, ...state.drafts] });
 }
 
 export function acceptStartedThread(
@@ -186,13 +149,11 @@ export function acceptStartedThread(
   registry.set(files, unsentFiles(registry.get(files), input.files));
   registry.set(turnSettings(thread.id), registry.get(draftSetup(id))?.settings);
   registry.set(draftSetup(id), undefined);
-  const atom = projectPanels(thread.projectId);
+  const atom = threadSelection(thread.projectId);
   const state = registry.get(atom);
   if (!state) return;
-  const alreadyOpen = panelIds(state.layout).includes(thread.id);
   registry.set(atom, {
-    ...state,
-    layout: alreadyOpen ? removePanel(state.layout, id) : replacePanel(state.layout, id, thread.id),
     active: state.active === id ? thread.id : state.active,
+    drafts: state.drafts.filter((other) => other !== id),
   });
 }
