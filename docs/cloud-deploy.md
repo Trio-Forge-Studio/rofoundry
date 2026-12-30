@@ -182,7 +182,7 @@ The stage name is not a workflow argument. Each GitHub environment sets `ALCHEMY
 | `production-plan` | The production account's token and the production secrets |
 | `production`      | The same values as `production-plan`                      |
 
-Both accept the `main` branch only. Neither has a required reviewer. The owner removed the last one, on `production`, on 17 December 2026. The release workflow uses a third, `downloads`, with the `main` branch only. It holds `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all secrets. Create the key in the production account under R2, Manage API tokens, with Object Read & Write on `rofoundry-downloads-prod` only.
+Both accept the `main` branch only. Neither has a required reviewer. The owner removed the last one, on `production`, on 17 December 2026. The release workflow uses a third, `downloads`, with the `main` branch only. It holds `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `ANTHROPIC_API_KEY`, all secrets. The last one writes the [release notes](spec.md#windows-releases). Create the R2 key in the production account under R2, Manage API tokens, with Object Read & Write on `rofoundry-downloads-prod` only.
 
 | Name                    | Kind     | Where                                                                 |
 | ----------------------- | -------- | --------------------------------------------------------------------- |

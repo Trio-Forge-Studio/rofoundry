@@ -102,7 +102,7 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
   const [pending, setPending] = useState("");
   const [failure, setFailure] = useState("");
   if (!AsyncResult.isSuccess(engine)) return null;
-  const { distro } = engine.value;
+  const { distro, engineError } = engine.value;
   const loaded = AsyncResult.isSuccess(studio) && AsyncResult.isSuccess(activity);
   const busy =
     loaded && (studio.value.sessions.length > 0 || Object.keys(activity.value.threads).length > 0);
@@ -128,9 +128,9 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
         {[null, ...new Set([...(distro ? [distro] : []), ...(distros ?? [])])].map((target) => (
           <div key={target ?? "native:windows"} className="pref-line">
             <span className="truncate font-medium">{target ? "WSL2 · " + target : "Windows"}</span>
-            {target === distro ? (
-              <span className="text-muted">{t.current}</span>
-            ) : (
+            {target === distro && <span className="ml-auto text-muted">{t.current}</span>}
+            {/* After a failed WSL start, Windows runs without being the saved choice. */}
+            {(target !== distro || engineError) && (
               <button
                 className="secondary"
                 disabled={!loaded || busy || creating || !!pending}

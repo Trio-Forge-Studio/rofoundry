@@ -17,6 +17,7 @@ import { Creator } from "./Creator.tsx";
 import { emptyFilters, filterAssets, isPlayback } from "./catalogModel.ts";
 import { useAssets } from "./useAssets.ts";
 import { PauseButton, PauseError } from "../ProjectPause.tsx";
+import { UpdateButton } from "../UpdateButton.tsx";
 import "./catalog.css";
 
 const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
@@ -190,15 +191,13 @@ export function ProjectAssets({
             <span>{kind === "models" ? t.art.models : t.assets.filters[kind]}</span>
           </button>
         ))}
-        <button
-          className="mt-auto"
-          title={t.workspace.settings}
-          aria-label={t.workspace.settings}
-          onClick={settings}
-        >
-          <Settings filled />
-          <span>{t.workspace.settings}</span>
-        </button>
+        <div className="mt-auto flex flex-col gap-1">
+          <UpdateButton rail />
+          <button title={t.workspace.settings} aria-label={t.workspace.settings} onClick={settings}>
+            <Settings filled />
+            <span>{t.workspace.settings}</span>
+          </button>
+        </div>
       </nav>
       {view !== "agents" && (
         <header className="m5-project-toolbar" data-view={view}>

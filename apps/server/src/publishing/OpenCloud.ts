@@ -55,12 +55,7 @@ export const upload = (
       );
       if (!check.ok) throw invalid;
       const place: unknown = await check.json().catch(() => null);
-      if (
-        !location(place) ||
-        !Number.isSafeInteger(place.universeId) ||
-        String(place.universeId) !== universeId
-      )
-        throw invalid;
+      if (!location(place) || String(place.universeId) !== universeId) throw invalid;
 
       const body = new FormData();
       body.set("request", `{"assetId":${placeId},"assetType":"Place","published":true}`);

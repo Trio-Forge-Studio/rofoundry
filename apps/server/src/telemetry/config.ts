@@ -14,7 +14,6 @@ export function cloudDefine(value: string | undefined, licenseKey?: string) {
   if (
     !url ||
     !/^https:\/\/[^/\\?#@\s]+\/?$|^http:\/\/127\.0\.0\.1:\d+\/?$/i.test(value) ||
-    !url.hostname ||
     url.port === "0" ||
     /:\/?$/.test(value)
   ) {

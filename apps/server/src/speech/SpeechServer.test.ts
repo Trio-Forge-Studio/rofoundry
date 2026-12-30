@@ -18,6 +18,5 @@ it.effect("removes the models a Linux profile downloaded and keeps the rest of t
     yield* removeLinuxModels(home);
     expect(existsSync(models)).toBe(false);
     expect(existsSync(join(home, "rofoundry.sqlite"))).toBe(true);
-    yield* removeLinuxModels(home);
   }),
 );

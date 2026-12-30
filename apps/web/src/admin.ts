@@ -23,7 +23,6 @@ const userSummary = (row: Record<string, unknown>) => ({
   joinedAt: text(row.joinedAt),
   license: license(row.license),
 });
-export type UserSummary = ReturnType<typeof userSummary>;
 
 const sale = (row: Record<string, unknown>) => ({
   id: text(row.id),
@@ -36,7 +35,6 @@ const sale = (row: Record<string, unknown>) => ({
   receiptUrl: textOrNull(row.receiptUrl),
   at: text(row.at),
 });
-export type Sale = ReturnType<typeof sale>;
 
 const invite = (row: Record<string, unknown>) => ({
   id: text(row.id),
@@ -55,7 +53,6 @@ const page = (body: Record<string, unknown>) => ({
   page: count(body.page) || 1,
   pageSize: count(body.pageSize) || 25,
 });
-export type Page = ReturnType<typeof page>;
 
 export const getAdminOverview = createServerFn({ method: "GET" }).handler(async () => {
   const body = await readCloud("/v1/admin/overview");

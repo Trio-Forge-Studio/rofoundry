@@ -1,3 +1,4 @@
+import { readChangelog } from "../../shared/releaseNotes.ts";
 import {
   trackLocked,
   type UpdateState,
@@ -18,9 +19,10 @@ export function configureTrack(driver: TrackOptions, track: UpdateTrack) {
 }
 
 type Driver = TrackOptions & {
+  currentVersion: { compare(other: string): number };
   checkForUpdates(): Promise<{
     isUpdateAvailable: boolean;
-    updateInfo: { version: string };
+    updateInfo: { version: string; changelog?: unknown };
     downloadPromise?: Promise<string[]> | null;
   } | null>;
   quitAndInstall(silent: boolean, restart: boolean): void;
@@ -58,7 +60,11 @@ export function startUpdates(
         const version = result.updateInfo.version;
         if (!result.downloadPromise) return set({ status: "failed", operation: "download" });
         set({ status: "downloading", version, percent: 0 });
-        return result.downloadPromise.then(() => set({ status: "ready", version }));
+        // The feed describes several releases. Show those this install has not had yet.
+        const notes = readChangelog(result.updateInfo.changelog).filter(
+          (note) => driver.currentVersion.compare(note.version) < 0,
+        );
+        return result.downloadPromise.then(() => set({ status: "ready", version, notes }));
       })
       .catch(() =>
         set({ status: "failed", operation: state.status === "downloading" ? "download" : "check" }),

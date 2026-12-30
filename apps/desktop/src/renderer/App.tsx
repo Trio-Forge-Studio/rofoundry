@@ -1,4 +1,5 @@
 import { Toast } from "./Toast.tsx";
+import { UpdateButton } from "./UpdateButton.tsx";
 import { ProjectDialogs as Dialogs, FolderMenu } from "./Dialogs.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
@@ -23,7 +24,6 @@ import {
   ChartNoAxesColumn,
   Gauge,
   Pause,
-  RefreshCw,
   Search,
   Settings,
   Plus,
@@ -62,7 +62,6 @@ import {
   pauseProjectAtom,
   threadActivityAtom,
   threadAlertsAtom,
-  updateAtom,
 } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
@@ -232,7 +231,6 @@ function ProjectShell({
   const messages = useMessages();
   const t = messages.workspace;
 
-  const update = useAtomValue(updateAtom);
   const storageKey = distro ? "project-tabs:wsl:" + distro : "project-tabs";
   const [removed = [], setRemoved] = useAtom(removedProjects(storageKey));
   const [parent, setParent] = useAtom(lastParents(storageKey));
@@ -648,16 +646,7 @@ function ProjectShell({
             <Search size={15} />
             {palette.kbd && <kbd>{palette.kbd}</kbd>}
           </button>
-          {update.status === "ready" && (
-            <button
-              className="toolbar text-ember"
-              disabled={creation?.status === "preparing"}
-              title={t.install(update.version)}
-              onClick={() => window.rofoundry.restartUpdate()}
-            >
-              <RefreshCw size={15} /> {t.restart}
-            </button>
-          )}
+          <UpdateButton />
           <button
             className="icon"
             aria-label={messages.performance.title}

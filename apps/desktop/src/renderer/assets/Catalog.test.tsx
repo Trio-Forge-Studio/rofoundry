@@ -16,6 +16,7 @@ import { downloadName, emptyFilters, filterAssets, type CatalogFilters } from ".
 import { useAssets, type AssetsApi } from "./useAssets.ts";
 
 vi.mock("./useAssets.ts", () => ({ useAssets: vi.fn() }));
+vi.mock("../UpdateButton.tsx", () => ({ UpdateButton: () => null }));
 vi.mock("../Dialogs.tsx", () => ({
   Modal: ({ children }: { children: ReactNode }) => children,
 }));

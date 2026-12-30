@@ -11,7 +11,6 @@ const seed = 137;
 const fetchMock = vi.fn<typeof fetch>();
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });

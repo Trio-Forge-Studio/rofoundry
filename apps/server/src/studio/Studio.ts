@@ -4,7 +4,6 @@ import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { captureClient, foregroundProcess } from "./ClientWindows.ts";
 import {
@@ -375,35 +374,3 @@ export async function createStudio(
     throw wrap(error);
   }
 }
-
-export const scopedStudio = (options: StudioOptions) =>
-  Effect.acquireRelease(
-    Effect.tryPromise({ try: () => createStudio(options), catch: wrap }),
-    (studio) => Effect.promise(studio.close),
-  ).pipe(
-    Effect.map(
-      ({
-        query,
-        run,
-        logs,
-        screenshot,
-        captureClient: _captureClient,
-        capturePart: _capturePart,
-        buildStamp: _buildStamp,
-        fingerprint: _fingerprint,
-        inUse: _inUse,
-        play: _play,
-        playResult: _playResult,
-        confirmPart: _confirmPart,
-        close: _close,
-        ...metadata
-      }) =>
-        Object.assign({}, metadata, {
-          run: (code: string) => Effect.tryPromise({ try: () => run(code), catch: wrap }),
-          logs: (limit?: number) => Effect.tryPromise({ try: () => logs(limit), catch: wrap }),
-          screenshot: () => Effect.tryPromise({ try: screenshot, catch: wrap }),
-          query: (request: StudioQuery) =>
-            Effect.tryPromise({ try: () => query(request), catch: wrap }),
-        }),
-    ),
-  );

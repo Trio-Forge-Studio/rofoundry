@@ -94,7 +94,6 @@ export const threads = {
   rojoReady: "Rojo et l’extension sont prêts",
   mapEdits: "Modifications de la carte",
   reviewBranch: "Examiner la branche",
-  historyError: "Impossible de lire l’historique des publications du projet.",
   lowMemory: "Mémoire insuffisante",
   openAnyway: "Ouvrir quand même",
   saveEdits: "Enregistrez d’abord vos modifications dans Studio.",

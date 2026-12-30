@@ -173,7 +173,6 @@ export const projects = {
   comment: "Commenter",
   startingPreview: "Démarrage de l’aperçu…",
   storyPreview: "Aperçu de l’exemple",
-  selectElement: "Sélectionner un élément de l’exemple",
   selection: "Sélection",
   element: "Élément",
   elementText: "Texte de l’élément",

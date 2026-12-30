@@ -19,7 +19,6 @@ const failed = (message: string, uncertain = false): AssetUploadResult => ({
 export const listenAssetUploads = Effect.fn("AssetApprovals.listen")(function* (
   upload: (input: AssetUploadInput) => Effect.Effect<string, ThreadError>,
 ) {
-  if (!process.send) return;
   const commands = yield* Queue.unbounded<typeof AssetUploadCommand.Type>();
   const decodeCommand = Schema.decodeUnknownOption(AssetUploadCommand);
   const onCommand = (message: unknown) => {

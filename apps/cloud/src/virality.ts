@@ -4,46 +4,43 @@ import { libraryKey } from "./assetKeys.ts";
 
 const origin = "https://intelfy.co";
 const pageSize = 50;
-const week = 7 * 86400_000;
+const day = 86400_000;
+const week = 7 * day;
 type Kind = (typeof referenceKinds)[number];
 type Catalog = Pick<D1Database, "prepare" | "batch">;
 type RequestPage = (url: string, init: RequestInit) => Promise<Response>;
 const text = Schema.NonEmptyString.check(Schema.isMaxLength(1024));
-const thumbnails = Schema.Struct({
-  images: Schema.Array(
-    Schema.Struct({
-      title: Schema.optionalKey(text),
-      genre: Schema.optionalKey(text),
-      game: Schema.optionalKey(Schema.Struct({ name: text, genre: text })),
-      url: text,
-    }),
-  ),
+const thumbnails = Schema.Struct({ images: Schema.Array(Schema.Unknown) });
+const thumbnailEntry = Schema.Struct({
+  title: Schema.optionalKey(text),
+  genre: Schema.optionalKey(text),
+  game: Schema.optionalKey(Schema.Struct({ name: text, genre: text })),
+  url: text.check(Schema.makeFilter((url) => isPreview(url))),
 });
-const effects = Schema.Struct({
-  total: Schema.Int,
-  results: Schema.Array(
-    Schema.Struct({
-      id: Schema.Int,
-      name: text,
-      family: text,
-      usage: text,
-      hue: text,
-      pack: text,
-    }),
-  ),
+const effects = Schema.Struct({ total: Schema.Int, results: Schema.Array(Schema.Unknown) });
+const effectEntry = Schema.Struct({
+  id: Schema.Int,
+  name: text,
+  family: text,
+  usage: text,
+  hue: text,
+  pack: text,
 });
 const genres = Schema.Struct({ genres: Schema.NonEmptyArray(Schema.Struct({ genre: text })) });
 
+function isPreview(value: string) {
+  const url = URL.parse(value, origin);
+  return (
+    url?.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    (url.origin === origin || url.origin === "https://tr.rbxcdn.com")
+  );
+}
+
 function preview(value: string) {
-  const url = new URL(value, origin);
-  if (
-    url.protocol !== "https:" ||
-    url.username ||
-    url.password ||
-    (url.origin !== origin && url.origin !== "https://tr.rbxcdn.com")
-  )
-    throw new Error("Unexpected preview host");
-  return url.href;
+  if (!isPreview(value)) throw new Error("Unexpected preview host");
+  return new URL(value, origin).href;
 }
 
 async function page(kind: Kind, offset: number, get: (path: string) => Promise<Response>) {
@@ -52,12 +49,16 @@ async function page(kind: Kind, offset: number, get: (path: string) => Promise<R
     const { total, results } = Schema.decodeUnknownSync(effects)(await response.json());
     const next = offset + results.length;
     return {
-      items: results.map((effect) => ({
-        url: origin + "/api/vfx/v1/effects/" + effect.id,
-        title: effect.name,
-        tags: [effect.pack, effect.family, effect.hue, effect.usage].join(" "),
-      })),
-      next: next < total ? next : 0,
+      items: results
+        .filter(Schema.is(effectEntry))
+        .map(({ id, name, pack, family, hue, usage }) => ({
+          url: origin + "/api/vfx/v1/effects/" + id,
+          title: name,
+          tags: [pack, family, hue, usage].join(" "),
+        })),
+      entries: results.length,
+      // An empty page ends the crawl, even when the source announces more.
+      next: results.length && next < total ? next : 0,
     };
   }
   const list = await get("/api/public/roblox/genres");
@@ -68,11 +69,12 @@ async function page(kind: Kind, offset: number, get: (path: string) => Promise<R
   );
   const { images } = Schema.decodeUnknownSync(thumbnails)(await response.json());
   return {
-    items: images.map((image) => ({
+    items: images.filter(Schema.is(thumbnailEntry)).map((image) => ({
       url: preview(image.url),
       title: image.title ?? image.game?.name ?? genre,
       tags: image.genre ?? image.game?.genre ?? genre,
     })),
+    entries: images.length,
     next: (offset + 1) % available.length,
   };
 }
@@ -88,9 +90,24 @@ async function sync(db: Catalog, kind: Kind, now: number, get: (url: string) => 
     db
       .prepare("INSERT OR REPLACE INTO crawl(kind,position,due) VALUES(?,?,?)")
       .bind(kind, position, due);
-  const { items, next } = await page(kind, offset, get);
-  if (!items.length) throw new Error("Empty " + kind + " page");
+  const stuck = "stuck:" + kind;
+  const { items, entries, next } = await page(kind, offset, get).catch(async (error: unknown) => {
+    const since = await db
+      .prepare("SELECT due FROM crawl WHERE kind=? AND position=?")
+      .bind(stuck, offset)
+      .first<number>("due");
+    // An outage passes, so the page is asked again. After a day the crawl goes on without it.
+    if (since === null)
+      await db
+        .prepare("INSERT OR REPLACE INTO crawl(kind,position,due) VALUES(?,?,?)")
+        .bind(stuck, offset, now)
+        .run();
+    else if (now - since >= day)
+      await checkpoint(offset + (kind === "vfx" ? pageSize : 1), now).run();
+    throw error;
+  });
   await db.batch([
+    db.prepare("DELETE FROM crawl WHERE kind=?").bind(stuck),
     db
       .prepare(`INSERT INTO reference(kind,url,title,tags,observed)
       SELECT ?,json_extract(value,'$.url'),json_extract(value,'$.title'),json_extract(value,'$.tags'),?
@@ -99,6 +116,8 @@ async function sync(db: Catalog, kind: Kind, now: number, get: (url: string) => 
       .bind(kind, now, JSON.stringify(items)),
     checkpoint(next, next ? now : now + week),
   ]);
+  // The crawl has moved on, but a page without one valid entry means that the source changed.
+  if (entries && !items.length) throw new Error("No valid entry on the " + kind + " page");
 }
 
 type Bucket = {
@@ -259,11 +278,14 @@ async function ingest(
 
 async function update(db: Catalog, kind: Kind, now: number, request: RequestPage, bucket: Bucket) {
   const cooldown = "backoff:" + kind;
-  const until = await db
-    .prepare("SELECT due FROM crawl WHERE kind=?")
-    .bind(cooldown)
-    .first<number>("due");
-  if (until && until > now) return;
+  const coolingDown = async () => {
+    const until = await db
+      .prepare("SELECT due FROM crawl WHERE kind=?")
+      .bind(cooldown)
+      .first<number>("due");
+    return !!until && until > now;
+  };
+  if (await coolingDown()) return;
   const get = async (path: string) => {
     const response = await request(preview(path), {
       redirect: "manual",
@@ -283,7 +305,9 @@ async function update(db: Catalog, kind: Kind, now: number, request: RequestPage
     }
     return response;
   };
-  await sync(db, kind, now, get);
+  // A page that cannot be read must not hold back the files that earlier pages listed.
+  const [listed] = await Promise.allSettled([sync(db, kind, now, get)]);
+  if (listed.status === "rejected" && (await coolingDown())) throw listed.reason;
   const { results } = await db
     .prepare(
       "SELECT url,title,tags FROM reference WHERE kind=? AND contributionId IS NULL AND downloadAfter<=? ORDER BY downloadAfter, url LIMIT ?",
@@ -301,6 +325,7 @@ async function update(db: Catalog, kind: Kind, now: number, request: RequestPage
       throw error;
     }
   });
+  if (listed.status === "rejected") throw listed.reason;
 }
 
 export async function refresh(

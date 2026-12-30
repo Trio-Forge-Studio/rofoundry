@@ -39,7 +39,6 @@ export function attachFiles(
     registry.set(imageProblem(key), undefined);
 }
 
-/** The draft files and folders that a message did not send. */
 export function unsentFiles(
   files: readonly TurnFile[] | undefined,
   sent: readonly TurnFile[] | undefined,
