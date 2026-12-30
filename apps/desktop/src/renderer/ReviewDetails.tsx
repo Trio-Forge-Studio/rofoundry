@@ -96,7 +96,8 @@ export function ReviewFilm({
       )}
       <figcaption className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-muted">
-          {film.width} × {film.height} · {t.frames(film.frames)}
+          {film.width} × {film.height} · {t.frames(film.frames)} ·{" "}
+          {t.captureRate((1000 * film.frames) / film.durationMs)}
         </span>
         <a
           className="inline-flex items-center gap-1 underline"

@@ -131,6 +131,8 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                     });
                 }
                 if (name === "build") emit({ kind: "notice", text: "Build passed." });
+                if (name === "art_submit")
+                  emit({ kind: "notice", text: "Blender revision submitted for review." });
                 if (name === "asset_generate")
                   emit({ kind: "notice", text: "Asset staged for review." });
                 if (name === "playtest") {

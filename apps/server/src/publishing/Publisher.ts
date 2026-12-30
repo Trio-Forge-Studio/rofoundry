@@ -53,6 +53,8 @@ const git = (cwd: string, args: string[], overrides: NodeJS.ProcessEnv = {}) =>
 const files = [
   "--",
   ".",
+  ":(exclude,icase,glob)animations/*.rbxmx",
+  ":(exclude,icase,glob)art/**",
   ...[
     ".forge",
     ".rofoundry",

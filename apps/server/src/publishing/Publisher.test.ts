@@ -148,9 +148,16 @@ it.each([
 it("only promotes intact staged bytes and never rebuilds for live", async () => {
   const { folder, dataDirectory, save } = game();
   writeFileSync(join(folder, "x"), "");
+  mkdirSync(join(folder, "animations"));
+  mkdirSync(join(folder, "art"));
+  writeFileSync(join(folder, "art", "test.blend"), "source");
+  writeFileSync(join(folder, "animations", "test.rbxmx"), "test sequence");
+  writeFileSync(join(folder, "animations", "test.roblox.json"), "{}");
   writeFileSync(
     join(folder, "build"),
-    'require("node:fs").writeFileSync(process.argv.at(-1), "<roblox!fixture")',
+    `const fs = require("node:fs");
+    if (fs.existsSync("art/test.blend") || fs.existsSync("animations/test.rbxmx") || !fs.existsSync("animations/test.roblox.json")) process.exit(1);
+    fs.writeFileSync(process.argv.at(-1), "<roblox!fixture")`,
   );
   const commit = save();
   const prepare = vi

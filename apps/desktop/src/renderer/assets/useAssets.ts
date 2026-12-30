@@ -114,22 +114,38 @@ export function useAssets(projectId: ProjectId) {
           contribute,
         });
       },
-      uploadAnimation: async (
-        clip: { threadId: ThreadId; file: string; sha256: string },
+      artPreview: async (
+        request: {
+          threadId: ThreadId;
+          file: string;
+          sha256: string;
+          model?: string;
+          modelSha256?: string;
+        },
+        signal: AbortSignal,
+      ) => run(rpc().artPreview(request), signal),
+      uploadArt: async (
+        art: {
+          threadId: ThreadId;
+          file: string;
+          sha256: string;
+          companion?: { file: string; sha256: string };
+          contribute?: boolean;
+        },
         creator: AssetCreator,
         apiKey: string,
         again: boolean,
       ) =>
         acceptUpload({
           projectId,
-          ...clip,
+          ...art,
           creatorType: creator.type,
           creatorId: creator.id,
           apiKey,
           again,
         }),
-      commentAnimation: async (threadId: ThreadId, file: string, comment: string) =>
-        run(rpc().commentAnimation({ threadId, file, comment })),
+      commentArt: async (threadId: ThreadId, file: string, comment: string) =>
+        run(rpc().commentArt({ threadId, file, comment })),
     };
   }, [projectId, session]);
   return {

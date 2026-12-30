@@ -17,10 +17,9 @@ import { CommunityAction, CommunityQuery, CommunityPage, WorktreeKind } from "./
 export * from "./community.ts";
 import { StoryBundle, StoryCatalog } from "./stories.ts";
 import { VfxEntry } from "./vfx.ts";
-import { AnimationEntry } from "./animation.ts";
-export * from "./animation.ts";
-import { RigEntry } from "./rig.ts";
-export * from "./rig.ts";
+import { ArtEntry } from "./art.ts";
+export * from "./art.ts";
+
 export * from "./vfx.ts";
 import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
@@ -545,18 +544,24 @@ export const Hub = RpcGroup.make(
     success: Schema.Array(VfxEntry),
     error: ThreadError,
   }),
-  Rpc.make("listAnimations", {
+  Rpc.make("listArt", {
     payload: thread,
-    success: Schema.Array(AnimationEntry),
+    success: Schema.Array(ArtEntry),
     error: ThreadError,
   }),
-  Rpc.make("commentAnimation", {
+  Rpc.make("commentArt", {
     payload: { ...thread, file: Schema.String, comment: AssetPrompt },
     error: ThreadError,
   }),
-  Rpc.make("listRigs", {
-    payload: thread,
-    success: Schema.Array(RigEntry).check(Schema.isMaxLength(32)),
+  Rpc.make("artPreview", {
+    payload: {
+      ...thread,
+      file: Schema.String,
+      sha256: Schema.String,
+      model: Schema.optionalKey(Schema.String),
+      modelSha256: Schema.optionalKey(Schema.String),
+    },
+    success: Schema.String,
     error: ThreadError,
   }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" }),
   Rpc.make("listStories", {

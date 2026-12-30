@@ -1,13 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  CommunityItem,
-  decodeVfx,
-  vfxMime,
-  animationMime,
-  rigMime,
-  decodeAnimation,
-  decodeRig,
-} from "@rofoundry/contracts";
+import { CommunityItem, decodeVfx, vfxMime } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { problem } from "../threads/Conversation.ts";
 import { isMp3 } from "./Audio.ts";
@@ -34,7 +26,14 @@ function isWav(data: Buffer) {
   return format && audio && offset === data.length;
 }
 
-function isEmbeddedGlb(data: Buffer) {
+const isGlbJson = Schema.is(
+  Schema.Struct({
+    asset: Schema.Struct({ version: Schema.Literal("2.0") }),
+  }),
+);
+const hasAnimation = Schema.is(Schema.Struct({ animations: Schema.NonEmptyArray(Schema.Unknown) }));
+
+function isEmbeddedGlb(data: Buffer, animated: boolean) {
   if (
     data.length < 20 ||
     data.toString("latin1", 0, 4) !== "glTF" ||
@@ -56,12 +55,10 @@ function isEmbeddedGlb(data: Buffer) {
   const json = new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(20, end));
   const model: unknown = JSON.parse(json, (key, value: unknown) => {
     if (/^(uri|url|scripts?|__proto__|constructor|prototype)$/i.test(key))
-      throw problem("Community models must be self-contained.");
+      throw problem("Community GLB files must be self-contained.");
     return value;
   });
-  return Schema.is(Schema.Struct({ asset: Schema.Struct({ version: Schema.Literal("2.0") }) }))(
-    model,
-  );
+  return isGlbJson(model) && (!animated || hasAnimation(model));
 }
 
 function inspect(item: CommunityItem, data: Buffer) {
@@ -80,27 +77,23 @@ function inspect(item: CommunityItem, data: Buffer) {
       decodeVfx(new TextDecoder("utf-8", { fatal: true }).decode(data));
       return undefined;
     }
-    if (item.kind === "rig" && item.mime === rigMime && data.length <= 256 * 1024) {
-      decodeRig(new TextDecoder("utf-8", { fatal: true }).decode(data));
-      return undefined;
-    }
-    if (item.kind === "animation" && item.mime === animationMime && data.length <= 256 * 1024) {
-      decodeAnimation(new TextDecoder("utf-8", { fatal: true }).decode(data));
-      return undefined;
-    }
     if (item.kind === "sound") {
       if (item.mime === "audio/mpeg" && isMp3(data)) return undefined;
       if (item.mime === "audio/wav" && isWav(data)) return undefined;
     }
-    if (item.kind === "model") {
-      if (item.mime === "model/gltf-binary" && isEmbeddedGlb(data)) return undefined;
-      if (
-        item.mime === "model/fbx" &&
-        data.length > 27 &&
-        data.toString("latin1", 0, 23) === "Kaydara FBX Binary  \u0000\u001a\u0000"
-      )
-        return undefined;
-    }
+    if (
+      (item.kind === "model" || item.kind === "animation") &&
+      item.mime === "model/gltf-binary" &&
+      isEmbeddedGlb(data, item.kind === "animation")
+    )
+      return undefined;
+    if (
+      item.kind === "model" &&
+      item.mime === "model/fbx" &&
+      data.length > 27 &&
+      data.toString("latin1", 0, 23) === "Kaydara FBX Binary  \u0000\u001a\u0000"
+    )
+      return undefined;
   } catch {
     throw problem("The community file is malformed or contains unsafe references.");
   }

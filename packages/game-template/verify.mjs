@@ -39,15 +39,23 @@ try {
   run("git", ["worktree", "add", "--detach", "thread"]);
   assert.equal(read("thread/CLAUDE.md").trim(), "@AGENTS.md");
   const instructions = read("thread/AGENTS.md");
-  assert.match(instructions, /^# Rofoundry game pack 1\.6\.3\r?\n/);
-  assert.match(instructions, /`animation_validate` with `\{\}`/);
-  assert.match(instructions, /`animations\/<slug>\.animation\.json`/);
-  assert.match(instructions, /`animation_validate` using the basename/);
-  assert.match(instructions, /\*\*Assets → Animations\*\*/);
-  assert.match(instructions, /`rig_validate` with `\{\}`/);
-  assert.match(instructions, /`rigs\/<slug>\.rig\.json`/);
-  assert.match(instructions, /`rig_validate` using the basename/);
-  assert.match(instructions, /\*\*Assets → Rigs\*\*/);
+  assert.match(instructions, /^# Rofoundry game pack 1\.7\.0\r?\n/);
+  for (const tool of [
+    "art_list",
+    "art_create",
+    "art_import_model",
+    "art_execute",
+    "art_inspect",
+    "art_build",
+    "art_submit",
+  ])
+    assert.ok(instructions.includes(tool), tool);
+  for (const file of [
+    "animations/<slug>.rbxmx",
+    "animations/<slug>.roblox.json",
+    "models/<slug>.roblox.json",
+  ])
+    assert.ok(instructions.includes(file), file);
   const skills = [
     "game-engineering",
     "game-verification",
@@ -109,12 +117,20 @@ try {
     JSON.stringify({ version: 1, name: "Arc flare", duration: 1, seed: 1, layers: [] }),
   );
   writeFileSync(
-    join(cwd, "animations/greeting.animation.json"),
-    JSON.stringify({ version: 1, name: "Greeting", rig: "R15", duration: 1, loop: false }),
+    join(cwd, "animations/greeting.rbxmx"),
+    `<roblox version="4">
+      <Item class="KeyframeSequence" referent="RBX0">
+        <Properties><string name="Name">greeting</string><bool name="Loop">false</bool></Properties>
+      </Item>
+    </roblox>`,
   );
   writeFileSync(
     join(cwd, "animations/greeting.roblox.json"),
-    JSON.stringify({ animationId: "123456789" }),
+    JSON.stringify({ animationId: "123456789", sha256: "a".repeat(64) }),
+  );
+  writeFileSync(
+    join(cwd, "models/beacon.roblox.json"),
+    JSON.stringify({ modelId: "234567890", sha256: "b".repeat(64) }),
   );
   run("rojo", ["build", "default.project.json", "-o", "game.rbxlx"]);
   const place = read("game.rbxlx");
@@ -126,9 +142,12 @@ try {
     "ProfileStore.New",
     "ProcessReceipt",
     '<string name="Name">arc-flare.vfx</string>',
-    '<string name="Name">greeting.animation</string>',
+    'class="KeyframeSequence"',
+    '<string name="Name">greeting</string>',
     '<string name="Name">greeting.roblox</string>',
     'animationId = "123456789"',
+    '<string name="Name">beacon.roblox</string>',
+    'modelId = "234567890"',
   ])
     assert.ok(place.includes(fragment), fragment);
   assert.ok(!place.includes("counter-syncs"));

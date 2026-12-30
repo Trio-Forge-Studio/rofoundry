@@ -4,7 +4,7 @@ import { ThreadError } from "@rofoundry/contracts";
 import {
   ProjectId,
   ThreadId,
-  type AnimationUploadInput,
+  type ArtUploadInput,
   type AssetUploadInput,
   type UploadInput,
 } from "@rofoundry/contracts/ipc";
@@ -40,10 +40,10 @@ it("routes validated private asset commands and removes its listener on scope ex
     nonce: randomUUID(),
     input: { ...input, version: 2, again: true },
   };
-  const animation: AnimationUploadInput = {
+  const animation: ArtUploadInput = {
     projectId: input.projectId,
     threadId: ThreadId.make(randomUUID()),
-    file: "greeting.animation.json",
+    file: "greeting",
     sha256: input.sha256,
     creatorType: "user",
     creatorId: "123",

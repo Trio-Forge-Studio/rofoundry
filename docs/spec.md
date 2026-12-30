@@ -139,7 +139,7 @@ Dictation cleanup is an optional pass over the final transcript before it reache
 
 Choose **Settings > Providers > Text model** to name new threads and worktrees across projects on this device. **Automatic** uses the thread provider's title model. If you choose a model, you can also set its reasoning effort. The selected provider receives the project name and first message for naming. The coding agent keeps its own model and effort. Hiding or removing the selected model or disabling its provider restores **Automatic**.
 
-**Settings > Providers > 3D model** and the 3D model picker in Assets share one model and reasoning effort. It is only the default. A thread that calls `asset_generate` for a 3D asset can write the Blender script itself and pass it as `script`, or name another model with `model` containing `provider`, `model`, and optional `effort`. With no default and neither argument, the tool tells the agent to do one of the two. The creator has no generator menu for 3D and cannot generate until a model is selected. The server checks the choice against connected, enabled providers and visible models, including custom IDs.
+**Settings > Providers > 3D model** controls the model and reasoning effort used by the desktop prop prompt. Thread agents use the art tools directly. Use `art_import_model` with an asset ID and version to open a catalog prop in the worktree.
 
 The first turn starts on a temporary branch such as `rofoundry/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `rofoundry/counter-updates`. If that name is taken, the server tries `rofoundry/counter-updates-2`, then `rofoundry/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
 
@@ -283,32 +283,33 @@ Each project has a memory that both agents read and write. It uses the same shap
 
 The server runs one MCP gateway over HTTP on `127.0.0.1`. Give each agent thread a credential scoped to that thread and revoke it when the thread ends. Derive the project and thread from the credential on each call. The gateway resolves the workspace and Studio from the server's ownership records.
 
-| Tool                                    | What it does                                                                         | Needs Studio |
-| --------------------------------------- | ------------------------------------------------------------------------------------ | ------------ |
-| `build`                                 | Compiles and lints the game. Returns structured errors with file and line.           | No           |
-| `studio_query`                          | Reads the instance tree and properties of the edit place.                            | Yes          |
-| `studio_run`                            | Runs Luau in the edit place.                                                         | Yes          |
-| `studio_logs`                           | Reads the output of Studio.                                                          | Yes          |
-| `studio_screenshot`                     | Captures the viewport.                                                               | Yes          |
-| `studio_audit`                          | Inspects a map, rig, asset or UI, or samples Edit-mode performance.                  | Yes          |
-| `playtest`                              | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
-| `memory_*`                              | Reads, searches and writes the project memory.                                       | No           |
-| `asset_list`, `asset_generate`          | Lists project revisions or proposes an asset for human review.                       | No           |
-| `asset_inspect`                         | Opens a stored 3D model and returns four views, mesh counts and its size.            | No           |
-| `vfx_validate`                          | Gives an authoring example, or checks an effect and returns an image of it.          | No           |
-| `animation_validate`                    | Gives the R6 and R15 clip format, or checks a clip and returns an image of it.       | No           |
-| `rig_validate`                          | Shows the custom rig format or validates a model and its motions in this thread.     | No           |
-| `reference_search`                      | Searches indexed thumbnail and VFX references by title or tag.                       | No           |
-| `community_search`, `community_preview` | Finds approved community assets and previews matching icons and images.              | No           |
-| `community_import`                      | Stages a verified search result in the current project for review.                   | No           |
-| `orchestrator_capabilities`             | Lists available providers and models for the caller.                                 | No           |
-| `thread_launch`, `delegate_task`        | Starts an independent thread or a subagent.                                          | No           |
-| `thread_list`, `thread_read`            | Finds threads and reads their transcripts within the project.                        | No           |
-| `thread_send`                           | Sends a message to a thread within the project.                                      | No           |
-| `task_status`                           | Returns the status and result of a task to its parent.                               | No           |
-| `html_preview`                          | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
-| `html_render`                           | Attaches an interactive HTML page to the current thread for inline display.          | No           |
-| `publish_request`                       | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
+| Tool                                     | What it does                                                                         | Needs Studio |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ | ------------ |
+| `build`                                  | Compiles and lints the game. Returns structured errors with file and line.           | No           |
+| `studio_query`                           | Reads the instance tree and properties of the edit place.                            | Yes          |
+| `studio_run`                             | Runs Luau in the edit place.                                                         | Yes          |
+| `studio_logs`                            | Reads the output of Studio.                                                          | Yes          |
+| `studio_screenshot`                      | Captures the viewport.                                                               | Yes          |
+| `studio_audit`                           | Inspects a map, rig, asset or UI, or samples Edit-mode performance.                  | Yes          |
+| `playtest`                               | Replays a scenario and returns PASS, FAIL or INCONCLUSIVE with reasons and evidence. | Yes          |
+| `memory_*`                               | Reads, searches and writes the project memory.                                       | No           |
+| `asset_list`, `asset_generate`           | Lists project revisions or proposes an asset for human review.                       | No           |
+| `art_import_model`                       | Opens a specific project catalog revision as an editable Blender scene.              | No           |
+| `asset_inspect`                          | Opens a stored 3D model and returns four views, mesh counts and its size.            | No           |
+| `vfx_validate`                           | Gives an authoring example, or checks an effect and returns an image of it.          | No           |
+| `art_list`, `art_create`, `art_execute`  | Select an asset or preset and edit the Blender scene in isolation.                   | No           |
+| `art_inspect`, `art_build`, `art_submit` | Inspect renders, export to the game and submit the revision for review.              | No           |
+| `reference_search`                       | Searches indexed thumbnail and VFX references by title or tag.                       | No           |
+| `community_search`, `community_preview`  | Finds approved community assets and previews matching icons and images.              | No           |
+| `community_import`                       | Stages a verified search result in the current project for review.                   | No           |
+| `orchestrator_capabilities`              | Lists available providers and models for the caller.                                 | No           |
+| `thread_launch`, `delegate_task`         | Starts an independent thread or a subagent.                                          | No           |
+| `thread_list`, `thread_read`             | Finds threads and reads their transcripts within the project.                        | No           |
+| `thread_send`                            | Sends a message to a thread within the project.                                      | No           |
+| `task_status`                            | Returns the status and result of a task to its parent.                               | No           |
+| `html_preview`                           | Returns a screenshot, content height and console output for an agent to inspect.     | No           |
+| `html_render`                            | Attaches an interactive HTML page to the current thread for inline display.          | No           |
+| `publish_request`                        | Asks the human to publish a build. Returns when the request is approved or refused.  | No           |
 
 - **The verdict follows [Lessons](lessons.md#the-playtest-verdict).** The server's TypeScript service carries over the four facts behind a PASS, the named INCONCLUSIVE reasons, and their precedence. Run the same acceptance cases.
 - **Scenarios keep the format of [Lessons](lessons.md#the-scenario-format).** The tool owns the control flow, and the file owns the Luau reads. They live in `scenarios/` in the game repository, outside `src/`.
@@ -528,27 +529,23 @@ Before the hub sends an asset or a clip to Roblox, it writes a receipt under `pr
 
 **Assets → VFX** plays [agent-authored effects](vfx.md) from the selected thread's worktree. The desktop simulates particles, beams and trails from the same validated document the agent checks with `vfx_validate` and the game plays with `playVfx`. Studio remains the reference for in-game appearance.
 
-The desktop saves up to 512 WebP thumbnails in the profile’s IndexedDB for worktree effects, Community effects, rigs and animations, and FBX or GLB models without a saved PNG. It checks the source digest before fetching a Community file or rendering a thumbnail. A changed file gets a new thumbnail. The worktree list keeps the previous image visible during rendering. The interactive viewers still load the full asset.
+The desktop saves up to 512 WebP thumbnails in the profile’s IndexedDB for worktree effects, Community effects and animations, and FBX or GLB models without a saved PNG. It checks the source digest before fetching a Community file or rendering a thumbnail. A changed file gets a new thumbnail. The worktree list keeps the previous image visible during rendering. The interactive viewers still load the full asset.
 
-**Assets → Animations** plays [R6 and R15 clips](animations.md) from a selected worktree. The agent checks each file with `animation_validate`, and the game plays the same file with `playAnimation`. The creator can inspect individual joints, scrub poses, comment, and accept the clip. Accept uploads it as a Roblox Animation and tells the thread. A local KeyframeSequence export remains.
-
-**Assets → Rigs** previews [custom articulated models and motions](custom-rigs.md) from the worktree. Agents validate a complete revision with `rig_validate`. The creator can inspect the bind pose and download the rig and its animations as one Roblox model.
+**Assets → Models and Animations** reviews Blender sources through a shared GLB viewer. Agents use the [art SDK](../packages/art-blender/README.md) to create and inspect models and Actions. Each submitted revision includes its source, preview and Roblox export. The creator can approve or comment from the same view.
 
 Open **Assets → Community** to browse the [community library](community.md), preview files, save favorites and import drafts. **Settings → Providers → How agents get assets** defaults to Hybrid. Agents search first for supported kinds and can propose a match for review. Search only disables agent generation. Generate only skips the community library.
 
 On a licensed account, accepting a generated icon, image, model or sound effect also submits the verified file for community review. This excludes community imports, revisions with a reference file and legacy Meshy models. **Settings → General → Privacy → Disable automatic asset contributions** stops future submissions from that desktop profile. The server only attempts the upload after saving the acceptance. A failed transfer leaves the revision accepted locally. Roblox upload still requires a separate action.
 
-Any Blender 5.3 release exports an FBX and renders a PNG preview from one Python script. The thread's agent writes it after reading `asset_script`, or the hub sends the prompt and seed to a tool-free Claude or Codex call. For Opus 5.6 the first call also asks for better-looking visuals, because that model keeps them simple otherwise. In WSL2 the call runs in Linux. Only the script job crosses to Windows.
+Blender 5.3 runs the [SDK](../packages/art-blender/README.md) in a disposable job directory. WSL forwards Blender jobs to Windows. Each job opens a known preset or a saved scene. The desktop prop prompt also uses the static Blender exporter. Its catalog revision retains the generating script.
 
-The server accepts one script up to 64 KiB. Blender checks the Python syntax tree and limits imports, builtins, and operators before execution. These checks do not sandbox generated code. Every script must produce visible meshes with [at most 20,000 triangles per mesh](https://create.roblox.com/docs/art/modeling/specifications) after modifiers. All use the same grounding, export, lighting, and preview steps. A script error allows one repair by the same model. The thread's agent gets the error of its own script and fixes it. Each model call and each Blender job has 30 minutes, which only stops one that hangs. Blender runs one job at a time and the others wait. Revisions record the exact Blender version and the provider and model that wrote the script, or `thread agent`.
-
-The library keeps the script next to the model. When an agent passes `revises`, the model edits that script with the same seed. An agent can also read the script with `asset_script` and pass back its own edit. An import, a model from the removed presets or one from before scripts were kept starts over. `asset_inspect` opens the stored FBX or GLB, so the agent sees the file that Accept uploads. It renders the front, side, back and top in one image and paints the back of each face pink, because Roblox does not draw it.
+For character work, choose a thread. Use `art_inspect` with no arguments to learn the SDK. Start a model or animation with `art_create`, then use `art_execute` to edit and inspect it. Each successful build writes immutable, content-addressed files under `art/`. Commit the manifest, referenced files, approval marker, Studio sequence and accepted ID together. Use `art_submit` for review. Models and animations are accepted independently. Only the accepted ID files go into a public build. Studio can play the local sequence before upload.
 
 For images, icons and thumbnails the creator chooses the signed-in ChatGPT plan through Codex, the OpenAI Images API or Nano Banana through the Google Gemini API. Preserve that choice on each revision. Verify with fixtures that a signed-out or API-key Codex session cannot submit the prompt in ChatGPT mode, and that the server never switches to an API request when it reaches a plan limit.
 
 Threads use the same three generators. `asset_generate` keeps the generator of the image it revises, then prefers the ChatGPT plan if Codex is enabled, then a saved OpenAI key, then a saved Google key. If a generator fails, the error names the other connected ones and the agent can call again with `generator`. That retry can bill a saved API key. With nothing connected, the tool fails and tells the agent what the creator has to connect. No generator draws a preset image. Assets saved from the removed local and Blender presets still open, and Accept no longer contributes them.
 
-Agents write VFX, animation and rig files themselves with their own model. To use another one, they start a child with `delegate_task` and any model from `orchestrator_capabilities`. The child checks the file in its own worktree and replies with the JSON, which the parent writes and validates.
+Agents write VFX files themselves with their own model. To use another one, they start a child with `delegate_task` and any model from `orchestrator_capabilities`. The child checks the file in its own worktree and replies with the JSON, which the parent writes and validates.
 
 **Settings → Connectors** manages encrypted device defaults for OpenAI Images, Google Gemini and ElevenLabs. **Settings → Projects** can override each provider independently. Only a missing override inherits the default. A decryption failure or provider rejection stops generation. The desktop returns only key status to the renderer. The server requests the effective key over private parent-child IPC for each API generation. Asset generation ignores provider environment variables. The encrypted Roblox key stays per project.
 
@@ -560,7 +557,7 @@ Rerunning live checks requires credentials and explicit authorization for charge
 
 ### M4 acceptance checks
 
-Run `pnpm run verify:depth` for audits and device checks and `pnpm run verify:media` for [multiplayer and filming](multiplayer.md). Run `pnpm run verify:vfx` to compare [effects](vfx.md#in-the-game) in the game with their preview, and `pnpm run verify:animation` to compare every joint of [animations](animations.md#in-the-game). Each builds a temporary starter, attaches Studio to the thread’s compiler and cleans up its own profile.
+Run `pnpm run verify:depth` for audits and device checks and `pnpm run verify:media` for [multiplayer and filming](multiplayer.md). Run `pnpm run verify:vfx` to compare [effects](vfx.md#in-the-game) in the game with their preview, and `pnpm run verify:animation` to compare every joint of [animations](../packages/art-blender/README.md). Each builds a temporary starter, attaches Studio to the thread’s compiler and cleans up its own profile.
 
 | Area             | Check                                                                                                                                                                                                                                     | Coverage                                                                                                           |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |

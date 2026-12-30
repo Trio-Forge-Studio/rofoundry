@@ -15,7 +15,7 @@ export function ModelSetting({
   onChange,
   disabled = false,
 }: {
-  scope: "text" | "script" | "cleanup" | "project" | Provider;
+  scope: "text" | "cleanup" | "project" | Provider;
   disabled?: boolean;
   value: TextModel | undefined;
   onChange: (choice: TextModel | undefined, models?: readonly Model[]) => void;
@@ -31,13 +31,11 @@ export function ModelSetting({
     anyProvider ? catalogs[id].preference.enabled : id === scope,
   );
   const [label, resetLabel] =
-    scope === "script"
-      ? [t.scriptModel, t.notSet]
-      : scope === "text"
-        ? [t.textModel, t.automatic]
-        : scope === "cleanup"
-          ? [t.cleanupModel, t.sameAsText]
-          : [t.defaultModel, t.providerDefault];
+    scope === "text"
+      ? [t.textModel, t.automatic]
+      : scope === "cleanup"
+        ? [t.cleanupModel, t.sameAsText]
+        : [t.defaultModel, t.providerDefault];
   const provider = value?.provider ?? providers[0];
   if (!provider) return <span className="shrink-0 text-xs text-muted">{t.noProviders}</span>;
   const selected = providers.includes(provider)
@@ -91,11 +89,7 @@ export function ModelSetting({
       </ModelPopover>
       {value && !selected && (
         <p role="status" className="w-full text-right">
-          {scope === "script"
-            ? t.choose3d
-            : scope === "cleanup"
-              ? t.cleanupFallback
-              : t.threadFallback}
+          {scope === "cleanup" ? t.cleanupFallback : t.threadFallback}
         </p>
       )}
       {value && selectedEffort && items.length > 1 && (

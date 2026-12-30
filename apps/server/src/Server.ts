@@ -56,20 +56,14 @@ import * as BranchReview from "./worktrees/BranchReview.ts";
 import { reviewCapture, reviewFilm } from "./playtest/Evidence.ts";
 import { problem } from "./threads/Conversation.ts";
 import * as Library from "./assets/Library.ts";
-import {
-  acceptedAnimation,
-  acceptedMessage,
-  animationComment,
-  commentMessage,
-} from "./assets/Verdict.ts";
+import { acceptedArt, acceptedMessage, artComment, commentMessage } from "./assets/Verdict.ts";
 import { assetTools, referenceTool } from "./assets/AssetTools.ts";
 import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate, inspect, keyedImageGenerators } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
 import { readGameMap } from "./assets/GameMap.ts";
 import * as VfxFiles from "./assets/VfxFiles.ts";
-import * as AnimationFiles from "./assets/AnimationFiles.ts";
-import * as RigFiles from "./assets/RigFiles.ts";
+import * as Art from "./art/Art.ts";
 import { DictationCleanup } from "./speech/Cleanup.ts";
 import { SpeechEngine } from "./speech/Engine.ts";
 import { ModelStore } from "./speech/ModelStore.ts";
@@ -122,18 +116,19 @@ export const layer = (
       const account = Account.make({ origin: injected.cloudOrigin ?? null });
       const license = yield* License;
       const orchestrator = Orchestrator.make(catalog);
+      const shareAsset = (revision: Parameters<typeof account.contribute>[0], data: Buffer) =>
+        account.contribute(revision, data).pipe(
+          Effect.catch(() => Effect.logWarning("Community asset contribution failed.")),
+          Effect.forkIn(lifetime),
+          Effect.asVoid,
+        );
       const library = Library.make(dataDirectory, {
         catalog,
         generate,
         inspect,
         keyedImageGenerators,
         upload: uploadRobloxAsset,
-        contribute: (revision, data) =>
-          account.contribute(revision, data).pipe(
-            Effect.catch(() => Effect.logWarning("Community asset contribution failed.")),
-            Effect.forkIn(lifetime),
-            Effect.asVoid,
-          ),
+        contribute: shareAsset,
       });
       const services: Threads.Services =
         injected.threads ??
@@ -146,11 +141,7 @@ export const layer = (
             ...assetTools(library, account.community, catalog),
             referenceTool(account.references),
             VfxFiles.validationTool((id, projectId) => verified(id, projectId), starter.template),
-            AnimationFiles.validationTool(
-              (id, projectId) => verified(id, projectId),
-              starter.template,
-            ),
-            RigFiles.validationTool((id, projectId) => verified(id, projectId)),
+            ...Art.tools((id, projectId) => verified(id, projectId)),
           ],
           memory,
         ).pipe(Effect.orDie));
@@ -186,9 +177,20 @@ export const layer = (
           "file" in input
             ? verified(input.threadId, input.projectId).pipe(
                 Effect.flatMap(({ folder }) =>
-                  AnimationFiles.accept(dataDirectory, folder, input, uploadRobloxAsset),
+                  Art.accept(dataDirectory, folder, input, uploadRobloxAsset),
                 ),
-                Effect.tap((id) => announce(input.threadId, acceptedAnimation(input.file, id))),
+                Effect.tap(({ kind, contribution }) =>
+                  contribution
+                    ? shareAsset(
+                        { kind, mime: "model/gltf-binary", sha256: contribution.sha256 },
+                        contribution.bytes,
+                      )
+                    : Effect.void,
+                ),
+                Effect.tap(({ id, kind }) =>
+                  announce(input.threadId, acceptedArt(input.file, id, kind)),
+                ),
+                Effect.map(({ id }) => id),
               )
             : assets(input.projectId).pipe(
                 Effect.flatMap((store) => store.upload(input)),
@@ -201,15 +203,15 @@ export const layer = (
         ...threads,
         listVfx: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => VfxFiles.list(folder))),
-        listAnimations: ({ threadId }) =>
-          verified(threadId).pipe(Effect.flatMap(({ folder }) => AnimationFiles.list(folder))),
-        commentAnimation: ({ threadId, file, comment }) =>
+        listArt: ({ threadId }) =>
+          verified(threadId).pipe(Effect.flatMap(({ folder }) => Art.list(folder))),
+        commentArt: ({ threadId, file, comment }) =>
           verified(threadId).pipe(
-            Effect.flatMap(({ folder }) => AnimationFiles.find(folder, file)),
-            Effect.flatMap((entry) => tell(threadId, animationComment(entry.file, comment))),
+            Effect.flatMap(({ folder }) => Art.find(folder, file)),
+            Effect.flatMap((entry) => tell(threadId, artComment(entry.file, comment))),
           ),
-        listRigs: ({ threadId }) =>
-          verified(threadId).pipe(Effect.flatMap(({ folder }) => RigFiles.list(folder))),
+        artPreview: (input) =>
+          verified(input.threadId).pipe(Effect.flatMap(({ folder }) => Art.preview(folder, input))),
         listStories: ({ threadId }) =>
           verified(threadId).pipe(Effect.flatMap(({ folder }) => stories.catalog(folder))),
         storyBundle: ({ threadId, story, rebuild, cachedRevision }) =>

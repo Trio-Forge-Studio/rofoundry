@@ -78,8 +78,9 @@ function api(assets: readonly Asset[] = []): AssetsApi {
     save: vi.fn(),
     favorite: vi.fn(),
     accept: vi.fn(),
-    uploadAnimation: vi.fn(),
-    commentAnimation: vi.fn(),
+    uploadArt: vi.fn(),
+    commentArt: vi.fn(),
+    artPreview: vi.fn(),
     comment: vi.fn(),
     creator: vi.fn(),
     community: {
@@ -162,6 +163,7 @@ it("renders the project tabs without a generation prompt before the first creati
     onView: vi.fn(),
     settings: vi.fn(),
     agentTools: <button aria-label="New thread" />,
+    ask: vi.fn(),
     onThread: vi.fn(),
   };
   const agents = renderToStaticMarkup(<ProjectAssets {...props} view="agents" />);
@@ -169,7 +171,7 @@ it("renders the project tabs without a generation prompt before the first creati
   const map = renderToStaticMarkup(<ProjectAssets {...props} view="map" />);
   for (const html of [agents, map, assets]) {
     expect(html).toContain('role="tablist"');
-    expect(html).toMatch(/My Game.*Threads.*Map.*Assets.*Animations.*VFX/s);
+    expect(html).toMatch(/My Game.*Threads.*Map.*Assets.*Models.*Animations.*VFX/s);
     expect(html).toContain("1 asset needs review");
     expect(html).not.toContain('aria-label="Generation prompt"');
   }
@@ -236,6 +238,18 @@ function communityDetail(fields: Partial<CommunityItem>, review = false, service
     />,
   );
 }
+
+it("routes Community GLB animations to a worktree and models to the project catalog", () => {
+  const mime = "model/gltf-binary";
+  const animation = communityDetail({ kind: "animation", mime, name: "Slash" });
+  expect(animation).toContain("Animation · GLB");
+  expect(animation).toContain("Add to worktree");
+  expect(animation).toContain("Create a thread to load art");
+
+  const model = communityDetail({ kind: "model", mime, name: "Knight" });
+  expect(model).toContain("3D model · GLB");
+  expect(model).toContain("Add to project");
+});
 
 it("preserves the script warning for existing project RBXM files", () => {
   const fields = {

@@ -185,6 +185,7 @@ export function Workspace({
       view={view}
       onView={setView}
       settings={settings}
+      ask={ask}
       onThread={(id) => open(id)}
       agentTools={
         panels && (

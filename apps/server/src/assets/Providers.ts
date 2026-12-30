@@ -1,17 +1,15 @@
-import type { AssetGenerator, ImageGenerator, ProjectId, TextModel } from "@rofoundry/contracts";
+import type { AssetRequest, ImageGenerator, ProjectId } from "@rofoundry/contracts";
 import { generationKey } from "./GenerationKeys.ts";
 import { problem } from "../threads/Conversation.ts";
 import { inLinuxEngine } from "../wsl/Channel.ts";
-import { linuxBlender, linuxInspection } from "../wsl/LinuxBlender.ts";
+import { linuxInspection } from "../wsl/LinuxBlender.ts";
 import { elevenLabsAudio } from "./Audio.ts";
 import { chatGPTImage, googleImage, openAIImage } from "./Images.ts";
-import { agentModel, scriptedModel } from "./Script.ts";
-import { blenderModel, inspectModel } from "./Models.ts";
+import { inspectModel } from "./Models.ts";
 import type { Input, Output } from "./Generate.ts";
 
 export type GenerationInput = Input & {
   projectId: ProjectId;
-  agent?: { cwd: string; model: TextModel };
 };
 
 export const inspect = inLinuxEngine ? linuxInspection : inspectModel;
@@ -29,18 +27,12 @@ export async function keyedImageGenerators(
 }
 
 export async function generate(
-  generator: AssetGenerator,
-  { projectId, agent, ...input }: GenerationInput,
+  generator: AssetRequest["generator"],
+  { projectId, ...input }: GenerationInput,
   signal: AbortSignal,
 ): Promise<Output> {
   const { kind } = input;
-  if (kind === "model") {
-    if (input.reference) throw problem("Blender model generation requires a text prompt alone.");
-    const render = inLinuxEngine ? linuxBlender : blenderModel;
-    if (generator === "agent" && input.script)
-      return scriptedModel(input, input.script, render, signal);
-    if (generator === "agent" && agent) return agentModel(input, agent, render, signal);
-  } else if (kind === "sound" || kind === "music") {
+  if (kind === "sound" || kind === "music") {
     if (generator === "elevenlabs")
       return elevenLabsAudio(await generationKey(projectId, generator, signal), input, signal);
   } else {

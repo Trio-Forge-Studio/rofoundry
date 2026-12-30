@@ -1,7 +1,7 @@
 import { type AssetRevision, ThreadId } from "@rofoundry/contracts";
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { acceptedAnimation, acceptedMessage, commentMessage } from "./Verdict.ts";
+import { acceptedArt, acceptedMessage, commentMessage } from "./Verdict.ts";
 
 const revision: AssetRevision = {
   id: randomUUID(),
@@ -35,10 +35,10 @@ it("names the version, quotes its name and gives the Roblox ID only after an upl
 });
 
 it("names the clip, its Roblox ID and both files after an accepted animation", () => {
-  const message = acceptedAnimation("low-bow.animation.json", "789");
+  const message = acceptedArt("low-bow", "789", "animation");
   for (const part of [
-    "animations/low-bow.animation.json",
-    "Animation asset 789",
+    "low-bow",
+    "animation asset 789",
     "animations/low-bow.roblox.json",
     'playAnimation("low-bow", character)',
     "playtest",

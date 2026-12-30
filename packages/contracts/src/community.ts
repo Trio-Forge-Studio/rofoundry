@@ -3,7 +3,7 @@ import { AssetId, CommunityMime, AssetName, AssetSample } from "./assets.ts";
 export * from "./rbxm.ts";
 
 export const communityPath = "/v1/assets/community";
-export const WorktreeKind = Schema.Literals(["vfx", "rig", "animation"]);
+export const WorktreeKind = Schema.Literals(["vfx", "animation"]);
 export type WorktreeKind = typeof WorktreeKind.Type;
 export const isWorktreeKind = Schema.is(WorktreeKind);
 export const CommunityKind = Schema.Literals([

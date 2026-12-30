@@ -298,14 +298,6 @@
   text-align: left;
 }
 
-.community-snapshot {
-  position: fixed;
-  visibility: hidden;
-  pointer-events: none;
-  width: 360px;
-  height: 270px;
-}
-
 .m5-catalog-cover .asset-thumbnail {
   position: absolute;
   inset: 0;

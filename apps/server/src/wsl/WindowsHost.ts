@@ -1,13 +1,15 @@
 import { freemem } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { copyFile, mkdir, writeFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { ResourcePreset } from "@rofoundry/contracts";
-import { BlenderJob, ModelFile } from "../assets/Script.ts";
+import { localBuild } from "../art/Blender.ts";
+import { receiveBuild } from "../art/Transfer.ts";
+import { ModelFile } from "../assets/Script.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { blenderModel, inspectModel } from "../assets/Models.ts";
+import { inspectModel } from "../assets/Models.ts";
 import { prepare, provision } from "../toolchain/Toolchain.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { createStudio, recoverStudio } from "../studio/Studio.ts";
@@ -22,9 +24,6 @@ import { openUrl } from "../account/Browser.ts";
 
 type Session = Awaited<ReturnType<typeof createStudio>> & { roots: ReadonlyArray<string> };
 const failure = (message: string) => new WslError({ message });
-const blenderInput = Schema.decodeUnknownSync(Schema.Tuple([BlenderJob]), {
-  onExcessProperty: "error",
-});
 const inspectionInput = Schema.decodeUnknownSync(Schema.Tuple([ModelFile]), {
   onExcessProperty: "error",
 });
@@ -40,6 +39,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
     const { env } = await Effect.runPromise(provision(desktopHome));
     await recoverStudio(home, env);
   }
+  const transferRoot = await mkdtemp(join(home, "blender-transfer-"));
   async function render<T>(id: string, run: (signal: AbortSignal) => Promise<T>) {
     const controller = new AbortController();
     renders.set(id, controller);
@@ -54,11 +54,8 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
       case "cancelBlender":
         if (typeof args[0] === "string") renders.get(args[0])?.abort();
         return undefined;
-      case "blender": {
-        const [job] = blenderInput(args);
-        const output = await render(id, (signal) => blenderModel(job, signal));
-        return { ...output, bytes: output.bytes.toString("base64") };
-      }
+      case "artBuild":
+        return render(id, (signal) => receiveBuild(transferRoot, args[0], signal, localBuild));
       case "inspectModel": {
         const [file] = inspectionInput(args);
         return render(id, (signal) => inspectModel(file, signal));
@@ -150,6 +147,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
     }
   }
   return {
+    transferRoot,
     handle(request: HostRequest) {
       const task = handle(request);
       pending.add(task);
@@ -160,6 +158,7 @@ export async function windowsHost(home: string, root: string, desktopHome: strin
     async close() {
       for (const controller of renders.values()) controller.abort();
       await Promise.allSettled(pending);
+      await rm(transferRoot, { recursive: true, force: true, maxRetries: 3 });
       await Promise.all([...sessions.values()].map((s) => s.close()));
     },
   };

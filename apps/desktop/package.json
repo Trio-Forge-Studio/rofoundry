@@ -35,6 +35,7 @@
     "hast-util-to-jsx-runtime": "catalog:",
     "katex": "catalog:",
     "lucide-react": "catalog:",
+    "mediabunny": "^1.66.8",
     "pele": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",

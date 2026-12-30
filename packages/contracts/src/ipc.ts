@@ -172,17 +172,24 @@ export const AssetUploadInput = Schema.Struct({
 });
 export type AssetUploadInput = typeof AssetUploadInput.Type;
 
-/** A clip in a thread's worktree, which has no entry in the asset library. */
-export const AnimationUploadInput = Schema.Struct({
+/** Review of a worktree asset and, optionally, the companion used in playback. */
+export const ArtUploadInput = Schema.Struct({
+  contribute: Schema.optionalKey(Schema.Boolean),
+  companion: Schema.optionalKey(
+    Schema.Struct({
+      file: Schema.NonEmptyString.check(Schema.isMaxLength(64)),
+      sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+    }),
+  ),
   projectId: ProjectId,
   threadId: ThreadId,
   file: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(96)),
   sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   ...uploadOwner,
 });
-export type AnimationUploadInput = typeof AnimationUploadInput.Type;
+export type ArtUploadInput = typeof ArtUploadInput.Type;
 
-export const UploadInput = Schema.Union([AssetUploadInput, AnimationUploadInput]);
+export const UploadInput = Schema.Union([AssetUploadInput, ArtUploadInput]);
 export type UploadInput = typeof UploadInput.Type;
 
 export const AssetUploadResult = Schema.Union([

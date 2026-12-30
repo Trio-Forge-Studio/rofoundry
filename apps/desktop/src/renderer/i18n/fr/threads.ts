@@ -172,6 +172,8 @@ export const threads = {
   film: "Vidéo",
   player: (player: string) => "Joueur " + player,
   filmLabel: (scenario: string, player: number) => "Vidéo de " + scenario + ", joueur " + player,
+  captureRate: (n: number) =>
+    n.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " i/s à la capture",
   frames: (n: number) =>
     n.toLocaleString("fr-FR") + (n > 1 ? " images capturées" : " image capturée") + " · Sans son",
   verdict: { PASS: "RÉUSSITE", FAIL: "ÉCHEC", INCONCLUSIVE: "NON CONCLUANT" },
