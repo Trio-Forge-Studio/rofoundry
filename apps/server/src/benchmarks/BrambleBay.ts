@@ -9,7 +9,6 @@ import { promisify } from "node:util";
 import { ProjectError, type Thread } from "@rofoundry/contracts";
 import { connect } from "@rofoundry/contracts/client";
 import * as Effect from "effect/Effect";
-import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import { hasOwner } from "../studio/Ownership.ts";
@@ -210,21 +209,6 @@ function seed(home: string, template: string, artifacts: string) {
     assert.notEqual(claude.folder, codex.folder);
     assert.notEqual(claude.branch, codex.branch);
     assert.equal(claude.baseCommit, codex.baseCommit);
-    if (verify) {
-      const note = yield* client.saveFact({
-        projectId: claude.projectId,
-        fact: {
-          title: "Unlock the nest",
-          kind: "decision",
-          body: "Catch three berries before collecting the egg.",
-        },
-      });
-      const [facts] = yield* client
-        .watchMemory({ projectId: codex.projectId })
-        .pipe(Stream.take(1), Stream.runCollect);
-      assert.deepEqual(facts, [note]);
-      console.log("Shared project memory verified.");
-    }
     const changes = (thread: Thread) => client.threadChanges({ threadId: thread.id });
     for (const thread of [claude, codex]) assert.equal(yield* changes(thread), "");
     const timings: Record<string, number> = { projectMs, baselineMs, threadsMs };
@@ -317,7 +301,6 @@ try {
       digest,
       measuredAt: new Date().toISOString(),
       verifiedWorktreeEdits: verify,
-      verifiedProjectMemory: verify,
       studio,
       ...result,
     };

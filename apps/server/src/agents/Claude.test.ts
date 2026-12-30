@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import { makeServices } from "../threads/Runtime.ts";
-import * as Memory from "../projects/Memory.ts";
 import type { Options, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as Effect from "effect/Effect";
 import { expect, it, vi, onTestFinished } from "vitest";
@@ -469,30 +468,21 @@ it("shows Claude the stored images before the prompt and names their files", asy
   ]);
 });
 
-it("tells Claude the project memory index and who sent an agent message", async () => {
+it("tells Claude who sent an agent message", async () => {
   const home = await mkdtemp(join(tmpdir(), "rofoundry-claude-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
-  const projectId = ProjectId.make(randomUUID());
-  const memory = Memory.make(home);
   const senderThreadId = ThreadId.make(randomUUID());
   const { start } = fixture(async function* () {
     yield result;
   });
   await Effect.runPromise(
     Effect.gen(function* () {
-      const services = yield* makeServices(home, [], memory);
-      yield* memory
-        .forProject(projectId)
-        .save(
-          { title: "Show the streak", body: "Private detail.", kind: "lesson" },
-          undefined,
-          "You",
-        );
+      const services = yield* makeServices(home, []);
       yield* services.run({
         thread: {
           defaultModel: null,
           id: ThreadId.make(randomUUID()),
-          projectId,
+          projectId: ProjectId.make(randomUUID()),
           title: "Recipient",
           provider: "claude",
           folder: home,
@@ -511,8 +501,6 @@ it("tells Claude the project memory index and who sent an agent message", async 
     }).pipe(Effect.scoped),
   );
   const prompt = await firstPrompt(start.mock.calls[0]![0].prompt);
-  expect(prompt).toContain("Show the streak");
-  expect(prompt).not.toContain("Private detail.");
   expect(prompt).toContain(senderThreadId);
   expect(prompt).not.toContain("User request:");
   expect(prompt).toContain("Inspect the score.");

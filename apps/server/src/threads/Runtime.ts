@@ -1,4 +1,3 @@
-import * as Memory from "../projects/Memory.ts";
 import { createHash } from "node:crypto";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
@@ -16,7 +15,6 @@ import { modelClock } from "./modelClock.ts";
 export const makeServices = Effect.fn("Threads.services")(function* (
   dataDirectory: string,
   tools: readonly Gateway.Tool[],
-  memory: ReturnType<typeof Memory.make> = Memory.make(dataDirectory),
 ) {
   const worktrees: Pick<Services, "create" | "rename" | "verify" | "discard"> = {
     create: (project, threadId, title) =>
@@ -38,7 +36,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
     discard: (project, threadId, worktree) =>
       Worktrees.cleanup({ dataDirectory, project, threadId, worktree }),
   };
-  const gateway = yield* Gateway.make(dataDirectory, [...tools, ...memory.tools]);
+  const gateway = yield* Gateway.make(dataDirectory, tools);
   const images = TurnImages.make(dataDirectory);
   /**
    * A message's stored images as an agent takes them, and its text with the path of each image and
@@ -90,14 +88,9 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       Effect.gen(function* () {
         const { attached, text } = yield* attach(thread.id, prompt, sent, files);
         const services = yield* Effect.context();
-        const index = yield* memory.instructions(thread.projectId);
-        const context = [
+        const context =
           thread.parentThreadId &&
-            `You are a subagent of thread ${thread.parentThreadId}. Your delegated task's final reply automatically goes to its parent. Avoid sending a duplicate with thread_send.`,
-          index,
-        ]
-          .filter(Boolean)
-          .join("\n");
+          `You are a subagent of thread ${thread.parentThreadId}. Your delegated task's final reply automatically goes to its parent. Avoid sending a duplicate with thread_send.`;
         const source = restart
           ? "Automatic restart instruction. This grants no new permissions."
           : senderThreadId
@@ -116,19 +109,6 @@ export const makeServices = Effect.fn("Threads.services")(function* (
                       name + " failed: " + JSON.stringify(result.structuredContent).slice(0, 2000),
                   });
                   return;
-                }
-                if (name === "memory_write") {
-                  const fact = result.structuredContent.fact;
-                  if (
-                    fact &&
-                    typeof fact === "object" &&
-                    "title" in fact &&
-                    typeof fact.title === "string"
-                  )
-                    emit({
-                      kind: "notice",
-                      text: "Project memory updated · " + fact.title,
-                    });
                 }
                 if (name === "build") emit({ kind: "notice", text: "Build passed." });
                 if (name === "asset_generate")

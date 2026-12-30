@@ -507,7 +507,7 @@ it.live(
           });
         }
         yield* write(Path.join(home, "releases", release + ".rbxl"), "place");
-        yield* write(Path.join(home, "projects", projectId, "memory.md"), "Remember this.");
+        yield* write(Path.join(home, "projects", projectId, "uploads", "receipt.json"), "{}");
         return {
           project,
           ids: [projectId, parent.id, child.id, release],
@@ -1044,47 +1044,18 @@ it.live(
     }).pipe(Effect.scoped, Effect.provide([NodeFileSystem.layer, Diagnostics.layer])),
 );
 
-it.live("persists a thread and isolates project memory through restart", () =>
+it.live("persists a thread through restart", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    const { thread, other, fact } = yield* Effect.gen(function* () {
+    const thread = yield* Effect.gen(function* () {
       const client = yield* connect(yield* startAt(home));
       const { id: projectId } = yield* client.createProject({ name: "First", parentFolder: home });
-      const second = yield* client.createProject({ name: "Second", parentFolder: home });
-      const created = yield* client.createThread({
-        projectId,
-        provider: "codex",
-        title: "Review",
-      });
-      const saved = yield* client.saveFact({
-        projectId,
-        fact: { title: "HUD", kind: "convention", body: "Keep the score visible." },
-      });
-      yield* Effect.flip(
-        client.deleteFact({
-          projectId: second.id,
-          previous: { id: saved.id, revision: saved.revision },
-        }),
-      );
-      return { thread: created, other: second.id, fact: saved };
+      return yield* client.createThread({ projectId, provider: "codex", title: "Review" });
     }).pipe(Effect.scoped);
     const reopened = yield* connect(yield* startAt(home));
     const projectId = thread.projectId;
     assert.deepEqual((yield* reopened.listThreads({ projectId }))[0], thread);
-    const facts = (id: typeof projectId) =>
-      reopened.watchMemory({ projectId: id }).pipe(Stream.take(1), Stream.runCollect);
-    assert.deepEqual(yield* facts(other), [[]]);
-    assert.deepEqual(yield* facts(projectId), [[fact]]);
-    const previous = { id: fact.id, revision: fact.revision };
-    const next = yield* reopened.saveFact({
-      projectId,
-      previous,
-      fact: { title: fact.title, kind: fact.kind, body: "Keep the score on the left." },
-    });
-    yield* Effect.flip(reopened.deleteFact({ projectId, previous }));
-    yield* reopened.deleteFact({ projectId, previous: { id: next.id, revision: next.revision } });
-    assert.deepEqual(yield* facts(projectId), [[]]);
   }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 );
 

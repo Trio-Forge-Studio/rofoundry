@@ -22,6 +22,4 @@ export function displayThreads(
 export const historyCollapsed = Atom.family((id: ProjectId) =>
   workspaceValue("history-collapsed:" + id, Schema.Boolean),
 );
-export const historyMode = Atom.family((_id: ProjectId) =>
-  Atom.make<"history" | "memory" | null>(null).pipe(Atom.keepAlive),
-);
+export const historyOpen = Atom.family((_id: ProjectId) => Atom.make(false).pipe(Atom.keepAlive));
