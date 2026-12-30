@@ -29,7 +29,7 @@ export async function sameDirectory(directory: AssetDirectory) {
   return current !== undefined && sameFile(directory.stat, current.stat);
 }
 
-export async function regularFile(path: string) {
+async function regularFile(path: string) {
   try {
     const stat = await lstat(path, { bigint: true });
     if (stat.isFile() && stat.nlink === 1n) return stat;

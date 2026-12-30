@@ -12,7 +12,6 @@ import { useMessages } from "./i18n/runtime.ts";
 export const useProjectPaused = ({ id, paused }: Project) =>
   useAtomValue(pauseProjectAtom(id), ({ waiting }) => waiting || paused);
 
-/** What a pause would stop. */
 function useRunning(id: ProjectId) {
   const agents = useAtomValue(threadActivityAtom, (state) => {
     const counts = AsyncResult.isSuccess(state) ? state.value.projects[id] : undefined;

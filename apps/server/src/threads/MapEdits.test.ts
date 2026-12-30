@@ -1,6 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -8,38 +9,28 @@ import { type MapAction, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { assert, expect, it, onTestFinished } from "vitest";
 import type { StudioQuery } from "../studio/Companion.ts";
+import { repositoryTemplate } from "../testRepository.ts";
 import { provision } from "../toolchain/Toolchain.ts";
 import { make } from "./MapEdits.ts";
 
 const execute = promisify(execFile);
 const begin = { type: "begin", name: "Pier" } as const;
-async function setup() {
-  const home = await mkdtemp(join(tmpdir(), "rofoundry-map-"));
-  onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
-  const folder = join(home, "worktree");
-  const owner = { id: ThreadId.make(randomUUID()), folder };
+const identity = [
+  "-c",
+  "user.name=Test",
+  "-c",
+  "user.email=test@example.invalid",
+  "-c",
+  "core.hooksPath=",
+  "-c",
+  "commit.gpgsign=false",
+];
+const createRepository = repositoryTemplate((folder) => {
   const git = (...args: string[]) =>
-    execute(
-      "git",
-      [
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "-c",
-        "core.hooksPath=",
-        "-c",
-        "commit.gpgsign=false",
-        ...args,
-      ],
-      { cwd: folder, windowsHide: true },
-    );
-  const map = join(folder, "map");
-  const target = join(map, "Pier.model.json");
-  const metadata = join(map, "init.meta.json");
-  await mkdir(map, { recursive: true });
-  await writeFile(metadata, '{"ignoreUnknownInstances":true}');
-  await writeFile(
+    execFileSync("git", [...identity, ...args], { cwd: folder, windowsHide: true, stdio: "pipe" });
+  mkdirSync(join(folder, "map"));
+  writeFileSync(join(folder, "map", "init.meta.json"), '{"ignoreUnknownInstances":true}');
+  writeFileSync(
     join(folder, "default.project.json"),
     JSON.stringify({
       name: "Test",
@@ -49,9 +40,22 @@ async function setup() {
       },
     }),
   );
-  await git("init", "-q");
-  await git("add", ".");
-  await git("commit", "-qm", "Initial");
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-qm", "Initial");
+});
+
+async function setup() {
+  const home = await mkdtemp(join(tmpdir(), "rofoundry-map-"));
+  onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
+  const folder = join(home, "worktree");
+  const owner = { id: ThreadId.make(randomUUID()), folder };
+  const git = (...args: string[]) =>
+    execute("git", [...identity, ...args], { cwd: folder, windowsHide: true });
+  const map = join(folder, "map");
+  const target = join(map, "Pier.model.json");
+  const metadata = join(map, "init.meta.json");
+  createRepository(folder);
   const children: { name: string; className: string }[] = [];
   const part = {
     name: "Pier",

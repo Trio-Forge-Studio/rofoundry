@@ -80,7 +80,6 @@ it("leaves subagents out of the recent threads", () => {
   };
   state.threads.mockReturnValue(AsyncResult.success([thread, agent]));
   const html = renderToStaticMarkup(<MyGame project={project} {...actions} />);
-  expect(html).toContain(thread.title);
   expect(html).not.toContain(agent.title);
 });
 

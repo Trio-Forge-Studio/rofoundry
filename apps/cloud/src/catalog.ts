@@ -36,7 +36,6 @@ async function contribute(request: Request, env: CatalogEnv, userId: string) {
   await env.CONTRIBUTIONS.put(key, data, {
     onlyIf: { etagDoesNotMatch: "*" },
     httpMetadata: { contentType: mime },
-    customMetadata: { kind, mime },
   });
   const name = `${kind[0]!.toUpperCase()}${kind.slice(1)} ${digest.slice(0, 8)}`;
   await env.CATALOG.prepare(

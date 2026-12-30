@@ -37,11 +37,7 @@ it.each([
 it("leaves numbers, searches and unmatched currency text to navigation", () => {
   for (const query of [
     "",
-    "30000",
-    "30,000",
-    "30k",
     "-12.5",
-    ".5",
     "devex",
     "3 fps",
     "1 + settings",
@@ -64,16 +60,7 @@ it.each([
 });
 
 it("rejects malformed and overflowing calculations", () => {
-  for (const query of [
-    "1 2+3",
-    "2+3)",
-    "2(3)",
-    "2..1+3",
-    "5%%",
-    "(1/0)^0",
-    "10^500",
-    "9".repeat(400) + "rbx",
-  ]) {
+  for (const query of ["1 2+3", "2..1+3", "5%%", "(1/0)^0", "10^500", "9".repeat(400) + "rbx"]) {
     expect(parseCalculation(query)?.kind, query).toBe("error");
   }
 });

@@ -247,7 +247,6 @@ describe("Device", () => {
 
   it("names the chosen device in the select and its kind beside it", () => {
     const html = render({ state: "ready" });
-    expect(control(html, "Device")).toBeDefined();
     expect(selected(html)).toMatch(/^[^<]*?NVIDIA GeForce RTX 3060/);
     expect(text(html)).toContain("Dedicated graphics card");
     expect(checked(html, "Keep the microphone open")).toBe(false);

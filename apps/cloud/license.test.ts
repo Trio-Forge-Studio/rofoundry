@@ -346,6 +346,68 @@ test(
 );
 
 test(
+  "the community import gets past a bad entry, an empty page and a page it cannot read",
+  { timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const cloud = await start(onTestFinished);
+    const db = await cloud.worker.getD1Database("CATALOG");
+    const bucket = await cloud.worker.getR2Bucket("CONTRIBUTIONS");
+    const png = "89504e470d0a1a0a";
+    const image = (name: string) => "https://intelfy.co/library/images/" + name + ".png";
+    const pages: Record<string, unknown> = {
+      Action: {
+        images: [
+          { title: "Elsewhere", url: "https://example.com/a.png" },
+          { title: "", url: image("untitled") },
+          ...["one", "two", "three", "four", "five"].map((name) => ({
+            title: name,
+            url: image(name),
+          })),
+        ],
+      },
+      Empty: { images: [] },
+      Broken: { error: "unavailable" },
+    };
+    const request = async (input: string) => {
+      const { pathname, searchParams } = new URL(input);
+      if (pathname.endsWith("/genres"))
+        return Response.json({ genres: Object.keys(pages).map((genre) => ({ genre })) });
+      if (pathname.endsWith("/thumbnails"))
+        return Response.json(pages[searchParams.get("genre") ?? ""]);
+      if (pathname.endsWith("/search")) return Response.json({ total: 60, results: [] });
+      return new Response(Buffer.from(png + Buffer.from(pathname).toString("hex"), "hex"));
+    };
+    const position = (kind: string) =>
+      db.prepare("SELECT position FROM crawl WHERE kind=?").bind(kind).first("position");
+    const imported = () =>
+      db
+        .prepare("SELECT count(*) AS total FROM reference WHERE contributionId IS NOT NULL")
+        .first("total");
+
+    await refresh(db, bucket, 1000, request);
+    expect(await db.prepare("SELECT count(*) AS total FROM reference").first("total")).toBe(5);
+    expect(await position("thumbnail")).toBe(1);
+    expect(await position("vfx")).toBe(0);
+    await refresh(db, bucket, 2000, request);
+    expect(await position("thumbnail")).toBe(2);
+    expect(await imported()).toBe(4);
+    await expect(refresh(db, bucket, 3000, request)).rejects.toThrow("Reference refresh failed");
+    expect(await imported()).toBe(5);
+    expect(await position("thumbnail")).toBe(2);
+
+    const day = 86400000;
+    await expect(refresh(db, bucket, 3000 + day, request)).rejects.toThrow();
+    expect(await position("thumbnail")).toBe(3);
+    await refresh(db, bucket, 4000 + day, request);
+    expect(await position("thumbnail")).toBe(1);
+
+    pages.Empty = { images: [{ title: "Elsewhere", url: "https://example.com/b.png" }] };
+    await expect(refresh(db, bucket, 5000 + day, request)).rejects.toThrow();
+    expect(await position("thumbnail")).toBe(2);
+  },
+);
+
+test(
   "community reads, moderation, favorites and imports enforce visibility for every desktop",
   { timeout: 60000 },
   async ({ onTestFinished }) => {

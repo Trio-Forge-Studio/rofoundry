@@ -168,7 +168,6 @@ export const projects = {
   comment: "Comment",
   startingPreview: "Starting preview…",
   storyPreview: "Story preview",
-  selectElement: "Select story element",
   selection: "Selection",
   element: "Element",
   elementText: "Element text",

@@ -1,9 +1,12 @@
 import { expect, it } from "@effect/vitest";
+import { CloudSessionRequest } from "@rofoundry/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { clientId, make, type SessionStore, userAgent } from "./Account.ts";
+import { vi } from "vitest";
+import { clientId, desktopStore, make, type SessionStore, userAgent } from "./Account.ts";
 import { referenceTool } from "../assets/AssetTools.ts";
 
 const origin = "https://api.example.test";
@@ -81,6 +84,35 @@ function worker(tokenReplies: Response[] = []) {
 
 const pending = () => Response.json({ error: "authorization_pending" }, { status: 400 });
 const open = () => Effect.succeed(true);
+
+it.live("listens to the desktop only while it waits for the stored session", () =>
+  Effect.gen(function* () {
+    let ok = true;
+    const send = process.send?.bind(process);
+    const isRequest = Schema.is(CloudSessionRequest);
+    // The test runner talks over the same channel, so only the session requests are answered here.
+    vi.spyOn(process, "send").mockImplementation((message: unknown, callback) => {
+      if (!isRequest(message)) return send?.(message, callback) ?? false;
+      const result = ok ? { ok, token: "good" } : { ok };
+      queueMicrotask(() =>
+        process.emit(
+          "message",
+          { type: "cloud-session-result", nonce: message.nonce, result },
+          undefined,
+        ),
+      );
+      return true;
+    });
+    const listeners = () => ["message", "disconnect"].map((name) => process.listenerCount(name));
+    const before = listeners();
+    const { read } = desktopStore(origin);
+    expect(yield* read).toBe("good");
+    expect(listeners()).toEqual(before);
+    ok = false;
+    expect((yield* Effect.flip(read)).reason).toBe("storage");
+    expect(listeners()).toEqual(before);
+  }).pipe(Effect.ensuring(Effect.sync(() => vi.restoreAllMocks()))),
+);
 
 it.effect("is unavailable without a cloud origin", () =>
   Effect.gen(function* () {

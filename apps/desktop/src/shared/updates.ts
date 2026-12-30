@@ -1,3 +1,5 @@
+import type { ReleaseNote } from "./releaseNotes.ts";
+
 export type UpdateTrack = "stable" | "canary";
 
 export const isUpdateTrack = (value: unknown): value is UpdateTrack =>
@@ -13,5 +15,5 @@ export type UpdateState =
   | { status: "checking" }
   | { status: "current" }
   | { status: "downloading"; version: string; percent: number }
-  | { status: "ready"; version: string }
+  | { status: "ready"; version: string; notes: readonly ReleaseNote[] }
   | { status: "failed"; operation: "check" | "download" };

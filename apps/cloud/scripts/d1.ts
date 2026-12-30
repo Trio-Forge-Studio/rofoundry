@@ -15,9 +15,11 @@ const Changed = Schema.Struct({
 
 /** Runs one statement on a deployed stage's database through Cloudflare's D1 API, and counts the rows it changed. */
 export async function runOnStage(statement: Statement) {
-  const [stage, account, token] = ["ALCHEMY_STAGE", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"]
-    .map((name) => process.env[name])
-    .map((value) => value ?? "");
+  const [stage, account, token] = [
+    "ALCHEMY_STAGE",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_API_TOKEN",
+  ].map((name) => process.env[name]);
   if (!stage || !account || !token)
     throw new Error("Set ALCHEMY_STAGE, CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.");
   const api = `https://api.cloudflare.com/client/v4/accounts/${account}/d1/database`;

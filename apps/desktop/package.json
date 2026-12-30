@@ -40,6 +40,7 @@
     "three": "catalog:"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "catalog:",
     "@effect/vitest": "catalog:",
     "@iconify-json/ph": "catalog:",
     "@tailwindcss/vite": "catalog:",

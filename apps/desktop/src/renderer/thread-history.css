@@ -185,7 +185,6 @@
     width: var(--history-width);
     border-radius: var(--radius);
     box-shadow: var(--lift);
-    border-color: var(--color-sidebar-line);
     & nav {
       height: 100%;
       max-height: none;
@@ -195,9 +194,6 @@
     }
     & .thread-list button {
       font-weight: 620;
-    }
-    & .thread-list button[aria-current="true"] {
-      background: var(--color-selection);
     }
     & .thread-list h3 {
       margin: 11px 4px 5px;

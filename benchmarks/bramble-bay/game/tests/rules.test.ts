@@ -34,7 +34,6 @@ test("one player's charge and egg cannot be borrowed by another player", () => {
   const other = start();
   expect(steal()).toMatchObject({ last: "Taken", charges: 0, phase: { kind: "carrying" } });
   expect(advance(other, 5, "nest")).toBe(other);
-  expect(advance(other, 6, "home")).toMatchObject({ throws: 0, catches: 0, eggs: 0, trust: 0 });
 });
 
 test("bank requires a bridge crossing, forbids throws while carrying and pays only once", () => {

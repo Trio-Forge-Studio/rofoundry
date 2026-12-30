@@ -521,8 +521,6 @@ const drive = async (page: Page) => {
       return setTheme(page, argument("light or dark"));
     case "shot":
       return screenshot(page);
-    default:
-      fail(usage);
   }
 };
 

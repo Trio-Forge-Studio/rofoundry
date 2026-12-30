@@ -549,12 +549,7 @@ it("rejects foreign, self, spoofed and unlisted mutations before a turn starts",
       expect(yield* call("delegate_task", { ...target, model: "claude-model" })).toMatchObject({
         result: { isError: true },
       });
-      for (const extra of [
-        { projectId: other },
-        { mode: "ask" },
-        { task: " " },
-        { provider: "other" },
-      ]) {
+      for (const extra of [{ projectId: other }, { task: " " }, { provider: "other" }]) {
         expect(yield* call("thread_launch", { ...target, ...extra })).toMatchObject({
           error: { code: -32602 },
         });

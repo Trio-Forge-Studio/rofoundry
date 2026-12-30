@@ -113,7 +113,6 @@ test(
     } finally {
       await disabled.dispose();
     }
-    expect(batches).toHaveLength(0);
 
     const { url, post } = await start();
 

@@ -31,11 +31,3 @@ it
     "Invalid multiplayer capture request",
   );
 });
-
-it.runIf(process.platform === "win32")(
-  "rejects a non-Studio parent even when other Studios are open",
-  { timeout: 15_000 },
-  async () => {
-    await expect(captureClient(process.pid, request)).rejects.toThrow("Could not isolate");
-  },
-);

@@ -1,13 +1,14 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomSet } from "@effect/atom-react";
 import type { AccountFailure, LicenseStatus } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
-import { Check, Copy, LoaderCircle, RefreshCw } from "./icons.tsx";
+import { Check, Copy, LoaderCircle } from "./icons.tsx";
 import { useState } from "react";
 
 import { reason, signOutAtom, useAccountUser, useSignIn } from "./Account.tsx";
 import { Anvil } from "./Anvil.tsx";
-import { checkLicenseAtom, openLicensePageAtom, updateAtom } from "./atoms.ts";
+import { checkLicenseAtom, openLicensePageAtom } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
+import { UpdateButton } from "./UpdateButton.tsx";
 import { WebLink } from "./WebLink.tsx";
 
 const heading = "mb-6 text-[28px] leading-tight font-semibold tracking-tight";
@@ -16,8 +17,6 @@ const Busy = () => <LoaderCircle size={14} className="motion-safe:animate-spin" 
 
 /** The whole window while the hub holds no license: sign in, get a license, or reconnect. */
 export function LicenseGate({ status }: { readonly status: LicenseStatus }) {
-  const t = useMessages().workspace;
-  const update = useAtomValue(updateAtom);
   return (
     <div className="flex h-full flex-col text-sm">
       <header className="titlebar">
@@ -25,15 +24,9 @@ export function LicenseGate({ status }: { readonly status: LicenseStatus }) {
           <Anvil dev={import.meta.env.DEV} size={20} />
           <span>Rofoundry</span>
         </div>
-        {update.status === "ready" && (
-          <button
-            className="toolbar ml-auto text-ember"
-            title={t.install(update.version)}
-            onClick={() => window.rofoundry.restartUpdate()}
-          >
-            <RefreshCw size={15} /> {t.restart}
-          </button>
-        )}
+        <div className="ml-auto">
+          <UpdateButton />
+        </div>
       </header>
       <main className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-8 text-center">
         <div className="my-auto flex w-full max-w-md flex-col items-center pb-10">

@@ -143,6 +143,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      pull-requests: read
     # Holds the R2 credentials of the downloads bucket. Restrict it to main.
     environment: downloads
     env:
@@ -150,7 +151,12 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       SETUP: out/windows/Rofoundry-Setup-${{ needs.prepare.outputs.version }}-x64.exe
     steps:
-      - *checkout
+      # The release notes need the history back to the previous tag.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
       - *setup
       - run: vp install --frozen-lockfile --filter=rofoundry --filter=@rofoundry/desktop...
 
@@ -158,6 +164,15 @@ jobs:
         with:
           name: installer
           path: out/windows
+
+      # The update popover shows these. A release without them still updates.
+      - name: Write the release notes into the update metadata
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Without this key the notes list pull request titles, in English only.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: vp exec node apps/desktop/scripts/release-notes.ts out/windows/latest.yml
 
       # Installed builds read their updates from here. Forks have no credentials and skip it.
       - name: Publish to the downloads bucket

@@ -34,7 +34,6 @@ export function createQueryClient() {
   });
 }
 
-// null means signed out, which is an answer, so it keeps the default lifetime.
 /**
  * The loader of a page whose search changes in place, by a filter or a page number. Opening the
  * page waits for its data, so the server renders it whole. A search change does not wait: the

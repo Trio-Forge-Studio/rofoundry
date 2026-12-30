@@ -155,8 +155,6 @@ export const make = Effect.fn("BranchReview.make")(function* (home: string) {
     if (!current.canMerge) return yield* problem(current.reason);
     return yield* git(
       project.folder,
-      "-c",
-      "merge.autoStash=false",
       "merge",
       "--ff-only",
       "--no-overwrite-ignore",
