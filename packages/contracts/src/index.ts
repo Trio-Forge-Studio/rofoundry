@@ -16,10 +16,9 @@ import { CommunityAction, CommunityQuery, CommunityPage, WorktreeKind } from "./
 export * from "./community.ts";
 import { StoryBundle, StoryCatalog } from "./stories.ts";
 import { VfxEntry } from "./vfx.ts";
-import { AnimationEntry } from "./animation.ts";
-export * from "./animation.ts";
-import { RigEntry } from "./rig.ts";
-export * from "./rig.ts";
+import { ArtKind, ArtRow, ArtSlug } from "./art.ts";
+export * from "./art.ts";
+
 export * from "./vfx.ts";
 import { CleanupDictationInput, SpeechError, SpeechRpcs } from "./speech.ts";
 import {
@@ -460,8 +459,19 @@ export const BranchReview = Schema.Struct({
 });
 export type BranchReview = typeof BranchReview.Type;
 
+/** A model or an animation of the commit that Roblox does not have yet. */
+export const ReviewUpload = Schema.Struct({
+  file: ArtSlug,
+  kind: ArtKind,
+  name: Schema.String,
+  /** Whether an earlier version is on Roblox. */
+  changed: Schema.Boolean,
+  imported: Schema.Boolean,
+});
+export type ReviewUpload = typeof ReviewUpload.Type;
 export const Review = Schema.Struct({
   ...publicationRequest,
+  uploads: Schema.Array(ReviewUpload),
   stagedId: Schema.NullOr(Schema.String),
   stagingVersion: Schema.NullOr(Schema.Int),
   evidence: Schema.Array(ReviewEvidence),
@@ -527,18 +537,22 @@ export const Hub = RpcGroup.make(
     success: Schema.Array(VfxEntry),
     error: ThreadError,
   }),
-  Rpc.make("listAnimations", {
+  Rpc.make("listArt", {
     payload: thread,
-    success: Schema.Array(AnimationEntry),
+    success: Schema.Array(ArtRow),
     error: ThreadError,
   }),
-  Rpc.make("commentAnimation", {
+  Rpc.make("commentArt", {
     payload: { ...thread, file: Schema.String, comment: AssetPrompt },
     error: ThreadError,
   }),
-  Rpc.make("listRigs", {
-    payload: thread,
-    success: Schema.Array(RigEntry).check(Schema.isMaxLength(32)),
+  Rpc.make("artPreview", {
+    payload: {
+      ...thread,
+      file: Schema.String,
+      sha256: Schema.String,
+    },
+    success: Schema.String,
     error: ThreadError,
   }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" }),
   Rpc.make("listStories", {

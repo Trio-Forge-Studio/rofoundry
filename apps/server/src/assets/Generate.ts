@@ -9,10 +9,6 @@ export interface Input {
     readonly prompt: string;
     readonly seed: number;
   };
-  /** The script behind the 3D model that this one revises. */
-  readonly previous?: string;
-  /** The script that the thread's own agent wrote for a 3D model. */
-  readonly script?: string;
 }
 export interface Output {
   readonly bytes: Buffer;
@@ -20,6 +16,4 @@ export interface Output {
   readonly preview: string;
   readonly model: string;
   readonly name: string;
-  /** The script that built a 3D model, kept so a revision can edit it. */
-  readonly script?: string;
 }

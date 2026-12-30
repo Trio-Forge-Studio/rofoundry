@@ -28,7 +28,6 @@ export const ProviderSettings = Schema.Struct({
   codex: Preference,
   claude: Preference,
   textModel: Schema.optional(TextModel),
-  scriptModel: Schema.optional(TextModel),
   assetSourcing: Schema.optional(AssetSourcing),
   cleanupModel: Schema.optional(TextModel),
   suggestNextPrompt: Schema.optional(Schema.Boolean),
@@ -65,10 +64,6 @@ export function visibleModels(pref: Preference) {
 
 export function availableTextModel(settings: ProviderSettings) {
   return availableModel(settings, settings.textModel);
-}
-
-export function availableScriptModel(settings: ProviderSettings) {
-  return availableModel(settings, settings.scriptModel);
 }
 
 /** The model chosen only for dictation cleanup, when it is still available. */

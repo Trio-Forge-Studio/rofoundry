@@ -58,8 +58,8 @@ it("keeps the version on screen when an agent adds one, until the creator opens 
     },
     file: vi.fn<AssetsApi["file"]>(() => new Promise(() => {})),
     upload: vi.fn(),
-    uploadAnimation: vi.fn(),
-    commentAnimation: vi.fn(),
+    commentArt: vi.fn(),
+    artPreview: vi.fn(),
   };
   const show = (revisions: Asset["revisions"]) =>
     act(async () =>

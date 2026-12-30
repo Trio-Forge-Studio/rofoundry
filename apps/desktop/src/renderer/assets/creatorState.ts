@@ -9,11 +9,11 @@ import type {
   AssetSample,
   AssetSave,
   ProjectId,
-  TextModel,
 } from "@rofoundry/contracts";
 import * as Atom from "effect/reactivity/Atom";
 
-export type CreatorStart = { nonce: number; kind: AssetKind; asset?: Asset };
+type MediaKind = AssetRequest["kind"];
+export type CreatorStart = { nonce: number; kind: MediaKind; asset?: Asset };
 
 export const batchSizes = [1, 2, 4, 8] as const;
 export const maxKept = 64;
@@ -21,11 +21,10 @@ export const generators = {
   thumbnail: ["chatgpt", "openai", "google"],
   icon: ["chatgpt", "openai", "google"],
   image: ["chatgpt", "openai", "google"],
-  model: ["agent"],
   sound: ["elevenlabs"],
   music: ["elevenlabs"],
-} as const satisfies Record<AssetKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
-export type SessionGenerator = (typeof generators)[AssetKind][number];
+} as const satisfies Record<MediaKind, readonly [AssetGenerator, ...AssetGenerator[]]>;
+export type SessionGenerator = (typeof generators)[MediaKind][number];
 
 type Revision = { previous: AssetRef; source: AssetRevision; name: string };
 type Batch = { prompt: string; results: readonly AssetSample[] };
@@ -45,7 +44,7 @@ export type CreationSession = {
 };
 
 type Creation = {
-  kind: AssetKind;
+  kind: MediaKind;
   start: CreatorStart | null;
   completed: { start: CreatorStart | null; saved: readonly Asset[] } | null;
   tray: boolean;
@@ -125,7 +124,7 @@ export function startCreation(state: Creation, start: CreatorStart): Creation {
     ...state,
     start,
     completed: null,
-    kind: asset.kind,
+    kind: start.kind,
     tray: false,
     revision: {
       previous: { assetId: asset.id, version: source.version },
@@ -135,17 +134,10 @@ export function startCreation(state: Creation, start: CreatorStart): Creation {
   };
 }
 
-export function makeRequest(
-  kind: AssetKind,
-  session: CreationSession,
-  model?: TextModel,
-): AssetRequest {
-  const selection =
-    kind === "model" || session.generator === "agent"
-      ? { kind: "model" as const, generator: "agent" as const, ...(model && { model }) }
-      : { kind, generator: session.generator };
+export function makeRequest(kind: MediaKind, session: CreationSession): AssetRequest {
   return {
-    ...selection,
+    kind,
+    generator: session.generator,
     prompt: session.prompt.trim(),
     count: session.count,
     ...(session.reference &&

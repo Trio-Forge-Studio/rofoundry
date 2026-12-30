@@ -96,7 +96,8 @@ export function ReviewFilm({
       )}
       <figcaption className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-muted">
-          {film.width} × {film.height} · {t.frames(film.frames)}
+          {film.width} × {film.height} · {t.frames(film.frames)} ·{" "}
+          {t.captureRate((1000 * film.frames) / film.durationMs)}
         </span>
         <a
           className="inline-flex items-center gap-1 underline"
@@ -115,15 +116,19 @@ export function ReviewDetails({ review }: { readonly review: Review | BranchRevi
   const t = messages.threads;
   const [capture, setCapture] = useState<{ round: string; name?: string }>();
   const { threadId, commit, diff, evidence } = review;
+  // The diff leaves out the art folder. The list of uploads shows it.
+  const hasUploads = "uploads" in review && review.uploads.length > 0;
   return (
     <>
       <p className="font-mono text-xs break-all select-text">{commit}</p>
-      <div
-        aria-label={t.commitDiff}
-        className="max-h-60 overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-xs leading-5"
-      >
-        {diff ? <Diff text={diff} /> : t.noChanges}
-      </div>
+      {(diff || !hasUploads) && (
+        <div
+          aria-label={t.commitDiff}
+          className="max-h-60 overflow-auto rounded-md border border-line bg-canvas p-3 font-mono text-xs leading-5"
+        >
+          {diff ? <Diff text={diff} /> : t.noChanges}
+        </div>
+      )}
       <section className="space-y-2 text-xs" aria-label={t.evidence}>
         <h3 className="font-semibold">{t.evidence}</h3>
         {evidence.length === 0 && <p className="text-warning">{t.noEvidence}</p>}

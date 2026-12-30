@@ -167,6 +167,11 @@ export function Workspace({
   const available = displayThreads(AsyncResult.isSuccess(threads) ? threads.value : [], options);
   const visible = panels ? panelIds(panels.layout) : [];
   const drafts = visible.filter(isDraft);
+  const ask = (text: string, thread?: Thread) => {
+    const id: DraftKey = thread?.id ?? `draft:${project.id}:${crypto.randomUUID()}`;
+    registry.update(draftMessage(id), (current) => (current ? current + "\n\n" + text : text));
+    open(id);
+  };
   const find = (id: string) => available.find((thread) => thread.id === id);
   const select = (thread: Thread) => open(thread.id);
   const dashboardId: DraftId = `draft:${project.id}:home`;
@@ -178,6 +183,7 @@ export function Workspace({
       view={view}
       onView={setView}
       settings={settings}
+      ask={ask}
       onThread={(id) => open(id)}
       agentTools={
         panels && (

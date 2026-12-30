@@ -8,7 +8,7 @@ export const HostRequest = Schema.Struct({
   type: Schema.Literal("host"),
   id: uuid,
   method: Schema.Literals([
-    "blender",
+    "artBuild",
     "inspectModel",
     "browse",
     "cancelBlender",
@@ -80,7 +80,7 @@ export async function host<T>(
   const job = Promise.withResolvers<unknown>();
   pending.set(id, job);
   // Windows stops a Blender job that hangs, and a job can wait there for the one before it.
-  const blender = method === "blender" || method === "inspectModel";
+  const blender = method === "artBuild" || method === "inspectModel";
   const timeout = blender
     ? undefined
     : setTimeout(

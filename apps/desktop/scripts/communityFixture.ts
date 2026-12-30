@@ -60,7 +60,7 @@ function seedCatalog() {
   }
   const documents = db
     .prepare(
-      "SELECT id,kind,name,tags,mime,bytes,sha256,createdAt,status,COALESCE(motionDocument,vfxDocument) AS document FROM contribution WHERE kind IN ('vfx','animation','rig') AND status='approved'",
+      "SELECT id,kind,name,tags,mime,bytes,sha256,createdAt,status,COALESCE(motionDocument,vfxDocument) AS document FROM contribution WHERE kind = 'vfx' AND status='approved'",
     )
     .all()
     .map((row) => ({

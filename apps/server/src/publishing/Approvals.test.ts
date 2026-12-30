@@ -6,7 +6,7 @@ import { it as test, onTestFinished, vi } from "vitest";
 import * as Path from "node:path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { it, assert } from "@effect/vitest";
-import { ProjectId, ThreadId, type Thread } from "@rofoundry/contracts";
+import { ProjectId, ThreadError, ThreadId, type Thread } from "@rofoundry/contracts";
 import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -17,6 +17,7 @@ import { projects, threads, publications } from "../persistence/schema.ts";
 import { make } from "./Approvals.ts";
 import { PublishError } from "./OpenCloud.ts";
 import { archive } from "../playtest/Evidence.ts";
+import * as Store from "../art/Store.ts";
 
 const services = Database.layer({
   filename: ":memory:",
@@ -268,6 +269,104 @@ it.live(
       assert.deepStrictEqual(uploads, ["staging", "live", "staging"]);
     }).pipe(Effect.scoped, Effect.provide(services)),
   20000,
+);
+
+it.live(
+  "one staging Accept uploads the new assets, records their IDs and never publishes without them",
+  () =>
+    Effect.gen(function* () {
+      const { fs, folder, git, commit, thread } = yield* fixture;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const save = (file: string, kind: "model" | "animation") =>
+        Effect.promise(async () => {
+          const data = Buffer.from(file).toString("base64");
+          const dir = await Store.directory(folder, "art");
+          const rev = await Store.save(
+            dir,
+            { file, kind, name: file, preset: "R6", rig: "R6", loop: false },
+            {
+              facts: { rig: "R6", duration: 1, joints: [] },
+              output: "",
+              source: data,
+              preview: data,
+              product: data,
+              sheet: data,
+            },
+          );
+          await Store.atomic(dir, file + ".json", JSON.stringify(rev));
+          return Store.version(rev);
+        });
+      const dragon = yield* save("dragon", "model");
+      const roar = yield* save("roar", "animation");
+      const sent: string[] = [];
+      const published: Array<ReadonlyMap<string, string> | undefined> = [];
+      const shared: string[] = [];
+      let lost = true;
+      const gate = yield* make(
+        home,
+        (input) =>
+          Effect.sync(() => {
+            published.push(input.target === "staging" ? input.additions : undefined);
+            return { version: 5, artifactSha256: "a".repeat(64) };
+          }),
+        {
+          upload: async ({ name, again, apiKey }) => {
+            sent.push(name);
+            if (name === "roar" && lost && !again)
+              throw new ThreadError({ reason: "Lost " + apiKey, operation: "uncertainUpload" });
+            return name === "dragon" ? "111" : "222";
+          },
+          share: (uploads) =>
+            Effect.sync(() => {
+              shared.push(...uploads.map(({ revision }) => revision.file));
+            }),
+        },
+      );
+      assert.match((yield* Effect.flip(gate.request(thread))).message, /Commit the art folder/);
+      git("add", "art");
+      const approved = yield* commit("art");
+      const review = yield* gate.request(thread);
+      assert.deepStrictEqual(
+        review.uploads.map(({ file, kind, changed }) => [file, kind, changed]),
+        [
+          ["dragon", "model", false],
+          ["roar", "animation", false],
+        ],
+      );
+      const input = { ...review, universeId: "123", placeId: "456", apiKey: "synthetic" };
+      assert.isFalse((yield* gate.accept(input, thread)).ok);
+      assert.lengthOf(sent, 0);
+      const creator = { type: "group", id: "42" } as const;
+      const assets = { creator, contribute: true, again: false };
+      const unsure = yield* gate.accept({ ...input, assets }, thread);
+      assert.deepStrictEqual(unsure, {
+        ok: false,
+        message: "roar: Lost [redacted]",
+        uncertain: true,
+      });
+      assert.lengthOf(published, 0);
+
+      const done = yield* gate.accept({ ...input, assets: { ...assets, again: true } }, thread);
+      assert.isTrue(done.ok);
+      const model = JSON.stringify({ modelId: "111", sha256: dragon }, null, 2) + "\n";
+      const clip = JSON.stringify({ animationId: "222", sha256: roar }, null, 2) + "\n";
+      assert.deepStrictEqual(
+        [...published[0]!],
+        [
+          ["models/dragon.roblox.json", model],
+          ["animations/roar.roblox.json", clip],
+        ],
+      );
+      assert.equal(git("show", "HEAD:models/dragon.roblox.json") + "\n", model);
+      assert.equal(git("rev-parse", "HEAD~1"), approved);
+      assert.deepStrictEqual(shared, ["dragon", "roar"]);
+      const [status] = yield* gate.watch(thread).pipe(Stream.take(1), Stream.runCollect);
+      assert.equal(status?.last?.commit, approved);
+
+      assert.lengthOf((yield* gate.request(thread, "live")).uploads, 0);
+      assert.lengthOf((yield* gate.request(thread)).uploads, 0);
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  30_000,
 );
 
 it.live(

@@ -12,11 +12,10 @@ import {
   communityPath,
   vfxGuideExample,
   vfxMime,
-  rigMime,
-  animationMime,
 } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { importAnimation } from "../art/Art.ts";
 import * as Gateway from "../mcp/Gateway.ts";
 import { assetTools } from "./AssetTools.ts";
 import type { Input, Output } from "./Generate.ts";
@@ -26,6 +25,10 @@ import { make } from "./Library.ts";
 import * as Account from "../account/Account.ts";
 import { encodePng } from "./ImagePng.ts";
 import { problem } from "../threads/Conversation.ts";
+
+vi.mock("../art/Art.ts", () => ({
+  importAnimation: vi.fn((_folder: string, slug: string, _bytes: Buffer) => Effect.succeed(slug)),
+}));
 
 const preview = "data:image/png;base64,cHJldmlldw==";
 const assetName = "Wooden sign";
@@ -109,113 +112,183 @@ async function fixture(request?: typeof fetch) {
   };
 }
 
-it.each([
-  {
-    kind: "vfx",
-    mime: vfxMime,
-    document: { ...vfxGuideExample, name: "Green fire" },
-    directory: "vfx",
-    file: "green-fire.vfx.json",
-  },
-  {
-    kind: "rig",
-    mime: rigMime,
-    document: {
-      version: 1,
-      name: "Glass Bird",
-      rootHeight: 1,
-      joints: [
+function communityFixture(
+  kind: CommunityItem["kind"],
+  name: string,
+  mime: CommunityItem["mime"],
+  data: Buffer,
+) {
+  const item = {
+    id: randomUUID(),
+    name,
+    tags: "",
+    kind,
+    mime,
+    bytes: data.length,
+    sha256: createHash("sha256").update(data).digest("hex"),
+    createdAt: new Date().toISOString(),
+    status: "approved" as CommunityItem["status"],
+    mine: false,
+    favorite: false,
+    reported: false,
+    uses: 0,
+  } satisfies CommunityItem;
+  const ready = fixture(async (input) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.pathname.endsWith("/browse"))
+      return Response.json({ items: [item], canReview: false, nextOffset: null });
+    expect(url.search === "" || url.search === "?intent=import").toBe(true);
+    return new Response(new Uint8Array(data), {
+      headers: {
+        "x-community-item": encodeURIComponent(JSON.stringify(item)),
+        "content-length": String(item.bytes),
+        "content-type": item.mime,
+      },
+    });
+  });
+  return { item, ready };
+}
+
+function glb(document: object, binary?: Buffer) {
+  const json = Buffer.from(JSON.stringify({ asset: { version: "2.0" }, ...document }));
+  const size = Math.ceil(json.length / 4) * 4;
+  const end = 20 + size;
+  const data = Buffer.alloc(end + (binary ? 8 + binary.length : 0), 0x20);
+  data.write("glTF");
+  data.writeUInt32LE(2, 4);
+  data.writeUInt32LE(data.length, 8);
+  data.writeUInt32LE(size, 12);
+  data.write("JSON", 16);
+  json.copy(data, 20);
+  if (binary) {
+    data.writeUInt32LE(binary.length, end);
+    data.write("BIN\0", end + 4);
+    binary.copy(data, end + 8);
+  }
+  return data;
+}
+
+it("imports searched VFX into the turn's worktree once and preserves local edits", async () => {
+  const document = { ...vfxGuideExample, name: "Green fire" };
+  const data = Buffer.from(JSON.stringify(document));
+  const { item, ready } = communityFixture("vfx", document.name, vfxMime, data);
+  const { check, settings, folder, projectId, threadId, community } = await ready;
+  settings.assetSourcing = "hybrid";
+  const file = "green-fire.vfx.json";
+  await check(async (gateway) => {
+    const turn = gateway.issue({ projectId, threadId, folder });
+    expect(await call(turn, "community_search", { kind: "rig", query: "bird" })).toMatchObject({
+      error: { code: -32602 },
+    });
+    await call(turn, "community_search", { kind: item.kind, query: "fire" });
+    expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
+      result: { structuredContent: { file: "vfx/" + file } },
+    });
+    expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
+      result: { isError: true },
+    });
+  });
+  const path = join(folder, "vfx", file);
+  expect(await readFile(path)).toEqual(data);
+  const add = () => Effect.runPromise(community.importWorktree(folder, item.id, "vfx"));
+  expect(await add()).toBe(file);
+  await expect(
+    Effect.runPromise(community.importWorktree(folder, item.id, "animation")),
+  ).rejects.toMatchObject({ reason: expect.stringContaining("invalid response") });
+  await writeFile(path, "local edit");
+  await expect(add()).rejects.toMatchObject({ reason: expect.stringContaining("already exists") });
+  expect(await readFile(path, "utf8")).toBe("local edit");
+  data[0] = 0;
+  await expect(add()).rejects.toMatchObject({
+    reason: expect.stringContaining("invalid response"),
+  });
+});
+
+it("previews and imports approved animation GLBs and passes verified bytes to art", async () => {
+  const keyframes = Buffer.alloc(32);
+  keyframes.writeFloatLE(1, 4);
+  keyframes.writeFloatLE(0.5, 20);
+  const data = glb(
+    {
+      scene: 0,
+      scenes: [{ nodes: [0] }],
+      nodes: [{ name: "Preview node" }],
+      animations: [
         {
-          name: "Wing",
-          parent: "HumanoidRootPart",
-          offset: [0, 0, 0],
-          parts: [{ shape: "Block", color: "#FF0033", position: [0, 0, 0], size: [1, 1, 1] }],
+          name: "Wave",
+          channels: [{ sampler: 0, target: { node: 0, path: "translation" } }],
+          samplers: [{ input: 0, output: 1 }],
         },
       ],
-      clips: [],
+      buffers: [{ byteLength: keyframes.length }],
+      bufferViews: [
+        { buffer: 0, byteLength: 8 },
+        { buffer: 0, byteOffset: 8, byteLength: 24 },
+      ],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 2, type: "SCALAR", min: [0], max: [1] },
+        { bufferView: 1, componentType: 5126, count: 2, type: "VEC3" },
+      ],
     },
-    directory: "rigs",
-    file: "glass-bird.rig.json",
-  },
+    keyframes,
+  );
+  const { item, ready } = communityFixture(
+    "animation",
+    "Salut, Héloïse!",
+    "model/gltf-binary",
+    data,
+  );
+  const { check, settings, folder, projectId, threadId, community } = await ready;
+  settings.assetSourcing = "hybrid";
+  expect(await Effect.runPromise(community.preview(item.id))).toEqual({
+    mime: item.mime,
+    data: data.toString("base64"),
+  });
+  await check(async (gateway) => {
+    const turn = gateway.issue({ projectId, threadId, folder });
+    await call(turn, "community_search", { kind: item.kind, query: "wave" });
+    expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
+      result: { structuredContent: { file: "salut-heloise" } },
+    });
+    expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
+      result: { isError: true },
+    });
+  });
+  expect(importAnimation).toHaveBeenCalledExactlyOnceWith(folder, "salut-heloise", data);
+
+  const add = () => Effect.runPromise(community.importWorktree(folder, item.id, "animation"));
+  item.status = "pending";
+  await expect(add()).rejects.toMatchObject({
+    reason: expect.stringContaining("invalid response"),
+  });
+  item.status = "approved";
+  data[0] = 0;
+  await expect(add()).rejects.toMatchObject({
+    reason: expect.stringContaining("invalid response"),
+  });
+  expect(importAnimation).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { document: {}, mime: "model/gltf-binary" },
+  { document: { animations: [{ name: "Wave" }] }, mime: "model/fbx" },
   {
-    kind: "animation",
-    mime: animationMime,
     document: {
-      version: 1,
-      name: "Hello, There!",
-      rig: "R6",
-      duration: 1,
-      loop: true,
-      tracks: [{ joint: "Torso", keys: [{ time: 0, rotation: [0, 0, 0] }] }],
+      animations: [{ name: "Wave" }],
+      buffers: [{ uri: "https://example.com/mesh.bin" }],
     },
-    directory: "animations",
-    file: "hello-there.animation.json",
+    mime: "model/gltf-binary",
   },
-] as const)(
-  "imports searched $kind documents into the turn's worktree once and preserves local edits",
-  async ({ kind, mime, document, directory, file }) => {
-    const data = Buffer.from(JSON.stringify(document));
-    const item: CommunityItem = {
-      id: randomUUID(),
-      name: document.name,
-      tags: "fire",
-      kind,
-      mime,
-      bytes: data.length,
-      sha256: createHash("sha256").update(data).digest("hex"),
-      createdAt: new Date().toISOString(),
-      status: "approved",
-      mine: false,
-      favorite: false,
-      reported: false,
-      uses: 0,
-    };
-    const { check, settings, folder, projectId, threadId, community } = await fixture(
-      async (input) => {
-        const url = new URL(input instanceof Request ? input.url : input);
-        if (url.pathname.endsWith("/browse"))
-          return Response.json({ items: [item], canReview: false, nextOffset: null });
-        expect(url.search).toBe("?intent=import");
-        return new Response(new Uint8Array(data), {
-          headers: {
-            "x-community-item": encodeURIComponent(JSON.stringify(item)),
-            "content-length": String(item.bytes),
-            "content-type": item.mime,
-          },
-        });
-      },
-    );
-    settings.assetSourcing = "hybrid";
-    await check(async (gateway) => {
-      const turn = gateway.issue({ projectId, threadId, folder });
-      await call(turn, "community_search", { kind, query: "fire" });
-      expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
-        result: { structuredContent: { file: directory + "/" + file } },
-      });
-      expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
-        result: { isError: true },
-      });
-    });
-    const path = join(folder, directory, file);
-    expect(await readFile(path)).toEqual(data);
-    const add = () => Effect.runPromise(community.importWorktree(folder, item.id, kind));
-    expect(await add()).toBe(file);
-    await expect(
-      Effect.runPromise(
-        community.importWorktree(folder, item.id, kind === "rig" ? "animation" : "rig"),
-      ),
-    ).rejects.toMatchObject({ reason: expect.stringContaining("invalid response") });
-    await writeFile(path, "local edit");
-    await expect(add()).rejects.toMatchObject({
-      reason: expect.stringContaining("already exists"),
-    });
-    expect(await readFile(path, "utf8")).toBe("local edit");
-    data[0] = 0;
-    await expect(add()).rejects.toMatchObject({
-      reason: expect.stringContaining("invalid response"),
-    });
-  },
-);
+] as const)("rejects an invalid animation preview ($mime)", async ({ document, mime }) => {
+  const { item, ready } = communityFixture("animation", "Wave", mime, glb(document));
+  const { community, folder } = await ready;
+  await expect(Effect.runPromise(community.preview(item.id))).rejects.toMatchObject({
+    reason: expect.stringMatching(/format|unsafe references/),
+  });
+  await expect(
+    Effect.runPromise(community.importWorktree(folder, item.id, "animation")),
+  ).rejects.toMatchObject({ reason: expect.stringContaining("invalid response") });
+});
 
 it("shares the verified preview and import flow and keeps moderation out of agent tools", async () => {
   const data = encodePng({ width: 1, height: 1, pixels: Uint8Array.of(12, 150, 30, 255) });
@@ -469,20 +542,21 @@ it("stages assets for the generating thread and rejects overrides", async () => 
       { projectId: randomUUID() },
       { threadId: randomUUID() },
       { reference: randomUUID() },
+      { kind: "model" },
+      { model: { provider: "codex", model: "visible" } },
+      { script: "import bpy" },
     ];
     const denied = await Promise.all([
       ...overrides.map((override) => call(writer, "asset_generate", { ...image, ...override })),
       call(writer, "asset_accept"),
       call(writer, "asset_upload"),
+      call(writer, "asset_script"),
     ]);
     for (const result of denied) expect(result).toMatchObject({ error: { code: -32602 } });
     expect(generate).not.toHaveBeenCalled();
     expect(await Effect.runPromise(store.list)).toEqual([]);
 
-    const stage = async (
-      request: typeof image & { script?: string },
-      generator: AssetRequest["generator"],
-    ) => {
+    const stage = async (request: typeof image, generator: AssetRequest["generator"]) => {
       expect(await call(writer, "asset_generate", request)).toMatchObject({
         result: {
           isError: false,
@@ -503,10 +577,9 @@ it("stages assets for the generating thread and rejects overrides", async () => 
       );
     };
     await stage(image, "openai");
-    await stage({ kind: "model", prompt: "A wooden hammer", script: "import bpy" }, "agent");
     await stage({ kind: "sound", prompt: "Bell" }, "elevenlabs");
     await stage({ kind: "music", prompt: "Bright theme" }, "elevenlabs");
-    expect(generate).toHaveBeenCalledTimes(4);
+    expect(generate).toHaveBeenCalledTimes(3);
     expect(upload).not.toHaveBeenCalled();
     expect(await call(writer, "asset_list", { status: "review" })).toMatchObject({
       result: {
@@ -514,77 +587,11 @@ it("stages assets for the generating thread and rejects overrides", async () => 
           revisions: [
             { kind: "music", provenance: { threadId } },
             { kind: "sound", provenance: { threadId } },
-            { kind: "model", provenance: { threadId } },
             { kind: "icon", provenance: { threadId } },
           ],
         },
       },
     });
-  });
-});
-
-it("lets an agent pick any available 3D model, the default or its own script", async () => {
-  const { check, catalog, generate, projectId, threadId, folder } = await fixture();
-  const access = { enabled: true, custom: ["custom"], hidden: ["secret"] };
-  const providers = { codex: access, claude: { ...access, enabled: false } };
-  const scriptModel = { provider: "codex", model: "visible" } as const;
-  const override = { provider: "codex", model: "custom", effort: "high" } as const;
-  await check(async (gateway) => {
-    const grant = gateway.issue({ projectId, threadId, folder });
-    const request = { kind: "model", prompt: "a blue flower" };
-    const stage = (patch = {}) => call(grant, "asset_generate", { ...request, ...patch });
-    await Effect.runPromise(catalog.setAgentModels({ providers, scriptModel }));
-    await stage({ model: override });
-    expect(generate).toHaveBeenLastCalledWith(
-      "agent",
-      expect.objectContaining({ agent: expect.objectContaining({ model: override }) }),
-      expect.any(AbortSignal),
-    );
-    await stage();
-    expect(generate).toHaveBeenLastCalledWith(
-      "agent",
-      expect.objectContaining({ agent: expect.objectContaining({ model: scriptModel }) }),
-      expect.any(AbortSignal),
-    );
-    await Effect.runPromise(catalog.setAgentModels({ providers }));
-    expect(await stage()).toMatchObject({
-      result: {
-        isError: true,
-        structuredContent: {
-          message: expect.stringContaining("Write the Blender script yourself"),
-        },
-      },
-    });
-    await stage({ script: "import bpy" });
-    expect(generate).toHaveBeenLastCalledWith(
-      "agent",
-      expect.objectContaining({ script: "import bpy" }),
-      expect.any(AbortSignal),
-    );
-    expect(generate.mock.lastCall?.[1]).not.toHaveProperty("agent");
-    expect(await stage({ script: "import bpy", model: override })).toMatchObject({
-      result: { isError: true },
-    });
-    for (const result of await Promise.all([
-      stage({ model: { ...override, model: "secret" } }),
-      stage({ model: { ...override, provider: "claude" } }),
-    ])) {
-      expect(result).toMatchObject({
-        result: {
-          isError: true,
-          structuredContent: {
-            message: expect.stringMatching(/Available models: codex\/custom, codex\/visible$/),
-          },
-        },
-      });
-    }
-    expect(await stage({ kind: "sound", model: override })).toMatchObject({
-      result: {
-        isError: true,
-        structuredContent: { message: "Only 3D assets accept a model or a script." },
-      },
-    });
-    expect(generate).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -646,8 +653,7 @@ it("adds a version to the asset an agent revises, without another community sear
   const { check, store, projectId, threadId, folder, settings, generate } = await fixture();
   await check(async (gateway) => {
     const turn = gateway.issue({ projectId, folder, threadId });
-    const script = "import bpy";
-    await call(turn, "asset_generate", { kind: "model", prompt: "Round table", script });
+    await call(turn, "asset_generate", { kind: "icon", prompt: "Round table" });
     const [first] = await Effect.runPromise(store.list);
     settings.assetSourcing = "hybrid";
     const revise = (kind: string) =>
@@ -655,11 +661,10 @@ it("adds a version to the asset an agent revises, without another community sear
         kind,
         prompt: "Square table",
         revises: first!.id,
-        ...(kind === "model" && { script }),
       });
-    expect(await revise("icon")).toMatchObject({ result: { isError: true } });
+    expect(await revise("image")).toMatchObject({ result: { isError: true } });
     expect(generate).toHaveBeenCalledTimes(1);
-    expect(await revise("model")).toMatchObject({
+    expect(await revise("icon")).toMatchObject({
       result: {
         structuredContent: { asset: { assetId: first!.id, version: 2, status: "review" } },
       },
@@ -670,56 +675,28 @@ it("adds a version to the asset an agent revises, without another community sear
   expect(assets[0]!.revisions.map(({ prompt }) => prompt)).toEqual(["Square table", "Round table"]);
 });
 
-it("shows an agent its stored model, then edits the script that made it", async () => {
-  const { check, store, catalog, projectId, threadId, folder, generate, inspect } = await fixture();
-  const access = { enabled: true, custom: [], hidden: [] };
-  const scriptModel = { provider: "codex", model: "visible" } as const;
-  await Effect.runPromise(
-    catalog.setAgentModels({ providers: { codex: access, claude: access }, scriptModel }),
-  );
-  const output = { name: assetName, model, mime: "model/fbx", preview } as const;
-  const versions = ["first", "second"].map((text) => Buffer.from(text));
-  generate
-    .mockResolvedValueOnce({ ...output, bytes: versions[0]!, script: "import math" })
-    .mockResolvedValueOnce({ ...output, bytes: versions[1]!, script: "import bpy" });
+it("preserves asset library GLB imports and inspection for community models", async () => {
+  const data = glb({ scene: 0, scenes: [{}] });
+  const { item, ready } = communityFixture("model", "Table", "model/gltf-binary", data);
+  const { check, store, projectId, threadId, folder, settings, inspect } = await ready;
+  settings.assetSourcing = "hybrid";
   await check(async (gateway) => {
     const turn = gateway.issue({ projectId, folder, threadId });
-    await call(turn, "asset_generate", { kind: "model", prompt: "Table" });
+    await call(turn, "community_search", { kind: item.kind, query: "table" });
+    expect(await call(turn, "community_import", { id: item.id })).toMatchObject({
+      result: {
+        structuredContent: {
+          asset: { kind: "model", status: "review", provenance: { communityId: item.id } },
+        },
+      },
+    });
     const [asset] = await Effect.runPromise(store.list);
     const assetId = asset!.id;
-    await call(turn, "asset_generate", { kind: "model", prompt: "Taller", revises: assetId });
-    const [first, second] = generate.mock.calls.map(([, input]) => input);
-    expect(first).not.toHaveProperty("previous");
-    expect(second).toMatchObject({ previous: "import math", seed: first!.seed });
-
-    // The agent can read that script and send back its own edit, which keeps the seed.
-    expect(await call(turn, "asset_script")).toMatchObject({
-      result: { structuredContent: { instructions: expect.stringContaining("asset_generate") } },
-    });
-    const read = (version?: number) =>
-      call(turn, "asset_script", { assetId, ...(version && { version }) });
-    expect(await read()).toMatchObject({
-      result: { structuredContent: { version: 2, script: "import bpy" } },
-    });
-    expect(await read(1)).toMatchObject({
-      result: { structuredContent: { version: 1, script: "import math" } },
-    });
-    const script = "import bpy, math";
-    generate.mockResolvedValueOnce({ ...output, bytes: versions[1]!, script });
-    await call(turn, "asset_generate", {
-      kind: "model",
-      prompt: "Wider",
-      revises: assetId,
-      script,
-    });
-    expect(generate.mock.lastCall?.[1]).toMatchObject({ script, seed: first!.seed });
-    expect(await read()).toMatchObject({ result: { structuredContent: { version: 3, script } } });
-
-    expect(await call(turn, "asset_inspect", { assetId, version: 2 })).toMatchObject({
+    expect(await call(turn, "asset_inspect", { assetId })).toMatchObject({
       result: {
         structuredContent: {
           assetId,
-          version: 2,
+          version: 1,
           views: ["front", "side", "back", "top"],
           ...facts,
         },
@@ -728,16 +705,16 @@ it("shows an agent its stored model, then edits the script that made it", async 
         ]),
       },
     });
-    await call(turn, "asset_inspect", { assetId, version: 1 });
-    expect(inspect.mock.calls.map(([file]) => file)).toEqual(
-      versions.toReversed().map((bytes) => ({ mime: "model/fbx", data: bytes.toString("base64") })),
+    expect(inspect).toHaveBeenCalledExactlyOnceWith(
+      {
+        mime: item.mime,
+        data: data.toString("base64"),
+      },
+      expect.any(AbortSignal),
     );
-
-    await call(turn, "asset_generate", { kind: "icon", prompt: "Table" });
-    const [icon] = await Effect.runPromise(store.list);
-    const wrong = [{ assetId: icon!.id }, { assetId, version: 4 }, { assetId: randomUUID() }];
+    const wrong = [{ assetId, version: 4 }, { assetId: randomUUID() }];
     for (const result of await Promise.all(wrong.map((args) => call(turn, "asset_inspect", args))))
       expect(result).toMatchObject({ result: { isError: true } });
-    expect(inspect).toHaveBeenCalledTimes(2);
+    expect(inspect).toHaveBeenCalledTimes(1);
   });
 });

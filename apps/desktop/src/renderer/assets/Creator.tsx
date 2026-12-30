@@ -23,9 +23,6 @@ import {
 } from "../icons.tsx";
 import { type KeyboardEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { formats, kindIcons } from "./catalogModel.ts";
-import { ModelSetting } from "../ModelSetting.tsx";
-import { availableScriptModel } from "../modelPreferences.ts";
-import { setScriptModel, usePreferences } from "../providers.ts";
 import { useApiKeyStatus } from "../ApiKeys.tsx";
 import { Select } from "../ui/select.tsx";
 import {
@@ -47,7 +44,6 @@ import {
 } from "./creatorState.ts";
 import type { AssetsApi } from "./useAssets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
-import { ModelPreview } from "./ModelPreview.tsx";
 import { OriginalImage } from "./OriginalImage.tsx";
 import "./creator.css";
 
@@ -56,6 +52,7 @@ type Props = {
   api: AssetsApi;
   active: boolean;
   start: CreatorStart | null;
+  onModel: () => void;
   onCatalog: (saved?: readonly Asset[]) => void;
 };
 
@@ -74,11 +71,6 @@ const suggestions = {
     ["winter", "Snowy peaks at the frozen lake"],
     ["canyon", "Red canyon at dusk with layered cliffs"],
     ["coast", "Turquoise ocean and a lush green island"],
-  ],
-  model: [
-    ["crystals", "Purple crystal cluster on a rock base"],
-    ["mushrooms", "A cluster of red mushrooms with white spots"],
-    ["pine", "A low-poly evergreen pine tree"],
   ],
   music: [
     ["village", "A cozy ambient village theme with warm keys and a gentle melody"],
@@ -106,7 +98,6 @@ function Art({ sample }: { sample: AssetSample }) {
 }
 
 function FocusMedia({ sample, file }: { sample: AssetSample; file: AssetsApi["file"] }) {
-  if (sample.kind === "model") return <ModelPreview sample={sample} file={file} />;
   return (
     <div className="creator-media" data-kind={sample.kind}>
       <OriginalImage sample={sample} file={file} />
@@ -146,7 +137,7 @@ function KeepButton({
   );
 }
 
-export function Creator({ project, api, active, start, onCatalog }: Props) {
+export function Creator({ project, api, active, start, onCatalog, onModel }: Props) {
   const t = useMessages();
   const registry = useContext(RegistryContext);
   const labels = t.assets.generators;
@@ -157,8 +148,6 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
   const expanded = !!start && expandedFor === start;
   const key = sessionKey(state);
   const session = sessionFor(state);
-  const scriptModel = availableScriptModel(usePreferences());
-  const needsModel = kind === "model" && !scriptModel;
   const provider = generationProviders.find((value) => value === session.generator);
   const keys = useApiKeyStatus(project.id, !!provider && active);
   const source = provider && keys?.ok ? keys.sources[provider] : undefined;
@@ -255,8 +244,8 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
     const current = registry.get(atom);
     if (sessionKey(current) !== key) return;
     const from = sessionFor(current);
-    const request = makeRequest(current.kind, from, scriptModel);
-    if (!request.prompt || from.pending || needsKey || needsModel) return;
+    const request = makeRequest(current.kind, from);
+    if (!request.prompt || from.pending || needsKey) return;
     writeSession(key, (old) => ({ ...old, pending: "generate", error: "" }));
     const { results: samples, error } = await generateBatch(request, api.generate);
     const first = samples[0];
@@ -467,6 +456,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 className="creator-button"
                 aria-pressed={value === kind}
                 onClick={() => {
+                  if (value === "model") return onModel();
                   setExpandedFor(null);
                   const current = registry.get(atom);
                   if (current.kind !== value) {
@@ -843,11 +833,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                   {t.workspace.undoAction}
                 </button>
               )}
-              {!audio && (
-                <span>
-                  {kind === "model" ? "FBX" : kind === "thumbnail" ? "16:9 · PNG" : t.assets.square}
-                </span>
-              )}
+              {!audio && <span>{kind === "thumbnail" ? "16:9 · PNG" : t.assets.square}</span>}
               {kind === "music" && <span>{t.assets.loopLength}</span>}
             </div>
             <textarea
@@ -905,29 +891,20 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 </button>
               )}
               <div className="creator-grow" />
-              {kind === "model" ? (
-                <ModelSetting
-                  scope="script"
-                  value={scriptModel}
-                  onChange={setScriptModel}
-                  disabled={!!pending}
-                />
-              ) : (
-                <Select<SessionGenerator>
-                  label={t.assets.generator}
-                  disabled={!!pending}
-                  value={session.generator}
-                  items={generators[kind].map((value) => ({ value, label: labels[value] }))}
-                  onValueChange={(generator) =>
-                    edit({
-                      generator,
-                      reference: null,
-                      count: 1,
-                      error: "",
-                    })
-                  }
-                />
-              )}
+              <Select<SessionGenerator>
+                label={t.assets.generator}
+                disabled={!!pending}
+                value={session.generator}
+                items={generators[kind].map((value) => ({ value, label: labels[value] }))}
+                onValueChange={(generator) =>
+                  edit({
+                    generator,
+                    reference: null,
+                    count: 1,
+                    error: "",
+                  })
+                }
+              />
               <Select
                 label={t.assets.batchSize}
                 disabled={!!pending}
@@ -946,7 +923,7 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 className="creator-primary"
                 title={t.assets.generateKey}
                 aria-keyshortcuts="Control+Enter Meta+Enter"
-                disabled={!!pending || !prompt.trim() || needsKey || needsModel}
+                disabled={!!pending || !prompt.trim() || needsKey}
               >
                 {pending === "generate" ? (
                   <LoaderCircle className="animate-spin" size={15} />
@@ -956,30 +933,24 @@ export function Creator({ project, api, active, start, onCatalog }: Props) {
                 {pending === "generate" ? t.assets.generating : t.assets.generate}
               </button>
             </div>
-            {needsModel ? (
-              <p className="creator-subtle mt-2" role="status">
-                {t.models.choose3d}
-              </p>
-            ) : needsKey ? (
+            {needsKey ? (
               <p className="creator-subtle mt-2" role="status">
                 {!keys ? t.assets.checkingKeys : !keys.ok ? t.assets.keyError : t.assets.addKey}
               </p>
             ) : (
-              kind !== "model" && (
-                <p className="creator-subtle mt-2">
-                  {t.assets.recipient(
-                    session.generator === "openai" || session.generator === "chatgpt"
-                      ? "OpenAI"
-                      : session.generator === "google"
-                        ? "Google"
-                        : labels[session.generator],
-                    !!reference,
-                  )}{" "}
-                  {session.generator === "chatgpt"
-                    ? t.assets.plan
-                    : t.assets.charges(source === "override", session.count)}
-                </p>
-              )
+              <p className="creator-subtle mt-2">
+                {t.assets.recipient(
+                  session.generator === "openai" || session.generator === "chatgpt"
+                    ? "OpenAI"
+                    : session.generator === "google"
+                      ? "Google"
+                      : labels[session.generator],
+                  !!reference,
+                )}{" "}
+                {session.generator === "chatgpt"
+                  ? t.assets.plan
+                  : t.assets.charges(source === "override", session.count)}
+              </p>
             )}
             {!expanded && session.error && (
               <p className="creator-error" role="alert">

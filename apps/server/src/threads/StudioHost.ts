@@ -30,6 +30,7 @@ import { playtestTool } from "../playtest/Playtest.ts";
 import { timeoutMessage, unresponsiveMessage } from "../studio/Companion.ts";
 import { hasOwner } from "../studio/Ownership.ts";
 import { bundledPlugin } from "../studio/Plugin.ts";
+import { syncArt } from "../art/Store.ts";
 import { createStudio, recoverStudio, startCompiler as createCompiler } from "../studio/Studio.ts";
 import { provision } from "../toolchain/Toolchain.ts";
 import { problem } from "./Conversation.ts";
@@ -269,6 +270,7 @@ export const make = Effect.fn("StudioHost.make")(function* (
       if (live.has(threadId) || compilers.has(threadId))
         return yield* problem("This thread already owns a Forge session.");
       const { env } = yield* provision(dataDirectory).pipe(Effect.mapError(failure));
+      yield* syncArt(workspace.folder);
       const compiler = yield* io(() => createCompiler(studioOptions(workspace, env)));
       compilers.set(threadId, compiler);
       return { sessionId: compiler.sessionId, running: compiler.running };

@@ -9,7 +9,8 @@ import {
 import { Schema } from "effect";
 import type { CatalogEnv } from "./catalog.ts";
 
-const available = `c.mime <> '${rbxmMime}' AND c.nativeVfx IS NULL`;
+const available = `c.mime <> '${rbxmMime}' AND c.nativeVfx IS NULL
+  AND c.kind <> 'rig' AND (c.kind <> 'animation' OR c.mime = 'model/gltf-binary')`;
 
 const pageSize = 12;
 const reported = `EXISTS (SELECT 1 FROM community_activity
@@ -54,7 +55,7 @@ async function browse(db: D1Database, user: string, canReview: boolean, query: C
       `${selectItem} ${fromItem}
      WHERE ${available} AND ${where} AND (?3='all' OR c.kind=?3) AND instr(c.searchable,?4)>0
        AND (?7 OR c.kind <> 'vfx')
-       AND (?8 OR c.kind NOT IN ('rig','animation'))
+       AND (?8 OR c.kind <> 'animation')
      ORDER BY ${popular} c.createdAt DESC, c.id LIMIT ?5 OFFSET ?6`,
     )
     .bind(
@@ -65,7 +66,7 @@ async function browse(db: D1Database, user: string, canReview: boolean, query: C
       pageSize + 1,
       query.offset,
       Number(query.includeVfx || query.kind === "vfx"),
-      Number(query.includeMotion || query.kind === "rig" || query.kind === "animation"),
+      Number(query.includeMotion || query.kind === "animation"),
     )
     .all<Row>();
   return Response.json({
@@ -85,7 +86,7 @@ function activity(
   return db
     .prepare(
       `INSERT INTO community_activity (contributionId,account,${field})
-     SELECT id,?,? FROM contribution WHERE id=? AND status='approved'
+     SELECT id,?,? FROM contribution c WHERE id=? AND status='approved' AND ${available}
      ON CONFLICT(contributionId,account) DO UPDATE SET ${field}=excluded.${field}`,
     )
     .bind(user, Number(value), id)
@@ -98,7 +99,8 @@ async function act(db: D1Database, user: string, canReview: boolean, input: Comm
     case "withdraw":
       return db
         .prepare(
-          "UPDATE contribution SET status='withdrawn' WHERE id=? AND owner=? AND status IN ('pending','approved')",
+          `UPDATE contribution AS c SET status='withdrawn'
+          WHERE ${available} AND c.id=? AND c.owner=? AND c.status IN ('pending','approved')`,
         )
         .bind(id, user)
         .run();
@@ -142,7 +144,7 @@ async function file(
   importing: boolean,
 ) {
   const row = await env.CATALOG.prepare(
-    `${selectItem}, c.owner, c.objectKey, COALESCE(c.motionDocument, c.vfxDocument) AS document, a.used ${fromItem} WHERE c.id=?3 AND ${available}
+    `${selectItem}, c.owner, c.objectKey, c.vfxDocument AS document, a.used ${fromItem} WHERE c.id=?3 AND ${available}
      AND (c.status='approved' OR (?4 AND (c.owner=?1 OR (?2 AND c.status='pending'))))`,
   )
     .bind(user, Number(canReview), id, Number(!importing))

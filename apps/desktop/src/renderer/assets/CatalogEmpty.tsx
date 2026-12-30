@@ -6,7 +6,7 @@ export function CatalogEmpty({
   kind,
   onClear,
 }: {
-  kind: TypeFilter;
+  kind: Exclude<TypeFilter, "models">;
   onClear?: (() => void) | undefined;
 }) {
   const t = useMessages();

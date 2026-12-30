@@ -14,6 +14,7 @@ import {
   Clapperboard,
   Sparkles,
   Settings,
+  Box,
   Boxes,
   Globe,
 } from "../icons.tsx";
@@ -31,8 +32,7 @@ import "./catalog.css";
 const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
 const StoryViewer = lazy(() => import("./StoryViewer.tsx"));
 const VfxViewer = lazy(() => import("./vfx/VfxViewer.tsx"));
-const AnimationViewer = lazy(() => import("./animation/AnimationViewer.tsx"));
-const RigViewer = lazy(() => import("./animation/RigViewer.tsx"));
+const ArtLibrary = lazy(() => import("./art/ArtLibrary.tsx"));
 
 export function ProjectAssets({
   project,
@@ -41,6 +41,7 @@ export function ProjectAssets({
   view,
   onView,
   settings,
+  ask,
   onThread,
   agentTools,
 }: {
@@ -50,6 +51,7 @@ export function ProjectAssets({
   view: ProjectView;
   onView: (view: ProjectView) => void;
   settings: () => void;
+  ask: (text: string, thread?: Thread) => void;
   onThread: (id: ThreadId) => void;
   agentTools?: ReactNode;
 }) {
@@ -65,7 +67,7 @@ export function ProjectAssets({
   const community = selection && "community" in selection;
   const ui = !community && filters.kind === "ui";
   const playback = !community && isPlayback(filters.kind) ? filters.kind : null;
-  const labels = playback && { vfx: t.assets.vfx, animation: t.animation, rig: t.rigs }[playback];
+  const labels = playback === "vfx" ? t.assets.vfx : playback ? t.art : null;
   const worktreeView = ui || playback !== null;
   const matching = worktreeView ? [] : filterAssets(api.assets, filters);
   const awaitingReview = api.assets.filter(
@@ -88,7 +90,7 @@ export function ProjectAssets({
   const creating = view === "assets" && start !== null;
 
   const section = view === "assets" && !creating && !selection ? playback : null;
-  function library(kind: "all" | "animation" | "vfx") {
+  function library(kind: "all" | "models" | "model" | "animation" | "vfx") {
     if (section !== kind) {
       setCatalog((state) => ({
         ...state,
@@ -124,6 +126,21 @@ export function ProjectAssets({
         : filters.kind === "audio"
           ? "sound"
           : filters.kind);
+    if (kind === "model") {
+      ask(
+        asset
+          ? t.art.reviseModel(
+              asset.name,
+              asset.id,
+              selection && "version" in selection && typeof selection.version === "number"
+                ? selection.version
+                : asset.revisions[0].version,
+            )
+          : t.art.createModel,
+        checkout,
+      );
+      return;
+    }
     setCatalog((state) => ({
       ...state,
       nonce: state.nonce + 1,
@@ -156,10 +173,9 @@ export function ProjectAssets({
               key={id}
               value={id}
               title={t.projects.views[id].label}
-              data-current={view === id && section !== "animation" && section !== "vfx"}
+              data-current={view === id && !section}
               onClick={() => {
-                if (id === "assets" && (playback === "animation" || playback === "vfx"))
-                  library("all");
+                if (id === "assets" && playback) library("all");
               }}
             >
               <Icon filled />
@@ -175,15 +191,21 @@ export function ProjectAssets({
             </Tabs.Tab>
           ))}
         </Tabs.List>
-        {(["animation", "vfx"] as const).map((kind) => (
+        {(["models", "animation", "vfx"] as const).map((kind) => (
           <button
             key={kind}
             aria-pressed={section === kind}
-            title={t.assets.filters[kind]}
+            title={kind === "models" ? t.art.models : t.assets.filters[kind]}
             onClick={() => library(kind)}
           >
-            {kind === "animation" ? <Clapperboard filled /> : <Sparkles filled />}
-            <span>{t.assets.filters[kind]}</span>
+            {kind === "models" ? (
+              <Box filled />
+            ) : kind === "animation" ? (
+              <Clapperboard filled />
+            ) : (
+              <Sparkles filled />
+            )}
+            <span>{kind === "models" ? t.art.models : t.assets.filters[kind]}</span>
           </button>
         ))}
         <button
@@ -207,11 +229,11 @@ export function ProjectAssets({
               <span className="m5-catalog-heading">
                 {ui ? (
                   t.projects.uiPreviews
-                ) : labels ? (
-                  playback ? (
-                    t.assets.filters[playback]
+                ) : playback ? (
+                  playback === "models" ? (
+                    t.art.models
                   ) : (
-                    labels.preview
+                    t.assets.filters[playback]
                   )
                 ) : (
                   <>
@@ -226,9 +248,13 @@ export function ProjectAssets({
         </div>
         {view === "agents" && agentTools}
         <div className="m5-project-toolbar-end">
-          {(section === "animation" || section === "vfx") && (
+          {section && (
             <>
-              <button type="button" className="secondary" onClick={() => library("all")}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => library(section === "models" ? "model" : "all")}
+              >
                 <Boxes size={15} />
                 {t.projects.catalog}
               </button>
@@ -319,17 +345,24 @@ export function ProjectAssets({
               </button>
             </>
           )}
-          {view === "assets" && !creating && !worktreeView && !community && (
-            <button
-              type="button"
-              className="primary"
-              aria-label={t.projects.createAsset}
-              title={t.projects.createAsset}
-              onClick={() => create()}
-            >
-              <Plus size={15} /> <span>{t.projects.createAsset}</span>
-            </button>
-          )}
+          {view === "assets" &&
+            !creating &&
+            (!worktreeView || playback === "models" || playback === "animation") &&
+            !community && (
+              <button
+                type="button"
+                className="primary"
+                aria-label={t.projects.createAsset}
+                title={t.projects.createAsset}
+                onClick={() =>
+                  playback === "animation"
+                    ? ask(t.art.createAnimation, checkout)
+                    : create(undefined, playback === "models" ? "model" : undefined)
+                }
+              >
+                <Plus size={15} /> <span>{t.projects.createAsset}</span>
+              </button>
+            )}
         </div>
       </header>
       <PauseError project={project} />
@@ -448,17 +481,17 @@ export function ProjectAssets({
                     </p>
                   }
                 >
-                  {playback === "animation" ? (
-                    <AnimationViewer
-                      key={checkout?.id ?? project.id}
-                      {...viewer}
-                      projectName={project.name}
-                      api={api}
-                    />
-                  ) : playback === "rig" ? (
-                    <RigViewer key={checkout?.id ?? project.id} {...viewer} />
-                  ) : (
+                  {playback === "vfx" ? (
                     <VfxViewer key={checkout?.id ?? project.id} {...viewer} />
+                  ) : (
+                    playback && (
+                      <ArtLibrary
+                        key={project.id}
+                        {...viewer}
+                        kind={playback === "models" ? "model" : "animation"}
+                        api={api}
+                      />
+                    )
                   )}
                 </Suspense>
               }
@@ -506,6 +539,7 @@ export function ProjectAssets({
               active={creating}
               start={start}
               onCatalog={showCatalog}
+              onModel={() => create(undefined, "model")}
             />
           </div>
         )}
