@@ -37,10 +37,6 @@ export const home = {
     propsTitle: "Créez vos propres objets.",
     propsBody:
       "Décrivez un cristal, une caisse ou un sapin. Rofoundry utilise Blender pour créer un modèle 3D que vous pouvez faire pivoter et enregistrer pour votre jeu. Faites glisser le cristal pour le faire tourner.",
-    mapLabel: "Carte du jeu · Exemple",
-    mapTitle: "Voyez ce que touche une modification.",
-    mapBody:
-      "Remontez du score affiché à l’écran jusqu’aux règles qui le mettent à jour et l’enregistrent. Sélectionnez Affichage du score, puis Sauvegarde, pour voir ce qui utilise aussi ce score avant de le modifier.",
     interfaceLabel: "Aperçus d’interface · Exemple",
     interfaceTitle: "Quel rendu sur un téléphone ?",
     interfaceBody:

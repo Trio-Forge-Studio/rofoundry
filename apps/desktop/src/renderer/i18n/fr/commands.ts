@@ -90,7 +90,6 @@ export const commands = {
     "tab.previous": "Onglet : précédent",
     "composer.sendAlternate": "Éditeur d’instructions : envoyer avec l’autre mode",
     "view.agents": "Vue : discussions",
-    "view.map": "Vue : carte",
     "view.assets": "Vue : ressources",
     "view.game": "Vue : mon jeu",
   },

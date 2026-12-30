@@ -88,7 +88,6 @@ export const commands = {
     "tab.previous": "Tab: Previous",
     "composer.sendAlternate": "Composer: Send with the other mode",
     "view.agents": "View: Threads",
-    "view.map": "View: Map",
     "view.assets": "View: Assets",
     "view.game": "View: My Game",
   },

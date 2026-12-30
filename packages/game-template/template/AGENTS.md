@@ -1,4 +1,4 @@
-# Rofoundry game pack 1.6.3
+# Rofoundry game pack 1.6.4
 
 Work in this thread's Git worktree. Keep these instructions and the project skills at their committed version unless the user asks for an update. Keep credentials, private notes and Studio screenshots out of Git.
 
@@ -29,15 +29,6 @@ When creating an animation, call `animation_validate` with `{}` for the format, 
 When creating a custom articulated model, call `rig_validate` with `{}` for the format and an example. Write the model and its motions to `rigs/<slug>.rig.json` in this worktree. Start with an empty clips array to check the bind pose, then add motions. Validate it with `rig_validate` using the basename, fix errors, then tell the creator to open **Assets → Rigs** for this thread. Revise the same file for feedback. The creator can download the model and its motions together and inspect them in Studio before using them in the game.
 
 Write effects, animations and rigs yourself, or have any model from `orchestrator_capabilities` write one with `delegate_task`. A child works in its own worktree, so ask it to validate its file and reply with the complete JSON. Write that JSON to the same path here and validate it again.
-
-Keep the **Map** tab current when you add, change or remove a game feature. Declare each feature once in a file header under `src/`, before any code. Use `//` in TypeScript or `--` in Luau.
-
-```ts
-// @game-feature tap Gameplay | Tap to count | Players tap Add to increase their score.
-// @game-depends tap -> saved-progress
-```
-
-Give each feature a stable lowercase ID with hyphens between words. After the ID, write the group, name and description separated by `|`. Describe what players do or see. Keep class names and paths out of the map. A link points to a feature the first feature needs. Declare both IDs and remove obsolete links.
 
 Only propose staging through `publish_request` when asked. A human approves staging and separately decides whether to promote the staged build to live. Never upload, publish live or handle keys.
 

@@ -497,7 +497,7 @@ const readPage = `(async () => {
   const projectView = text => projectTabs().find(tab => tab.textContent.trim() === text);
   await waitFor(() => projectView("Assets"));
   const order = projectTabs().map(tab => tab.textContent.trim()).join(" / ");
-  if (order !== "My Game / Threads / Map / Assets") throw new Error("Unexpected project tabs: " + order);
+  if (order !== "My Game / Threads / Assets") throw new Error("Unexpected project tabs: " + order);
   const search = await openPalette({ ctrlKey: true });
   fill(search, "assets");
   await afterPaint();

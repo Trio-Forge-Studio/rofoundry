@@ -155,7 +155,6 @@ export const Users = icon("Users");
 export const Volume2 = icon("Volume2");
 export const VolumeX = icon("VolumeX");
 export const Waves = icon("Waves");
-export const Waypoints = icon("Waypoints");
 export const Wrench = icon("Wrench");
 export const X = icon("X");
 export const Zap = icon("Zap");

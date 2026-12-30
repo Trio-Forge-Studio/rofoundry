@@ -93,17 +93,6 @@ export async function checkAccessibility(page: Page) {
   await waitForVisibleFocus(page.getByRole("button", { name: "Zoom out" }).first());
   await scan("3D model");
 
-  const map = page.getByRole("region", { name: "Game map" });
-  const feature = map.getByRole("button", { name: "Score display" });
-  await feature.focus();
-  await waitForVisibleFocus(feature);
-  await key("Enter");
-  const details = map.getByRole("complementary", { name: "Feature details" });
-  await details.waitFor();
-  await scan("map details");
-  await key("Escape");
-  await details.waitFor({ state: "hidden" });
-
   const devices = page.getByRole("group", { name: "Screen" });
   await devices.getByRole("button", { name: "Desktop" }).press("ArrowRight");
   const tablet = devices.getByRole("button", { name: "Tablet" });

@@ -12,7 +12,6 @@ import {
 } from "./ipc.ts";
 import { accountCalls, Licensed } from "./account.ts";
 import { providerCalls, ModelId, Provider, ReasoningEffort, TextModel } from "./providers.ts";
-import { GameMap } from "./gameMap.ts";
 import { CommunityAction, CommunityQuery, CommunityPage, WorktreeKind } from "./community.ts";
 export * from "./community.ts";
 import { StoryBundle, StoryCatalog } from "./stories.ts";
@@ -54,7 +53,6 @@ export { threadMentions, type Mentionable, type ThreadMention } from "./threadMe
 export { worktreeSlug } from "./worktreeSlug.ts";
 export * from "./assets.ts";
 export * from "./speech.ts";
-export * from "./gameMap.ts";
 export * from "./stories.ts";
 
 export const ProjectEmoji = Schema.String.check(
@@ -566,11 +564,6 @@ export const Hub = RpcGroup.make(
     error: ThreadError,
   }),
   Rpc.make("exchangeRates", { success: ExchangeRates }),
-  Rpc.make("gameMap", {
-    payload: { ...project, threadId: Schema.optionalKey(ThreadId) },
-    success: GameMap,
-    error: ThreadError,
-  }),
   Rpc.make("watchAssets", {
     payload: project,
     stream: true,

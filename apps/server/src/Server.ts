@@ -65,7 +65,6 @@ import { assetTools, referenceTool } from "./assets/AssetTools.ts";
 import { listenAssetUploads } from "./assets/AssetApprovals.ts";
 import { generate, inspect, keyedImageGenerators } from "./assets/Providers.ts";
 import { uploadRobloxAsset } from "./assets/RobloxAssets.ts";
-import { readGameMap } from "./assets/GameMap.ts";
 import * as VfxFiles from "./assets/VfxFiles.ts";
 import * as AnimationFiles from "./assets/AnimationFiles.ts";
 import * as RigFiles from "./assets/RigFiles.ts";
@@ -234,17 +233,6 @@ export const layer = (
               ),
               Effect.asVoid,
             ),
-        gameMap: ({ projectId, threadId }) =>
-          Effect.gen(function* () {
-            const project = yield* getProject(projectId);
-            const thread = threadId ? yield* verified(threadId, project.id) : undefined;
-            if (!thread && !(yield* available(project)))
-              return yield* problem("The project folder is unavailable.");
-            return yield* Effect.tryPromise({
-              try: () => readGameMap(thread?.folder ?? project.folder),
-              catch: () => problem("Could not read the game systems in this project."),
-            });
-          }),
         communityBrowse: (query) =>
           account.community.browse({ ...query, includeVfx: true, includeMotion: true }),
         communityImportWorktree: ({ projectId, threadId, id, kind }) =>
