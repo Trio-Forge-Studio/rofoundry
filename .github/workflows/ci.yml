@@ -52,7 +52,7 @@ jobs:
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
           paths=(.github/workflows/ci.yml .node-version package.json pnpm-lock.yaml pnpm-workspace.yaml
-            tsconfig.base.json vite.config.ts packages/contracts apps/cloud)
+            tsconfig.base.json vite.config.ts testTask.ts packages/contracts apps/cloud)
           if [ "$SUITE" = website ]; then
             # The site also imports a few files of the desktop renderer.
             mapfile -t shared < <(git grep -hoE 'desktop/src/renderer/[^"]+' -- apps/web/src | sort -u)

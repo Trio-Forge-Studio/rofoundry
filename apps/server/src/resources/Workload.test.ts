@@ -12,7 +12,7 @@ afterEach(() => Effect.runPromise(applyPreset("automatic")));
 /** A process that starts another one, as an agent starts its tools, and prints its ID. Detached, because Node on Windows otherwise ends it together with its parent. */
 const agent = `
 const child = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true, windowsHide: true });
-console.log(child.pid);
+console.log(String(child.pid));
 process.stdin.on("end", () => { child.kill(); process.exit(); }).resume();
 `;
 

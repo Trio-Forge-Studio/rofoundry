@@ -21,7 +21,7 @@
     "smoke:packaged": "node apps/desktop/scripts/smoke.ts --packaged",
     "smoke": "vp run @rofoundry/desktop#smoke",
     "start": "vp run @rofoundry/desktop#start",
-    "test": "vp run -r test",
+    "test": "vp run -r --concurrency-limit 1 test",
     "smoke:auth": "vp run @rofoundry/web#smoke:auth",
     "smoke:web": "vp run build:web && vp run @rofoundry/web#smoke",
     "verify:playtest": "node apps/server/src/playtest/verify.ts",

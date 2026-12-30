@@ -16,6 +16,7 @@ Run the cheapest check that proves the change, then name the command and what it
 | Accounts, sign-in or device approval                        | `vp run smoke:auth`                                                                  |
 | The game template                                           | `bun packages/game-template/verify.mjs` and the template's `game-verification` skill |
 
+- `vp run test` replays the last pass of each package whose files did not change, and says `cache hit`. `vp run --no-cache test` runs everything. A test that depends on something outside the repository, such as a new Git or WSL version, needs `--no-cache`.
 - `vp run smoke` starts on `apps/desktop/scripts/fixtures/smoke.sqlite`, a database left by an older build. The app must migrate it and open its seeded thread.
 - A `--wsl` run seeds the Linux database and removes its Linux profile on exit.
 - Server tests that start git time out at 5 s when many worktrees run at once. Rerun a failed file alone before you treat it as a failure.
