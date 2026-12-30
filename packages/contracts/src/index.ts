@@ -300,6 +300,9 @@ export const UsageSummary = Schema.Struct({
   costTurns: tokens,
 });
 export type UsageSummary = typeof UsageSummary.Type;
+/** What a turn does before its agent works: install the worktree's tools, then start the agent. */
+export const TurnStartup = Schema.Literals(["workspace", "agent"]);
+export type TurnStartup = typeof TurnStartup.Type;
 export const Conversation = Schema.Struct({
   suggestion: Schema.optional(
     Schema.Struct({ turnId: Schema.String, text: Schema.NonEmptyString }),
@@ -308,6 +311,7 @@ export const Conversation = Schema.Struct({
   earlierUsage: Schema.optionalKey(UsageSummary),
   ...ThreadHistory.fields,
   running: Schema.Boolean,
+  startup: Schema.optional(TurnStartup),
   permission: Schema.NullOr(Permission),
   queued: Schema.Array(QueuedMessage),
   /** True while the queued messages wait for the user instead of going out after the turn. */

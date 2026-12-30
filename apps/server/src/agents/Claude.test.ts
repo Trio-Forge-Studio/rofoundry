@@ -260,6 +260,7 @@ it("resumes in the worktree and reports successful edits once in result order", 
     },
   });
   expect(events).toEqual([
+    { type: "ready" },
     { type: "session", sessionId: "session" },
     { type: "text", text: "editing [redacted]" },
     { type: "tool", tool: "Write", id: "a", detail: "a.ts" },
@@ -322,7 +323,7 @@ it("does not report a session on initialization alone", async () => {
     yield { type: "system", subtype: "init", session_id: "unaccepted" };
   });
   await expect(Effect.runPromise(run(input))).rejects.toThrow();
-  expect(events).toEqual([]);
+  expect(events).toEqual([{ type: "ready" }]);
 });
 
 it("cancels a pending approval and ignores late events", async () => {

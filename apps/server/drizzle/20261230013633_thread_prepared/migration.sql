@@ -1,0 +1,1 @@
+ALTER TABLE `threads` ADD `prepared` integer DEFAULT true NOT NULL;

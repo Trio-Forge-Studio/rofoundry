@@ -123,6 +123,8 @@ A new project and the **New thread** button open a composer. Click the model nam
 
 The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
 
+The panel shows the message as soon as you send it. The thread opens once its worktree exists, and its first turn installs the project's tools before it starts the agent. A status line names the step: preparing the workspace, starting the agent, then thinking. If the installation fails or you stop it, the next message runs it again.
+
 **Settings > Providers > Suggest next prompt** is off by default. When you turn it on, Claude or Codex can predict your next message after a successful turn. Each prediction makes an extra request that counts toward your plan. Claude skips the first turn. You can send another message while a prediction is pending.
 
 The suggestion appears in the empty composer. Press Tab to put it in your draft, then edit or send it as usual. Press Escape to dismiss it. Typing hides the suggestion. The hub keeps suggestions out of the saved conversation and saves the text as a draft only after you accept it.

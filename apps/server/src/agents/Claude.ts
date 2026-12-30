@@ -271,7 +271,10 @@ function events(emit: AgentInput["onEvent"], { clean, text, flush }: ReturnType<
     }
     switch (frame.type) {
       case "system":
-        if (frame.subtype === "init") session = clean(frame.session_id);
+        if (frame.subtype === "init") {
+          session = clean(frame.session_id);
+          emit({ type: "ready" });
+        }
         break;
       case "stream_event": {
         const event = frame.event;

@@ -162,6 +162,10 @@ const manifest = Schema.decodeUnknownEffect(
   ),
 );
 
+const packageVersion = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ version: Schema.String })),
+);
+
 const packages = [
   ["rbx-forge", "forge"],
   ["roblox-ts", "rbxtsc"],
@@ -197,11 +201,11 @@ export const prepare = Effect.fn("Toolchain.prepare")(function* (
           ),
         ),
       );
-      yield* verify(
-        yield* run(bun, ["x", command, "--version"], folder, env),
-        versions[name],
-        name,
-      );
+      // Running each command to ask for its version loads the whole compiler, about half a second.
+      const installed = yield* io(() =>
+        readFile(join(folder, "node_modules", name, "package.json"), "utf8"),
+      ).pipe(Effect.flatMap(packageVersion), Effect.mapError(failure));
+      yield* verify(installed.version, versions[name], name);
     }),
     { concurrency: "unbounded", discard: true },
   );
