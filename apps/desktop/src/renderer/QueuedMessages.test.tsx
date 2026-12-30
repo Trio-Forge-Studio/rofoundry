@@ -4,7 +4,7 @@ import { type Conversation, ThreadId } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { act, useState } from "react";
+import { act, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, assert, beforeEach, it, vi } from "vitest";
 
@@ -200,6 +200,16 @@ it("an edit closed after the queue drained returns to the composer", async () =>
   assert.isNull(document.querySelector("section"));
   assert.strictEqual(focused(), composer());
   assert.deepStrictEqual(restored, []);
+});
+
+it("an edit stays open while another thread is on screen", async () => {
+  await click(button(0, "edit"));
+  await type("first, but later");
+  const show = (view: ReactNode) =>
+    act(async () => root.render(<RegistryContext value={registry}>{view}</RegistryContext>));
+  await show(null);
+  await show(<Chat />);
+  assert.strictEqual(editor()?.value, "first, but later");
 });
 
 it("an edit that fails to save stays open while its message still waits", async () => {

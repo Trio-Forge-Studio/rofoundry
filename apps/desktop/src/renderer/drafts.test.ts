@@ -3,7 +3,7 @@ import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterEach, vi } from "vitest";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
-import { draftImages, imageUploads } from "./draftImages.ts";
+import { draftImages, imageUploads, preparingImages } from "./draftImages.ts";
 import {
   acceptStartedThread,
   draftHasContent,
@@ -275,6 +275,9 @@ it("counts images as content and forgets the images a first turn sent", () => {
     url: "data:image/png;base64," + btoa(name),
   }));
   assert.isFalse(draftHasContent(registry, a));
+  registry.set(preparingImages(a), 1);
+  assert.isTrue(draftHasContent(registry, a));
+  registry.set(preparingImages(a), 0);
   registry.set(draftImages(a), images);
   assert.isTrue(draftHasContent(registry, a));
   acceptStartedThread(registry, a, accepted, {

@@ -618,33 +618,40 @@ function Composer({
       return true;
     },
   });
+  const submit = () => {
+    const { other, later } = submitWay(otherWay, () => latest.current());
+    if (dictation.submit(draftKey, later)) return;
+    if (sendAfterImages(registry, draftKey, later)) return;
+    const prompt = registry.get(draftMessage(draftKey));
+    const images = imageUploads(registry.get(draftImages(draftKey)));
+    const files = registry.get(draftFiles(draftKey)) ?? [];
+    if (ready && prompt?.trim())
+      onSend(
+        {
+          prompt,
+          ...(images.length && { images }),
+          ...(files.length && { files }),
+          ...(suggest && { suggestNextPrompt: true }),
+          mode,
+          fast,
+          ...(effort && { effort }),
+          ...(model ? { model } : {}),
+        },
+        followUpFor(prefs.followUp, other),
+      );
+  };
+  // A send that waits for a dictation or an image still goes out once the user left this thread.
+  const latest = useRef(submit);
+  useLayoutEffect(() => {
+    latest.current = submit;
+  });
   return (
     <form
       className="flex flex-col gap-3"
       aria-busy={pending || posting}
       onSubmit={(event) => {
         event.preventDefault();
-        const form = event.currentTarget;
-        const { other, later } = submitWay(otherWay, () => form.requestSubmit());
-        if (dictation.submit(draftKey, later)) return;
-        if (sendAfterImages(registry, draftKey, later)) return;
-        const prompt = registry.get(draftMessage(draftKey));
-        const images = imageUploads(registry.get(draftImages(draftKey)));
-        const files = registry.get(draftFiles(draftKey)) ?? [];
-        if (ready && prompt?.trim())
-          onSend(
-            {
-              prompt,
-              ...(images.length && { images }),
-              ...(files.length && { files }),
-              ...(suggest && { suggestNextPrompt: true }),
-              mode,
-              fast,
-              ...(effort && { effort }),
-              ...(model ? { model } : {}),
-            },
-            followUpFor(prefs.followUp, other),
-          );
+        submit();
       }}
     >
       {pref.enabled && unavailable && (

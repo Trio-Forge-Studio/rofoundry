@@ -544,11 +544,6 @@ export function Timeline({
   const content = useRef<HTMLDivElement>(null);
   const anchor = useRef<number | null>(null);
   useLayoutEffect(() => {
-    if (!place || !viewport.current) return;
-    pinnedRef.current = false;
-    viewport.current.scrollTop = place.top;
-  }, [place, pinnedRef]);
-  useLayoutEffect(() => {
     const view = viewport.current;
     if (view && anchor.current !== null) {
       view.scrollTop = view.scrollHeight - anchor.current;
@@ -578,10 +573,16 @@ export function Timeline({
     const view = viewport.current;
     if (!view || !content.current) return undefined;
     const dock = view.nextElementSibling;
+    let restore = place?.top;
+    if (place) pinnedRef.current = false;
     const resize = new ResizeObserver((entries) => {
       const size = entries.find((entry) => entry.target === dock)?.borderBoxSize[0];
       if (size) view.style.setProperty("--dock-height", size.blockSize + "px");
-      if (pinnedRef.current) view.scrollTop = view.scrollHeight;
+      // Before the first sizes the transcript lacks the room of the composer, and would be too short.
+      if (restore !== undefined) {
+        view.scrollTop = restore;
+        restore = undefined;
+      } else if (pinnedRef.current) view.scrollTop = view.scrollHeight;
     });
     const onToggle = ({ target }: Event) => {
       if (!(target instanceof HTMLDetailsElement) || !target.closest(".thread-activity")) return;
@@ -596,7 +597,7 @@ export function Timeline({
       view.removeEventListener("toggle", onToggle, true);
       resize.disconnect();
     };
-  }, [pinnedRef]);
+  }, [place, pinnedRef]);
   return (
     <div
       role="log"

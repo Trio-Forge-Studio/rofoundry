@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import type { ProjectView } from "./projectViews.tsx";
 import { readWorkspaceValue, workspaceValue } from "./workspaceStorage.ts";
 import { draftFiles, unsentFiles } from "./draftFiles.ts";
-import { draftImages, unsentImages } from "./draftImages.ts";
+import { draftImages, preparingImages, unsentImages } from "./draftImages.ts";
 
 const DraftId = Schema.TemplateLiteral(["draft:", Schema.String]);
 export type DraftId = typeof DraftId.Type;
@@ -122,6 +122,7 @@ export function draftHasContent(registry: AtomRegistry.AtomRegistry, id: DraftId
   return (
     !!registry.get(draftMessage(id)) ||
     registry.get(draftImages(id)).length > 0 ||
+    registry.get(preparingImages(id)) > 0 ||
     !!registry.get(draftFiles(id))?.length
   );
 }
