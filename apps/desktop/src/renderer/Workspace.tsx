@@ -27,7 +27,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   changesAtom,
@@ -38,7 +38,9 @@ import {
   interruptAtom,
   pauseThreadAtom,
   resumeThreadAtom,
+  markThreadSeenAtom,
   respondAtom,
+  threadActivityAtom,
   sendMessageAtom,
   pauseProjectAtom,
   threadsAtom,
@@ -108,7 +110,7 @@ import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 import { useProjectPaused } from "./ProjectPause.tsx";
 
-import { branchLabel, subagentsOf, turnEnd } from "./threadRows.ts";
+import { branchLabel, listedAs, subagentsOf, threadSections, turnEnd } from "./threadRows.ts";
 import "./workspace.css";
 
 export function Workspace({
@@ -165,7 +167,32 @@ export function Workspace({
   }
 
   const available = displayThreads(AsyncResult.isSuccess(threads) ? threads.value : [], options);
+  const listed = available.filter(({ parentThreadId }) => !parentThreadId);
   const active = selection?.active;
+  const current = active && listedAs(active, available);
+  /** Opens the row above or below the one on screen, in the order the list shows them. */
+  function step(by: 1 | -1) {
+    if (view !== "agents" || !selection || !current) return false;
+    const activity = registry.get(threadActivityAtom);
+    const sections = threadSections(
+      listed.filter(({ id }) => !options[id]?.archived),
+      available,
+      AsyncResult.isSuccess(activity) ? activity.value.threads : {},
+      (id) => !!options[id]?.pinned,
+    );
+    const rows: readonly DraftKey[] = [
+      ...selection.drafts,
+      ...sections.flatMap((section) => section.rows.map(({ thread: { id } }) => id)),
+    ];
+    const next = rows[rows.indexOf(current) + by];
+    if (next) open(next);
+    return true;
+  }
+  useCommands({
+    "thread.new": create,
+    "thread.next": () => step(1),
+    "thread.previous": () => step(-1),
+  });
   const thread = available.find(({ id }) => id === active);
   const dashboardId: DraftId = `draft:${project.id}:home`;
   const rail = (
@@ -225,9 +252,9 @@ export function Workspace({
 
   const sidebar = {
     project,
-    threads: available.filter(({ parentThreadId }) => !parentThreadId),
+    threads: listed,
     drafts: selection.drafts,
-    current: active,
+    current: current ?? active,
     onOpen: open,
     create,
   };
@@ -774,6 +801,24 @@ const requestState = Atom.family((_id: ThreadId) =>
   }).pipe(Atom.keepAlive),
 );
 
+/** Tells the hub that the user saw how the thread's turn ended, once the app has the focus. */
+function useSeen({ id }: Thread) {
+  const mark = useAtomSet(markThreadSeenAtom(id));
+  const ended = useAtomValue(threadActivityAtom, (result) => {
+    const status = AsyncResult.isSuccess(result) ? result.value.threads[id]?.status : undefined;
+    return status === "done" || status === "failed";
+  });
+  useEffect(() => {
+    if (!ended) return undefined;
+    const see = () => {
+      if (document.hasFocus()) mark();
+    };
+    see();
+    window.addEventListener("focus", see);
+    return () => window.removeEventListener("focus", see);
+  }, [ended, mark]);
+}
+
 function Chat({
   thread,
   projectPaused,
@@ -796,6 +841,7 @@ function Chat({
 
   const threadId = thread.id;
   const registry = useContext(RegistryContext);
+  useSeen(thread);
   const [configured, configure] = useAtom(turnSettings(thread.id));
   const settings: TurnOptions = configured ?? thread.initialOptions ?? {};
   const mode = settings.mode ?? "ask";

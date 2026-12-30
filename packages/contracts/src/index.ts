@@ -164,6 +164,8 @@ export const Thread = Schema.Struct({
   branch: Schema.NonEmptyString,
   baseCommit: Schema.NonEmptyString,
   createdAt: Schema.String,
+  /** When its last turn started, or ended once it did. */
+  activeAt: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type Thread = typeof Thread.Type;
 export const turnImageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
@@ -320,6 +322,7 @@ export const Conversation = Schema.Struct({
   queueHeld: Schema.Boolean,
 });
 export type Conversation = typeof Conversation.Type;
+/** `done` and `failed` last until the user sees the thread. */
 export const ThreadStatus = Schema.Literals(["working", "waiting", "done", "failed"]);
 export type ThreadStatus = typeof ThreadStatus.Type;
 export const ThreadAlert = Schema.Struct({
@@ -329,8 +332,18 @@ export const ThreadAlert = Schema.Struct({
   kind: Schema.Literals(["done", "waiting", "failed"]),
 });
 export type ThreadAlert = typeof ThreadAlert.Type;
+export const ThreadState = Schema.Struct({
+  status: ThreadStatus,
+  /** The tool the agent asks to use while it waits, or used last while it works. */
+  tool: Schema.optionalKey(
+    Schema.Struct({ name: Schema.String, detail: Schema.optionalKey(Schema.String) }),
+  ),
+  /** How many files the turn that just ended changed. */
+  files: Schema.optionalKey(Schema.Int),
+});
+export type ThreadState = typeof ThreadState.Type;
 export const ThreadActivity = Schema.Struct({
-  threads: Schema.Record(ThreadId, ThreadStatus),
+  threads: Schema.Record(ThreadId, ThreadState),
   projects: Schema.Record(
     ProjectId,
     Schema.Struct({
@@ -763,6 +776,8 @@ export const Hub = RpcGroup.make(
   }),
   Rpc.make("threadChanges", { payload: thread, success: Schema.String, error: ThreadError }),
   Rpc.make("interrupt", { payload: thread, error: ThreadError }),
+  /** The user saw how the thread's last turn ended. */
+  Rpc.make("markThreadSeen", { payload: thread, error: ThreadError }),
   Rpc.make("pauseThread", { payload: thread, error: ThreadError }),
   Rpc.make("resumeThread", { payload: thread, error: ThreadError }),
   Rpc.make("pauseProject", { payload: project, error: ThreadError }),

@@ -2,9 +2,8 @@ import { useMessages } from "./i18n/runtime.ts";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Popover } from "@base-ui/react/popover";
 import { threadPreferences, historyOpen, historyCollapsed } from "./threadPreferences.ts";
-import { searchThreadsAtom } from "./atoms.ts";
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Project, StudioSession, Thread } from "@rofoundry/contracts";
+import type { Project, StudioSession, Thread, ThreadState } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
 import * as Equal from "effect/Equal";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -23,10 +22,10 @@ import {
   TriangleAlert,
   X,
 } from "./icons.tsx";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
-import { studioAtom, threadActivityAtom } from "./atoms.ts";
+import { searchThreadsAtom, studioAtom, threadActivityAtom, threadsAtom } from "./atoms.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { ThreadActivity } from "./ThreadActivity.tsx";
 import { PauseButton } from "./ProjectPause.tsx";
@@ -34,7 +33,7 @@ import { type DraftId, type DraftKey, draftMessage } from "./drafts.ts";
 import { draftFiles } from "./draftFiles.ts";
 import { draftImages } from "./draftImages.ts";
 import { Hint } from "./ui/tooltip.tsx";
-import { threadAge, threadDays } from "./threadRows.ts";
+import { lastActive, threadAge, threadSections } from "./threadRows.ts";
 import "./thread-history.css";
 
 function subscribeWidth(notify: () => void) {
@@ -54,12 +53,24 @@ function useSidebar(project: Project) {
   return { open, setOpen, setCollapsed, wide, shown: wide && (!collapsed || open) };
 }
 
+/** The sections of these threads, as the list shows them. */
+function useSections(project: Project, listed: readonly Thread[]) {
+  const [options = {}] = useAtom(threadPreferences(project.id));
+  const states = useAtomValue(threadActivityAtom, (state) =>
+    AsyncResult.isSuccess(state) ? state.value.threads : {},
+  );
+  const threads = useAtomValue(threadsAtom(project.id), (state) =>
+    AsyncResult.isSuccess(state) ? state.value : [],
+  );
+  return threadSections(listed, threads, states, (id) => !!options[id]?.pinned);
+}
+
 type SidebarProps = {
   readonly project: Project;
   readonly threads: readonly Thread[];
   /** Unsent new threads. */
   readonly drafts: readonly DraftId[];
-  /** The thread or the draft on screen. */
+  /** The thread or the draft on screen. For a subagent, the thread it works for. */
   readonly current: DraftKey;
   readonly onOpen: (id: DraftKey) => void;
   readonly create: () => void;
@@ -88,13 +99,13 @@ export function SidebarControls(props: SidebarProps) {
   const messages = useMessages();
   const t = messages.threads;
   const { open, setOpen, setCollapsed, wide, shown } = useSidebar(props.project);
-  const waiting = useAtomValue(threadActivityAtom, (state) =>
-    AsyncResult.isSuccess(state) ? state.value.projects[props.project.id]?.waiting : undefined,
-  );
+  const waiting = useSections(props.project, props.threads)
+    .find(({ id }) => id === "needsYou")
+    ?.rows.filter(({ thread }) => thread.id !== props.current).length;
   const toggle = {
     className: waiting && !shown ? "toolbar shrink-0" : "icon shrink-0",
     "aria-label": t.history,
-    "aria-description": waiting ? t.waitingCount(waiting) : undefined,
+    "aria-description": waiting ? t.needYou(waiting) : undefined,
     children: (
       <>
         <PanelLeft size={16} />
@@ -207,6 +218,7 @@ type Entry = { title?: string; pinned?: boolean; archived?: boolean };
 
 function ThreadRow({
   thread,
+  state,
   current,
   phase,
   snippet,
@@ -217,6 +229,7 @@ function ThreadRow({
   update,
 }: {
   readonly thread: Thread;
+  readonly state: ThreadState | undefined;
   readonly current: boolean;
   readonly phase: StudioSession["phase"] | undefined;
   readonly snippet: string | undefined;
@@ -228,6 +241,7 @@ function ThreadRow({
 }) {
   const messages = useMessages();
   const w = messages.workspace;
+  const active = lastActive(thread);
   const [renaming, setRenaming] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const row = useRef<HTMLButtonElement>(null);
@@ -281,19 +295,15 @@ function ThreadRow({
           >
             <span className="thread-line">
               <span className="thread-title">{thread.title}</span>
-              <time
-                dateTime={thread.createdAt}
-                title={new Date(thread.createdAt).toLocaleString(messages.tag)}
-              >
-                {threadAge(thread.createdAt, now, messages)}
+              {pinned && <Pin size={13} aria-label={w.pinned} />}
+              {phase && <StudioIndicator phase={phase} />}
+              <ProviderMark id={thread.provider} size={14} />
+              <time dateTime={active} title={new Date(active).toLocaleString(messages.tag)}>
+                {threadAge(active, now, messages)}
               </time>
             </span>
             {snippet && <small className="truncate">{snippet}</small>}
-            <span className="thread-line thread-state">
-              <ThreadActivity thread={thread} />
-              {phase && <StudioIndicator phase={phase} />}
-              <ProviderMark id={thread.provider} size={14} />
-            </span>
+            <ThreadActivity thread={thread} state={state} />
           </button>
         )}
       </ContextMenu.Trigger>
@@ -379,19 +389,11 @@ function ThreadList({
         thread.title.toLocaleLowerCase(messages.tag).includes(term) ||
         hits?.items.has(thread.id)),
   );
-  const days = threadDays(
-    matched.filter((thread) => !options[thread.id]?.pinned || archive),
-    "",
-    now,
-    messages,
-  );
-  const pinned = matched.filter((thread) => options[thread.id]?.pinned && !archive);
-  const groups = new Map<string, readonly Thread[]>();
-  if (pinned.length) groups.set(w.pinnedItems, pinned);
-  for (const [label, items] of days) groups.set(label, items);
+  const sections = useSections(project, matched);
   const update = (thread: Thread, patch: Entry) =>
     setOptions({ ...options, [thread.id]: { ...options[thread.id], ...patch } });
   const search = useRef<HTMLInputElement>(null);
+  const heading = useId();
   const closeSearch = () => {
     setQuery("");
     search.current?.focus();
@@ -441,14 +443,9 @@ function ThreadList({
         )}
       </div>
       <div className="thread-list">
-        {threads.some((thread) => options[thread.id]?.archived) || archive ? (
-          <button onClick={() => setArchive(!archive)}>
-            {archive ? t.discussions : w.archivedItems}
-          </button>
-        ) : null}
+        {archive && <button onClick={() => setArchive(false)}>{t.discussions}</button>}
         {!archive && !term && drafts.length > 0 && (
-          <div>
-            <h3>{w.drafts}</h3>
+          <div role="group" aria-label={w.drafts}>
             {drafts.map((id) => (
               <DraftRow key={id} id={id} current={id === current} onOpen={() => show(id)} />
             ))}
@@ -456,13 +453,14 @@ function ThreadList({
         )}
         {term && !hits && <p role="status">{w.searching}</p>}
         {hits?.error && <p role="alert">{w.searchFailure}</p>}
-        {Array.from(groups, ([day, group]) => (
-          <div key={day}>
-            <h3>{day}</h3>
-            {group.map((thread) => (
+        {sections.map(({ id, rows }) => (
+          <section key={id} aria-labelledby={heading + id}>
+            <h3 id={heading + id}>{t.sections[id]}</h3>
+            {rows.map(({ thread, state }) => (
               <ThreadRow
                 key={thread.id}
                 thread={thread}
+                state={state}
                 current={thread.id === current}
                 phase={sessions.find((entry) => entry.threadId === thread.id)?.phase}
                 snippet={hits?.items.get(thread.id)}
@@ -473,10 +471,16 @@ function ThreadList({
                 update={(patch) => update(thread, patch)}
               />
             ))}
-          </div>
+          </section>
         ))}
-        {!groups.size && (term ? !!hits : archive || !drafts.length) && (
+        {!sections.length && (term ? !!hits : archive || !drafts.length) && (
           <p>{threads.length ? t.noMatches : t.noThreads}</p>
+        )}
+        {!archive && threads.some((thread) => options[thread.id]?.archived) && (
+          <button className="thread-archive" onClick={() => setArchive(true)}>
+            <Archive size={14} />
+            {w.archivedItems}
+          </button>
         )}
       </div>
     </nav>

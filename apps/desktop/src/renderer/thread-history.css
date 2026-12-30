@@ -88,7 +88,6 @@
     font-weight: 460;
   }
   & time {
-    margin-left: auto;
     font-size: 0.75rem;
     font-weight: 450;
     color: var(--color-sidebar-muted);
@@ -125,25 +124,30 @@
   gap: 8px;
   min-width: 0;
   white-space: nowrap;
-  & > :last-child {
+  & > :not(.thread-title) {
     flex: none;
-    margin-left: auto;
   }
 }
 .thread-title {
+  margin-right: auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.thread-state {
-  min-height: 16px;
-  font-size: 0.75rem;
-  font-weight: 500;
+.thread-open .thread-status {
+  min-width: 0;
+  color: var(--color-sidebar-muted);
+  & svg {
+    flex: none;
+  }
+}
+.thread-open[aria-current="true"] .thread-status {
+  color: inherit;
 }
 .thread-rename {
   display: flex;
   align-items: center;
   /* As tall as the row it replaces. */
-  height: calc(var(--thread-height) + 19px);
+  height: var(--thread-height);
   padding-inline: 2px;
   & input {
     width: 100%;

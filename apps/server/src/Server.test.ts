@@ -991,8 +991,8 @@ it.live(
           .watchThreadActivity()
           .pipe(Stream.take(1), Stream.runCollect);
         assert.deepEqual(
-          activity!.threads,
-          Object.fromEntries(pair.map((thread) => [thread.id, "waiting"])),
+          pair.map((thread) => activity!.threads[thread.id]?.status),
+          ["waiting", "waiting"],
         );
         for (const request of pending) {
           const other = pending.find((p) => p.threadId !== request.threadId)!;
@@ -1011,9 +1011,12 @@ it.live(
             Stream.runDrain,
           );
         const [done] = yield* client.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
-        assert.deepEqual(done, {
-          threads: Object.fromEntries(pair.map((thread) => [thread.id, "done"])),
-          projects: { [project.id]: { working: 0, done: 2, waiting: 0, failed: 0 } },
+        assert.deepEqual(
+          pair.map((thread) => done!.threads[thread.id]?.status),
+          ["done", "done"],
+        );
+        assert.deepEqual(done!.projects, {
+          [project.id]: { working: 0, done: 2, waiting: 0, failed: 0 },
         });
         const { snapshot } = yield* Diagnostics;
         const { spans } = yield* snapshot;
@@ -1026,8 +1029,18 @@ it.live(
         return pair;
       }).pipe(Effect.scoped);
       const reopened = yield* connect(yield* startAt(home));
-      const [fresh] = yield* reopened.watchThreadActivity().pipe(Stream.take(1), Stream.runCollect);
-      assert.deepEqual(fresh, { threads: {}, projects: {} });
+      const activityNow = reopened.watchThreadActivity().pipe(
+        Stream.take(1),
+        Stream.runCollect,
+        Effect.map(([current]) => current!),
+      );
+      // The user has not opened these threads since their turns ended.
+      assert.deepEqual(
+        threads.map(({ id }) => id).toSorted(),
+        Object.keys((yield* activityNow).threads).toSorted(),
+      );
+      for (const { id } of threads) yield* reopened.markThreadSeen({ threadId: id });
+      assert.deepEqual(yield* activityNow, { threads: {}, projects: {} });
       for (const thread of threads) {
         const [state] = yield* reopened
           .watchThread({ threadId: thread.id })

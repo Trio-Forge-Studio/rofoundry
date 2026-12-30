@@ -4,8 +4,9 @@ import {
   type Message,
   type Thread,
   type ThreadId,
-  type ThreadStatus,
+  type ThreadState,
 } from "@rofoundry/contracts";
+import type { DraftKey } from "./drafts.ts";
 
 export function branchLabel(thread: Thread) {
   return thread.branch === "rofoundry/" + thread.id
@@ -19,41 +20,61 @@ export function subagentsOf(id: ThreadId, threads: readonly Thread[]): readonly 
   return children.concat(...children.map((child) => subagentsOf(child.id, threads)));
 }
 
-/** A thread's status. The thread lists leave subagents out, so their thread answers for them. */
-export function threadStatus(
-  id: ThreadId,
-  threads: readonly Thread[],
-  statuses: Readonly<Record<ThreadId, ThreadStatus>>,
-) {
-  const agents = subagentsOf(id, threads);
-  const active = (["waiting", "working"] as const).find(
-    (status) => statuses[id] === status || agents.some((agent) => statuses[agent.id] === status),
-  );
-  return active ?? statuses[id];
+/** The row that stands for a thread in the list. A subagent has none, so its first parent's does. */
+export function listedAs(id: DraftKey, threads: readonly Thread[]): DraftKey {
+  const parent = threads.find((thread) => thread.id === id)?.parentThreadId;
+  return parent ? listedAs(parent, threads) : id;
 }
 
-export function threadDays(
+type States = Readonly<Record<ThreadId, ThreadState>>;
+
+/** What a thread does. The thread lists leave subagents out, so their thread answers for them. */
+export function threadState(
+  { id, paused }: Thread,
   threads: readonly Thread[],
-  query: string,
-  now: Date,
-  messages = registry.get(messagesAtom),
-) {
-  const t = messages.threads;
-  const midnight = new Date(now);
-  const today = midnight.setHours(0, 0, 0, 0);
-  const yesterday = midnight.setDate(midnight.getDate() - 1);
-  const filter = query.trim().toLocaleLowerCase(messages.tag);
-  const groups = new Map<string, Thread[]>();
-  for (let i = threads.length - 1; i >= 0; i--) {
-    const thread = threads[i]!;
-    if (filter && !thread.title.toLocaleLowerCase(messages.tag).includes(filter)) continue;
-    const date = Date.parse(thread.createdAt);
-    const label = date >= today ? t.today : date >= yesterday ? t.yesterday : t.earlier;
-    const group = groups.get(label);
-    if (group) group.push(thread);
-    else groups.set(label, [thread]);
-  }
-  return groups;
+  states: States,
+): ThreadState | undefined {
+  if (paused) return undefined;
+  const own = [states[id], ...subagentsOf(id, threads).map((agent) => states[agent.id])];
+  return (
+    own.find((state) => state?.status === "waiting") ??
+    own.find((state) => state?.status === "working") ??
+    states[id]
+  );
+}
+
+const sections = ["needsYou", "working", "settled"] as const;
+export type ThreadSection = {
+  readonly id: (typeof sections)[number];
+  readonly rows: readonly { readonly thread: Thread; readonly state: ThreadState | undefined }[];
+};
+
+/** When a thread last did something, which orders the list and dates its row. */
+export const lastActive = ({ activeAt, createdAt }: Thread) => activeAt ?? createdAt;
+
+/**
+ * The thread list from top to bottom. Requests come before the ends of turns that the user has not
+ * seen, then pinned threads before others, then the latest first.
+ */
+export function threadSections(
+  listed: readonly Thread[],
+  threads: readonly Thread[],
+  states: States,
+  pinned: (id: ThreadId) => boolean,
+): readonly ThreadSection[] {
+  const rows = listed
+    .map((thread) => ({ thread, state: threadState(thread, threads, states) }))
+    .toSorted(
+      (a, b) =>
+        Number(b.state?.status === "waiting") - Number(a.state?.status === "waiting") ||
+        Number(pinned(b.thread.id)) - Number(pinned(a.thread.id)) ||
+        Date.parse(lastActive(b.thread)) - Date.parse(lastActive(a.thread)),
+    );
+  const sectionOf = (state: ThreadState | undefined) =>
+    !state ? "settled" : state.status === "working" ? "working" : "needsYou";
+  return sections
+    .map((id) => ({ id, rows: rows.filter(({ state }) => sectionOf(state) === id) }))
+    .filter((section) => section.rows.length);
 }
 
 export function threadAge(createdAt: string, now: Date, messages = registry.get(messagesAtom)) {
@@ -170,12 +191,18 @@ function fileName(path: string, fallback: string) {
   return path.slice(separator + 1) || fallback;
 }
 
-function commandName(command: string, fallback: string) {
+/** A command without the shell that an agent wraps it in. */
+export function shellScript(command: string) {
   const script = command.replace(
     /^.*?\b(?:pwsh|powershell|bash|zsh|sh|cmd)(?:\.exe)?["']?\s+(?:-\w+\s+)*?(?:-command|-lc|-c|\/c)\s+/i,
     "",
   );
-  const [executable = ""] = script
+  // The hub sends only the start of a long command, so its closing quote can be missing.
+  return script === command ? command : script.replace(/^(["'])(.*?)\1?$/s, "$2");
+}
+
+function commandName(command: string, fallback: string) {
+  const [executable = ""] = shellScript(command)
     .trim()
     .replace(/^["'&\s]+/, "")
     .split(/[\s;"'|]+/, 1);
@@ -252,6 +279,15 @@ function toolLabel(event: Message, running: boolean, threads: Messages["threads"
       return { kind: "tool", text: t.call(name, running) };
     }
   }
+}
+
+/** What a running tool does, in the words of the transcript. */
+export function toolText(
+  { name, detail }: NonNullable<ThreadState["tool"]>,
+  messages = registry.get(messagesAtom),
+) {
+  const event: Message = { id: "", kind: "tool", text: name, ...(detail && { detail }) };
+  return toolLabel(event, true, messages.threads).text;
 }
 
 export function describeActivity(

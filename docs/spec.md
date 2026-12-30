@@ -101,7 +101,15 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 The **Threads** tab shows one thread at a time, with its transcript, composer, model settings and approvals. It reopens the thread that was last on screen, or the most recent one. The composer identifies the model. Replies omit the provider and model names.
 
-The thread list stays beside the thread. The button at the start of the thread's header hides it. In a window under 1,000 pixels wide, the same button opens the list over the thread. The list holds saved threads and unsent drafts. Leaving a thread keeps its agent running, and coming back restores the place where you stopped reading. Right-click a thread to rename, pin or archive it. The list, the command palette and **My Game** leave out subagents: their thread shows as working or waiting for them, and asks for the permissions they need.
+The thread list stays beside the thread. The button at the start of the thread's header hides it. In a window under 1,000 pixels wide, the same button opens the list over the thread. Leaving a thread keeps its agent running, and coming back restores the place where you stopped reading. Right-click a thread to rename, pin or archive it. The list, the command palette and **My Game** leave out subagents: their thread shows as working or waiting for them, and asks for the permissions they need.
+
+Unsent drafts come first in the list. The threads follow in three sections:
+
+1. **Needs you**: threads that wait for a permission, then threads whose turn ended or failed since you last looked. The second line shows what the agent wants to run, or how many files it changed.
+2. **Working**: threads whose agent or subagents run, with the current step.
+3. **Settled**: all the others.
+
+Opening a thread that ended moves it to **Settled**. A turn that ends in the thread on screen settles at once if the app has the focus, else when you come back to it. The hub stores what you have not seen, so it survives a restart. A thread that waited for a permission when the app closed also stays in **Needs you**. Each section puts pinned threads first, then the latest activity. Press Ctrl+T for a new thread, and Alt+Up or Alt+Down to move through the list.
 
 A pill above the composer says what the thread is doing, one thing at a time. The most pressing one shows first:
 
@@ -126,7 +134,7 @@ RBX uses [Roblox's standard DevEx rate](https://en.help.roblox.com/hc/en-us/arti
 
 Arithmetic and RBX to USD work offline. For other currencies the server requests [Frankfurter reference rates](https://frankfurter.dev/) without sending the expression or amount. The palette shows the rate dates. If a refresh fails, it marks the last available table as offline. The initial offline table is from [11 December 2026](https://api.frankfurter.dev/v2/rates?base=USD&date=2026-12-11).
 
-Each project tab counts agents that are running, waiting for permission, or done. Each thread counts once, including subagents. A successful turn counts as done until the next turn starts or the server restarts. Failed and stopped turns leave the counts.
+Each project tab counts agents that are running, waiting for permission, done or failed. Each thread counts once. Subagents count only while they run or wait. A turn that ended counts until you open its thread or its next turn starts. Stopped turns leave the counts.
 
 A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. Each model offers its own effort levels. The picker starts at the reported default, then Medium or the first available level if the provider supplies no default. Models without a choice of levels have no effort control.
 

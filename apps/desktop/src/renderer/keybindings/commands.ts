@@ -45,6 +45,20 @@ export const commands = {
     defaults: [{ key: "ctrl+shift+tab", when: "projectOpen && !dialogOpen" }],
     repeat: true,
   },
+  "thread.new": {
+    group: "threads",
+    defaults: [{ key: "ctrl+t", when: "projectOpen && !dialogOpen" }],
+  },
+  "thread.next": {
+    group: "threads",
+    defaults: [{ key: "alt+arrowdown", when: "projectOpen && !dialogOpen" }],
+    repeat: true,
+  },
+  "thread.previous": {
+    group: "threads",
+    defaults: [{ key: "alt+arrowup", when: "projectOpen && !dialogOpen" }],
+    repeat: true,
+  },
   "composer.sendAlternate": {
     group: "composer",
     defaults: [{ key: "mod+enter", when: "composerFocus" }],

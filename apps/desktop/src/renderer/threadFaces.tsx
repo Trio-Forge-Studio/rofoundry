@@ -137,7 +137,9 @@ export function useSubagentFace(
   const t = useMessages().workspace.ask;
   const waiting = useAtomValue(threadActivityAtom, (result) =>
     AsyncResult.isSuccess(result)
-      ? subagents.find(({ id, paused }) => !paused && result.value.threads[id] === "waiting")
+      ? subagents.find(
+          ({ id, paused }) => !paused && result.value.threads[id]?.status === "waiting",
+        )
       : undefined,
   );
   return (
@@ -177,7 +179,7 @@ export function useWorkFace(
   );
   const busy = useAtomValue(threadActivityAtom, (result) =>
     AsyncResult.isSuccess(result)
-      ? subagents.filter(({ id }) => result.value.threads[id] === "working")
+      ? subagents.filter(({ id }) => result.value.threads[id]?.status === "working")
       : [],
   );
   const running = !!conversation?.running;
