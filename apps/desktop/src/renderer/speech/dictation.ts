@@ -69,6 +69,8 @@ export interface Dictating {
   readonly phase: DictationPhase;
   readonly target: DraftKey;
   readonly preview: Preview;
+  /** When it started to listen, on the clock of `performance.now()`. */
+  readonly since?: number;
 }
 
 export interface DictationView {
@@ -617,7 +619,10 @@ export class Dictation {
 
   #show() {
     this.#publish({
-      jobs: this.#jobs.map(({ id, phase, target, preview }) => ({ id, phase, target, preview })),
+      jobs: this.#jobs.map((job) => {
+        const { id, phase, target, preview } = job;
+        return { id, phase, target, preview, ...("since" in job && { since: job.since }) };
+      }),
       failure: this.#failure,
     });
   }

@@ -1,15 +1,17 @@
-import { ProjectId, ThreadId, type Thread } from "@rofoundry/contracts";
+import { type Message, ProjectId, ThreadId, type Thread } from "@rofoundry/contracts";
 import { expect, it } from "vitest";
 
 import {
   agentReport,
   describeActivity,
   branchLabel,
+  failedTool,
   firstLine,
   messageRows,
   threadAge,
   threadDays,
   threadStatus,
+  turnEnd,
 } from "./threadRows.ts";
 
 it.each([
@@ -232,4 +234,19 @@ it("shows on a thread what its hidden subagents need or do", () => {
   expect(status({ [parent.id]: "working", [grandchild.id]: "waiting" })).toBe("waiting");
   expect(status({ [parent.id]: "done", [child.id]: "working" })).toBe("working");
   expect(status({ [parent.id]: "done", [child.id]: "failed", [peer.id]: "waiting" })).toBe("done");
+});
+
+it("reads how a turn ended past the notice about a message the agent did not read", () => {
+  const say = (kind: Message["kind"], text: string): Message => ({ id: text, kind, text });
+  const unread = say("notice", "The agent did not read a message you sent during this turn.");
+  const error = say("error", "The agent lost its connection.");
+  const reply = say("assistant", "Done.");
+  expect(turnEnd([reply, error, unread])).toBe(error);
+  expect(turnEnd([say("error", "build failed: {}"), reply, say("file", "a.luau")])).toBe(reply);
+  expect(turnEnd([])).toBeUndefined();
+});
+
+it("tells a failed tool from an error that stopped the agent", () => {
+  expect(failedTool('build failed: {"reason":"syntax"}')).toBe("build");
+  expect(failedTool("The turn failed: no network")).toBeUndefined();
 });

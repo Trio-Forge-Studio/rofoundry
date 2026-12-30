@@ -27,7 +27,9 @@ const view = (
   phase: "starting" | "recording" | "finishing" | "cleaning",
   target: DraftKey = mine,
 ): DictationView => ({
-  jobs: [{ id: DictationId.make(crypto.randomUUID()), phase, target, preview }],
+  jobs: [
+    { id: DictationId.make(crypto.randomUUID()), phase, target, preview, since: performance.now() },
+  ],
   failure: null,
 });
 const idle: DictationView = { jobs: [], failure: null };

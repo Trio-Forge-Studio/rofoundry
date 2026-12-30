@@ -259,6 +259,7 @@ describe("Dictation", () => {
         {
           id: expect.any(String),
           phase: "recording",
+          since: 0,
           target: thread,
           preview: { committed: "Hello", tentative: " wor" },
         },

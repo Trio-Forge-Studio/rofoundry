@@ -105,13 +105,14 @@ The thread list stays beside the thread. The button at the start of the thread's
 
 A pill above the composer says what the thread is doing, one thing at a time. The most pressing one shows first:
 
-1. A permission the agent asks for. It opens on its own with **Deny** and **Allow once**. A message sent meanwhile refuses the request and tells the agent what to do instead.
+1. A permission the agent asks for. It opens on its own with **Deny** and **Allow once**. A message sent meanwhile refuses the request and tells the agent what to do instead. A message sent before the request, such as one that waits for an image, leaves it open.
 2. A dictation in this composer.
 3. A permission that a subagent asks for, with a link to its thread.
-4. A problem, or a paused thread or project. It has a short title, its details on demand and at most one action, such as **Retry** after a failed turn.
-5. The running turn, with its time and the step that lasts. Click it to list the running tools, the working subagents and the changed files.
-6. What a turn left, for 12 seconds after it ends in front of the user. Click the file count to read the changes.
-7. A notice that blocks nothing in the conversation, such as a saved model that is gone.
+4. A problem, or a paused thread or project. It has a short title, its details on demand and at most one action. Between turns, a saved model that is gone counts as one, because it blocks the next message.
+5. A failed turn, with **Retry**, or a Studio that does not answer.
+6. The running turn, with its time and the step that lasts. Click it to list the running tools, the working subagents and the changed files. Subagents that outlast the turn keep it there.
+7. What a turn left, for 12 seconds after it ends in front of the user. Click the file count to read the changes.
+8. A notice that blocks nothing for now.
 
 The local Electron profile stores the thread on screen, composer settings and unsent text. Reopening the app restores drafts and unsent replies without sending them. A new thread left without text, images or files is dropped. Clearing a composer or successfully sending its message removes the saved text. Drafts use the profile's local storage and have no separate encryption. Attached images stay with the draft in the profile's IndexedDB until the message is sent.
 

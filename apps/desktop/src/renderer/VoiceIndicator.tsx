@@ -147,16 +147,17 @@ function VoiceScope({ mode }: { mode: ScopeMode }) {
 /** Shows in the pill that this composer dictates. */
 export function useVoiceFace(draftKey: DraftKey): PillFace | undefined {
   const mode = useAtomValue(dictationAtom, (view) => indicatorMode(view, draftKey));
-  const recording = useAtomValue(
+  const since = useAtomValue(
     dictationAtom,
-    (view) => composerPhase(view, draftKey) === "recording",
+    (view) =>
+      view.jobs.find(({ target, phase }) => target === draftKey && phase === "recording")?.since,
   );
   return mode
     ? {
         kind: "voice",
         key: "voice",
         icon: <VoiceScope mode={mode} />,
-        meta: recording && <Elapsed />,
+        meta: since !== undefined && <Elapsed since={performance.timeOrigin + since} />,
       }
     : undefined;
 }

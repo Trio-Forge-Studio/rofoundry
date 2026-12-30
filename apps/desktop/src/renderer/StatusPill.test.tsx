@@ -19,6 +19,8 @@ it("shows the most pressing face alone, whatever the order it was given", () => 
   expect(html).not.toContain("the notice");
   expect(render(face("problem"), face("voice"), face("permission"))).toContain("the permission");
   expect(render(face("subagent"), face("voice"))).toContain("the voice");
+  expect(render(face("working"), face("failed"), face("problem"))).toContain("the problem");
+  expect(render(face("finished"), face("working"), face("failed"))).toContain("the failed");
 });
 
 it("opens a request on its own and keeps other details closed", () => {

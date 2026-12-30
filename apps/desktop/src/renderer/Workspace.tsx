@@ -1,5 +1,5 @@
 import { Anvil } from "./Anvil.tsx";
-import { useMessages, type Messages } from "./i18n/runtime.ts";
+import { useMessages } from "./i18n/runtime.ts";
 import { threadPreferences, displayThreads } from "./threadPreferences.ts";
 import { SidebarControls, ThreadSidebar, useDraftLabel } from "./ThreadHistory.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
@@ -89,12 +89,18 @@ import {
   useFileIntake,
 } from "./ComposerImages.tsx";
 import { draftFiles, unsentFiles } from "./draftFiles.ts";
-import { draftImages, imageUploads, sendAfterImages, unsentImages } from "./draftImages.ts";
+import {
+  draftImages,
+  imageUploads,
+  preparingImages,
+  sendAfterImages,
+  unsentImages,
+} from "./draftImages.ts";
 import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { DictationButton, useVoiceFace } from "./VoiceIndicator.tsx";
 import { type PillFace, PillSpinner, StatusPill } from "./StatusPill.tsx";
-import { usePermissionFace, useSubagentFace, useWorkFace } from "./threadFaces.tsx";
+import { describe, usePermissionFace, useSubagentFace, useWorkFace } from "./threadFaces.tsx";
 import { StartingThread, Timeline } from "./Timeline.tsx";
 import { QueuedMessages } from "./QueuedMessages.tsx";
 import { followUpFor, submitWay, unsentText } from "./followUp.ts";
@@ -102,13 +108,8 @@ import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 import { useProjectPaused } from "./ProjectPause.tsx";
 
-import { branchLabel, subagentsOf } from "./threadRows.ts";
+import { branchLabel, subagentsOf, turnEnd } from "./threadRows.ts";
 import "./workspace.css";
-
-function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
-  const reason = Cause.squash(cause);
-  return reason instanceof Error ? reason.message : t.serverError;
-}
 
 export function Workspace({
   settings,
@@ -564,7 +565,7 @@ function Composer({
   paused = false,
   suggestion,
   delegated = false,
-  redirects = false,
+  asking,
   faces,
   onProviderChange,
   onSend,
@@ -584,11 +585,12 @@ function Composer({
   paused?: boolean;
   suggestion?: Conversation["suggestion"];
   delegated?: boolean;
-  /** A message refuses the permission the agent waits for, and tells it what to do instead. */
-  redirects?: boolean;
+  /** The permission the agent waits for. A message refuses it and says what to do instead. */
+  asking?: string | undefined;
   /** What the pill above the composer can say, besides what the composer itself reports. */
   faces: readonly (PillFace | undefined)[];
-  onSend: (input: TurnInput, followUp: FollowUp) => void;
+  /** `refuses` is the permission that waited when the user sent the message. */
+  onSend: (input: TurnInput, followUp: FollowUp, refuses?: string) => void;
   onStop?: (() => void) | undefined;
 }) {
   const t = useMessages().workspace;
@@ -621,7 +623,7 @@ function Composer({
   const canSend = ready && hasDraft;
   // Set for one submit by the shortcut that sends a message the other way during a turn.
   const otherWay = useRef(false);
-  const usual = redirects ? "steer" : followUpFor(prefs.followUp, false);
+  const usual = asking ? "steer" : followUpFor(prefs.followUp, false);
   const ownFaces = [
     useVoiceFace(draftKey),
     useDictationFailureFace(draftKey),
@@ -630,7 +632,8 @@ function Composer({
   const missingModel: PillFace | undefined =
     pref.enabled && unavailable
       ? {
-          kind: "notice",
+          // It blocks the next message, which matters once the turn ended.
+          kind: running ? "notice" : "problem",
           key: "model",
           icon: <TriangleAlert size={15} />,
           title: t.missingModel,
@@ -645,8 +648,8 @@ function Composer({
       return true;
     },
   });
-  const submit = () => {
-    const { other, later } = submitWay(otherWay, () => latest.current());
+  const submit = (refuses: string | undefined) => {
+    const { other, later } = submitWay(otherWay, () => latest.current(refuses));
     if (dictation.submit(draftKey, later)) return;
     if (sendAfterImages(registry, draftKey, later)) return;
     const prompt = registry.get(draftMessage(draftKey));
@@ -664,7 +667,8 @@ function Composer({
           ...(effort && { effort }),
           ...(model ? { model } : {}),
         },
-        redirects ? "steer" : followUpFor(prefs.followUp, other),
+        refuses ? "steer" : followUpFor(prefs.followUp, other),
+        refuses,
       );
   };
   // A send that waits for a dictation or an image still goes out once the user left this thread.
@@ -677,7 +681,7 @@ function Composer({
       aria-busy={pending || posting}
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        submit(asking);
       }}
     >
       <StatusPill faces={[...ownFaces, ...faces, missingModel]} />
@@ -686,7 +690,7 @@ function Composer({
         <ComposerFiles draftKey={draftKey} />
         <PromptEditor
           suggestion={idle && suggest ? suggestion : undefined}
-          hint={redirects ? t.redirect : undefined}
+          hint={asking ? t.redirect : undefined}
           projectId={projectId}
           draftKey={draftKey}
           name={name}
@@ -754,11 +758,11 @@ function Composer({
 /** What a thread's requests are doing. It outlives the view, so leaving a thread loses no error. */
 const requestState = Atom.family((_id: ThreadId) =>
   Atom.make({
-    /** A stop, an answer or a resume that must finish before the next one. */
+    /** A stop, a refusal by message or a resume that must finish before the next one. */
     sending: false,
     /**
-     * A message on its way to the agent, which can take a moment to accept it into its turn. Stop
-     * and the answer to a permission stay usable meanwhile.
+     * A message or an answer on its way to the agent, which can take a moment to accept a message
+     * into its turn. The editor and Stop stay usable meanwhile.
      */
     posting: false,
     /** A change to the queue. The composer stays usable meanwhile, so it can take the focus after. */
@@ -791,6 +795,7 @@ function Chat({
   const t = messages.workspace;
 
   const threadId = thread.id;
+  const registry = useContext(RegistryContext);
   const [configured, configure] = useAtom(turnSettings(thread.id));
   const settings: TurnOptions = configured ?? thread.initialOptions ?? {};
   const mode = settings.mode ?? "ask";
@@ -860,7 +865,8 @@ function Chat({
   };
   const problem = <CircleAlert size={15} />;
   const conversationFailed = useAtomValue(source, (result) => {
-    const last = AsyncResult.isSuccess(result) ? result.value.messages.at(-1) : undefined;
+    const log = AsyncResult.isSuccess(result) ? result.value.messages : [];
+    const last = turnEnd(log.slice(log.findLastIndex(({ kind }) => kind === "user") + 1));
     return last?.kind === "error" ? last : undefined;
   });
   const failedPrompt = useAtomValue(source, (result) => {
@@ -871,7 +877,11 @@ function Chat({
       ? last.text
       : undefined;
   });
-  const hasDraft = useAtomValue(draft, (text) => !!text);
+  const hasText = useAtomValue(draft, (text) => !!text);
+  const images = useAtomValue(draftImages(threadId)).length;
+  const preparing = useAtomValue(preparingImages(threadId));
+  const files = useAtomValue(draftFiles(threadId))?.length;
+  const hasDraft = hasText || !!images || !!preparing || !!files;
   const composer = useRef<HTMLDivElement>(null);
   /** Sends the failed turn's message again, with what the composer is set to now. */
   const again = (prompt: string) => {
@@ -879,8 +889,8 @@ function Chat({
     composer.current?.querySelector("form")?.requestSubmit();
   };
   const faces: readonly (PillFace | undefined)[] = [
-    usePermissionFace(thread.paused ? null : permission, pending, (allow) => {
-      if (permission) void handle(respond({ requestId: permission.id, allow }));
+    usePermissionFace(thread.paused ? null : permission, pending || posting, error, (allow) => {
+      if (permission) void post(respond({ requestId: permission.id, allow }));
     }),
     useSubagentFace(subagents, onOpen),
     useWorkFace(thread, subagents, { open: onOpen, changes: () => setShowChanges(true) }),
@@ -925,15 +935,6 @@ function Chat({
           }),
         }
       : undefined,
-    frozen
-      ? {
-          kind: "problem",
-          key: "frozen",
-          icon: <TriangleAlert size={15} />,
-          title: messages.threads.unresponsive,
-          detail: <p>{t.frozen}</p>,
-        }
-      : undefined,
     AsyncResult.isFailure(review)
       ? {
           kind: checkoutFailed ? "problem" : "notice",
@@ -951,7 +952,7 @@ function Chat({
       : undefined,
     conversationFailed && !running && conversationFailed.id !== dismissed
       ? {
-          kind: "problem",
+          kind: "failed",
           key: conversationFailed.id,
           icon: problem,
           title: t.turnFailed,
@@ -960,6 +961,15 @@ function Chat({
             !hasDraft && { action: { label: t.retry, run: () => again(failedPrompt) } }),
           dismiss: () =>
             setRequest((request) => ({ ...request, dismissed: conversationFailed.id })),
+        }
+      : undefined,
+    frozen
+      ? {
+          kind: "failed",
+          key: "frozen",
+          icon: <TriangleAlert size={15} />,
+          title: messages.threads.unresponsive,
+          detail: <p>{t.frozen}</p>,
         }
       : undefined,
   ];
@@ -1075,15 +1085,17 @@ function Chat({
           posting={posting}
           paused={!!thread.paused}
           delegated={!!thread.parentThreadId}
-          redirects={!!permission && !thread.paused}
+          asking={thread.paused ? undefined : permission?.id}
           faces={faces}
           suggestion={suggestion}
           onStop={running && !thread.paused ? () => void handle(stop(undefined)) : undefined}
-          onSend={async (message, followUp) => {
+          onSend={async (message, followUp, refuses) => {
             pinned.current = true;
-            if (permission) {
-              const denied = await handle(respond({ requestId: permission.id, allow: false }));
-              if (!denied) return;
+            if (refuses && !(await handle(respond({ requestId: refuses, allow: false })))) {
+              const now = registry.get(source);
+              if (!AsyncResult.isSuccess(now) || now.value.permission?.id === refuses) return;
+              // The request ended on its own meanwhile, so nothing is left to refuse.
+              setError("");
             }
             if (await post(send({ ...message, followUp }))) {
               setDraft((current) => unsentText(current, message.prompt));

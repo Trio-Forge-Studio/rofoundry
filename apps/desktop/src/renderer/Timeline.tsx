@@ -42,6 +42,7 @@ import {
   agentReport,
   describeActivity,
   firstLine,
+  failedTool,
   messageRows,
   noticeLabel,
   type ActionLabel,
@@ -409,17 +410,19 @@ const MessageRow = memo(function MessageRow({
       ) : null;
     case "cost":
       return null;
-    case "error":
+    case "error": {
+      const tool = failedTool(text);
       return (
         <details data-message className="thread-error">
           <summary className="thread-note">
             <CircleAlert size={15} />
-            {messages.workspace.turnFailed}
+            {tool ? t.toolFailed(tool) : messages.workspace.turnFailed}
             <ChevronRight size={13} />
           </summary>
           <p>{text}</p>
         </details>
       );
+    }
     default:
       return text === "Build passed." ? (
         <p data-message className="thread-note text-success">

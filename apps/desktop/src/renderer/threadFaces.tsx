@@ -1,5 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import type { Permission, Thread, ThreadId } from "@rofoundry/contracts";
+import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useMemo, useState } from "react";
 import { conversationAtom, respondAtom, threadActivityAtom } from "./atoms.ts";
@@ -7,7 +8,12 @@ import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { Bot, CircleCheck, FileDiff, ShieldQuestionMark, Terminal } from "./icons.tsx";
 import { useProviderNames } from "./providers.ts";
 import { Elapsed, type PillFace, PillSpinner } from "./StatusPill.tsx";
-import { describeActivity } from "./threadRows.ts";
+import { describeActivity, turnEnd } from "./threadRows.ts";
+
+export function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
+  const reason = Cause.squash(cause);
+  return reason instanceof Error ? reason.message : t.serverError;
+}
 
 function permissionTitle(t: Messages["workspace"]["ask"], tool: string) {
   switch (tool) {
@@ -28,10 +34,13 @@ function permissionTitle(t: Messages["workspace"]["ask"], tool: string) {
 function Answers({
   permission,
   disabled,
+  error,
   respond,
 }: {
   readonly permission: Permission;
   readonly disabled: boolean;
+  /** Why the last answer did not arrive. */
+  readonly error: string | undefined;
   readonly respond: (allow: boolean) => void;
 }) {
   const t = useMessages().workspace;
@@ -45,12 +54,18 @@ function Answers({
             type="button"
             className={allow ? "primary" : "secondary"}
             disabled={disabled}
-            onClick={() => respond(allow)}
+            onClick={({ currentTarget }) => {
+              respond(allow);
+              // The buttons go away with the request, and would drop the focus.
+              const editor = currentTarget.closest("form")?.querySelector("[data-prompt-editor]");
+              editor?.querySelector<HTMLElement>(".cm-content")?.focus();
+            }}
           >
             {allow ? t.allow : t.deny}
           </button>
         ))}
       </div>
+      {error && <p role="alert">{error}</p>}
     </>
   );
 }
@@ -58,6 +73,7 @@ function Answers({
 export function usePermissionFace(
   permission: Permission | null,
   disabled: boolean,
+  error: string | undefined,
   respond: (allow: boolean) => void,
 ): PillFace | undefined {
   const t = useMessages().workspace.ask;
@@ -67,7 +83,9 @@ export function usePermissionFace(
         key: permission.id,
         icon: <ShieldQuestionMark size={16} />,
         title: permissionTitle(t, permission.tool),
-        detail: <Answers permission={permission} disabled={disabled} respond={respond} />,
+        detail: (
+          <Answers permission={permission} disabled={disabled} error={error} respond={respond} />
+        ),
       }
     : undefined;
 }
@@ -100,11 +118,13 @@ function SubagentRequest({
         <Answers
           permission={permission}
           disabled={answer.waiting}
+          error={
+            AsyncResult.isFailure(answer) && !answer.waiting
+              ? describe(messages.workspace, answer.cause)
+              : undefined
+          }
           respond={(allow) => respond({ requestId: permission.id, allow })}
         />
-      )}
-      {AsyncResult.isFailure(answer) && !answer.waiting && (
-        <p role="alert">{messages.workspace.serverError}</p>
       )}
     </>
   );
@@ -161,18 +181,21 @@ export function useWorkFace(
       : [],
   );
   const running = !!conversation?.running;
-  const [seen, setSeen] = useState({ running, finished: false });
-  if (seen.running !== running) setSeen({ running, finished: !running });
+  const active = running || busy.length > 0;
+  const [seen, setSeen] = useState({ active, finished: false });
+  if (seen.active !== active) setSeen({ active, finished: !active });
   useEffect(() => {
     if (!seen.finished) return undefined;
-    const timer = setTimeout(() => setSeen({ running: false, finished: false }), FINISHED_MS);
+    const timer = setTimeout(() => setSeen({ active: false, finished: false }), FINISHED_MS);
     return () => clearTimeout(timer);
   }, [seen]);
 
   const log = conversation?.messages;
+  const turnId = conversation?.turn?.id;
   const turn = useMemo(
-    () => log?.slice(log.findLastIndex(({ kind }) => kind === "user") + 1) ?? [],
-    [log],
+    // A message sent during the turn is part of it, so only the hub knows where the turn starts.
+    () => log?.slice(log.findIndex(({ id }) => id === turnId) + 1 || log.length) ?? [],
+    [log, turnId],
   );
   const activeIds = conversation?.activeToolIds;
   const tools = useMemo(
@@ -193,18 +216,19 @@ export function useWorkFace(
     </button>
   );
   if (!conversation || thread.paused) return undefined;
-  if (running)
+  if (active)
     return {
       kind: "working",
       key: "working",
       icon: <PillSpinner />,
-      title:
-        conversation.startup === "workspace"
+      title: !running
+        ? t.activity.working(busy.length)
+        : conversation.startup === "workspace"
           ? messages.threads.preparingWorkspace
           : conversation.startup === "agent"
             ? messages.threads.startingAgent(name)
             : (step ?? t.working),
-      meta: conversation.startedAt !== undefined && <Elapsed since={conversation.startedAt} />,
+      meta: running && conversation.turn && <Elapsed since={conversation.turn.startedAt} />,
       detail:
         tools.length || busy.length || changed ? (
           <>
@@ -229,8 +253,8 @@ export function useWorkFace(
           </>
         ) : undefined,
     };
-  const last = turn.at(-1);
-  if (!seen.finished || last?.kind === "error" || last?.text === "Turn stopped.") return undefined;
+  const end = turnEnd(turn);
+  if (!seen.finished || end?.kind === "error" || end?.text === "Turn stopped.") return undefined;
   return {
     kind: "finished",
     key: "finished",

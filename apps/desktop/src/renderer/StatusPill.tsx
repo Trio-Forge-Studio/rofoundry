@@ -18,6 +18,7 @@ const order = [
   "voice",
   "subagent",
   "problem",
+  "failed",
   "working",
   "finished",
   "notice",
@@ -49,12 +50,17 @@ export function StatusPill({ faces }: { readonly faces: readonly (PillFace | und
   // The last face stays a moment after its reason went, so the pill can leave with it.
   const [shown, setShown] = useState(face);
   if (face && face !== shown) setShown(face);
+  // The user's choice holds while its face shows. A later request opens again.
+  const [toggled, setToggled] = useState<{ key: string; open: boolean }>();
+  if (toggled && face && face.key !== toggled.key) setToggled(undefined);
   useEffect(() => {
     if (face) return undefined;
-    const timer = setTimeout(() => setShown(undefined), EXIT_MS);
+    const timer = setTimeout(() => {
+      setShown(undefined);
+      setToggled(undefined);
+    }, EXIT_MS);
     return () => clearTimeout(timer);
   }, [face]);
-  const [toggled, setToggled] = useState<{ key: string; open: boolean }>();
   const current = face ?? shown;
   const open =
     !!current?.detail && (toggled?.key === current.key ? toggled.open : isRequest(current));
@@ -193,14 +199,13 @@ export function PillSpinner() {
   );
 }
 
-/** The time since `since`, in epoch milliseconds, or since it first showed. */
-export function Elapsed({ since }: { readonly since?: number | undefined }) {
+/** The time since `since`, in epoch milliseconds. */
+export function Elapsed({ since }: { readonly since: number }) {
   const t = useMessages().workspace;
   const [now, setNow] = useState(() => Date.now());
-  const [first] = useState(now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);
   }, []);
-  return t.elapsed(Math.max(0, Math.floor((now - (since ?? first)) / 1_000)));
+  return t.elapsed(Math.max(0, Math.floor((now - since) / 1_000)));
 }
