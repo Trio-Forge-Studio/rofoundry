@@ -79,7 +79,6 @@ export const workspace = {
   projectsError: "Could not read projects.",
   tryAgain: "Try again",
   createError: "The server could not create the project.",
-  switchProject: "Switch project",
   projects: "Projects",
   openProjects: "Open projects",
   closeProject: "Close project",

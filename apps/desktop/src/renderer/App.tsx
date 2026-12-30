@@ -26,8 +26,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  ChevronDown,
-  FolderClosed,
   Plus,
   X,
   LoaderCircle,
@@ -260,7 +258,7 @@ function ProjectShell({
   };
   const newProject = creation?.status === "preparing" ? undefined : () => setDialog("new");
   const autoOpen = useRef(false);
-  const picker = useRef<HTMLButtonElement>(null);
+  const paletteButton = useRef<HTMLButtonElement>(null);
   const selectedTab = useRef<HTMLElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -389,7 +387,7 @@ function ProjectShell({
 
   useLayoutEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(tabs));
-    const target = hasCurrent ? selectedTab.current : picker.current;
+    const target = hasCurrent ? selectedTab.current : paletteButton.current;
     if (!target || (tabs.active && !hasCurrent)) return undefined;
     const reveal = () => target.scrollIntoView({ block: "nearest", inline: "nearest" });
     const resize = new ResizeObserver(reveal);
@@ -541,7 +539,6 @@ function ProjectShell({
 
   const labels = useShortcutLabels();
   const palette = labels("commandPalette.toggle");
-  const switcher = labels("projects.switch");
   const createProject = labels("project.new");
   const closeTabLabel = labels("tab.close");
   const usage = labels("usage.open");
@@ -562,18 +559,6 @@ function ProjectShell({
           <Anvil dev={import.meta.env.DEV} size={20} />
           <span>Rofoundry</span>
         </div>
-        <button
-          ref={picker}
-          className="toolbar"
-          aria-haspopup="dialog"
-          aria-keyshortcuts={switcher.aria}
-          title={switcher.title(t.switchProject)}
-          onClick={() => setDialog("projects")}
-        >
-          <FolderClosed size={16} />{" "}
-          <span className={current ? "sr-only" : undefined}>{t.projects}</span>{" "}
-          <ChevronDown size={13} />
-        </button>
         {tabs.open.length > 0 && (
           <Tabs.List
             ref={strip}
@@ -657,6 +642,7 @@ function ProjectShell({
         </button>
         <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
           <button
+            ref={paletteButton}
             className="toolbar gap-1"
             aria-label={t.palette}
             aria-keyshortcuts={palette.aria}
