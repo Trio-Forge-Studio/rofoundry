@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import { PerformanceOverlayGate } from "./PerformanceOverlay.tsx";
 import { App } from "./App.tsx";
+import { TitleTooltips } from "./ui/titleTooltips.tsx";
 import { initializeAppearance } from "./appearance.ts";
 
 initializeAppearance();
@@ -20,6 +21,7 @@ createRoot(root).render(
     <RegistryContext.Provider value={registry}>
       <App />
       <PerformanceOverlayGate />
+      <TitleTooltips />
     </RegistryContext.Provider>
   </StrictMode>,
 );
