@@ -894,6 +894,9 @@
       }
     }
   }
+  & .rail-update svg {
+    color: var(--color-ember);
+  }
   & .m5-catalog-review-count {
     position: absolute;
     right: 3px;

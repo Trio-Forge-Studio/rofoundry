@@ -7,6 +7,7 @@ afterEach(() => {
 
 const fourHours = 4 * 60 * 60 * 1000;
 const current = { isUpdateAvailable: false, updateInfo: { version: "1.0.0" } };
+const currentVersion = { compare: () => -1 };
 const available = (downloadPromise: Promise<string[]>) => ({
   isUpdateAvailable: true,
   updateInfo: { version: "1.1.0" },
@@ -34,7 +35,13 @@ it("retries offline checks manually and every four hours until stopped", async (
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValue(current);
   const updates = startUpdates(
-    { channel: null, allowDowngrade: true, checkForUpdates, quitAndInstall: vi.fn() },
+    {
+      currentVersion,
+      channel: null,
+      allowDowngrade: true,
+      checkForUpdates,
+      quitAndInstall: vi.fn(),
+    },
     vi.fn(),
     "stable",
     vi.fn(),
@@ -64,7 +71,7 @@ it("retries failed downloads and preserves a ready update across later checks an
   const notify = vi.fn();
   const quitAndInstall = vi.fn();
   const updates = startUpdates(
-    { channel: null, allowDowngrade: true, checkForUpdates, quitAndInstall },
+    { currentVersion, channel: null, allowDowngrade: true, checkForUpdates, quitAndInstall },
     notify,
     "stable",
     vi.fn(),
@@ -83,7 +90,12 @@ it("retries failed downloads and preserves a ready update across later checks an
   updates.check();
   download.resolve(["setup.exe"]);
   await vi.advanceTimersByTimeAsync(fourHours);
-  expect(updates.snapshot()).toEqual({ track: "stable", status: "ready", version: "1.1.0" });
+  expect(updates.snapshot()).toEqual({
+    track: "stable",
+    status: "ready",
+    version: "1.1.0",
+    notes: [],
+  });
   expect(checkForUpdates).toHaveBeenCalledTimes(2);
   updates.afterShutdown();
   expect(quitAndInstall).not.toHaveBeenCalled();
@@ -94,6 +106,7 @@ it("allows restart once the update is ready and staging uploads finish, then ins
   const quitAndInstall = vi.fn();
   const updates = startUpdates(
     {
+      currentVersion,
       channel: null,
       allowDowngrade: true,
       checkForUpdates: () => Promise.resolve(available(Promise.resolve(["setup.exe"]))),
@@ -122,6 +135,7 @@ it("defaults only canary versions to Canary", () => {
 it("checks each saved track on its own feed without allowing downgrades", async () => {
   vi.useFakeTimers();
   const driver = {
+    currentVersion,
     channel: null as string | null,
     allowDowngrade: true,
     checkForUpdates: vi.fn().mockResolvedValue(current),
@@ -145,6 +159,7 @@ it("keeps the original track during a download and until installation", async ()
   vi.useFakeTimers();
   const download = Promise.withResolvers<string[]>();
   const driver = {
+    currentVersion,
     channel: null,
     allowDowngrade: true,
     checkForUpdates: vi.fn().mockResolvedValue(available(download.promise)),
