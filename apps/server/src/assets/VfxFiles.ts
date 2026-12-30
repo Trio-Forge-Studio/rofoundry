@@ -14,7 +14,6 @@ import type { Tool, ToolResult } from "../mcp/Gateway.ts";
 import { problem } from "../threads/Conversation.ts";
 import { playerSetup } from "./GamePlayer.ts";
 import { vfxSheet } from "./VfxSheet.ts";
-import { anyModel } from "./WorktreeJsonFiles.ts";
 import {
   fileChanged,
   isMissing,
@@ -32,7 +31,6 @@ const filenameHelp = "Use a lowercase hyphenated filename such as impact-ring.vf
 
 const isFilename = (file: string) =>
   file.length <= 64 + suffix.length &&
-  file.endsWith(suffix) &&
   /^[a-z0-9]+(?:-[a-z0-9]+)*\.vfx\.json$/.test(file) &&
   !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\./.test(file);
 
@@ -136,7 +134,7 @@ const isThreadId = Schema.is(ThreadId);
 const failed = (message: string): ToolResult => ({ isError: true, structuredContent: { message } });
 const instructions = `Write one Format 1 JSON effect per vfx/<slug>${suffix} in the thread worktree. Use a lowercase hyphenated slug of up to 64 characters. Run vfx_validate with the basename after writing. It returns the effect as an image: moments from start to end, left to right then top to bottom, above a ground grid. Look at it, compare it with what was asked and revise the file until it holds up. The example shows the format, not the level of finish. Make the effect look better than it. The creator sees the same file in Assets → VFX. Each file is limited to 128 KiB and each effect to 4096 particle births.
 
-${anyModel("vfx_validate")}
+Write the file yourself, or have any model from orchestrator_capabilities write it with delegate_task. A child agent works in its own worktree, so ask it to check its file with vfx_validate and to reply with the complete JSON. Then write that JSON to the same path here and run vfx_validate yourself.
 
 Distances are studs, times seconds, angles degrees and +Y is up. Ranges are [min,max]. Sequences contain 2 to 20 [normalized age,value] pairs from 0 to 1 in increasing order and interpolate linearly. A trail path takes up to 128. Colors are #RRGGBB and transparency 0 is opaque. Each layer has a unique name, starts inclusively, and ends exclusively. Optional lightEmission from 0 to 1 blends toward additive rendering. All fields in the example other than lightEmission are required.
 

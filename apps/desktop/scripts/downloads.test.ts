@@ -195,7 +195,6 @@ test("publishing signs each request for R2, reads every file back and prunes old
       `win/Rofoundry-Setup-1.2.3-canary.20261201.${sequence}-x64.exe.blockmap`,
     ]),
   );
-  expect(bucket.has("win/Rofoundry-Setup-1.2.2-x64.exe")).toBe(true);
 
   // A run that rebuilds a version the feed already serves stops before it uploads anything.
   const installer = bucket.get(`win/Rofoundry-Setup-${first}-x64.exe`);

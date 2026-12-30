@@ -16,13 +16,11 @@ const studio = process.argv.includes("--studio");
 const parentFolder = await mkdtemp(join(tmpdir(), "rofoundry-agent-"));
 const home = join(parentFolder, "home");
 await mkdir(home);
-const execPath = process.execPath;
 type CheckExpired = (review: Review) => Promise<void>;
 const runServer = async <A>(
   task: (connection: Connection, checkExpired: CheckExpired) => Promise<A>,
 ) => {
   const child = fork(resolve("apps/server/dist/server.cjs"), [], {
-    execPath,
     execArgv: [],
     env: {
       ...process.env,

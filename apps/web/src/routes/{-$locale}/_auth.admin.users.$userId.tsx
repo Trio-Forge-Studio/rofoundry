@@ -90,12 +90,7 @@ function UserPage() {
   const { data: result } = useSuspenseQuery(adminUserQuery(Route.useParams().userId));
   const t = useMessages().admin.user;
   const back = <BackLink to="/{-$locale}/admin/users">{t.back}</BackLink>;
-  if (result === 404)
-    return (
-      <>
-        <PageHeader back={back} title={t.notFound} />
-      </>
-    );
+  if (result === 404) return <PageHeader back={back} title={t.notFound} />;
   if (typeof result === "number")
     return (
       <>
@@ -487,7 +482,6 @@ function Notes({ userId, notes }: { userId: string; notes: AdminUser["notes"] })
         className="grid gap-2"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (!draft.trim()) return;
           setBusy(true);
           setFailure(undefined);
           const status = await addNote(userId, draft);

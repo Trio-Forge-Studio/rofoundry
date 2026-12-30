@@ -229,7 +229,6 @@
     width: var(--history-width);
     border-radius: var(--radius);
     box-shadow: var(--lift);
-    border-color: var(--color-sidebar-line);
     & nav {
       height: 100%;
       max-height: none;

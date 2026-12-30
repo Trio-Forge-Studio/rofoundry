@@ -62,10 +62,8 @@
   gap: 6px;
   min-height: 28px;
   padding: 4px 8px;
-  border-radius: 6px;
   color: var(--color-muted);
   font-size: 12px;
-  font-weight: 520;
   white-space: nowrap;
 }
 
@@ -77,8 +75,6 @@
 
 .m5-catalog-heading {
   gap: 7px;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .m5-catalog-count,
@@ -98,8 +94,6 @@
 .m5-catalog-review-count {
   min-width: 16px;
   padding-inline: 4px;
-  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
-  color: var(--color-warning);
   line-height: 16px;
 }
 
@@ -124,8 +118,6 @@
   justify-content: space-between;
   align-items: center;
   gap: 6px;
-  padding: 9px 16px;
-  border-bottom: 1px solid var(--color-line);
   background: var(--color-panel);
 }
 
@@ -808,10 +800,6 @@
   }
 }
 @media (max-width: 720px) {
-  .m5-catalog-bar {
-    padding-inline: 10px;
-  }
-
   .m5-catalog-controls {
     margin-left: auto;
   }
@@ -890,6 +878,9 @@
         color: var(--color-mark);
       }
     }
+  }
+  & .rail-update svg {
+    color: var(--color-ember);
   }
   & .m5-catalog-review-count {
     position: absolute;

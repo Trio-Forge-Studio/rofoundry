@@ -183,12 +183,10 @@ export function drawCrystal(faces: readonly Face[], camera: Camera) {
 
   // The hub's grid: 10 units wide in 40 cells, hidden from below.
   const lines: string[] = [];
-  if (camera.pitch > 0) {
-    for (let i = -20; i <= 20; i++) {
-      const at = i / 4;
-      lines.push(path([project([at, 0, -5]), project([at, 0, 5])]).slice(0, -1));
-      lines.push(path([project([-5, 0, at]), project([5, 0, at])]).slice(0, -1));
-    }
+  for (let i = -20; i <= 20; i++) {
+    const at = i / 4;
+    lines.push(path([project([at, 0, -5]), project([at, 0, 5])]).slice(0, -1));
+    lines.push(path([project([-5, 0, at]), project([5, 0, at])]).slice(0, -1));
   }
   const shadow = path(
     Array.from({ length: 24 }, (_, i) => {

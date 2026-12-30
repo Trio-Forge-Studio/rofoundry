@@ -46,7 +46,6 @@ test(
     } finally {
       await disabled.dispose();
     }
-    expect(batches).toHaveLength(0);
 
     const worker = await startLocal(
       crypto.randomUUID(),

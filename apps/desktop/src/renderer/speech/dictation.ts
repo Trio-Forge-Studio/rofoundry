@@ -41,7 +41,6 @@ export const TAP_MS = 250;
 export const TAIL_MS = 200;
 /** The server unloads the model after five idle minutes, so a focused composer warms it more often. */
 export const KEEP_WARM_MS = 60_000;
-/** A provider that starts cold and answers a few sentences fits well inside this. */
 
 export interface Preview {
   readonly committed: string;
@@ -251,7 +250,6 @@ export function needsSpace(left: string, right: string) {
 
 export function spaceDictation(text: string, before: string, after: string) {
   const words = text.trim();
-  if (!words) return "";
   return (needsSpace(before, words) ? " " : "") + words + (needsSpace(words, after) ? " " : "");
 }
 

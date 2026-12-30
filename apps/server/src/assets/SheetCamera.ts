@@ -72,7 +72,6 @@ export function gridSpacing(radius: number) {
   return [1, 2, 5, 10].map((step) => step * power).find((step) => step >= radius / 4)!;
 }
 
-/** The lines of a ground grid around the target. */
 export function groundGrid({ target, radius }: { target: Vector; radius: number }) {
   const spacing = gridSpacing(radius);
   const count = Math.ceil((radius * 1.5) / spacing);

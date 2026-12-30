@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import type { LicenseStatus } from "@rofoundry/contracts";
+import { AccountError, type LicenseStatus } from "@rofoundry/contracts";
 import { hubProduct, licensePath, sessionDigest, signLicense } from "@rofoundry/contracts/cloud";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -15,11 +15,13 @@ const purchaseUrl = "https://example.test/account";
 const week = 7 * 24 * 60 * 60 * 1000;
 
 function memory(initial: string | null = null) {
-  const state = { token: initial, reads: 0 };
+  const state = { token: initial, reads: 0, broken: false };
   const store: SessionStore = {
-    read: Effect.sync(() => {
+    read: Effect.suspend(() => {
       state.reads++;
-      return state.token;
+      return state.broken
+        ? Effect.fail(new AccountError({ reason: "storage" }))
+        : Effect.succeed(state.token);
     }),
     write: (token) => Effect.sync(() => void (state.token = token)),
     remove: Effect.sync(() => void (state.token = null)),
@@ -139,6 +141,37 @@ it.effect("locks a signed-out hub and drops a license left on the device", () =>
     expect(saved.state.token).toBeNull();
     expect(worker.calls).toBe(0);
   }),
+);
+
+it.effect(
+  "keeps the license when the stored session cannot be read, and asks again in a minute",
+  () =>
+    Effect.gen(function* () {
+      const { options, session, saved, sign } = yield* setup();
+      const token = yield* sign("good");
+      saved.state.token = token;
+      session.state.broken = true;
+      yield* hub(options, (license) =>
+        Effect.gen(function* () {
+          expect(yield* license.allowed).toBe(false);
+          expect(yield* shown(license)).toEqual({ state: "signedOut" });
+          expect(saved.state.token).toBe(token);
+          session.state.broken = false;
+          yield* TestClock.adjust("1 minute");
+          yield* license.watch.pipe(
+            Stream.takeUntil((status) => status.state === "licensed"),
+            Stream.runDrain,
+          );
+          expect(yield* license.allowed).toBe(true);
+
+          // An open hub stays open for as long as its license holds.
+          session.state.broken = true;
+          expect(yield* license.refresh).toEqual({ state: "licensed" });
+          expect(yield* license.allowed).toBe(true);
+          expect(saved.state.token).not.toBeNull();
+        }),
+      );
+    }),
 );
 
 it.effect("saves the license the Worker issues and opens the hub", () =>

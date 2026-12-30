@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 export const auth = {
   title: "Rofoundry account",
-  // Fields
   name: "Name",
   namePlaceholder: "Your name",
   email: "Email",
@@ -24,7 +23,6 @@ export const auth = {
   minLength: (count: number) => `At least ${count} characters`,
   forgotPasswordLink: "Forgot password?",
   passwordsDiffer: "The passwords do not match.",
-  // Form
   pleaseWait: "Please wait…",
   challengeInProgress: "Security check in progress",
   challenge: {

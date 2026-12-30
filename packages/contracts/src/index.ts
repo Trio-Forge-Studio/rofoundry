@@ -417,7 +417,6 @@ export const StudioPlugin = Schema.Struct({
   status: Schema.Literals(["missing", "current", "update", "repair", "conflict", "newer"]),
   path: Schema.String,
   installedVersion: Schema.NullOr(Schema.String),
-  bundledVersion: Schema.String,
   isDev: Schema.Boolean,
   openPanel: Schema.Boolean,
 });

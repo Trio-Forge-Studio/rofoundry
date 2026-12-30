@@ -76,7 +76,6 @@ export const threads = {
   rojoReady: "Rojo + companion ready",
   mapEdits: "Map edits",
   reviewBranch: "Review branch",
-  historyError: "Could not read the project’s publication history.",
   lowMemory: "Low memory",
   openAnyway: "Open anyway",
   saveEdits: "Save any unsaved Studio edits first.",

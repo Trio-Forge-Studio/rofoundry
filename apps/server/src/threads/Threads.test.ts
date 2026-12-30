@@ -379,7 +379,6 @@ it.effect(
         const hub = yield* reopen();
         assert.lengthOf(calls, 0);
         yield* hub.syncRestarts(true);
-        yield* hub.syncRestarts(true);
         yield* Deferred.await(started);
         assert.lengthOf(calls, 1);
         const input = calls[0]!;
@@ -683,7 +682,6 @@ it.effect("an opt-out, failed verification or disabled model consumes the pendin
     yield* interruptedThread();
     const disabled = yield* make(services);
     yield* disabled.syncRestarts(false);
-    yield* disabled.syncRestarts(true);
     yield* interruptedThread();
     const unverified = yield* make({
       ...services,

@@ -8,7 +8,6 @@ import { cn } from "@/lib/utils";
 const DEVICES = ["Desktop", "Tablet", "Phone"] as const;
 type Device = (typeof DEVICES)[number];
 
-// Tablets and phones get a bezel.
 const bezel =
   "border-[clamp(4px,1cqw,8px)] border-[#101011] shadow-[0_0_0_1px_#888582,0_0_0_3px_#393839]";
 
@@ -57,7 +56,6 @@ export function InterfacePreview({ className }: { className?: string }) {
         ))}
       </ToggleGroup>
       <div
-        data-device={device}
         className={cn(
           hudScreenClass,
           "isolate m-auto overflow-hidden font-display text-base/none font-extrabold",

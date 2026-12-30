@@ -50,7 +50,6 @@ export const PurchaseStatus = Schema.Struct({
   ),
 });
 export type PurchaseStatus = typeof PurchaseStatus.Type;
-export const PurchaseStarted = Schema.Struct({ url: Schema.String });
 
 // Minor units, VAT included. The deploy declares the Stripe price from these.
 export const lifetimePrice = { eur: 11999 } as const;

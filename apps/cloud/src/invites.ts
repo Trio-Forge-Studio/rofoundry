@@ -162,7 +162,6 @@ AND NOT EXISTS (
     : message("This invitation was already accepted.", 410);
 }
 
-// GET reads an invitation by its token. POST accepts it for the signed-in account.
 export async function inviteApi(request: Request, env: InviteEnv, getSession: GetSession) {
   if (request.method === "GET") {
     const invite = await findInvite(env, new URL(request.url).searchParams.get("token") ?? "");

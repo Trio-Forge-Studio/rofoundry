@@ -21,7 +21,6 @@ const unit = (value: unknown) => {
   const acquire = vi.fn(() => Effect.succeed({ run }));
   const tool = auditTool(acquire);
   return {
-    run,
     acquire,
     call: (kind: string, path?: string[]) =>
       Effect.runPromise(tool.run(workspace, { kind, ...(path ? { path } : {}) })),

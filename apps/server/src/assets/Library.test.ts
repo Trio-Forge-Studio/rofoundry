@@ -150,7 +150,6 @@ it("rejects native Roblox models at the community metadata boundary", () => {
       ...community(),
       kind: "model",
       mime: "application/x-roblox-model",
-      nativeVfx: { module: "RainFX", preset: 12 },
     }),
   ).toBe(false);
 });

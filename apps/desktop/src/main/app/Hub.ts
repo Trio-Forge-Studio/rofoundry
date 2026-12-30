@@ -369,6 +369,8 @@ const workspace = Effect.gen(function* () {
   let error: string | null = null;
   while (true) {
     const next = yield* Backend.supervise((ready) => run(ready, distro, error), distro).pipe(
+      // Only a choice made in the window is saved. A failed start falls back for this run alone.
+      Effect.tap((chosen) => (chosen === undefined ? Effect.void : settings.write(chosen))),
       Effect.catchTag("ServerError", (cause) => {
         if (!distro) return Effect.fail(cause);
         error = "Could not open " + distro + ". " + cause.reason + " Using Windows.";
@@ -378,7 +380,6 @@ const workspace = Effect.gen(function* () {
     if (next === undefined) return;
     if (next !== null || distro === null) error = null;
     distro = next;
-    yield* settings.write(distro);
   }
 });
 

@@ -44,8 +44,7 @@ const isReply = Schema.is(CloudSessionReply);
 export function desktopStore(origin: string, slot?: "license"): SessionStore {
   const call = (action: CloudSessionRequest["action"], token?: string) =>
     Effect.callback<string | null, AccountError>((resume) => {
-      const unavailable = () => resume(Effect.fail(fail("storage")));
-      if (!process.connected || !process.send) return unavailable();
+      if (!process.connected || !process.send) return resume(Effect.fail(fail("storage")));
       const request: CloudSessionRequest = {
         type: "cloud-session",
         nonce: randomUUID(),
@@ -54,9 +53,20 @@ export function desktopStore(origin: string, slot?: "license"): SessionStore {
         ...(slot ? { slot } : {}),
         ...(token === undefined ? {} : { token }),
       };
+      const stop = () => {
+        clearTimeout(timeout);
+        process.off("message", receive);
+        process.off("disconnect", unavailable);
+      };
+      // Effect runs the returned cleanup only on an interruption, so an answer cleans up here.
+      const settle = (answer: Effect.Effect<string | null, AccountError>) => {
+        stop();
+        resume(answer);
+      };
+      const unavailable = () => settle(Effect.fail(fail("storage")));
       const receive = (message: unknown) => {
         if (!isReply(message) || message.nonce !== request.nonce) return;
-        resume(
+        settle(
           message.result.ok ? Effect.succeed(message.result.token) : Effect.fail(fail("storage")),
         );
       };
@@ -66,11 +76,7 @@ export function desktopStore(origin: string, slot?: "license"): SessionStore {
       process.send(request, (error) => {
         if (error) unavailable();
       });
-      return Effect.sync(() => {
-        clearTimeout(timeout);
-        process.off("message", receive);
-        process.off("disconnect", unavailable);
-      });
+      return Effect.sync(stop);
     });
   return {
     read: call("read"),
