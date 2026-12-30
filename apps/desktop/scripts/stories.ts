@@ -5,13 +5,19 @@ import { join } from "node:path";
 import { storyArchive } from "./downloads.ts";
 import { desktopDirectory } from "./electron.ts";
 
+/** Git Bash puts GNU tar first on PATH, and that one reads `D:\\archive.tar.gz` as a file on the host `D`. */
+export const tar =
+  process.platform === "win32"
+    ? join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "tar.exe")
+    : "tar";
+
 export function unpackStories() {
   if (process.platform !== "win32") return;
   const target = join(desktopDirectory, "dist-electron/rur");
   // An archive of another version leaves files under other names, and the Linux engine copies this folder.
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
-  execFileSync("tar", ["-xzf", storyArchive.file, "-C", target], { stdio: "inherit" });
+  execFileSync(tar, ["-xzf", storyArchive.file, "-C", target], { stdio: "inherit" });
   // The Linux engine stages its copy of the renderer once for each archive.
   writeFileSync(
     join(target, "archive.sha256"),

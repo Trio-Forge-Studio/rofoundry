@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { storyArchive } from "./downloads.ts";
+import { tar } from "./stories.ts";
 
 const native = join(
   homedir(),
@@ -250,7 +251,7 @@ try {
       engineCommit +
       "\nModified for Rofoundry on 2026-12-21. See apps/desktop/scripts/prebuild-stories.ts for changes and build commands.\n",
   );
-  execFileSync("tar", ["-czf", storyArchive.file, "-C", stage, "."], { stdio: "inherit" });
+  execFileSync(tar, ["-czf", storyArchive.file, "-C", stage, "."], { stdio: "inherit" });
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }
