@@ -125,9 +125,16 @@ test(
     expect((await post({ ...batch, spans: tooMany })).status).toBe(400);
     expect((await fetch(url, { method: "POST", body: "{" })).status).toBe(400);
     const oversized = "é".repeat(512 * 1024 + 1);
-    expect((await post(oversized)).status).toBe(413);
+    // The Worker refuses these without reading them to the end, so the client can fail to send the
+    // rest before it reads the answer.
+    const refused = (sent: Promise<Response>) =>
+      sent.then(
+        ({ status }) => status,
+        (error: { cause?: { code?: string } }) => error.cause?.code,
+      );
+    expect([413, "EPIPE"]).toContain(await refused(post(oversized)));
     const chunked = { method: "POST", body: new Blob([oversized]).stream(), duplex: "half" };
-    expect((await fetch(url, chunked)).status).toBe(413);
+    expect([413, "EPIPE"]).toContain(await refused(fetch(url, chunked)));
     expect(batches).toHaveLength(0);
 
     expect((await post(batch)).status).toBe(200);
