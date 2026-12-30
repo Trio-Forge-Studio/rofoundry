@@ -1,57 +1,44 @@
-import { useAtomValue } from "@effect/atom-react";
-import type { Thread } from "@rofoundry/contracts";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type { Thread, ThreadState } from "@rofoundry/contracts";
 
-import { threadActivityAtom, threadsAtom } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
 import { CircleAlert, CircleCheck, CirclePause, LoaderCircle, Pause } from "./icons.tsx";
-import { threadStatus } from "./threadRows.ts";
+import { requestText, toolText } from "./threadRows.ts";
 
-export function ThreadActivity({ thread }: { thread: Thread }) {
-  const t = useMessages().workspace;
-
-  const threads = useAtomValue(threadsAtom(thread.projectId), (result) =>
-    AsyncResult.isSuccess(result) ? result.value : undefined,
+/** The second line of a thread's row: what it waits for, does or left. Nothing once it is settled. */
+export function ThreadActivity({
+  thread,
+  state,
+}: {
+  readonly thread: Thread;
+  readonly state: ThreadState | undefined;
+}) {
+  const messages = useMessages();
+  const t = messages.workspace;
+  const show = (icon: React.ReactNode, text: string) => (
+    <span className="thread-status">
+      {icon}
+      <span className="truncate" title={text}>
+        {text}
+      </span>
+    </span>
   );
-  const activity = useAtomValue(threadActivityAtom, (result) =>
-    AsyncResult.isSuccess(result)
-      ? threadStatus(thread.id, threads ?? [], result.value.threads)
-      : undefined,
+  if (thread.paused) return show(<Pause size={14} />, t.paused);
+  if (!state) return null;
+  const { status, tool, files } = state;
+  if (status === "waiting")
+    return show(
+      <CirclePause size={14} className="text-warning" aria-label={t.approval} />,
+      tool ? requestText(tool, messages) : t.approval,
+    );
+  if (status === "working")
+    return show(
+      <LoaderCircle size={14} className="text-ember motion-safe:animate-spin" />,
+      tool ? toolText(tool, messages) : t.working,
+    );
+  if (status === "failed")
+    return show(<CircleAlert size={14} className="text-warning" />, t.turnFailed);
+  return show(
+    <CircleCheck size={14} className="text-success" />,
+    files ? t.filesChanged(files) : t.replied,
   );
-  if (thread.paused)
-    return (
-      <span className="thread-status" title={t.paused}>
-        <Pause size={14} />
-        <span>{t.paused}</span>
-      </span>
-    );
-  if (activity === "waiting")
-    return (
-      <span className="thread-status text-warning" title={t.approval}>
-        <CirclePause size={14} />
-        <span>{t.approval}</span>
-      </span>
-    );
-  if (activity === "failed")
-    return (
-      <span className="thread-status text-danger" title={t.failed}>
-        <CircleAlert size={14} />
-        <span>{t.failed}</span>
-      </span>
-    );
-  if (activity === "working")
-    return (
-      <span className="thread-status text-ember" title={t.working}>
-        <LoaderCircle size={14} className="motion-safe:animate-spin" />
-        <span>{t.working}</span>
-      </span>
-    );
-  if (activity === "done")
-    return (
-      <span className="thread-status text-success" title={t.done}>
-        <CircleCheck size={14} />
-        <span>{t.done}</span>
-      </span>
-    );
-  return null;
 }

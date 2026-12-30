@@ -19,7 +19,7 @@ it("lists every command in registry order, including unassigned commands", () =>
   );
   assert.deepEqual(
     [...groupRows(rows, "", false).keys()],
-    ["Navigation", "Projects", "Tabs", "Composer", "Views"],
+    ["Navigation", "Projects", "Tabs", "Threads", "Composer", "Views"],
   );
   assert.equal(rows.find((row) => row.command === "view.assets")?.binding, undefined);
   assert.isFalse(rows.some((row) => row.custom));

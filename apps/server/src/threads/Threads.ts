@@ -236,10 +236,11 @@ export const make = Effect.fn("Threads.make")(function* (
             id,
             {
               thread: { projectId },
-              status,
+              ...state
             },
           ] of activity) {
-            active[id] = status;
+            const { status } = state;
+            active[id] = state;
             const totals = counts.get(projectId) ?? { working: 0, done: 0, waiting: 0, failed: 0 };
             totals[status]++;
             counts.set(projectId, totals);
@@ -295,6 +296,12 @@ export const make = Effect.fn("Threads.make")(function* (
       .pipe(Effect.flatMap(decodeThreads), Effect.mapError(storageError));
     if (!thread) return yield* problem("This thread no longer exists.");
     return thread;
+  });
+  /** The thread that the lists show for this one. A subagent is in none, so its first parent is. */
+  const listedThread = Effect.fnUntraced(function* (thread: Thread) {
+    let listed = thread;
+    while (listed.parentThreadId) listed = yield* getThread(listed.parentThreadId);
+    return listed;
   });
 
   const history = Effect.fn("Threads.history")(function* (
@@ -399,15 +406,13 @@ export const make = Effect.fn("Threads.make")(function* (
       before,
       before ? yield* earlierUsage(id, before) : undefined,
       (entry) => {
-        if (entry) {
+        // Its thread answers for a subagent that ended.
+        const ended = entry?.status === "done" || entry?.status === "failed";
+        if (entry && !(ended && entry.thread.parentThreadId)) {
           const previous = activity.get(id)?.status;
           activity.set(id, entry);
           const { thread, status } = entry;
-          if (
-            status !== "working" &&
-            status !== previous &&
-            (status === "waiting" || !thread.parentThreadId)
-          ) {
+          if (status !== "working" && status !== previous) {
             PubSub.publishUnsafe(alerts, {
               threadId: id,
               projectId: thread.projectId,
@@ -588,16 +593,46 @@ export const make = Effect.fn("Threads.make")(function* (
           task && resume
             ? "waiting"
             : task && tasks.finish(threadId, task, result?.status === "completed");
+        // Work that the hub's stop cut off and that does not continue on its own needs the user.
+        const cutOff =
+          !!blockedAtShutdown &&
+          ended.status === "interrupted" &&
+          !resume &&
+          (!task || task.notify);
+        const owner = thread.parentThreadId && cutOff ? yield* listedThread(thread) : undefined;
+        const unseen = thread.parentThreadId
+          ? null
+          : failed || cutOff
+            ? "failed"
+            : resumable || ended.status === "interrupted"
+              ? null
+              : "done";
         yield* database
-          .update(turns)
-          .set({
-            restart: resume ? (task ? "delegated" : "pending") : null,
-            sessionId: sessionId ?? null,
-            result: JSON.stringify(messages),
-            taskState,
-          })
-          .where(eq(turns.id, id))
+          .transaction((tx) =>
+            Effect.andThen(
+              tx
+                .update(turns)
+                .set({
+                  restart: resume ? (task ? "delegated" : "pending") : null,
+                  sessionId: sessionId ?? null,
+                  result: JSON.stringify(messages),
+                  taskState,
+                })
+                .where(eq(turns.id, id)),
+              tx
+                .update(threads)
+                .set({ activeAt: new Date().toISOString(), unseen })
+                .where(eq(threads.id, threadId)),
+            ),
+          )
           .pipe(Effect.mapError(storageError));
+        if (owner)
+          yield* database
+            .update(threads)
+            .set({ unseen: "failed" })
+            .where(eq(threads.id, owner.id))
+            .pipe(Effect.mapError(storageError));
+        yield* PubSub.publish(changes, thread.projectId);
         if (taskState === "finished" && result) completion = completionPrompt(threadId, result);
       });
     const accepted = yield* Deferred.make<"started" | "queued", ThreadError>();
@@ -662,6 +697,13 @@ export const make = Effect.fn("Threads.make")(function* (
       } else {
         yield* cancelRestart(threadId);
         yield* database.insert(turns).values(turn);
+      }
+      if (!first) {
+        yield* database
+          .update(threads)
+          .set({ activeAt: turn.createdAt, unseen: null })
+          .where(eq(threads.id, threadId));
+        yield* PubSub.publish(changes, thread.projectId);
       }
       return id;
     }).pipe(Effect.mapError((e) => (e instanceof ThreadError ? e : storageError())));
@@ -911,7 +953,26 @@ export const make = Effect.fn("Threads.make")(function* (
     return false;
   });
 
-  /** Continues interrupted turns with their own sessions. A turn that cannot continue is dropped. */
+  /** Shows the user that a thread's work stopped before its end. */
+  const reportCutOff = Effect.fn("Threads.reportCutOff")(function* (id: string) {
+    const threadId = yield* Schema.decodeEffect(ThreadId)(id).pipe(Effect.mapError(storageError));
+    const thread = yield* listedThread(yield* getThread(threadId));
+    if (activeStatus(thread.id)) return;
+    yield* database
+      .update(threads)
+      .set({ unseen: "failed" })
+      .where(eq(threads.id, thread.id))
+      .pipe(Effect.mapError(storageError));
+    // A turn that started meanwhile shows its own state.
+    if (activeStatus(thread.id)) return;
+    activity.set(thread.id, { thread, status: "failed" });
+    PubSub.publishUnsafe(updates, undefined);
+  });
+
+  /**
+   * Continues interrupted turns with their own sessions. A turn that cannot continue is dropped, and
+   * its thread says so.
+   */
   const continueTurns = Effect.fn("Threads.continueTurns")(function* (
     where: SQL | undefined,
     { enabled, requested }: { readonly enabled: boolean; readonly requested: boolean },
@@ -955,6 +1016,7 @@ export const make = Effect.fn("Threads.make")(function* (
           const event = yield* resume.pipe(Effect.orElseSucceed(() => "restart.failed" as const));
           if (event !== "restart.started") {
             yield* database.update(turns).set({ restart: null }).where(eq(turns.id, row.id));
+            yield* reportCutOff(row.threadId);
           }
           yield* log(event);
         }).pipe(
@@ -1220,6 +1282,7 @@ export const make = Effect.fn("Threads.make")(function* (
           const tree = yield* restore(services.create(project, id, first ? "thread" : title)).pipe(
             Effect.mapError(workspaceError),
           );
+          const createdAt = new Date().toISOString();
           const thread: Thread = {
             id,
             paused: false,
@@ -1233,7 +1296,8 @@ export const make = Effect.fn("Threads.make")(function* (
                 : null,
             provider,
             defaultModel: defaults?.model ?? null,
-            createdAt: new Date().toISOString(),
+            createdAt,
+            activeAt: first ? createdAt : null,
             ...tree,
           };
           const save = first
@@ -1508,8 +1572,35 @@ export const make = Effect.fn("Threads.make")(function* (
         );
       }),
     );
+  const ends = ["done", "failed"] as const;
+  const unseen = yield* database
+    .select({ ...threadFields, unseen: threads.unseen })
+    .from(threads)
+    .innerJoin(projects, eq(threads.projectId, projects.id))
+    .where(isNotNull(threads.unseen))
+    .pipe(Effect.mapError(storageError));
+  for (const thread of yield* decodeThreads(unseen).pipe(Effect.mapError(storageError))) {
+    const status = ends.find((end) => unseen.find(({ id }) => id === thread.id)?.unseen === end);
+    if (status) activity.set(thread.id, { thread, status });
+  }
+  const markThreadSeen = Effect.fn("Threads.markSeen")(function* ({
+    threadId,
+  }: {
+    threadId: ThreadId;
+  }) {
+    if (activeStatus(threadId)) return;
+    yield* database
+      .update(threads)
+      .set({ unseen: null })
+      .where(eq(threads.id, threadId))
+      .pipe(Effect.mapError(storageError));
+    // A turn that started meanwhile shows its own state.
+    if (!activeStatus(threadId) && activity.delete(threadId))
+      PubSub.publishUnsafe(updates, undefined);
+  });
   return {
     getProject,
+    markThreadSeen,
     syncRestarts,
     verified,
     verifiedWorkspace,

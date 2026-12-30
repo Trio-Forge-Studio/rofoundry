@@ -898,9 +898,6 @@
   .thread-transcript {
     width: calc(100% - 1rem);
   }
-  .thread-status > span {
-    display: none;
-  }
 }
 @container thread-view (width < 540px) or (height < 450px) {
   .thread-chat {

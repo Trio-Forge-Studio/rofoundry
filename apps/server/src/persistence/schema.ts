@@ -70,6 +70,10 @@ export const threads = sqliteTable(
     /** False until a turn has installed the tools of the thread's worktree. */
     prepared: integer({ mode: "boolean" }).notNull().default(true),
     createdAt: text().notNull(),
+    /** When its last turn started, or ended once it did. */
+    activeAt: text(),
+    /** How its last turn ended, until the user sees it. */
+    unseen: text({ enum: ["done", "failed"] }),
   },
   (table) => [index("threads_project_created").on(table.projectId, table.createdAt)],
 );

@@ -66,11 +66,22 @@
 }
 
 .thread-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--color-sidebar-line) transparent;
   min-height: 0;
   padding: 0 8px 8px;
+  & > * {
+    flex: none;
+  }
+  /* The threads that need nothing stay at the bottom, away from the others. */
+  & > [data-section="settled"],
+  & > :not([data-section="settled"]) + .thread-archive {
+    margin-top: auto;
+  }
   & h3,
   & p {
     font-size: 0.75rem;
@@ -88,7 +99,6 @@
     font-weight: 460;
   }
   & time {
-    margin-left: auto;
     font-size: 0.75rem;
     font-weight: 450;
     color: var(--color-sidebar-muted);
@@ -102,6 +112,35 @@
       opacity: 0.75;
     }
   }
+}
+
+.thread-list .thread-fold {
+  height: 24px;
+  margin: 0;
+  padding-inline: 0;
+  font: inherit;
+  color: inherit;
+  & > span {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Whole pixels keep the icons and the text at the same distance in every row. */
+.thread-list :is(h3, .thread-line, .thread-status) {
+  line-height: round(up, 1.35em, 1px);
+}
+/* The font's letters sit below the middle of their line. */
+.thread-open svg {
+  translate: 0 1px;
+}
+
+/* The open thread stands out, then the ones that need the user. A thread at work recedes. */
+[data-section="settled"] .thread-open:not([aria-current="true"]) .thread-title {
+  color: color-mix(in srgb, var(--color-sidebar-ink) 45%, var(--color-sidebar-muted));
+}
+[data-section="working"] .thread-open:not([aria-current="true"]) .thread-title {
+  color: var(--color-sidebar-muted);
 }
 
 .thread-row {
@@ -125,25 +164,30 @@
   gap: 8px;
   min-width: 0;
   white-space: nowrap;
-  & > :last-child {
+  & > :not(.thread-title) {
     flex: none;
-    margin-left: auto;
   }
 }
 .thread-title {
+  margin-right: auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.thread-state {
-  min-height: 16px;
-  font-size: 0.75rem;
-  font-weight: 500;
+.thread-open .thread-status {
+  min-width: 0;
+  color: var(--color-sidebar-muted);
+  & svg {
+    flex: none;
+  }
+}
+.thread-open[aria-current="true"] .thread-status {
+  color: inherit;
 }
 .thread-rename {
   display: flex;
   align-items: center;
   /* As tall as the row it replaces. */
-  height: calc(var(--thread-height) + 19px);
+  height: var(--thread-height);
   padding-inline: 2px;
   & input {
     width: 100%;
@@ -192,8 +236,11 @@
     & .thread-list {
       padding-bottom: 10px;
     }
-    & .thread-list button {
-      font-weight: 620;
+    & .thread-list button:not(.thread-fold) {
+      font-weight: 540;
+    }
+    & .thread-list button[aria-current="true"] {
+      font-weight: 680;
     }
     & .thread-list h3 {
       margin: 11px 4px 5px;

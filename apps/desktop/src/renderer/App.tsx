@@ -12,7 +12,7 @@ import {
   useAtomValue,
 } from "@effect/atom-react";
 import type { NewProject, Project, ProjectId } from "@rofoundry/contracts";
-import { ProjectError } from "@rofoundry/contracts";
+import { ProjectError, ThreadId } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
 import { workspaceValue } from "./workspaceStorage.ts";
 import * as Cause from "effect/Cause";
@@ -35,7 +35,7 @@ import {
   Bot,
   CircleAlert,
 } from "./icons.tsx";
-import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Anvil } from "./Anvil.tsx";
 import CommandPalette from "./CommandPalette.tsx";
@@ -60,10 +60,12 @@ import {
   licenseAtom,
   projectsAtom,
   pauseProjectAtom,
+  markThreadSeenAtom,
   threadActivityAtom,
   threadAlertsAtom,
 } from "./atoms.ts";
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
+import { threadPreferences } from "./threadPreferences.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
 import { dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { bindPushToTalk } from "./speech/pushToTalk.ts";
@@ -181,6 +183,25 @@ const agentBadges = [
     className: "text-warning",
   },
 ] as const;
+
+function MarkSeen({ id }: { readonly id: ThreadId }) {
+  const mark = useAtomSet(markThreadSeenAtom(id));
+  useEffect(() => mark(), [mark]);
+  return null;
+}
+
+/** An archived thread is out of the list, so how its turn ended waits for no one. */
+function ArchivedEnds({ id }: { readonly id: ProjectId }) {
+  const options = useAtomValue(threadPreferences(id)) ?? {};
+  const states = useAtomValue(threadActivityAtom, (state) =>
+    AsyncResult.isSuccess(state) ? state.value.threads : {},
+  );
+  return Object.keys(options).map((key) => {
+    const threadId = ThreadId.make(key);
+    const status = options[key]?.archived && states[threadId]?.status;
+    return status === "done" || status === "failed" ? <MarkSeen key={key} id={threadId} /> : null;
+  });
+}
 
 function ProjectActivity({ id }: { readonly id: ProjectId }) {
   const messages = useMessages();
@@ -603,6 +624,7 @@ function ProjectShell({
                         />
                       )}
                       <ProjectActivity id={id} />
+                      <ArchivedEnds id={id} />
                     </Tabs.Tab>
                     {active && (
                       <button
@@ -772,6 +794,7 @@ function ProjectShell({
                 key={current.id}
                 project={current}
                 providers={() => setDialog("providers")}
+                covered={!!dialog}
               />
             </ProjectGate>
           </Tabs.Panel>

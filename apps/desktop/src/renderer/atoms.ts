@@ -360,6 +360,9 @@ export const pauseThreadAtom = Atom.family((threadId: ThreadId) =>
 export const resumeThreadAtom = Atom.family((threadId: ThreadId) =>
   runtime.fn(() => Session.use(({ client }) => client.resumeThread({ threadId }))),
 );
+export const markThreadSeenAtom = Atom.family((threadId: ThreadId) =>
+  runtime.fn(() => Session.use(({ client }) => client.markThreadSeen({ threadId }))),
+);
 export const respondAtom = Atom.family((threadId: ThreadId) =>
   runtime.fn((input: { requestId: string; allow: boolean }) =>
     Session.use(({ client }) => client.respond({ threadId, ...input })),

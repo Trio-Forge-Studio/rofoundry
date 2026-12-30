@@ -6,7 +6,7 @@ import {
   type Permission,
   type QueuedMessage,
   type Thread,
-  type ThreadStatus,
+  type ThreadState,
   type ThreadId,
   type TurnFile,
   type TurnImage,
@@ -25,10 +25,14 @@ import * as Stream from "effect/Stream";
 import type { AgentEvent, AgentInput } from "../agents/Agent.ts";
 import { outcome, unreadNotice } from "./Delegation.ts";
 
-export type Activity = {
-  thread: Thread;
-  status: ThreadStatus;
-};
+export type Activity = ThreadState & { readonly thread: Thread };
+
+const activityDetailLength = 200;
+/** What a thread list shows of a tool: its name and the start of the first line of its input. */
+function toolState(name: string, input = ""): NonNullable<ThreadState["tool"]> {
+  const line = input.trimStart().split("\n", 1)[0]!.trimEnd();
+  return { name, ...(line && { detail: line.slice(0, activityDetailLength) }) };
+}
 
 export type Prompt = {
   readonly prompt: string;
@@ -316,8 +320,18 @@ export function conversation(
       const offset = state.messages.length + 1;
       const updateTurn = (patch: Partial<Conversation>, idle?: "done" | "failed") => {
         update(patch);
-        const status = state.permission ? "waiting" : state.running ? "working" : idle;
-        onActivity?.(status && { thread, status });
+        if (state.permission) {
+          const { tool, description } = state.permission;
+          onActivity?.({ thread, status: "waiting", tool: toolState(tool, description) });
+        } else if (state.running) {
+          const last = state.messages.slice(offset).findLast(({ kind }) => kind === "tool");
+          const tool = last && toolState(last.text, last.detail);
+          onActivity?.({ thread, status: "working", ...(tool && { tool }) });
+        } else {
+          const changed = state.messages.slice(offset).filter(({ kind }) => kind === "file");
+          const files = new Set(changed.map(({ text }) => text)).size;
+          onActivity?.(idle && { thread, status: idle, ...(files && { files }) });
+        }
       };
       prediction?.abort();
       const { suggestNextPrompt, ...prompt } = input;
@@ -395,7 +409,7 @@ export function conversation(
                   text: event.tool,
                   ...(event.detail && { detail: event.detail }),
                 };
-                update({
+                updateTurn({
                   messages: [...state.messages, message],
                   activeToolIds: [...calls.values()],
                 });

@@ -8,7 +8,7 @@ import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { Bot, CircleCheck, FileDiff, ShieldQuestionMark, Terminal } from "./icons.tsx";
 import { useProviderNames } from "./providers.ts";
 import { Elapsed, type PillFace, PillSpinner } from "./StatusPill.tsx";
-import { describeActivity, turnEnd } from "./threadRows.ts";
+import { describeActivity, toolName, turnEnd } from "./threadRows.ts";
 
 export function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
   const reason = Cause.squash(cause);
@@ -27,7 +27,7 @@ function permissionTitle(t: Messages["workspace"]["ask"], tool: string) {
     case "Apply changes":
       return t.edit;
     default:
-      return t.tool(tool.replace(/^mcp__.+?__/, "").replaceAll("_", " "));
+      return t.tool(toolName(tool));
   }
 }
 
@@ -137,7 +137,9 @@ export function useSubagentFace(
   const t = useMessages().workspace.ask;
   const waiting = useAtomValue(threadActivityAtom, (result) =>
     AsyncResult.isSuccess(result)
-      ? subagents.find(({ id, paused }) => !paused && result.value.threads[id] === "waiting")
+      ? subagents.find(
+          ({ id, paused }) => !paused && result.value.threads[id]?.status === "waiting",
+        )
       : undefined,
   );
   return (
@@ -177,7 +179,7 @@ export function useWorkFace(
   );
   const busy = useAtomValue(threadActivityAtom, (result) =>
     AsyncResult.isSuccess(result)
-      ? subagents.filter(({ id }) => result.value.threads[id] === "working")
+      ? subagents.filter(({ id }) => result.value.threads[id]?.status === "working")
       : [],
   );
   const running = !!conversation?.running;

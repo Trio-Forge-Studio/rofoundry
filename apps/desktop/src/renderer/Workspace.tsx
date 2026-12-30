@@ -1,6 +1,6 @@
 import { Anvil } from "./Anvil.tsx";
 import { useMessages } from "./i18n/runtime.ts";
-import { threadPreferences, displayThreads } from "./threadPreferences.ts";
+import { threadPreferences, displayThreads, settledFolded } from "./threadPreferences.ts";
 import { SidebarControls, ThreadSidebar, useDraftLabel } from "./ThreadHistory.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
 import { ProjectAssets } from "./assets/ProjectAssets.tsx";
@@ -27,7 +27,15 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   changesAtom,
@@ -38,7 +46,9 @@ import {
   interruptAtom,
   pauseThreadAtom,
   resumeThreadAtom,
+  markThreadSeenAtom,
   respondAtom,
+  threadActivityAtom,
   sendMessageAtom,
   pauseProjectAtom,
   threadsAtom,
@@ -108,17 +118,28 @@ import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 import { useProjectPaused } from "./ProjectPause.tsx";
 
-import { branchLabel, subagentsOf, turnEnd } from "./threadRows.ts";
+import {
+  branchLabel,
+  listedAs,
+  shownRows,
+  stepOrder,
+  subagentsOf,
+  threadSections,
+  turnEnd,
+} from "./threadRows.ts";
 import "./workspace.css";
 
 export function Workspace({
   settings,
   project,
   providers,
+  covered,
 }: {
   settings: () => void;
   providers: () => void;
   readonly project: Project;
+  /** Whether a dialog hides the thread. */
+  readonly covered: boolean;
 }) {
   const t = useMessages().workspace;
 
@@ -165,11 +186,53 @@ export function Workspace({
   }
 
   const available = displayThreads(AsyncResult.isSuccess(threads) ? threads.value : [], options);
+  const listed = available.filter(({ parentThreadId }) => !parentThreadId);
   const active = selection?.active;
+  const current = active && listedAs(active, available);
+  const inbox = listed.filter(({ id }) => !options[id]?.archived);
+  const sectionsNow = () => {
+    const activity = registry.get(threadActivityAtom);
+    return threadSections(
+      inbox,
+      available,
+      AsyncResult.isSuccess(activity) ? activity.value.threads : {},
+      (id) => !!options[id]?.pinned,
+    );
+  };
+  /** The threads that needed the user when they opened the first of them. */
+  const queue = useRef<readonly ThreadId[]>([]);
+  const enter = useEffectEvent((id: DraftKey | undefined) => {
+    if (queue.current.some((queued) => queued === id)) return;
+    const rows = sectionsNow().find((section) => section.id === "needsYou")?.rows ?? [];
+    const waiting = rows.map((row) => row.thread.id);
+    queue.current = waiting.some((queued) => queued === id) ? waiting : [];
+  });
+  useLayoutEffect(() => enter(current), [current]);
+  /** Opens the row above or below the one on screen, in the order the list shows them. */
+  function step(by: 1 | -1) {
+    if (view !== "agents" || !selection || !current) return false;
+    const folded = !!registry.get(settledFolded(project.id));
+    const rows = stepOrder(
+      selection.drafts,
+      sectionsNow().flatMap((section) =>
+        shownRows(section, folded, current).map(({ thread: { id } }) => id),
+      ),
+      queue.current.filter((queued) => inbox.some(({ id }) => id === queued)),
+      current,
+    );
+    const next = rows[rows.indexOf(current) + by];
+    if (next) open(next);
+    return true;
+  }
+  useCommands({
+    "thread.new": create,
+    "thread.next": () => step(1),
+    "thread.previous": () => step(-1),
+  });
   const thread = available.find(({ id }) => id === active);
   const ask = (text: string, asked?: Thread) => {
     const id: DraftKey = asked?.id ?? `draft:${project.id}:${crypto.randomUUID()}`;
-    registry.update(draftMessage(id), (current) => (current ? current + "\n\n" + text : text));
+    registry.update(draftMessage(id), (draft) => (draft ? draft + "\n\n" + text : text));
     open(id);
   };
   const dashboardId: DraftId = `draft:${project.id}:home`;
@@ -231,9 +294,10 @@ export function Workspace({
 
   const sidebar = {
     project,
-    threads: available.filter(({ parentThreadId }) => !parentThreadId),
+    threads: listed,
     drafts: selection.drafts,
-    current: active,
+    current: current ?? active,
+    active,
     onOpen: open,
     create,
   };
@@ -262,6 +326,7 @@ export function Workspace({
           <Chat
             key={active}
             thread={thread}
+            covered={covered}
             projectPaused={projectPaused}
             providers={providers}
             controls={controls}
@@ -780,8 +845,27 @@ const requestState = Atom.family((_id: ThreadId) =>
   }).pipe(Atom.keepAlive),
 );
 
+/** Tells the hub that the user saw how the thread's turn ended, once it shows and has the focus. */
+function useSeen({ id }: Thread, covered: boolean) {
+  const mark = useAtomSet(markThreadSeenAtom(id));
+  const ended = useAtomValue(threadActivityAtom, (result) => {
+    const status = AsyncResult.isSuccess(result) ? result.value.threads[id]?.status : undefined;
+    return status === "done" || status === "failed";
+  });
+  useEffect(() => {
+    if (!ended || covered) return undefined;
+    const see = () => {
+      if (document.hasFocus()) mark();
+    };
+    see();
+    window.addEventListener("focus", see);
+    return () => window.removeEventListener("focus", see);
+  }, [ended, covered, mark]);
+}
+
 function Chat({
   thread,
+  covered,
   projectPaused,
   providers,
   controls,
@@ -790,6 +874,7 @@ function Chat({
   onOpen,
 }: {
   readonly thread: Thread;
+  readonly covered: boolean;
   readonly projectPaused: boolean;
   readonly providers: () => void;
   readonly controls: ReactNode;
@@ -802,6 +887,7 @@ function Chat({
 
   const threadId = thread.id;
   const registry = useContext(RegistryContext);
+  useSeen(thread, covered);
   const [configured, configure] = useAtom(turnSettings(thread.id));
   const settings: TurnOptions = configured ?? thread.initialOptions ?? {};
   const mode = settings.mode ?? "ask";

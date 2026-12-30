@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ThreadError, ThreadId } from "@rofoundry/contracts";
+import { ProjectId, type Thread, ThreadError, ThreadId } from "@rofoundry/contracts";
 import { sql } from "drizzle-orm";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -43,6 +43,9 @@ const services: Services = {
     url: () => Effect.die("Unexpected image read"),
   },
 };
+/** The threads without the time of their last turn, which changes when a turn ends. */
+const undated = (listed: readonly Thread[]) =>
+  listed.map(({ activeAt: _activeAt, ...thread }) => thread);
 const snapshot = <A, E>(stream: Stream.Stream<A, E>) =>
   stream.pipe(Stream.runHead, Effect.map(Option.getOrThrow));
 
@@ -208,6 +211,117 @@ it.effect("counts thread activity and alerts only for approvals and settled top-
   }).pipe(Effect.provide(database)),
 );
 
+it.effect("keeps how a turn ended across a restart until the user sees the thread", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const session = <A>(use: (hub: Effect.Success<ReturnType<typeof make>>) => A) =>
+      make({
+        ...services,
+        generateTitle: () => Effect.succeed("Child"),
+        run: ({ prompt, onTool, emit, ask }) => {
+          if (prompt === "ask") {
+            void ask({ tool: "Bash", description: "wally install" });
+            return Effect.never;
+          }
+          if (prompt === "fail") return Effect.fail(new ThreadError({ reason: "Failed" }));
+          onTool?.({ type: "tool", id: "1", tool: "Bash", detail: "wally install\nmore" });
+          if (prompt === "work") return Effect.never;
+          for (const text of ["a.luau", "b.luau", "a.luau"]) emit({ kind: "file", text });
+          return Effect.succeed("session");
+        },
+      }).pipe(Effect.map(use));
+    const ids = yield* Effect.gen(function* () {
+      const hub = yield* session((value) => value);
+      const start = Effect.fnUntraced(function* (title: string, prompt: string) {
+        const { id, activeAt } = yield* hub.createThread({ projectId, title });
+        assert.isNotOk(activeAt);
+        yield* hub.sendMessage({ threadId: id, prompt });
+        return id;
+      });
+      const [done, failed, seen] = [
+        yield* start("Done", "finish"),
+        yield* start("Failed", "fail"),
+        yield* start("Seen", "finish"),
+      ];
+      for (const threadId of [done, failed, seen])
+        yield* snapshot(hub.watchThread({ threadId }).pipe(Stream.filter((s) => !s.running)));
+      const busy = yield* start("Busy", "work");
+      yield* hub.markThreadSeen({ threadId: seen });
+      yield* hub.markThreadSeen({ threadId: busy });
+      const working = hub
+        .watchThreadActivity()
+        .pipe(Stream.filter(({ threads: states }) => !!states[busy]?.tool));
+      assert.deepStrictEqual((yield* snapshot(working)).threads, {
+        [done]: { status: "done", files: 2 },
+        [failed]: { status: "failed" },
+        [busy]: { status: "working", tool: { name: "Bash", detail: "wally install" } },
+      });
+      yield* hub.interrupt({ threadId: busy });
+      yield* snapshot(hub.watchThread({ threadId: busy }).pipe(Stream.filter((s) => !s.running)));
+      const asking = yield* start("Asking", "ask");
+      yield* snapshot(
+        hub.watchThread({ threadId: asking }).pipe(Stream.filter((s) => !!s.permission)),
+      );
+      return { done, failed, asking };
+    }).pipe(Effect.scoped);
+    const hub = yield* session((value) => value);
+    assert.deepStrictEqual(yield* snapshot(hub.watchThreadActivity()), {
+      threads: {
+        [ids.done]: { status: "done" },
+        [ids.failed]: { status: "failed" },
+        [ids.asking]: { status: "failed" },
+      },
+      projects: { [projectId]: { working: 0, waiting: 0, done: 1, failed: 2 } },
+    });
+    assert.isTrue((yield* hub.listThreads({ projectId })).every(({ activeAt }) => !!activeAt));
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("a request that a subagent loses when the hub stops leaves its thread to the user", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const run = ({ prompt, ask }: LiveTurn) => {
+      if (prompt !== "ask") return Effect.succeed("session");
+      void ask({ tool: "Bash", description: "wally install" });
+      return Effect.never;
+    };
+    const open = make({ ...services, generateTitle: () => Effect.succeed("Child"), run });
+    const parent = yield* Effect.gen(function* () {
+      const hub = yield* open;
+      const { id } = yield* hub.createThread({ projectId, title: "Parent" });
+      const child = yield* hub.agents.launch(
+        { projectId, prompt: "ask", provider: "codex" },
+        { senderThreadId: id, parentThreadId: id },
+      );
+      yield* snapshot(
+        hub.watchThread({ threadId: child.id }).pipe(Stream.filter((s) => !!s.permission)),
+      );
+      return id;
+    }).pipe(Effect.scoped);
+    const hub = yield* open;
+    assert.deepStrictEqual((yield* snapshot(hub.watchThreadActivity())).threads, {
+      [parent]: { status: "failed" },
+    });
+  }).pipe(Effect.provide(database)),
+);
+
+it.effect("work cut off by a stop that nothing continues leaves its thread to the user", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const off = yield* interruptedThread((_, hub) => hub.syncRestarts(false));
+    const continued = yield* interruptedThread();
+    const hub = yield* make(services);
+    assert.deepStrictEqual((yield* snapshot(hub.watchThreadActivity())).threads, {
+      [off]: { status: "failed" },
+    });
+    yield* hub.syncRestarts(false);
+    assert.deepStrictEqual((yield* snapshot(hub.watchThreadActivity())).threads, {
+      [off]: { status: "failed" },
+      [continued]: { status: "failed" },
+    });
+  }).pipe(Effect.provide(database)),
+);
+
 const interruptedThread = (
   beforeShutdown?: (
     input: LiveTurn,
@@ -312,6 +426,11 @@ it.effect("allows another clean restart but limits a chain to three in five minu
         assert.strictEqual((yield* snapshot(hub.watchThread({ threadId }))).running, attempt <= 3);
         if (attempt <= 3) yield* Deferred.await(started);
         assert.lengthOf(calls, Math.min(attempt, 3));
+        // The thread that no longer continues needs the user.
+        assert.strictEqual(
+          (yield* snapshot(hub.watchThreadActivity())).threads[threadId]?.status,
+          attempt <= 3 ? "working" : "failed",
+        );
       }).pipe(Effect.scoped);
     }
     assert.isTrue(calls.every((input) => input.sessionId === "native"));
@@ -623,8 +742,11 @@ it.effect("the first prompt starts immediately and the title updates once during
       [prompt, "selected"],
     );
     yield* Deferred.succeed(title, "  Counter\nupdates ");
+    const rows = service
+      .watchThreads({ projectId })
+      .pipe(Stream.filter(([row]) => row?.title === "Counter updates"));
     const renamed = [{ ...first, title: "Counter updates", branch: "Counter updates" }];
-    assert.deepStrictEqual(yield* Queue.take(snapshots), renamed);
+    assert.deepStrictEqual(undated(yield* snapshot(rows)), undated(renamed));
     const idle = watch.pipe(
       Stream.filter((state) => !state.running),
       Stream.runHead,
@@ -643,7 +765,10 @@ it.effect("the first prompt starts immediately and the title updates once during
       restored.messages.map((message) => message.text),
       [prompt, "selected", "Next", "default"],
     );
-    assert.deepStrictEqual(yield* snapshot(reopened.watchThreads({ projectId })), renamed);
+    assert.deepStrictEqual(
+      undated(yield* snapshot(reopened.watchThreads({ projectId }))),
+      undated(renamed),
+    );
     assert.deepStrictEqual(context, [["codex", "Game", prompt]]);
   }).pipe(Effect.provide(database)),
 );
@@ -830,7 +955,10 @@ it.effect("a failed title request keeps a short fallback and the complete first 
     yield* Deferred.await(failed);
     assert.strictEqual(first.branch, "thread");
     assert.strictEqual(first.title, "Make " + "🧱".repeat(66) + "…");
-    assert.deepStrictEqual(yield* snapshot(service.watchThreads({ projectId })), [first]);
+    assert.deepStrictEqual(
+      undated(yield* snapshot(service.watchThreads({ projectId }))),
+      undated([first]),
+    );
     const watch = service.watchThread({ threadId: first.id });
     yield* watch.pipe(
       Stream.filter((state) => !state.running),

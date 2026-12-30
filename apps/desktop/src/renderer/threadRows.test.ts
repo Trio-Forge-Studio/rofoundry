@@ -1,4 +1,10 @@
-import { type Message, ProjectId, ThreadId, type Thread } from "@rofoundry/contracts";
+import {
+  type Message,
+  ProjectId,
+  ThreadId,
+  type Thread,
+  type ThreadState,
+} from "@rofoundry/contracts";
 import { expect, it } from "vitest";
 
 import {
@@ -7,10 +13,16 @@ import {
   branchLabel,
   failedTool,
   firstLine,
+  lastActive,
+  listedAs,
   messageRows,
+  shellScript,
+  requestText,
+  shownRows,
+  stepOrder,
   threadAge,
-  threadDays,
-  threadStatus,
+  threadSections,
+  threadState,
   turnEnd,
 } from "./threadRows.ts";
 
@@ -43,35 +55,86 @@ function thread(title: string, createdAt: Date): Thread {
   };
 }
 
-it("filters titles without case and lists new threads first across local midnight", () => {
-  const now = new Date(2026, 11, 12, 0, 5);
-  const earlier = thread("Lobby art", new Date(2026, 11, 10, 23));
-  const yesterday = thread("Lobby lighting", new Date(2026, 11, 11, 23, 55));
-  const today = thread("Lobby doors", new Date(2026, 11, 12, 0, 1));
-  const latest = thread("Main lobby", now);
-  const threads = [earlier, yesterday, today, thread("Coins", now), latest];
-  expect([...threadDays(threads, " LOBBY ", now)]).toEqual([
-    ["Today", [latest, today]],
-    ["Yesterday", [yesterday]],
-    ["Earlier", [earlier]],
+it("lists what needs the user first, then what works, then the rest by latest activity", () => {
+  const at = (minute: number) => new Date(2026, 11, 12, 9, minute);
+  const active = (row: Thread, minute: number) => ({ ...row, activeAt: at(minute).toISOString() });
+  const [ask, laterEnd, end, busy, parent, held, old, pin, recent] = [
+    active(thread("Ask", at(0)), 1),
+    active(thread("Later end", at(0)), 9),
+    active(thread("End", at(0)), 8),
+    active(thread("Busy", at(0)), 2),
+    active(thread("Parent", at(0)), 3),
+    { ...active(thread("Paused", at(0)), 4), paused: true },
+    thread("Never used", at(0)),
+    active(thread("Pinned", at(0)), 1),
+    active(thread("Recent", at(0)), 7),
+  ] as const;
+  const child = { ...thread("Child", at(0)), parentThreadId: parent.id };
+  const listed = [recent, end, old, busy, pin, held, laterEnd, ask, parent];
+  const tool = { name: "Bash", detail: "wally install" };
+  const sections = threadSections(
+    listed,
+    [...listed, child],
+    {
+      [ask.id]: { status: "waiting", tool },
+      [laterEnd.id]: { status: "done", files: 3 },
+      [end.id]: { status: "failed" },
+      [busy.id]: { status: "working" },
+      [parent.id]: { status: "done" },
+      [child.id]: { status: "working" },
+      [held.id]: { status: "done" },
+    },
+    (id) => id === pin.id,
+  );
+  expect(sections.map(({ id, rows }) => [id, rows.map((row) => row.thread.title)])).toEqual([
+    ["needsYou", ["Ask", "Later end", "End"]],
+    ["working", ["Parent", "Busy"]],
+    ["settled", ["Pinned", "Recent", "Paused", "Never used"]],
   ]);
-  expect(threadAge(yesterday.createdAt, now)).toBe("10m");
-  expect(threadAge(latest.createdAt, now)).toBe("now");
-  expect(threadDays(threads, "absent", now).size).toBe(0);
+  expect(sections[0]?.rows[0]?.state?.tool).toEqual(tool);
+  expect(threadSections([], [], {}, () => false)).toEqual([]);
+  const shown = (folded: boolean, current: Thread) =>
+    sections.map((section) => shownRows(section, folded, current.id).length);
+  expect(shown(false, ask)).toEqual([3, 2, 4]);
+  expect(shown(true, ask)).toEqual([3, 2, 0]);
+  expect(shown(true, recent)).toEqual([3, 2, 1]);
 });
 
-it("includes both local midnights in a blank search without changing the inputs", () => {
-  const now = new Date(2026, 10, 2, 12);
-  const yesterday = thread("Lobby", new Date(2026, 10, 1));
-  const today = thread("Coins", new Date(2026, 10, 2));
-  const latest = thread("Timer", now);
-  const threads = [yesterday, today, latest];
-  expect([...threadDays(threads, "  ", now)]).toEqual([
-    ["Today", [latest, today]],
-    ["Yesterday", [yesterday]],
-  ]);
-  expect(threads).toEqual([yesterday, today, latest]);
-  expect(now).toEqual(new Date(2026, 10, 2, 12));
+it("keeps the threads that needed the user in place while stepping through them", () => {
+  const id = () => thread("Thread", new Date()).id;
+  const [a, b, c, late, old] = [id(), id(), id(), id(), id()];
+  const draft = "draft:p:1";
+  // A settled when it opened, and another thread ended meanwhile.
+  const rows = [late, b, c, a, old];
+  expect(stepOrder([draft], rows, [a, b, c], a)).toEqual([draft, a, b, c, late, old]);
+  expect(stepOrder([draft], rows, [a, b, c], old)).toEqual([draft, ...rows]);
+});
+
+it.each([
+  [{ name: "Bash", detail: "/bin/bash -lc 'wally install'" }, "wally install"],
+  [{ name: "Edit", detail: "src/Main.luau" }, "src/Main.luau"],
+  [{ name: "Apply changes", detail: "[" }, "Editing files"],
+  [{ name: "mcp__rofoundry__run_playtest", detail: "{" }, "run playtest"],
+  [{ name: "playtest", detail: "{}" }, "playtest"],
+])("says what a thread asks for with %o", (tool, text) => {
+  expect(requestText(tool)).toBe(text);
+});
+
+it("dates a thread by its last turn, or by its creation before the first one", () => {
+  const created = thread("Lobby", new Date(2026, 11, 12, 9, 0));
+  const now = new Date(2026, 11, 12, 9, 10);
+  expect(threadAge(lastActive(created), now)).toBe("10m");
+  expect(threadAge(lastActive({ ...created, activeAt: now.toISOString() }), now)).toBe("now");
+});
+
+it("shows a subagent as the listed thread that it works for", () => {
+  const parent = thread("Parent", new Date());
+  const child = { ...thread("Child", new Date()), parentThreadId: parent.id };
+  const grandchild = { ...thread("Grandchild", new Date()), parentThreadId: child.id };
+  const threads = [parent, child, grandchild];
+  expect(listedAs(grandchild.id, threads)).toBe(parent.id);
+  expect(listedAs(parent.id, threads)).toBe(parent.id);
+  expect(listedAs("draft:game", threads)).toBe("draft:game");
 });
 
 it("keeps all tool calls in order and counts repeated edits to a file only once", () => {
@@ -229,11 +292,16 @@ it("shows on a thread what its hidden subagents need or do", () => {
   const grandchild = { ...thread("Grandchild", new Date()), parentThreadId: child.id };
   const peer = thread("Peer", new Date());
   const threads = [parent, child, grandchild, peer];
-  const status = (statuses: Parameters<typeof threadStatus>[2]) =>
-    threadStatus(parent.id, threads, statuses);
-  expect(status({ [parent.id]: "working", [grandchild.id]: "waiting" })).toBe("waiting");
-  expect(status({ [parent.id]: "done", [child.id]: "working" })).toBe("working");
-  expect(status({ [parent.id]: "done", [child.id]: "failed", [peer.id]: "waiting" })).toBe("done");
+  const status = (states: Parameters<typeof threadState>[2], row: Thread = parent) =>
+    threadState(row, threads, states)?.status;
+  const working: ThreadState = { status: "working" };
+  const waiting: ThreadState = { status: "waiting" };
+  const done: ThreadState = { status: "done" };
+  const failed: ThreadState = { status: "failed" };
+  expect(status({ [parent.id]: working, [grandchild.id]: waiting })).toBe("waiting");
+  expect(status({ [parent.id]: done, [child.id]: working })).toBe("working");
+  expect(status({ [parent.id]: done, [child.id]: failed, [peer.id]: waiting })).toBe("done");
+  expect(status({ [parent.id]: working }, { ...parent, paused: true })).toBeUndefined();
 });
 
 it("reads how a turn ended past the notice about a message the agent did not read", () => {
@@ -249,4 +317,19 @@ it("reads how a turn ended past the notice about a message the agent did not rea
 it("tells a failed tool from an error that stopped the agent", () => {
   expect(failedTool('build failed: {"reason":"syntax"}')).toBe("build");
   expect(failedTool("The turn failed: no network")).toBeUndefined();
+});
+
+it.each([
+  [
+    String.raw`"C:\\Apps\\pwsh.exe" -Command 'Get-Content AGENTS.md; ls'`,
+    "Get-Content AGENTS.md; ls",
+  ],
+  [`"C:/Apps/pwsh.exe" -Command 'Get-Content AGENTS.md; Get-Chi`, "Get-Content AGENTS.md; Get-Chi"],
+  ["/bin/bash -lc 'wally install'", "wally install"],
+  ["wally install", "wally install"],
+  ['"C:/tools/git.exe" status', '"C:/tools/git.exe" status'],
+  ["rm -rf build/ && bash -c 'ls'", "rm -rf build/ && bash -c 'ls'"],
+  [`"C:/Program Files/PowerShell/7/pwsh.exe" -NoProfile -Command "ls"`, "ls"],
+])("reads %s without the shell around it", (command, script) => {
+  expect(shellScript(command)).toBe(script);
 });
