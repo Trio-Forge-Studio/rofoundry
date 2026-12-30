@@ -301,11 +301,7 @@ function CommunityCard(props: CardProps) {
             {item.name}
           </span>
           {item.favorite && (
-            <Star
-              size={13}
-              className="fill-current text-warning"
-              aria-label={t.statuses.favorites}
-            />
+            <Star size={13} filled className="text-warning" aria-label={t.statuses.favorites} />
           )}
         </span>
         <span className="m5-catalog-card-meta">
@@ -424,7 +420,7 @@ export function CommunityDetail({
               aria-label={t.favorite(item.name, favorite)}
               onClick={() => void run({ action: "favorite", id, value: !favorite })}
             >
-              <Star size={15} /> {t.statuses.favorites}
+              <Star size={15} filled={favorite} /> {t.statuses.favorites}
             </button>
           )}
         </div>

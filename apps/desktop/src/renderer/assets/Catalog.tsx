@@ -109,7 +109,7 @@ function Favorite({
       disabled={pending}
       onClick={() => void toggle()}
     >
-      <Star size={15} />
+      <Star size={15} filled={asset.favorite} />
     </button>
   );
 }

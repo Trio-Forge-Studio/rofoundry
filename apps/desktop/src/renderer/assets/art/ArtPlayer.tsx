@@ -239,7 +239,7 @@ export function ArtPlayer({
                 aria-label={pose.playing ? t.assets.pause : t.assets.play}
                 onClick={() => scene.current?.toggle()}
               >
-                {pose.playing ? <Pause size={15} /> : <Play size={15} />}
+                {pose.playing ? <Pause size={15} filled /> : <Play size={15} filled />}
               </button>
               {current && pose.duration <= 60 && (
                 <button

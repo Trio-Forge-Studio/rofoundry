@@ -62,8 +62,8 @@ export const ProjectIcon = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("automatic") }),
   Schema.Struct({ kind: Schema.Literal("emoji"), value: ProjectEmoji }),
   Schema.Struct({
-    kind: Schema.Literal("lucide"),
-    name: Schema.String.check(Schema.isPattern(/^[A-Z][A-Za-z0-9]{0,79}$/)),
+    kind: Schema.Literal("phosphor"),
+    name: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,79}$/)),
     color: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^#[a-fA-F0-9]{6}$/))),
   }),
   Schema.Struct({
