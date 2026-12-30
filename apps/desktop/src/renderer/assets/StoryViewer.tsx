@@ -348,7 +348,6 @@ function Preview({
             {commenting && (
               <div
                 className="story-picker"
-                aria-label={t.projects.selectElement}
                 onPointerMove={(event) => {
                   const { x, y } = point(event);
                   setHover(pick(session.nodes, x, y));

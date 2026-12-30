@@ -339,13 +339,11 @@ export function ConfirmButton({
   confirm,
   cancel,
   onConfirm,
-  ariaLabel,
 }: {
   label: string;
   confirm: string;
   cancel: string;
   onConfirm: () => Promise<void>;
-  ariaLabel?: string;
 }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -354,7 +352,6 @@ export function ConfirmButton({
       <button
         type="button"
         className={cn(textAction, "text-destructive")}
-        aria-label={ariaLabel}
         onClick={() => setAsking(true)}
       >
         {label}

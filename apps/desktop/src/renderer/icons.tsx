@@ -53,7 +53,6 @@ export const Clock3 = icon("Clock3");
 export const CloudUpload = icon("CloudUpload");
 export const Columns2 = icon("Columns2");
 export const Copy = icon("Copy");
-export const CornerDownRight = icon("CornerDownRight");
 export const Diamond = icon("Diamond");
 export const Download = icon("Download");
 export const Ellipsis = icon("Ellipsis");

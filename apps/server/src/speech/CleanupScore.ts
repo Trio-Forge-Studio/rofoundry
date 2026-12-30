@@ -34,7 +34,6 @@ export const CleanupCase = Schema.Struct({
   after: Schema.optionalKey(Schema.String),
   words: Schema.optionalKey(Schema.Array(Schema.String)),
   reference: Schema.String,
-  note: Schema.optionalKey(Schema.String),
   checks: Schema.Struct({
     contains: Schema.optionalKey(Patterns),
     excludes: Schema.optionalKey(Patterns),

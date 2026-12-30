@@ -118,7 +118,6 @@ const setup = Effect.gen(function* () {
     threadId,
     service,
     images,
-    watch,
     until,
     idle,
     prompts,

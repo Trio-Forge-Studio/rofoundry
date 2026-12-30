@@ -105,8 +105,6 @@ function ThemeCard({
               title={title}
               aria-label={title}
               aria-pressed={themeFor(prefs, mode).id === theme.id}
-              data-palette={theme.id}
-              data-mode={mode}
               style={{
                 background: `radial-gradient(circle at 34% 25%, ${accent}, ${sidebar} 53%, ${canvas})`,
               }}

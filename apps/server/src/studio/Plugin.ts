@@ -123,7 +123,6 @@ export async function studioPlugin(
     status,
     path,
     installedVersion,
-    bundledVersion: companionVersion,
     isDev: Boolean(env["ROFOUNDRY_DEV_SERVER_URL"]),
     openPanel: await opensPanel(home),
   };

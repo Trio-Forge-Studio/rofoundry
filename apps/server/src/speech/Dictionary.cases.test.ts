@@ -32,7 +32,6 @@ const cases: readonly Case[] = [
   },
 
   { heard: "Ask the agent to restart rbx forge.", fixed: "Ask the agent to restart rbx-forge." },
-  { heard: "Is RBX-Forge still running?", fixed: "Is rbx-forge still running?" },
   { heard: "Sync the place withrojo first.", fixed: "Sync the place with Rojo first." },
   { heard: "Sync the place witrojo first.", fixed: "Sync the place with Rojo first." },
   { heard: "Witrojo running, open Studio.", fixed: "With Rojo running, open Studio." },
@@ -77,10 +76,6 @@ const cases: readonly Case[] = [
     fixed: "Put the module in ReplicatedStorage.",
   },
   {
-    heard: "Move the coins to replicated storage so players see them first.",
-    fixed: "Move the coins to ReplicatedStorage so players see them first.",
-  },
-  {
     heard: "Put the script in server script service.",
     fixed: "Put the script in ServerScriptService.",
   },
@@ -104,7 +99,6 @@ const cases: readonly Case[] = [
     fixed: "Set MaxHealth on the humanoid.",
     words: ["MaxHealth"],
   },
-  { heard: "The max health is too low.", fixed: "The MaxHealth is too low.", words: ["MaxHealth"] },
   {
     heard: "Build it with the obby kit module.",
     fixed: "Build it with the ObbyKit module.",

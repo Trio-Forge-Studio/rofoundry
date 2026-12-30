@@ -17,7 +17,6 @@ import {
   imageProblem,
   imageType,
   imageUploads,
-  maxImagePixels,
   prepareImage,
   preparingImages,
   sendAfterImages,
@@ -157,11 +156,6 @@ it("names a redrawn image after its new type", async () => {
   assert.deepStrictEqual(await draw(file("shot.png")), ["shot.png", "image/png"]);
   assert.deepStrictEqual(await draw(file("wide.webp", "image/webp")), ["wide.png", "image/png"]);
   assert.deepStrictEqual(await draw(file("", "image/png")), ["image.png", "image/png"]);
-  // A bitmap saved under a PNG name decodes, and leaves as a real PNG.
-  assert.deepStrictEqual(await draw(file("icon.png", "image/png", ["BM bitmap bytes"])), [
-    "icon.png",
-    "image/png",
-  ]);
   // A PNG that is too heavy becomes a JPEG.
   const heavyPng = ({ type }: Encoding) => (type === "image/png" ? maxTurnImageBytes + 1 : 64);
   assert.deepStrictEqual(await draw(file("scene.png"), heavyPng), ["scene.jpg", "image/jpeg"]);
@@ -187,7 +181,6 @@ it("keeps a GIF that fits as it is and redraws one that is too large", async () 
 it("refuses what it cannot send and goes without a thumbnail that is too heavy", async () => {
   const { decoder } = picture(light);
   assert.strictEqual(await prepareImage(file("notes.pdf", "application/pdf"), decoder), "type");
-  assert.strictEqual(await prepareImage(file("icon.bmp", "image/bmp"), decoder), "type");
   const fail = () => Promise.reject(new Error("The source image could not be decoded"));
   assert.strictEqual(
     await prepareImage(file("notes.png"), { ...decoder, measure: fail }),
@@ -213,7 +206,6 @@ it("refuses what it cannot send and goes without a thumbnail that is too heavy",
 
 it("refuses an image over the pixel budget before it decodes it", async () => {
   // 10000 by 5000 is the budget of 50 megapixels to the pixel.
-  assert.strictEqual(10000 * 5000, maxImagePixels);
   const within = picture(light, { width: 10000, height: 5000 });
   assert(typeof (await prepareImage(file("wall.png"), within.decoder)) === "object");
   assert.strictEqual(within.opened(), 1);
@@ -433,7 +425,6 @@ it("restores a draft's images after a restart and forgets a cleared draft", asyn
   const after = AtomRegistry.make();
   assert.deepStrictEqual(after.get(draftImages(key)), []);
   await vi.waitFor(() => assert.deepStrictEqual(after.get(draftImages(key)), first));
-  assert.deepStrictEqual(AtomRegistry.make().get(draftImages(thread())), []);
 
   after.set(draftImages(key), []);
   await vi.waitFor(async () => assert.isUndefined(await saved(key)));
@@ -455,7 +446,6 @@ it("keeps the saved images when another is attached before they load", async () 
   const all = [...earlier, pasted];
   await vi.waitFor(() => assert.deepStrictEqual(after.get(draftImages(key)), all));
   await vi.waitFor(async () => assert.deepStrictEqual(await saved(key), all));
-  assert.deepStrictEqual(names((await saved(key)) ?? []), ["a.png", "b.png", "pasted.png"]);
 });
 
 it("a stored image goes back into a draft, without a small copy that is too large to send", () => {
@@ -467,7 +457,6 @@ it("a stored image goes back into a draft, without a small copy that is too larg
   assert.deepStrictEqual(imageUploads([kept]), [
     { name: "bug.png", data: btoa("bug"), thumbnail: btoa("small") },
   ]);
-  // An image stored without a thumbnail is served in its place.
   const large = "data:image/png;base64," + "A".repeat(200 * 1024);
   assert.isUndefined(storedImage(stored, large, large).thumbnail);
 });

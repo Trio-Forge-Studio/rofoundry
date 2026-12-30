@@ -48,7 +48,6 @@ const answer = (request: EngineRequest) => {
       samples = 0;
       return { ok: true, value: text };
     }
-    case "reset":
   }
   samples = 0;
   return { ok: true, value: null };

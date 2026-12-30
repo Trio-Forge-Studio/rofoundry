@@ -3,7 +3,6 @@ export const locales = {
   fr: { tag: "fr-FR", label: "Français", og: "fr_FR" },
 } as const;
 export type Locale = keyof typeof locales;
-export type LocaleTag = (typeof locales)[Locale]["tag"];
 
 // English pages carry no prefix. Every other locale's pages start with its tag, as in /fr-FR/account.
 export const defaultLocale: Locale = "en";

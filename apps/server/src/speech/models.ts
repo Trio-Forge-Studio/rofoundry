@@ -19,5 +19,3 @@ export const DEFAULT_SPEECH_MODEL: SpeechModelEntry = {
   bytes: 739_508_576,
   sha256: "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7",
 };
-
-export const SPEECH_MODELS: ReadonlyArray<SpeechModelEntry> = [DEFAULT_SPEECH_MODEL];
