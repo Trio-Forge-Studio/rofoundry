@@ -200,10 +200,7 @@ export const rename = Effect.fn("Worktrees.rename")(
 );
 
 export const create = Effect.fn("Worktrees.create")(function* (
-  input: Owner & {
-    readonly title: string;
-    readonly prepare: (folder: string) => Effect.Effect<unknown, Error>;
-  },
+  input: Owner & { readonly title: string },
 ) {
   const folder = yield* location(input);
   const { repo, baseCommit } = yield* repository(input.project);
@@ -230,13 +227,7 @@ export const create = Effect.fn("Worktrees.create")(function* (
       const worktree = Object.freeze({ folder, branch, baseCommit });
       pending.set(worktree, yield* directoryId(folder));
       const existing = { ...input, worktree };
-      return yield* restore(
-        Effect.gen(function* () {
-          yield* verify(existing);
-          yield* input.prepare(folder).pipe(Effect.mapError(failure));
-          return yield* verify(existing);
-        }),
-      ).pipe(
+      return yield* restore(verify(existing)).pipe(
         Effect.onError(() =>
           cleanup(existing).pipe(Effect.catch(() => log("worktree.cleanupFailed"))),
         ),

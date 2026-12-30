@@ -293,7 +293,8 @@
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   .thread-activity > summary .running,
-  .thread-activity[open] li .running {
+  .thread-activity[open] li .running,
+  .thread-thinking .running {
     background: linear-gradient(
         105deg,
         var(--color-muted) 40%,

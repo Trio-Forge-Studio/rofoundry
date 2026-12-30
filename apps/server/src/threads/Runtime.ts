@@ -1,5 +1,6 @@
 import * as Memory from "../projects/Memory.ts";
 import { createHash } from "node:crypto";
+import { rm } from "node:fs/promises";
 import * as Path from "node:path";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../mcp/Gateway.ts";
@@ -8,6 +9,7 @@ import { titleRequest } from "../agents/Agent.ts";
 import { providers } from "../agents/Adapters.ts";
 import * as Worktrees from "../worktrees/Worktrees.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
+import { problem } from "./Conversation.ts";
 import type { Services } from "./Threads.ts";
 import * as TurnFiles from "./TurnFiles.ts";
 import * as TurnImages from "./TurnImages.ts";
@@ -18,15 +20,25 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   tools: readonly Gateway.Tool[],
   memory: ReturnType<typeof Memory.make> = Memory.make(dataDirectory),
 ) {
-  const worktrees: Pick<Services, "create" | "rename" | "verify" | "discard"> = {
+  const worktrees: Pick<Services, "create" | "prepare" | "rename" | "verify" | "discard"> = {
     create: (project, threadId, title) =>
       Worktrees.create({
         dataDirectory,
         project,
         threadId,
         title,
-        prepare: (folder) => prepare(dataDirectory, folder),
       }),
+    prepare: ({ folder }) =>
+      // An installation that was stopped can leave packages without all of their files.
+      Effect.tryPromise({
+        try: () =>
+          rm(Path.join(folder, "node_modules"), {
+            recursive: true,
+            force: true,
+            maxRetries: 5,
+          }),
+        catch: () => problem("Could not clear the unfinished installation. Try again."),
+      }).pipe(Effect.andThen(prepare(dataDirectory, folder))),
     rename: (project, thread, title, save) =>
       Worktrees.rename(
         { dataDirectory, project, threadId: thread.id, worktree: thread },
@@ -81,6 +93,7 @@ export const makeServices = Effect.fn("Threads.services")(function* (
       ask,
       onSession,
       onSettled,
+      onStartup,
       restart,
       onSteerable,
       images: sent = [],
@@ -191,6 +204,9 @@ export const makeServices = Effect.fn("Threads.services")(function* (
           ...(onSettled && { onSettled }),
           onEvent: (event) => {
             switch (event.type) {
+              case "ready":
+                onStartup?.(undefined);
+                break;
               case "session":
                 session = event.sessionId;
                 onSession?.(session);

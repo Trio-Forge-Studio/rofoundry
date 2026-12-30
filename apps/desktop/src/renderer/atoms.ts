@@ -26,6 +26,7 @@ import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { UpdateSnapshot, UpdateTrack } from "../shared/updates.ts";
 import { DesktopBootstrap } from "../shared/bootstrap.ts";
@@ -272,8 +273,15 @@ export const startThreadAtom = Atom.family((id: DraftId) =>
       Effect.gen(function* () {
         const { client } = yield* Session;
         const thread = yield* client.startThread(input);
+        // The draft shows the message until the thread can, so the panel never goes blank between.
+        const conversation = conversationAtom(thread.id);
+        yield* AtomRegistry.mount(registry, conversation);
+        yield* AtomRegistry.getResult(registry, conversation).pipe(
+          Effect.timeout("2 seconds"),
+          Effect.ignore,
+        );
         acceptStartedThread(registry, id, thread, input);
-      }),
+      }).pipe(Effect.scoped),
     )
     .pipe(Atom.keepAlive),
 );

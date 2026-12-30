@@ -248,6 +248,7 @@ export async function exchange(
         if (!threadId || typeof turn !== "string" || !turn)
           throw failure("Codex did not start a turn.");
         turnId = turn;
+        emit({ type: "ready" });
         emit({ type: "session", sessionId: threadId });
         input.onSteerable?.(
           (message, read, images = []) =>

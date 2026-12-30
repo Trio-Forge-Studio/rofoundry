@@ -31,6 +31,7 @@ import { vi } from "vitest";
 
 import * as Server from "./Server.ts";
 import { providers } from "./agents/Adapters.ts";
+import * as Toolchain from "./toolchain/Toolchain.ts";
 import * as Worktrees from "./worktrees/Worktrees.ts";
 import * as TurnImages from "./threads/TurnImages.ts";
 import { archive } from "./playtest/Evidence.ts";
@@ -68,7 +69,6 @@ const startAt = (
                         title,
                         dataDirectory: home,
                         threadId: id,
-                        prepare: () => Effect.void,
                       })
                     : Effect.succeed({
                         folder: Path.join(project.folder, id),
@@ -84,6 +84,7 @@ const startAt = (
                         worktree: thread,
                       })
                     : verify,
+                prepare: () => Effect.void,
                 rename: (_, _thread, title, save) => save(title),
                 discard: () => Effect.void,
                 images: TurnImages.make(home),
@@ -216,11 +217,11 @@ it.live(
       const home = yield* fs.makeTempDirectoryScoped();
       const template = yield* fs.makeTempDirectoryScoped();
       yield* fs.writeFileString(Path.join(template, "starter.txt"), "game");
-      const createWorktree = Worktrees.create;
       using spies = new DisposableStack();
+      // The starter of this test is no game, so it has no tools to install.
       spies
-        .use(vi.spyOn(Worktrees, "create"))
-        .mockImplementation((input) => createWorktree({ ...input, prepare: () => Effect.void }));
+        .use(vi.spyOn(Toolchain, "prepare"))
+        .mockImplementation(() => Effect.succeed({ bun: "", rojo: "", env: {} }));
       const discovered = yield* Deferred.make<unknown>();
       spies.use(vi.spyOn(providers.codex, "run")).mockImplementation(({ mcp }) =>
         Effect.promise(async () => {

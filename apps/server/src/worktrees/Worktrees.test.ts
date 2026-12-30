@@ -44,7 +44,6 @@ function fixture() {
     project,
     title: "Fix: Lobby / Doors?!",
     threadId: randomUUID(),
-    prepare: () => Effect.void,
   };
 }
 
@@ -163,17 +162,10 @@ it(
 );
 
 it(
-  "rolls back failed preparation and failed registration and allows retry",
+  "removes a new worktree with its branch, only for the caller that created it",
   gitTimeout,
   async () => {
     const owner = fixture();
-    const error = await run(
-      Effect.flip(
-        create({ ...owner, prepare: () => Effect.fail(new WorktreeError({ message: "setup" })) }),
-      ),
-    );
-    expect(error).toBeInstanceOf(WorktreeError);
-    expect(error.message).toBe("setup");
     const worktree = await run(create(owner));
     expect(worktree.branch).toBe("rofoundry/fix-lobby-doors");
     expect(await run(Effect.flip(cleanup({ ...owner, worktree: { ...worktree } })))).toBeInstanceOf(
@@ -188,15 +180,12 @@ it(
   },
 );
 
-it.each(["ignored.txt", "untracked.txt"])("keeps %s after preparation fails", async (name) => {
+it.each(["ignored.txt", "untracked.txt"])("keeps a worktree that holds %s", async (name) => {
   const owner = fixture();
-  let path = "";
-  const prepare = (folder: string) => {
-    path = join(folder, name);
-    writeFileSync(path, "keep");
-    return Effect.fail(new WorktreeError({ message: "setup" }));
-  };
-  expect(await run(Effect.flip(create({ ...owner, prepare })))).toBeInstanceOf(WorktreeError);
+  const worktree = await run(create(owner));
+  const path = join(worktree.folder, name);
+  writeFileSync(path, "keep");
+  expect(await run(Effect.flip(cleanup({ ...owner, worktree })))).toBeInstanceOf(WorktreeError);
   expect(readFileSync(path, "utf8")).toBe("keep");
 });
 

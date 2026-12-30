@@ -195,4 +195,6 @@ export const threads = {
   showMessages: "Show all earlier messages",
   empty: "What should we work on?",
   thinking: "Thinking",
+  preparingWorkspace: "Preparing the workspace",
+  startingAgent: (name: string) => `Starting ${name}`,
 };

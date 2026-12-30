@@ -110,7 +110,7 @@ import { draftImages, imageUploads, sendAfterImages, unsentImages } from "./draf
 import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { DictationButton, VoiceIsland } from "./VoiceIndicator.tsx";
-import { Timeline } from "./Timeline.tsx";
+import { StartingThread, Timeline } from "./Timeline.tsx";
 import { QueuedMessages } from "./QueuedMessages.tsx";
 import { followUpFor, submitWay, unsentText } from "./followUp.ts";
 import { useCommands } from "./keybindings/dispatcher.ts";
@@ -617,6 +617,43 @@ function NewThread({
   const setDraft = useAtomSet(draftMessage(id));
   const [guide, setGuide] = useState(false);
   const [dismissed, dismissIntro] = useAtom(starterDismissed(project.id));
+  const starting = busy && !("open" in controls);
+  const composer = (
+    <Composer
+      providersSettings={controls.providers}
+      projectId={project.id}
+      // The message shows as sent, and its draft keeps it until the server has it.
+      draftKey={starting ? `${id}:sending` : id}
+      provider={provider}
+      defaults={provider === choice?.provider ? choice : undefined}
+      settings={provider === setup.provider ? (setup.settings ?? {}) : {}}
+      configure={(settings) => setSetup({ provider, settings })}
+      onProviderChange={(next, settings) => setSetup({ provider: next, settings })}
+      pending={busy}
+      paused={paused}
+      onSend={(message) => {
+        if ("open" in controls) controls.open();
+        start({
+          ...message,
+          projectId: project.id,
+          provider,
+          textModel: availableTextModel(prefs),
+        });
+      }}
+    />
+  );
+  if (starting)
+    return (
+      <section className="thread-chat" aria-label={t.newThread}>
+        <PanelHead controls={controls} busy>
+          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+            <DraftLabel id={id} number={1} />
+          </h2>
+        </PanelHead>
+        <StartingThread id={id} projectId={project.id} provider={provider} />
+        <div className="thread-dock">{composer}</div>
+      </section>
+    );
   return (
     <section className="thread-chat" aria-label={t.newThread}>
       {"open" in controls ? (
@@ -692,27 +729,7 @@ function NewThread({
         <div className="thread-dock">
           <div className="space-y-3">
             {paused && <ProjectPaused />}
-            <Composer
-              providersSettings={controls.providers}
-              projectId={project.id}
-              draftKey={id}
-              provider={provider}
-              defaults={provider === choice?.provider ? choice : undefined}
-              settings={provider === setup.provider ? (setup.settings ?? {}) : {}}
-              configure={(settings) => setSetup({ provider, settings })}
-              onProviderChange={(next, settings) => setSetup({ provider: next, settings })}
-              pending={busy}
-              paused={paused}
-              onSend={(message) => {
-                if ("open" in controls) controls.open();
-                start({
-                  ...message,
-                  projectId: project.id,
-                  provider,
-                  textModel: availableTextModel(prefs),
-                });
-              }}
-            />
+            {composer}
             {AsyncResult.isFailure(request) && !request.waiting && (
               <p role="alert" className="px-3 text-danger wrap-anywhere">
                 {describe(t, request.cause)}
@@ -1227,6 +1244,7 @@ function Chat({
         <Timeline
           threadId={threadId}
           projectId={thread.projectId}
+          provider={thread.provider}
           working={running && !permission && !thread.paused}
           pinnedRef={pinned}
           mode={mode}

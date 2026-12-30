@@ -11,6 +11,7 @@ import {
   type TurnFile,
   type TurnImage,
   type TurnOptions,
+  type TurnStartup,
   ThreadError,
 } from "@rofoundry/contracts";
 import { logFailure } from "@rofoundry/contracts/diagnostics";
@@ -72,6 +73,8 @@ export type Run = (
       readonly sessionId: string | undefined;
       readonly onSession?: (id: string) => void;
       readonly onSettled?: () => void;
+      /** Names the step before the agent works, and nothing once it does. */
+      readonly onStartup?: (step: TurnStartup | undefined) => void;
       readonly onSteerable?: (steer: ThreadSteer | undefined) => void;
       readonly onTool: (event: Extract<AgentEvent, { type: "tool" | "toolCompleted" }>) => void;
       readonly emit: (message: Omit<Message, "id">) => void;
@@ -328,6 +331,7 @@ export function conversation(
       updateTurn({
         suggestion: undefined,
         running: true,
+        startup: "agent",
         messages: [...state.messages, promptMessage(promptId, input)],
       });
       let phase: "starting" | "running" | "settled" | "interrupted" = "starting";
@@ -366,6 +370,9 @@ export function conversation(
               },
               onSettled: () => {
                 phase = "settled";
+              },
+              onStartup: (startup) => {
+                if (receiving() && state.startup !== startup) update({ startup });
               },
               onSteerable: (send) => {
                 if (steering === sender) steering = undefined;
@@ -453,7 +460,10 @@ export function conversation(
             if (idle !== "done" || tail !== done) pending?.abort();
             if (tail === done) {
               tail = undefined;
-              updateTurn({ running: false, suggestion: pending?.value() }, idle);
+              updateTurn(
+                { running: false, startup: undefined, suggestion: pending?.value() },
+                idle,
+              );
             }
             Deferred.doneUnsafe(done, Effect.void);
           }),

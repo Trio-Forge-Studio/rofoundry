@@ -30,6 +30,7 @@ const picture = { name: "bug.png", data: png };
 const notes = { name: "notes.png", data: Buffer.from("not an image").toString("base64") };
 const services: Omit<Services, "images"> = {
   create: (_, id, title) => Effect.succeed({ folder: id, branch: title, baseCommit: "base" }),
+  prepare: () => Effect.void,
   rename: (_, _thread, title, save) => save(title),
   verify: () => Effect.void,
   discard: () => Effect.void,

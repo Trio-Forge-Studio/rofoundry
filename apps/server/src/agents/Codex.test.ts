@@ -79,6 +79,7 @@ it("finishes a failed command without replaying it or its output", async () => {
     done,
   ]);
   expect(events).toEqual([
+    { type: "ready" },
     { type: "session", sessionId: threadId },
     { type: "tool", tool: "Run command", id: "cmd", detail: command },
     { type: "toolCompleted", id: "cmd" },
@@ -107,6 +108,7 @@ it("binds tools to the active turn and streams without replaying the completed i
     done,
   ]);
   expect(events).toEqual([
+    { type: "ready" },
     { type: "session", sessionId: threadId },
     { type: "text", text: "Hey " },
     { type: "text", text: "[redacted]" },
@@ -349,7 +351,7 @@ it("samples only the completed Codex turn and ignores subsequent turn events", a
   expect(sent.at(-1)).toMatchObject({ id: 8, error: { code: -32601 } });
   expect(publish).toHaveBeenCalledExactlyOnceWith("Check [redacted]");
   expect(ask).not.toHaveBeenCalled();
-  expect(events).toEqual([{ type: "session", sessionId: threadId }]);
+  expect(events).toEqual([{ type: "ready" }, { type: "session", sessionId: threadId }]);
 });
 
 it("drops a Codex sample from another turn", async () => {

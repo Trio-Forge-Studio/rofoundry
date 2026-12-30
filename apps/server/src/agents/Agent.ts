@@ -3,6 +3,8 @@ import type * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 export type AgentEvent =
+  /** The agent runs and has the prompt. It comes before the agent's first output. */
+  | { type: "ready" }
   | { type: "session"; sessionId: string }
   | { type: "text"; text: string }
   | { type: "tool"; tool: string; id: string; detail?: string }

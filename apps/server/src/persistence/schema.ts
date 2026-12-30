@@ -67,6 +67,8 @@ export const threads = sqliteTable(
     folder: text().notNull().unique(),
     branch: text().notNull(),
     baseCommit: text().notNull(),
+    /** False until a turn has installed the tools of the thread's worktree. */
+    prepared: integer({ mode: "boolean" }).notNull().default(true),
     createdAt: text().notNull(),
   },
   (table) => [index("threads_project_created").on(table.projectId, table.createdAt)],

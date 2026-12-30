@@ -74,6 +74,8 @@ export interface Services {
     id: ThreadId,
     title: string,
   ) => Effect.Effect<Workspace, Error>;
+  /** Installs the tools of a new worktree. It can run again after it failed or was stopped. */
+  readonly prepare: (thread: Thread) => Effect.Effect<unknown, Error>;
   readonly rename: (
     project: Project,
     thread: Thread,
@@ -507,6 +509,27 @@ export const make = Effect.fn("Threads.make")(function* (
       .limit(1);
     return yield* Schema.decodeEffect(TurnOptions)(last?.options ?? thread.initialOptions ?? {});
   });
+  /** Prepares the worktree unless an earlier turn did. A turn that cannot leaves it to the next one. */
+  const ensurePrepared = Effect.fnUntraced(function* (
+    thread: Thread,
+    onStartup: Parameters<Run>[0]["onStartup"],
+  ) {
+    const own = eq(threads.id, thread.id);
+    const [row] = yield* database
+      .select({ prepared: threads.prepared })
+      .from(threads)
+      .where(own)
+      .pipe(Effect.mapError(storageError));
+    if (row?.prepared !== false) return;
+    onStartup?.("workspace");
+    yield* services.prepare(thread).pipe(Effect.mapError(workspaceError));
+    yield* database
+      .update(threads)
+      .set({ prepared: true })
+      .where(own)
+      .pipe(Effect.mapError(storageError));
+    onStartup?.("agent");
+  });
   const runTurn = Effect.fn("Threads.submit")(function* (
     thread: Thread,
     { prompt, suggestNextPrompt, images: uploads, files: pointed, ...options }: TurnInput,
@@ -602,7 +625,10 @@ export const make = Effect.fn("Threads.make")(function* (
       };
       if (first) {
         yield* database.transaction((tx) =>
-          Effect.andThen(tx.insert(threads).values(thread), tx.insert(turns).values(turn)),
+          Effect.andThen(
+            tx.insert(threads).values({ ...thread, prepared: false }),
+            tx.insert(turns).values(turn),
+          ),
         );
         if (thread.parentThreadId) task = tasks.start(threadId, thread.parentThreadId);
       } else if (restart) {
@@ -662,6 +688,7 @@ export const make = Effect.fn("Threads.make")(function* (
                 if (task) tasks.enter(threadId, task);
                 return restart?.ready ?? Effect.void;
               }),
+              Effect.tap((recipient) => ensurePrepared(recipient, input.onStartup)),
               Effect.flatMap((recipient) => {
                 if (!permitted() || (restart && !restart.requested && !continueAfterRestart))
                   return Effect.fail(disabled());
@@ -1218,7 +1245,7 @@ export const make = Effect.fn("Threads.make")(function* (
               )
             : database
                 .insert(threads)
-                .values(thread)
+                .values({ ...thread, prepared: false })
                 .pipe(Effect.mapError(storageError), Effect.asVoid);
           yield* save.pipe(
             Effect.onError(() =>
