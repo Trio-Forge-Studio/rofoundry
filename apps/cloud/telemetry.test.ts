@@ -7,7 +7,7 @@ import {
   type TelemetrySpan,
 } from "@rofoundry/contracts/telemetry";
 import type { OtlpTracer } from "effect/observability";
-import { expect, test } from "vitest";
+import { test } from "vitest";
 import { startLocal } from "./local.ts";
 
 const span: TelemetrySpan = {
@@ -32,7 +32,7 @@ const batch: TelemetryBatch = {
 test(
   "the prod Worker validates uploads before sending desktop OTLP",
   { timeout: 60000 },
-  async ({ onTestFinished }) => {
+  async ({ expect, onTestFinished }) => {
     const token = crypto.randomUUID();
     const batches: OtlpTracer.TraceData[] = [];
     // What Axiom answers to each upload in turn, then 200. The Worker's own spans always get 200.
@@ -176,7 +176,7 @@ test(
 test(
   "without an endpoint the Worker still validates and rate limits each IP",
   { timeout: 60000 },
-  async ({ onTestFinished }) => {
+  async ({ expect, onTestFinished }) => {
     const worker = await startLocal(crypto.randomUUID(), "local@example.com", () => {});
     onTestFinished(() => worker.dispose());
     const url = new URL(telemetryPath, await worker.ready);

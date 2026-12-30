@@ -2,13 +2,13 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { text } from "node:stream/consumers";
 import type { OtlpTracer } from "effect/observability";
-import { expect, test } from "vitest";
+import { test } from "vitest";
 import { startLocal } from "./local.ts";
 
 test(
   "the Worker exports only request metadata and never waits on OTLP",
   { timeout: 60000 },
-  async ({ onTestFinished }) => {
+  async ({ expect, onTestFinished }) => {
     const batches: OtlpTracer.TraceData[] = [];
     const token = crypto.randomUUID();
     const dataset = "local-traces";

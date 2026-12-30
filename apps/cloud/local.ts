@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import {
@@ -75,6 +76,54 @@ export interface LocalStripe {
   priceId: string;
 }
 
+const props = { main: resolve(import.meta.dirname, main), compatibility, isExternal: true };
+const runtime = getCompatibility(props);
+
+const WorkerModules = Schema.Struct({
+  mainModule: Schema.String,
+  modules: Schema.Record(
+    Schema.String,
+    Schema.Struct({ type: Schema.Literal("esm"), contents: Schema.String }),
+  ),
+});
+
+export async function bundleWorker(): Promise<typeof WorkerModules.Type> {
+  const { files } = await Effect.runPromise(
+    Effect.gen(function* () {
+      const bundler = yield* WorkerBundle;
+      return yield* bundler.build(
+        workerBundleOptions({
+          id: "Cloud",
+          props,
+          compatibility: getToolingCompatibility(runtime, props.main),
+          stack: { name: "Rofoundry", stage: "dev_local" },
+        }),
+      );
+    }).pipe(Effect.scoped, Effect.provide(PlatformServices)),
+  );
+  return {
+    mainModule: files[0].path,
+    modules: Object.fromEntries(
+      files
+        .filter((file) => !file.path.endsWith(".map"))
+        .map(({ path, content }) => [
+          path,
+          {
+            type: "esm" as const,
+            contents: typeof content === "string" ? content : new TextDecoder().decode(content),
+          },
+        ]),
+    ),
+  };
+}
+
+// The tests bundle the Worker once, in test-setup.ts, and every local Worker reads that file.
+async function localWorker() {
+  const file = process.env.CLOUD_TEST_WORKER;
+  if (!file) return bundleWorker();
+  return Schema.decodeUnknownSync(WorkerModules)(JSON.parse(await readFile(file, "utf8")));
+}
+
 export async function startLocal(
   secret: string,
   from: string,
@@ -106,32 +155,7 @@ export async function startLocal(
       }
     },
   };
-  const props = { main: resolve(import.meta.dirname, main), compatibility, isExternal: true };
-  const runtime = getCompatibility(props);
-  const { files } = await Effect.runPromise(
-    Effect.gen(function* () {
-      const bundler = yield* WorkerBundle;
-      return yield* bundler.build(
-        workerBundleOptions({
-          id: "Cloud",
-          props,
-          compatibility: getToolingCompatibility(runtime, props.main),
-          stack: { name: "Rofoundry", stage: "dev_local" },
-        }),
-      );
-    }).pipe(Effect.scoped, Effect.provide(PlatformServices)),
-  );
-  const modules = Object.fromEntries(
-    files
-      .filter((file) => !file.path.endsWith(".map"))
-      .map(({ path, content }) => [
-        path,
-        {
-          type: "esm" as const,
-          contents: typeof content === "string" ? content : new TextDecoder().decode(content),
-        },
-      ]),
-  );
+  const { mainModule, modules } = await localWorker();
   const baseUrl = { type: "text" as const, value: site };
   const options = {
     ...(resourcePersistencePath && { resourcePersistencePath }),
@@ -145,7 +169,7 @@ export async function startLocal(
           compatibilityDate: runtime.date,
           compatibilityFlags: runtime.flags,
           manifest: {
-            mainModule: files[0].path,
+            mainModule,
             modules,
           },
           env: {
