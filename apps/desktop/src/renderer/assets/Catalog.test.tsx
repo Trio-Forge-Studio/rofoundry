@@ -169,7 +169,7 @@ it("renders the project tabs without a generation prompt before the first creati
   const assets = renderToStaticMarkup(<ProjectAssets {...props} view="assets" />);
   for (const html of [agents, assets]) {
     expect(html).toContain('role="tablist"');
-    expect(html).toMatch(/My Game.*Threads.*Assets.*Models.*Animations.*VFX/s);
+    expect(html).toMatch(/My Game.*Threads.*Assets.*Models.*VFX/s);
     expect(html).toContain("1 asset needs review");
     expect(html).not.toContain('aria-label="Generation prompt"');
   }
@@ -240,7 +240,7 @@ it("routes Community GLB animations to a worktree and models to the project cata
   const animation = communityDetail({ kind: "animation", mime, name: "Slash" });
   expect(animation).toContain("Animation · GLB");
   expect(animation).toContain("Add to worktree");
-  expect(animation).toContain("Create a thread to load art");
+  expect(animation).toContain("Create a thread to load models");
 
   const model = communityDetail({ kind: "model", mime, name: "Knight" });
   expect(model).toContain("3D model · GLB");

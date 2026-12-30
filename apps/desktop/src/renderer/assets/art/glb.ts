@@ -10,6 +10,7 @@ import {
   type Object3D,
 } from "three";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { nameOf } from "./parts.ts";
 
 export async function loadGlb(bytes: ArrayBuffer, manager = new LoadingManager()) {
   const blobUrls = new Set<string>();
@@ -30,15 +31,12 @@ export async function loadGlb(bytes: ArrayBuffer, manager = new LoadingManager()
   }
 }
 
-/** The loader renames nodes that share a name. The original name is what two files have in common. */
-const nameOf = (node: Object3D): unknown => node.userData.name ?? node.name;
-
 /** Points the clips of one file at the bones of another file with the same skeleton. */
 export function retarget(
   { scene, animations }: Pick<GLTF, "scene" | "animations">,
   model: Object3D,
 ) {
-  const nodes = new Map<unknown, Object3D>();
+  const nodes = new Map<string, Object3D>();
   model.traverse((node) => {
     if (node instanceof Mesh) return;
     if (node instanceof Bone || !nodes.has(nameOf(node))) nodes.set(nameOf(node), node);
@@ -58,25 +56,7 @@ export function retarget(
   });
 }
 
-/** A GLB in base64, or a model with another GLB whose clip it plays. */
-export type PreviewData = string | { model: string; motion: string };
-export async function openPreview(data: PreviewData) {
-  const open = (glb: string) => loadGlb(Uint8Array.fromBase64(glb).buffer);
-  if (typeof data === "string") return open(data);
-  const gltf = await open(data.model);
-  try {
-    const motion = await open(data.motion);
-    try {
-      gltf.animations = retarget(motion, gltf.scene);
-    } finally {
-      disposeGlb(motion.scenes);
-    }
-  } catch (error) {
-    disposeGlb(gltf.scenes);
-    throw error;
-  }
-  return gltf;
-}
+export const openGlb = (base64: string) => loadGlb(Uint8Array.fromBase64(base64).buffer);
 
 export function disposeGlb(scenes: readonly Object3D[]) {
   const resources = new Set<{ dispose(): void }>();

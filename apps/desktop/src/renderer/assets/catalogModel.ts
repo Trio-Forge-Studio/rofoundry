@@ -34,7 +34,6 @@ export const typeFilters = [
   { value: "all", Icon: LayoutGrid },
   { value: "thumbnail", Icon: kindIcons.thumbnail },
   { value: "ui", Icon: PanelsTopLeft },
-  { value: "animation", Icon: kindIcons.animation },
   { value: "vfx", Icon: Sparkles },
   { value: "icon", Icon: kindIcons.icon },
   { value: "image", Icon: kindIcons.image },
@@ -45,7 +44,7 @@ export const typeFilters = [
 export type TypeFilter = (typeof typeFilters)[number]["value"] | "models";
 
 export function isPlayback(kind: TypeFilter) {
-  return kind === "vfx" || kind === "animation" || kind === "models";
+  return kind === "vfx" || kind === "models";
 }
 
 export type StatusFilter = AssetRevision["status"] | "all" | "favorites";

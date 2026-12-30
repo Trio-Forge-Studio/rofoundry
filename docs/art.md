@@ -11,7 +11,7 @@ Pour animer un joueur, choisir le preset du personnage du jeu. R6 et R15 fournis
 3. `art_execute({ file: "esquive", script, loop: false })` ouvre la scène, exécute le script Python et enregistre une révision. Un long script peut rester dans un fichier `.py` du worktree, passé dans `path`. Le résultat contient le rendu, la description de la scène et ce que le script a affiché.
 4. `build` transmet la révision à Studio. Le jeu appelle `playAnimation("esquive", character)` ou `loadModel("<slug>")`. Un playtest vérifie le résultat.
 
-`priority` règle la façon dont un clip se mélange aux autres. `marker(nom, image)` nomme un moment du clip, par exemple l’impact d’un coup. Le jeu l’écoute avec `track.GetMarkerReachedSignal(nom)`.
+`priority` règle la façon dont un clip se mélange aux autres : `Idle` ou `Movement` pour les boucles d’un personnage, `Action` par défaut. `marker(nom, image)` nomme un moment du clip, par exemple l’impact d’un coup. Le jeu l’écoute avec `track.GetMarkerReachedSignal(nom)`.
 
 Pour une créature, créer un modèle `Custom`, puis une animation `Custom` avec le slug du modèle dans `model`. Pour un accessoire rigide, créer un modèle `Static` et l’attacher avec `equipModel`. `art_import_model({ assetId, version, file, preset })` reprend un modèle du catalogue.
 
@@ -25,9 +25,14 @@ Pour une créature, créer un modèle `Custom`, puis une animation `Custom` avec
 
 ## Regarder et commenter
 
-**Assets → Modèles** et **Assets → Animations** affichent les assets de la discussion choisie. Un clip peut être joué sur n’importe quel modèle compatible. Chaque asset est nouveau, sur Roblox ou modifié depuis la dernière publication. Le créateur envoie un commentaire à l’agent depuis la même page.
+La page **Modèles** montre les modèles de la discussion choisie, puis les personnages R6 et R15. Un clip apparaît avec tous les modèles qui ont le même squelette. Un clip sans modèle dans la discussion a sa propre ligne.
 
-La visionneuse exporte en WebM les clips jusqu’à 60 secondes, à 60 i/s. Le compte rendu d’un playtest indique la cadence réelle du film Studio.
+- **Animations.** Un clic lance un clip, avec un fondu depuis le précédent. Les groupes suivent `priority` : `Idle` est calme, `Movement` est un déplacement, les autres sont des actions. Une boucle sans priorité va dans « En boucle ». Les marqueurs du clip apparaissent sur la chronologie. La barre d’espace et les chiffres 1 à 9 servent de raccourcis.
+- **Pièces.** Un clic sur le modèle ou dans la liste choisit une pièce. Dans un modèle avec un squelette, une pièce est la zone que déplace un os. Chaque pièce peut être masquée ou isolée. Rien ne change dans le jeu.
+- **Demander un changement.** Le message part à l’agent avec la pièce choisie, le clip et le moment de la pause. L’agent reçoit les noms de l’os et du fichier.
+- **Exporter.** L’image contient le modèle seul, sur un fond transparent. La vidéo WebM d’un clip jusqu’à 60 secondes a 60 images par seconde. Le compte rendu d’un playtest indique la cadence réelle du film Studio.
+
+Une nouvelle révision remplace le modèle sans changer la vue ni le moment. Chaque modèle est nouveau, sur Roblox ou modifié depuis la dernière publication.
 
 ## Publier
 
