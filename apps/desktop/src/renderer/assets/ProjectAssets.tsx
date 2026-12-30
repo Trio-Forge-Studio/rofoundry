@@ -209,7 +209,6 @@ export function ProjectAssets({
       )}
       <header className="m5-project-toolbar" data-view={view}>
         <div className="m5-project-toolbar-start">
-          {view === "map" && <h1 className="view-title">{t.projects.gameMap}</h1>}
           {view === "assets" &&
             (creating || selected || preview || community ? (
               <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>

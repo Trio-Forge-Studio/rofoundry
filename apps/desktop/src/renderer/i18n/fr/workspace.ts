@@ -44,7 +44,6 @@ export const workspace = {
     "Un nouveau jeu Rofoundry inclut un score par clic, une sauvegarde et des récompenses en boutique.",
   explainStarter: "Explique ce jeu",
   changeStarter: "Passe les points par clic à 5 et teste le changement",
-  inspectFeatures: "Explorer les fonctionnalités",
   studioGuide: "Comment ouvrir Studio",
   studioHint:
     "Envoyez un premier message pour créer une discussion et sa copie du jeu. Choisissez ensuite Ouvrir Studio dans la barre de discussion ou le menu Outils.",
@@ -68,12 +67,8 @@ export const workspace = {
     "Impossible de vérifier cette copie. L’historique reste disponible. Restaurez le dossier de travail et la branche puis réessayez ou créez une discussion.",
   reviewError:
     "Historique des publications indisponible. Vérifiez les dossiers du projet et de la discussion puis réessayez.",
-  changeFeature: "Demander une modification",
-  changePrompt: "Aide-moi à modifier cette fonctionnalité.",
   hideOthers: "Masquer les autres panneaux",
   errorDetails: "Détails",
-  askFeature: "Poser une question",
-  askPrompt: "Explique le fonctionnement de cette fonctionnalité et indique ses fichiers.",
   importPng: "Importer un PNG",
   pngHint:
     "Choisissez un PNG de 8 Mio maximum, 4 096 pixels par côté et 4 194 304 pixels au total. L’import crée un brouillon privé.",

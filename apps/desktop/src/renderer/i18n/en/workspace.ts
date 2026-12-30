@@ -37,7 +37,6 @@ export const workspace = {
   starterNote: "New Rofoundry games start with tap scoring, saved progress and shop rewards.",
   explainStarter: "Explain this game",
   changeStarter: "Change points per tap to 5 and test it",
-  inspectFeatures: "Explore features",
   studioGuide: "How to open Studio",
   studioHint:
     "Send a first message to create a thread and its separate copy of the game. Then choose Open Studio in the thread toolbar or Tools menu.",
@@ -61,12 +60,8 @@ export const workspace = {
     "Cannot verify this checkout. History is still readable. Restore the original worktree and branch, then retry or start a new thread.",
   reviewError:
     "Publication history is unavailable. Check the project and thread folders, then retry.",
-  changeFeature: "Change with agent",
-  changePrompt: "Help me change this feature.",
   hideOthers: "Hide other panels",
   errorDetails: "Details",
-  askFeature: "Ask about this feature",
-  askPrompt: "Explain how this feature works and which files implement it.",
   importPng: "Import PNG",
   pngHint:
     "Choose a PNG up to 8 MiB, 4,096 pixels per side and 4,194,304 pixels total. Imports are saved as private drafts.",

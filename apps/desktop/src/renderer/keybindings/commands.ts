@@ -50,7 +50,6 @@ export const commands = {
     defaults: [{ key: "mod+enter", when: "composerFocus" }],
   },
   "view.agents": { group: "views", defaults: [] },
-  "view.map": { group: "views", defaults: [] },
   "view.assets": { group: "views", defaults: [] },
   "view.game": { group: "views", defaults: [] },
 } as const satisfies Record<string, Command> & Record<`view.${ProjectView}`, Command>;

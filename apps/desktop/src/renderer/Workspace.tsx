@@ -8,7 +8,6 @@ import { threadPreferences, displayThreads } from "./threadPreferences.ts";
 import { ThreadHistory } from "./ThreadHistory.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
 import { ProjectAssets } from "./assets/ProjectAssets.tsx";
-import { ProjectMap } from "./assets/ProjectMap.tsx";
 import { MyGame } from "./assets/MyGame.tsx";
 import {
   RegistryContext,
@@ -169,11 +168,6 @@ export function Workspace({
 
   const available = displayThreads(AsyncResult.isSuccess(threads) ? threads.value : [], options);
   const drafts = panels ? panelIds(panels.layout).filter(isDraft) : [];
-  const ask = (text: string, thread?: Thread) => {
-    const id: DraftKey = thread?.id ?? `draft:${project.id}:${crypto.randomUUID()}`;
-    registry.update(draftMessage(id), (current) => (current ? current + "\n\n" + text : text));
-    open(id);
-  };
   const find = (id: string) => available.find((thread) => thread.id === id);
   const select = (thread: Thread) => open(thread.id);
   const dashboardId: DraftId = `draft:${project.id}:home`;
@@ -234,32 +228,27 @@ export function Workspace({
     />
   );
   if (view === "assets") return toolbar;
-  if (view === "game" || view === "map")
+  if (view === "game")
     return (
       <>
         {toolbar}
-        {view === "map" ? (
-          <ProjectMap project={project} ask={ask} />
-        ) : (
-          <MyGame
-            project={project}
-            onCreate={() => open(dashboardId)}
-            onSelect={select}
-            onView={setView}
-            composer={
-              panels && (
-                <NewThread
-                  project={project}
-                  paused={projectPaused}
-                  id={dashboardId}
-                  intro={false}
-                  explore={() => setView("map")}
-                  controls={{ providers, open: () => open(dashboardId) }}
-                />
-              )
-            }
-          />
-        )}
+        <MyGame
+          project={project}
+          onCreate={() => open(dashboardId)}
+          onSelect={select}
+          onView={setView}
+          composer={
+            panels && (
+              <NewThread
+                project={project}
+                paused={projectPaused}
+                id={dashboardId}
+                intro={false}
+                controls={{ providers, open: () => open(dashboardId) }}
+              />
+            )
+          }
+        />
       </>
     );
   if (AsyncResult.isFailure(threads))
@@ -372,7 +361,6 @@ export function Workspace({
                   id={id}
                   controls={controls}
                   intro={!available.length && openIds.length === 1}
-                  explore={() => setView("map")}
                 />
               );
             const thread = find(id);
@@ -591,7 +579,6 @@ function PanelActivity({ thread }: { thread: Thread | undefined }) {
 
 function NewThread({
   intro,
-  explore,
   project,
   paused,
   id,
@@ -600,7 +587,6 @@ function NewThread({
   readonly project: Project;
   readonly paused: boolean;
   intro: boolean;
-  explore: () => void;
   readonly id: DraftId;
   readonly controls: PanelControls | { providers: () => void; open: () => void };
 }) {
@@ -678,9 +664,6 @@ function NewThread({
                 ))}
               </div>
               <div className="flex justify-center gap-3">
-                <button className="toolbar" onClick={explore}>
-                  {t.inspectFeatures}
-                </button>
                 <button className="toolbar" aria-expanded={guide} onClick={() => setGuide(!guide)}>
                   {t.studioGuide}
                 </button>

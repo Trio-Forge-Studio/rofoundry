@@ -521,9 +521,6 @@ function ProjectShell({
       "view.agents": () => {
         if (current) setView("agents");
       },
-      "view.map": () => {
-        if (current) setView("map");
-      },
       "view.assets": () => {
         if (current) setView("assets");
       },

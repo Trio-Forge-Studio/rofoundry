@@ -142,7 +142,6 @@ const symbols = {
   Volume2: ["speaker-high", "volume-loud", "volume"],
   VolumeX: ["speaker-slash", "volume-cross", "volume-mute"],
   Waves: ["waveform", "soundwave", "audio-waveform"],
-  Waypoints: ["graph", "map", "mind-map"],
   Wrench: ["wrench", "settings-minimalistic", "tool"],
   X: ["x", "close", "close"],
   Zap: ["lightning", "bolt", "flash"],

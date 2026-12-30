@@ -34,10 +34,6 @@ export const home = {
     propsTitle: "Make your own props.",
     propsBody:
       "Describe a crystal, a crate or a pine tree. Rofoundry uses Blender to make a 3D model you can rotate and save for your game. Drag the crystal to turn it.",
-    mapLabel: "Game map · Example",
-    mapTitle: "See what a change affects.",
-    mapBody:
-      "Follow the score on screen back to the rules that update and save it. Select Score display, then Saved progress, to see what else uses that score before you change it.",
     interfaceLabel: "Interface previews · Example",
     interfaceTitle: "How does it look on a phone?",
     interfaceBody:

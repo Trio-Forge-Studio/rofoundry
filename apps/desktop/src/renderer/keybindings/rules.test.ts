@@ -140,7 +140,7 @@ it("reads context once for competing rules and lets custom bindings replace defa
 
 it("prefers an AZERTY comma to a later physical M and records literal modifiers", () => {
   const comma = { ...event("ctrl+,"), code: "KeyM" };
-  const rules = resolveRules({ "view.map": [{ key: "ctrl+m" }] }, false);
+  const rules = resolveRules({ "view.assets": [{ key: "ctrl+m" }] }, false);
   assert.equal(
     matchCommand(comma, rules, () => ({}), false),
     "settings.open",

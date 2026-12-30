@@ -8,13 +8,13 @@ import { KeyboardSettings } from "./KeyboardSettings.tsx";
 
 vi.mock("./store.ts", () => ({
   isMac: false,
-  useOverrides: () => ({ "view.map": [{ key: "ctrl+k" }], "view.game": [{ key: "f8" }] }),
+  useOverrides: () => ({ "view.assets": [{ key: "ctrl+k" }], "view.game": [{ key: "f8" }] }),
   useKeybindingsSaveError: () => true,
 }));
 it("shows conflicting custom shortcuts, unassigned commands and storage failures", () => {
   const html = renderToStaticMarkup(<KeyboardSettings />);
   expect(html).toContain("Also bound to: Command Palette: Toggle");
-  expect(html).toContain("Also bound to: View: Map");
+  expect(html).toContain("Also bound to: View: Assets");
   expect(html).toContain("View: Threads, Unassigned");
   expect(html).toContain(">Custom<");
   expect(html).toContain("Shortcut changes apply only to this session.");
@@ -27,7 +27,7 @@ it("shows French command names in shortcut conflicts and recorder labels", async
       <KeyboardSettings />
     </RegistryProvider>,
   );
-  expect(html).toContain("Également attribué à : Vue : carte");
+  expect(html).toContain("Également attribué à : Vue : ressources");
   expect(html).toContain("Vue : discussions, Non attribué");
   expect(html).toContain("Utilisation : ouvrir, Ctrl Maj U");
 });
