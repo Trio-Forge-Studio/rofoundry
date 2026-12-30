@@ -1,4 +1,3 @@
-import { panelIds } from "./mosaic.ts";
 import { assert, it } from "@effect/vitest";
 import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
@@ -7,16 +6,16 @@ import { workspaceSaveFailed } from "./workspaceStorage.ts";
 import { draftImages, imageUploads } from "./draftImages.ts";
 import {
   acceptStartedThread,
-  initialPanels,
-  openPanel,
-  hidePanel,
+  draftHasContent,
   draftMessage,
-  projectPanels,
   draftSetup,
-  turnSettings,
-  keepHiddenDraft,
+  initialSelection,
   revealDraft,
+  showThread,
+  threadSelection,
+  turnSettings,
 } from "./drafts.ts";
+import { openThread } from "./openThread.ts";
 
 const first = ThreadId.make(crypto.randomUUID());
 const second = ThreadId.make(crypto.randomUUID());
@@ -115,130 +114,136 @@ const accepted = {
   createdAt: "today",
 };
 const project = accepted.projectId;
-const a = "draft:first";
-const b = "draft:second";
+const a = `draft:${project}:first` as const;
+const b = `draft:${project}:second` as const;
+const later = { ...accepted, id: second };
 
-it("opens the most recent three conversations and selects an open thread without duplicating it", () => {
-  const third = ThreadId.make(crypto.randomUUID());
-  const fourth = ThreadId.make(crypto.randomUUID());
-  const state = initialPanels(project, [
-    accepted,
-    { ...accepted, id: second },
-    { ...accepted, id: third },
-    { ...accepted, id: fourth },
-  ]);
-  assert.strictEqual(state.active, fourth);
-  assert.deepStrictEqual(panelIds(state.layout), [fourth, third, second]);
-  const delegated = initialPanels(project, [
-    accepted,
-    { ...accepted, id: second, parentThreadId: first },
-  ]);
-  assert.deepStrictEqual(panelIds(delegated.layout), [first]);
-  const next = openPanel(state, second);
-  assert.strictEqual(next.active, second);
-  assert.strictEqual(next.layout, state.layout);
+it("opens the latest thread that no agent started, or a new one in an empty project", () => {
+  profile();
+  const delegated = { ...accepted, id: ThreadId.make(crypto.randomUUID()), parentThreadId: first };
+  assert.deepStrictEqual(initialSelection(project, [accepted, later, delegated]), {
+    active: second,
+    drafts: [],
+  });
+  const draft = `draft:${project}` as const;
+  assert.deepStrictEqual(initialSelection(project, []), { active: draft, drafts: [draft] });
 });
 
-it("keeps unsent drafts available after hiding a panel", () => {
-  const state = openPanel(initialPanels(project, [accepted]), a);
-  const hidden = hidePanel(state, a, true);
-  assert.deepStrictEqual(hidden.hiddenDrafts, [a]);
-  assert.strictEqual(hidden.active, first);
-  const restored = openPanel(hidden, a);
-  assert.deepStrictEqual(restored.hiddenDrafts, []);
-  assert.strictEqual(restored.active, a);
+it("keeps the draft it replaces only when asked, and lists each draft once", () => {
+  const writing = showThread({ active: first, drafts: [b] }, a, true);
+  assert.deepStrictEqual(writing, { active: a, drafts: [a, b] });
+  assert.deepStrictEqual(showThread(writing, first, true), { active: first, drafts: [a, b] });
+  assert.deepStrictEqual(showThread(writing, first, false), { active: first, drafts: [b] });
+  assert.deepStrictEqual(showThread(writing, a, false), writing);
+});
+
+it("leaves an empty draft behind and keeps one with text", () => {
+  profile();
+  const registry = makeRegistry();
+  const atom = threadSelection(project);
+  registry.set(atom, { active: first, drafts: [] });
+  openThread(registry, project, a);
+  registry.set(draftSetup(a), { provider: "codex" });
+  openThread(registry, project, first);
+  assert.deepStrictEqual(registry.get(atom), { active: first, drafts: [] });
+  assert.isUndefined(registry.get(draftSetup(a)));
+  openThread(registry, project, b);
+  registry.set(draftMessage(b), "unsent");
+  openThread(registry, project, first);
+  assert.deepStrictEqual(registry.get(atom), { active: first, drafts: [b] });
+  registry.dispose();
+});
+
+it("opens a thread in a project that was not shown yet without losing its drafts", () => {
+  profile();
+  const before = makeRegistry();
+  before.set(threadSelection(project), { active: first, drafts: [a] });
+  before.dispose();
+  const registry = makeRegistry();
+  openThread(registry, project, second);
+  assert.deepStrictEqual(registry.get(threadSelection(project)), { active: second, drafts: [a] });
+  registry.dispose();
 });
 
 it("replaces only the matching draft when worktrees start out of order", () => {
+  profile();
   const registry = makeRegistry();
-  const atom = projectPanels(project);
+  const atom = threadSelection(project);
   const settings = { model: "selected", mode: "acceptEdits" as const };
-  const initial = initialPanels(project, []);
-  const state = openPanel(openPanel(initial, a), b);
-  registry.set(atom, state);
+  registry.set(atom, { active: b, drafts: [b, a] });
   registry.set(draftMessage(a), "Inspect");
   registry.set(draftMessage(b), "Build");
   registry.set(draftSetup(a), { provider: "codex", settings });
-  acceptStartedThread(registry, b, { ...accepted, id: second }, { prompt: "Build" });
-  assert.strictEqual(registry.get(atom)?.active, second);
+  acceptStartedThread(registry, b, later, { prompt: "Build" });
+  assert.deepStrictEqual(registry.get(atom), { active: second, drafts: [a] });
   assert.strictEqual(registry.get(draftMessage(a)), "Inspect");
   assert.isUndefined(registry.get(draftMessage(b)));
   acceptStartedThread(registry, a, accepted, { prompt: "Inspect", ...settings });
-  assert.strictEqual(registry.get(atom)?.active, second);
-  assert.deepStrictEqual(panelIds(registry.get(atom)!.layout), [initial.active, first, second]);
+  assert.deepStrictEqual(registry.get(atom), { active: second, drafts: [] });
   assert.deepStrictEqual(registry.get(turnSettings(first)), settings);
   assert.isUndefined(registry.get(turnSettings(second)));
   assert.isUndefined(registry.get(draftMessage(a)));
   registry.dispose();
 });
 
-it("keeps a hidden reply and its options on restart and forgets sent or cleared text", () => {
+it("keeps an unsent reply and its options on restart and forgets sent or cleared text", () => {
   profile();
-  const draft = "draft:game:idea";
   const settings = { model: "selected", effort: "high" as const };
   const registry = makeRegistry();
-  registry.set(projectPanels(project), openPanel(initialPanels(project, []), draft));
-  registry.set(draftSetup(draft), { provider: "codex", settings });
-  registry.set(draftMessage(draft), "Start here");
-  acceptStartedThread(registry, draft, accepted, { prompt: "Start here" });
+  registry.set(threadSelection(project), { active: a, drafts: [a] });
+  registry.set(draftSetup(a), { provider: "codex", settings });
+  registry.set(draftMessage(a), "Start here");
+  acceptStartedThread(registry, a, accepted, { prompt: "Start here" });
   registry.set(draftMessage(first), "  check\nthis  ");
   registry.set(draftMessage(second), "discard");
   registry.set(draftMessage(second), undefined);
-  registry.set(
-    projectPanels(project),
-    hidePanel(registry.get(projectPanels(project))!, first, false),
-  );
   registry.dispose();
 
   const reopened = makeRegistry();
-  assert.isFalse(panelIds(initialPanels(project, [accepted]).layout).includes(first));
+  assert.deepStrictEqual(initialSelection(project, [accepted, later]), {
+    active: first,
+    drafts: [],
+  });
   assert.strictEqual(reopened.get(draftMessage(first)), "  check\nthis  ");
   assert.deepStrictEqual(reopened.get(turnSettings(first)), settings);
-  assert.isUndefined(reopened.get(draftMessage(draft)));
-  assert.isUndefined(reopened.get(draftSetup(draft)));
+  assert.isUndefined(reopened.get(draftMessage(a)));
+  assert.isUndefined(reopened.get(draftSetup(a)));
   assert.isUndefined(reopened.get(draftMessage(second)));
   reopened.dispose();
 });
 
-it("prunes stale threads, duplicate panels and drafts belonging to another project", () => {
+it("prunes a deleted thread, duplicate drafts and drafts belonging to another project", () => {
   profile();
-  const draft = "draft:game:note";
-  const other = ProjectId.make("elsewhere");
   const registry = makeRegistry();
-  registry.set(projectPanels(project), {
-    layout: {
-      axis: "y",
-      first: second,
-      second: { axis: "x", first, second: first, ratio: 0.6 },
-      ratio: 0.4,
-    },
+  registry.set(threadSelection(project), {
     active: second,
-    focused: true,
-    hiddenDrafts: [draft, draft, "draft:elsewhere:note"],
+    drafts: [a, a, "draft:elsewhere:note"],
   });
   registry.dispose();
-  assert.deepStrictEqual(initialPanels(project, [accepted]), {
-    layout: first,
-    active: first,
-    focused: false,
-    hiddenDrafts: [draft],
-  });
-  assert.deepStrictEqual(initialPanels(other, []).hiddenDrafts, []);
+  assert.deepStrictEqual(initialSelection(project, [accepted]), { active: first, drafts: [a] });
 });
 
-it("falls back to recent threads when the saved split ratio is invalid", () => {
-  profile();
-  const registry = makeRegistry();
-  registry.set(projectPanels(project), {
-    layout: { axis: "x", first, second, ratio: 2 },
+it("keeps the thread and every draft of a layout that tiled several threads", () => {
+  const storage = profile();
+  const hidden = `draft:${project}:hidden` as const;
+  storage.setItem(
+    `mosaic-v1:${project}`,
+    JSON.stringify({
+      layout: {
+        axis: "x",
+        ratio: 0.5,
+        first,
+        second: { axis: "y", ratio: 0.5, first: a, second: b },
+      },
+      active: first,
+      focused: false,
+      hiddenDrafts: [hidden],
+    }),
+  );
+  assert.deepStrictEqual(initialSelection(project, [accepted, later]), {
     active: first,
-    focused: true,
-    hiddenDrafts: [],
+    drafts: [a, b, hidden],
   });
-  registry.dispose();
-  const restored = initialPanels(project, [accepted, { ...accepted, id: second }]);
-  assert.deepStrictEqual(panelIds(restored.layout), [second, first]);
-  assert.isFalse(restored.focused);
 });
 
 it("keeps a draft editable in memory after a storage failure", async () => {
@@ -261,51 +266,30 @@ it("keeps a draft editable in memory after a storage failure", async () => {
   next.dispose();
 });
 
-it("keeps an empty draft listed when its panel hides while dictated text is on the way", () => {
+it("counts images as content and forgets the images a first turn sent", () => {
   profile();
   const registry = AtomRegistry.make();
-  const id = `draft:${project}:waiting` as const;
-  registry.set(draftSetup(id), { provider: "codex" });
-  assert.isTrue(keepHiddenDraft(registry, id, true));
-  assert.deepStrictEqual(registry.get(draftSetup(id)), { provider: "codex" });
-  assert.isFalse(keepHiddenDraft(registry, id, false));
-  assert.strictEqual(registry.get(draftSetup(id)), undefined);
-  registry.set(draftMessage(id), "unsent");
-  assert.isTrue(keepHiddenDraft(registry, id, false));
-});
-
-it("keeps a hidden draft that holds only images and forgets the images a first turn sent", () => {
-  profile();
-  const registry = AtomRegistry.make();
-  const id = `draft:${project}:pictures` as const;
   const images = ["bug", "idea"].map((name) => ({
     id: name,
     name: name + ".png",
     url: "data:image/png;base64," + btoa(name),
   }));
-  assert.isFalse(keepHiddenDraft(registry, id, false));
-  registry.set(draftImages(id), images);
-  assert.isTrue(keepHiddenDraft(registry, id, false));
-  acceptStartedThread(registry, id, accepted, {
+  assert.isFalse(draftHasContent(registry, a));
+  registry.set(draftImages(a), images);
+  assert.isTrue(draftHasContent(registry, a));
+  acceptStartedThread(registry, a, accepted, {
     prompt: "Look",
     images: imageUploads(images.slice(0, 1)),
   });
-  assert.deepStrictEqual(registry.get(draftImages(id)), images.slice(1));
+  assert.deepStrictEqual(registry.get(draftImages(a)), images.slice(1));
 });
 
-it("lists a draft that neither a panel nor the drafts list holds any more", () => {
+it("lists a draft again when it left the list", () => {
   profile();
   const registry = AtomRegistry.make();
-  const id = `draft:${project}:late` as const;
-  const shown = `draft:${project}:shown` as const;
-  registry.set(projectPanels(project), {
-    layout: { axis: "x", first: first, second: shown, ratio: 0.5 },
-    active: first,
-    focused: false,
-    hiddenDrafts: [],
-  });
-  revealDraft(registry, shown);
-  revealDraft(registry, id);
-  revealDraft(registry, id);
-  assert.deepStrictEqual(registry.get(projectPanels(project))?.hiddenDrafts, [id]);
+  registry.set(threadSelection(project), { active: first, drafts: [b] });
+  revealDraft(registry, b);
+  revealDraft(registry, a);
+  revealDraft(registry, a);
+  assert.deepStrictEqual(registry.get(threadSelection(project))?.drafts, [a, b]);
 });

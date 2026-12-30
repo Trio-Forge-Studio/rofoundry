@@ -3,7 +3,8 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Dialog } from "@base-ui/react/dialog";
 import { threadsAtom } from "./atoms.ts";
 import { displayThreads, threadPreferences, historyOpen } from "./threadPreferences.ts";
-import { projectPanels, openPanel, type DraftKey } from "./drafts.ts";
+import type { DraftKey } from "./drafts.ts";
+import { openThread } from "./openThread.ts";
 import { registry } from "./i18n/runtime.ts";
 import { catalogView } from "./assets/catalogView.ts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -166,7 +167,7 @@ export default function CommandPalette({
     const options = registry.get(threadPreferences(projectId)) ?? {};
     const threads = displayThreads(AsyncResult.isSuccess(result) ? result.value : [], options);
     function show(key: DraftKey) {
-      registry.update(projectPanels(projectId), (state) => state && openPanel(state, key));
+      openThread(registry, projectId, key);
       active?.switchView("agents");
     }
     groups.unshift({

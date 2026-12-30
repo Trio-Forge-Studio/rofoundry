@@ -93,7 +93,7 @@ button.voice-plate {
   }
 }
 
-@container mosaic-panel (width < 540px) or (height < 450px) {
+@container thread-view (width < 540px) or (height < 450px) {
   button.voice-plate {
     --plate-width: 116px;
   }
@@ -103,7 +103,7 @@ button.voice-plate {
   }
 }
 
-@container mosaic-panel (height < 360px) {
+@container thread-view (height < 360px) {
   /* The dock scrolls here, so give the island room above the composer without moving it. */
   .thread-dock:has(.voice-plate[data-position="island"]) {
     padding-top: 12px;

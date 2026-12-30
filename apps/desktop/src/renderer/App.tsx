@@ -42,7 +42,8 @@ import CommandPalette from "./CommandPalette.tsx";
 import { useCommands } from "./keybindings/dispatcher.ts";
 import { useShortcutLabels } from "./keybindings/store.ts";
 import { chime, clearBadge, notificationSettings, defaultNotifications, notify } from "./alerts.ts";
-import { openPanel, projectPanels, projectView } from "./drafts.ts";
+import { projectView } from "./drafts.ts";
+import { openThread } from "./openThread.ts";
 import { LicenseGate } from "./LicenseGate.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { DeleteDialog } from "./ProjectDeletion.tsx";
@@ -314,10 +315,7 @@ function ProjectShell({
             setDialog(undefined);
             setTabs((previous) => openTab(previous, projectId));
             registry.set(projectView(projectId), "agents");
-            registry.update(
-              projectPanels(projectId),
-              (state) => state && openPanel(state, threadId),
-            );
+            openThread(registry, projectId, threadId);
           });
       }),
     [registry],

@@ -445,7 +445,7 @@ export function PromptEditor({
     const view = new EditorView({ parent, state: initialState() });
     editor.current = view;
     if (
-      parent.closest('.mosaic-panel[data-active="true"]') &&
+      parent.closest(".thread-view") &&
       (isDraft(draftKey) || document.activeElement === document.body)
     )
       view.focus();

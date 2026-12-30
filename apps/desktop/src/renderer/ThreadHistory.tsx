@@ -11,29 +11,29 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import {
   Archive,
-  Columns2,
-  LayoutGrid,
-  PanelsTopLeft,
-  Rows2,
   Plus,
   PanelLeft,
-  ChevronDown,
   CirclePause,
   Clock,
-  History,
   LoaderCircle,
   Pencil,
   Pin,
   Search,
+  SquarePen,
   TriangleAlert,
   X,
 } from "./icons.tsx";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { studioAtom, threadActivityAtom } from "./atoms.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { ThreadActivity } from "./ThreadActivity.tsx";
+import { PauseButton } from "./ProjectPause.tsx";
+import { type DraftId, type DraftKey, draftMessage } from "./drafts.ts";
+import { draftFiles } from "./draftFiles.ts";
+import { draftImages } from "./draftImages.ts";
+import { Hint } from "./ui/tooltip.tsx";
 import { threadAge, threadDays } from "./threadRows.ts";
 import "./thread-history.css";
 
@@ -42,187 +42,142 @@ function subscribeWidth(notify: () => void) {
   return () => window.removeEventListener("resize", notify);
 }
 
-type ThreadListProps = {
-  readonly threads: readonly Thread[];
-  readonly current: Thread | undefined;
-  readonly onSelect: (thread: Thread) => void;
-  readonly drafts?: ReactNode;
-  readonly openDrafts?: ReactNode;
-  readonly hiddenCount?: number;
-};
-
-export function ThreadHistory({
-  project,
-  visible,
-  minimumWidth,
-  focused,
-  tabs,
-  create,
-  split,
-  arrange,
-  ...list
-}: ThreadListProps & {
-  readonly project: Project;
-  visible: readonly string[];
-  minimumWidth: number;
-  /** One thread fills the window, so the list opens from the toolbar instead of taking its width. */
-  focused: boolean;
-  /** The open threads to switch between, in place of their count. */
-  tabs: ReactNode;
-  create: () => void;
-  split: (axis: "x" | "y") => void;
-  arrange: (kind: "grid" | "columns") => void;
-}) {
-  const messages = useMessages();
-  const t = messages.threads;
+/** The list stays beside the thread in a wide window. In a narrow one it opens over it. */
+function useSidebar(project: Project) {
   const [open, setOpen] = useAtom(historyOpen(project.id));
-  const waiting = useAtomValue(threadActivityAtom, (state) =>
-    AsyncResult.isSuccess(state) ? state.value.projects[project.id]?.waiting : undefined,
-  );
   const [collapsed = false, setCollapsed] = useAtom(historyCollapsed(project.id));
-  const history = useRef<HTMLElement>(null);
   const wide = useSyncExternalStore(
     subscribeWidth,
-    () => {
-      const width = window.innerWidth;
-      const historyWidth = Math.min(340, Math.max(264, width * 0.22));
-      return width >= 1000 && width - 78 - historyWidth - 3 * 9 >= minimumWidth;
-    },
+    () => window.innerWidth >= 1000,
     () => false,
   );
-  const pinnable = wide && !focused;
-  const expanded = pinnable && (!collapsed || open);
+  return { open, setOpen, setCollapsed, wide, shown: wide && (!collapsed || open) };
+}
+
+type SidebarProps = {
+  readonly project: Project;
+  readonly threads: readonly Thread[];
+  /** Unsent new threads. */
+  readonly drafts: readonly DraftId[];
+  /** The thread or the draft on screen. */
+  readonly current: DraftKey;
+  readonly onOpen: (id: DraftKey) => void;
+  readonly create: () => void;
+};
+
+export function ThreadSidebar(props: SidebarProps) {
+  const { open, setOpen, setCollapsed, shown } = useSidebar(props.project);
+  const sidebar = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!open || !expanded || !history.current) return;
+    if (!open || !shown || !sidebar.current) return;
     setCollapsed(false);
-    history.current.querySelector("input")?.focus();
+    sidebar.current.querySelector("input")?.focus();
     setOpen(false);
-  }, [open, setOpen, setCollapsed, expanded]);
-  const approval = waiting ? t.waitingCount(waiting) : undefined;
+  }, [open, setOpen, setCollapsed, shown]);
   return (
-    <>
-      {expanded && (
-        <aside ref={history} className="thread-history pinned-history">
-          <nav aria-label={t.discussions}>
-            <div className="history-title">
-              <h2>{t.discussions}</h2>
-              <button
-                className="primary"
-                aria-label={messages.projects.newThread}
-                title={messages.projects.newThread}
-                onClick={create}
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-            <ThreadList
-              project={project}
-              {...list}
-              visible={visible}
-              close={() => setOpen(false)}
-            />
-          </nav>
-        </aside>
-      )}
-      <div className="discussion-tools">
-        {pinnable ? (
-          <button
-            className="icon history-toggle"
-            aria-label={t.history}
-            title={t.history}
-            aria-expanded={expanded}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            <PanelLeft size={17} />
-          </button>
-        ) : (
-          <Popover.Root open={open && !pinnable} onOpenChange={(next) => setOpen(next)}>
-            <Popover.Trigger
-              className="toolbar history-popup"
-              title={approval ? `${t.history} · ${approval}` : t.history}
-              aria-label={t.history}
-              aria-description={approval}
-            >
-              <History size={16} />
-              {!!list.hiddenCount && <span className="text-xs">{list.hiddenCount}</span>}
-              {waiting ? (
-                <span className="flex items-center gap-1 text-warning">
-                  <CirclePause size={14} />
-                  {waiting.toLocaleString(messages.tag)}
-                </span>
-              ) : (
-                <ChevronDown size={13} />
-              )}
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Positioner className="z-50" align="end" sideOffset={6}>
-                <Popover.Popup className="thread-history" aria-label={t.history}>
-                  <nav aria-label={t.discussions}>
-                    <ThreadList project={project} {...list} close={() => setOpen(false)} />
-                  </nav>
-                </Popover.Popup>
-              </Popover.Positioner>
-            </Popover.Portal>
-          </Popover.Root>
-        )}
-        {tabs ?? (
-          <strong>
-            {messages.workspace.openThreads} · {visible.length}
-          </strong>
-        )}
-        {!!waiting && (
-          <span className="text-warning" title={approval}>
-            {waiting}
+    shown && (
+      <aside ref={sidebar} className="thread-history pinned-history">
+        <ThreadList {...props} />
+      </aside>
+    )
+  );
+}
+
+/** Opens the list from a thread's header, and stands in for it while it is closed. */
+export function SidebarControls(props: SidebarProps) {
+  const messages = useMessages();
+  const t = messages.threads;
+  const { open, setOpen, setCollapsed, wide, shown } = useSidebar(props.project);
+  const waiting = useAtomValue(threadActivityAtom, (state) =>
+    AsyncResult.isSuccess(state) ? state.value.projects[props.project.id]?.waiting : undefined,
+  );
+  const toggle = {
+    className: waiting && !shown ? "toolbar shrink-0" : "icon shrink-0",
+    "aria-label": t.history,
+    "aria-description": waiting ? t.waitingCount(waiting) : undefined,
+    children: (
+      <>
+        <PanelLeft size={16} />
+        {!!waiting && !shown && (
+          <span className="flex items-center gap-1 text-xs text-warning">
+            <CirclePause size={14} />
+            {waiting.toLocaleString(messages.tag)}
           </span>
         )}
-        <div className="ml-auto flex split-actions">
-          {visible.length > 1 && (
-            <>
-              <button
-                className="icon"
-                title={t.columns}
-                aria-label={t.columns}
-                onClick={() => arrange("columns")}
-              >
-                <PanelsTopLeft size={16} />
-              </button>
-              <button
-                className="icon"
-                title={t.grid}
-                aria-label={t.grid}
-                onClick={() => arrange("grid")}
-              >
-                <LayoutGrid size={16} />
-              </button>
-            </>
-          )}
+      </>
+    ),
+  };
+  return (
+    <>
+      {wide ? (
+        <Hint label={t.history}>
           <button
-            className="icon history-new"
+            type="button"
+            {...toggle}
+            aria-expanded={shown}
+            onClick={() => setCollapsed(shown)}
+          />
+        </Hint>
+      ) : (
+        <Popover.Root open={open} onOpenChange={(next) => setOpen(next)}>
+          <Hint label={t.history}>
+            <Popover.Trigger {...toggle} />
+          </Hint>
+          <Popover.Portal>
+            <Popover.Positioner
+              className="z-50"
+              align="start"
+              sideOffset={6}
+              // The list scrolls in the room that is left instead of moving over the header.
+              collisionAvoidance={{ side: "none", fallbackAxisSide: "none" }}
+            >
+              <Popover.Popup className="thread-history" aria-label={t.history}>
+                <ThreadList {...props} close={() => setOpen(false)} />
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
+      {!shown && (
+        <Hint label={messages.projects.newThread}>
+          <button
+            type="button"
+            className="icon shrink-0"
             aria-label={messages.projects.newThread}
-            title={messages.projects.newThread}
-            onClick={create}
+            onClick={props.create}
           >
             <Plus size={16} />
           </button>
-          <button
-            className="icon"
-            aria-label={messages.workspace.right}
-            title={messages.workspace.right}
-            onClick={() => split("x")}
-          >
-            <Columns2 size={16} />
-          </button>
-          <button
-            className="icon"
-            aria-label={messages.workspace.below}
-            title={messages.workspace.below}
-            onClick={() => split("y")}
-          >
-            <Rows2 size={16} />
-          </button>
-        </div>
-      </div>
+        </Hint>
+      )}
     </>
+  );
+}
+
+/** What names a draft: the start of its text, else what it holds. */
+export function useDraftLabel(id: DraftId) {
+  const t = useMessages().workspace;
+  const text = useAtomValue(draftMessage(id))?.trim();
+  const images = useAtomValue(draftImages(id)).length;
+  const files = useAtomValue(draftFiles(id))?.length ?? 0;
+  if (text) return text.split("\n")[0];
+  return images ? t.imageCount(images) : files ? t.fileCount(files) : t.newThread;
+}
+
+function DraftRow({
+  id,
+  current,
+  onOpen,
+}: {
+  readonly id: DraftId;
+  readonly current: boolean;
+  readonly onOpen: () => void;
+}) {
+  return (
+    <button onClick={onOpen} aria-current={current}>
+      <SquarePen size={14} className="shrink-0" />
+      <span className="truncate">{useDraftLabel(id)}</span>
+    </button>
   );
 }
 
@@ -372,13 +327,12 @@ function ThreadRow({
 function ThreadList({
   threads,
   current,
-  onSelect,
+  onOpen,
+  create,
   drafts,
-  openDrafts,
   project,
   close,
-  visible,
-}: ThreadListProps & { visible?: readonly string[]; project: Project; close: () => void }) {
+}: SidebarProps & { readonly close?: () => void }) {
   const messages = useMessages();
   const t = messages.threads;
   const sessions = useAtomValue(studioPhasesAtom);
@@ -425,18 +379,14 @@ function ThreadList({
         thread.title.toLocaleLowerCase(messages.tag).includes(term) ||
         hits?.items.has(thread.id)),
   );
-  const shown =
-    !archive && !term && visible ? matched.filter((thread) => visible.includes(thread.id)) : [];
-  const rest = matched.filter((thread) => !shown.includes(thread));
   const days = threadDays(
-    rest.filter((thread) => !options[thread.id]?.pinned || archive),
+    matched.filter((thread) => !options[thread.id]?.pinned || archive),
     "",
     now,
     messages,
   );
-  const pinned = rest.filter((thread) => options[thread.id]?.pinned && !archive);
+  const pinned = matched.filter((thread) => options[thread.id]?.pinned && !archive);
   const groups = new Map<string, readonly Thread[]>();
-  if (shown.length) groups.set(t.onScreen, shown);
   if (pinned.length) groups.set(w.pinnedItems, pinned);
   for (const [label, items] of days) groups.set(label, items);
   const update = (thread: Thread, patch: Entry) =>
@@ -446,8 +396,27 @@ function ThreadList({
     setQuery("");
     search.current?.focus();
   };
+  const show = (id: DraftKey) => {
+    onOpen(id);
+    close?.();
+  };
   return (
-    <>
+    <nav aria-label={t.discussions}>
+      <div className="history-title">
+        <h2>{t.discussions}</h2>
+        <PauseButton project={project} compact />
+        <button
+          className="primary"
+          aria-label={messages.projects.newThread}
+          title={messages.projects.newThread}
+          onClick={() => {
+            create();
+            close?.();
+          }}
+        >
+          <Plus size={16} />
+        </button>
+      </div>
       <div className="thread-search">
         <Search size={15} />
         <input
@@ -477,24 +446,12 @@ function ThreadList({
             {archive ? t.discussions : w.archivedItems}
           </button>
         ) : null}
-        {!archive && !term && (
-          <div
-            onClick={(event) => {
-              if (event.target instanceof Element && event.target.closest("button")) close();
-            }}
-          >
-            {openDrafts && (
-              <>
-                <h3>{w.visibleDrafts}</h3>
-                {openDrafts}
-              </>
-            )}
-            {drafts && (
-              <>
-                <h3>{w.hidden}</h3>
-                {drafts}
-              </>
-            )}
+        {!archive && !term && drafts.length > 0 && (
+          <div>
+            <h3>{w.drafts}</h3>
+            {drafts.map((id) => (
+              <DraftRow key={id} id={id} current={id === current} onOpen={() => show(id)} />
+            ))}
           </div>
         )}
         {term && !hits && <p role="status">{w.searching}</p>}
@@ -506,25 +463,22 @@ function ThreadList({
               <ThreadRow
                 key={thread.id}
                 thread={thread}
-                current={thread.id === current?.id}
+                current={thread.id === current}
                 phase={sessions.find((entry) => entry.threadId === thread.id)?.phase}
                 snippet={hits?.items.get(thread.id)}
                 now={now}
                 pinned={!!options[thread.id]?.pinned}
                 archived={archive}
-                onOpen={() => {
-                  onSelect(thread);
-                  close();
-                }}
+                onOpen={() => show(thread.id)}
                 update={(patch) => update(thread, patch)}
               />
             ))}
           </div>
         ))}
-        {!groups.size && (term ? !!hits : archive || (!drafts && !openDrafts)) && (
+        {!groups.size && (term ? !!hits : archive || !drafts.length) && (
           <p>{threads.length ? t.noMatches : t.noThreads}</p>
         )}
       </div>
-    </>
+    </nav>
   );
 }

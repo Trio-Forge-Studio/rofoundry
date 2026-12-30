@@ -234,11 +234,14 @@ export const threadActivityAtom = runtime.atom(
   Stream.unwrap(Session.useSync(({ client }) => client.watchThreadActivity())),
 );
 export const conversationAtom = Atom.family((threadId: ThreadId) =>
-  runtime.atom(
-    Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId }))).pipe(
-      withThreadUsage,
-    ),
-  ),
+  runtime
+    .atom(
+      Stream.unwrap(Session.useSync(({ client }) => client.watchThread({ threadId }))).pipe(
+        withThreadUsage,
+      ),
+    )
+    // Going back to a thread shows it at once.
+    .pipe(Atom.setIdleTTL("5 minutes")),
 );
 export const readHistoryAtom = Atom.family((threadId: ThreadId) =>
   runtime.fn((input: { before: string; all: boolean }) =>

@@ -43,7 +43,7 @@
   }
 }
 .dashboard-composer {
-  container: mosaic-panel / size;
+  container: thread-view / size;
   display: flex;
   min-width: 0;
   background: var(--color-panel);

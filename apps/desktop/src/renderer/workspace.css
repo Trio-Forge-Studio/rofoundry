@@ -1,3 +1,18 @@
+.thread-view {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  container: thread-view / size;
+  margin: var(--gap);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--color-panel);
+  color: var(--color-panel-ink);
+  box-shadow: inset 0 1px 0 #ffffff14;
+}
+
 .thread-chat {
   --gutter: 0.875rem;
   position: relative;
@@ -787,10 +802,7 @@
 
 .thread-head,
 .thread-tool-row,
-.panel-status,
-.focus-tabs,
-.focus-tabs button,
-.panel-actions button {
+.thread-status {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -801,60 +813,16 @@
   padding: 5px 8px;
   border-bottom: 1px solid var(--color-line);
   background: color-mix(in srgb, var(--color-ink) 2%, transparent);
-  & > svg {
-    color: var(--color-muted);
-    flex: none;
-  }
   & button.icon {
     width: 27px;
     height: 27px;
   }
 }
-.mosaic-canvas[data-tiled="false"] .thread-head > svg {
-  display: none;
-}
-.panel-status {
+.thread-status {
   flex: none;
   font-size: 0.75rem;
   font-weight: 500;
   gap: 4px;
-}
-.panel-actions {
-  min-width: 155px;
-  border-radius: 10px;
-  padding: 4px;
-  & button {
-    padding: 7px 10px;
-    width: 100%;
-    font-size: 0.8125rem;
-    border-radius: 7px;
-    gap: 9px;
-  }
-  & button:enabled:hover {
-    background: var(--color-selection);
-    color: var(--color-selection-ink);
-  }
-}
-.focus-tabs {
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  & .panel-status > span {
-    display: none;
-  }
-  & button {
-    max-width: 220px;
-    min-width: 84px;
-    border-radius: 7px;
-    color: var(--color-muted);
-    padding: 5px 10px;
-    font-size: 0.8125rem;
-  }
-  & button:hover,
-  & button[aria-current="true"] {
-    background: var(--color-selection);
-    color: var(--color-selection-ink);
-  }
 }
 .thread-head .thread-tools-trigger {
   display: none;
@@ -946,11 +914,11 @@
   .thread-transcript {
     width: calc(100% - 1rem);
   }
-  .panel-status > span {
+  .thread-status > span {
     display: none;
   }
 }
-@container mosaic-panel (width < 540px) or (height < 450px) {
+@container thread-view (width < 540px) or (height < 450px) {
   .thread-chat {
     --gutter: 0.45rem;
   }
@@ -995,7 +963,7 @@
     padding: 16px;
   }
 }
-@container mosaic-panel (height < 360px) {
+@container thread-view (height < 360px) {
   .thread-dock {
     max-height: calc(100cqh - 62px);
     overflow-y: auto;

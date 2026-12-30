@@ -1,7 +1,4 @@
 export const threads = {
-  columns: "Arrange threads in columns",
-  grid: "Tile threads",
-  onScreen: "On screen",
   history: "Thread history",
   discussions: "Threads",
   waiting: "Waiting for permission",

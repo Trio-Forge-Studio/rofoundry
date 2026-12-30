@@ -35,7 +35,8 @@ import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { draftFiles } from "./draftFiles.ts";
 import { draftImages } from "./draftImages.ts";
-import { type DraftId, draftMessage, openPanel, projectPanels } from "./drafts.ts";
+import { type DraftId, draftMessage } from "./drafts.ts";
+import { useOpenThread } from "./openThread.ts";
 import { CopyButton, MarkdownMessage, MarkdownReply } from "./MarkdownReply.tsx";
 import { MessageText } from "./FileChip.tsx";
 import { ReplyFiles } from "./ReplyFiles.tsx";
@@ -209,7 +210,7 @@ function AgentMessage({
   const sender = useAtomValue(threadsAtom(projectId), (state) =>
     AsyncResult.isSuccess(state) ? state.value.find((thread) => thread.id === id) : undefined,
   );
-  const select = useAtomSet(projectPanels(projectId));
+  const openThread = useOpenThread(projectId);
   const { status, text } = agentReport(message);
   const Icon = status ? taskIcons[status] : MessagesSquare;
   return (
@@ -240,7 +241,7 @@ function AgentMessage({
               type="button"
               className="hover:underline"
               title={t.openSender(id)}
-              onClick={() => select((state) => state && openPanel(state, sender.id))}
+              onClick={() => openThread(sender.id)}
             >
               {t.viewThread}
             </button>
@@ -308,7 +309,7 @@ function MentionText({ projectId, text }: { projectId: ProjectId; text: string }
   const threads = useAtomValue(threadsAtom(projectId), (state) =>
     AsyncResult.isSuccess(state) ? state.value : undefined,
   );
-  const select = useAtomSet(projectPanels(projectId));
+  const openThread = useOpenThread(projectId);
   const parts: ReactNode[] = [];
   let start = 0;
   for (const {
@@ -324,7 +325,7 @@ function MentionText({ projectId, text }: { projectId: ProjectId; text: string }
         type="button"
         className="thread-mention hover:underline"
         title={t.openThread(thread.id)}
-        onClick={() => select((state) => state && openPanel(state, thread.id))}
+        onClick={() => openThread(thread.id)}
       >
         {text.slice(index, index + length)}
       </button>,
@@ -452,6 +453,16 @@ const MessageRow = memo(function MessageRow({
   }
 });
 const historyPage = 80;
+
+interface Place {
+  /** The oldest message the server had sent. Another one makes the place meaningless. */
+  readonly first: string | undefined;
+  readonly older: ThreadHistory | undefined;
+  readonly start: number;
+  readonly top: number;
+}
+/** Where the user stopped reading a thread above its end, for when they come back to it. */
+const places = new Map<ThreadId, Place>();
 const nearBottom = (view: HTMLDivElement) =>
   view.scrollHeight - view.scrollTop - view.clientHeight < 60;
 
@@ -515,16 +526,28 @@ export function Timeline({
   );
   const messages = conversation?.messages;
   const readHistory = useAtomSet(readHistoryAtom(threadId), { mode: "promiseExit" });
-  const [older, setOlder] = useState<ThreadHistory>();
+  const first = messages?.[0]?.id;
+  const [place] = useState(() => {
+    const saved = places.get(threadId);
+    return saved?.first === first ? saved : undefined;
+  });
+  const [older, setOlder] = useState(place?.older);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const before = older ? older.before : conversation?.before;
   const latest = messages?.at(-1);
   const [messageAtOpen] = useState(latest);
-  const [start, setStart] = useState(() => Math.max(0, (messages?.length ?? 0) - historyPage));
+  const [start, setStart] = useState(
+    () => place?.start ?? Math.max(0, (messages?.length ?? 0) - historyPage),
+  );
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const anchor = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!place || !viewport.current) return;
+    pinnedRef.current = false;
+    viewport.current.scrollTop = place.top;
+  }, [place, pinnedRef]);
   useLayoutEffect(() => {
     const view = viewport.current;
     if (view && anchor.current !== null) {
@@ -582,6 +605,8 @@ export function Timeline({
       onScroll={(event) => {
         const view = event.currentTarget;
         pinnedRef.current = nearBottom(view);
+        if (pinnedRef.current) places.delete(threadId);
+        else places.set(threadId, { first, older, start, top: view.scrollTop });
         if (
           (start || before) &&
           !failed &&
