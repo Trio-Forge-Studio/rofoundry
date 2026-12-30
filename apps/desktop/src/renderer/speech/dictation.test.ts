@@ -229,9 +229,7 @@ function rig({
       now += ms;
     },
     say: (update: DictationUpdate) => Queue.offerUnsafe(stream(), update),
-    sayTo: (index: number, update: DictationUpdate) => Queue.offerUnsafe(streams[index]!, update),
     end: () => Queue.endUnsafe(stream()),
-    endStream: (index: number) => Queue.endUnsafe(streams[index]!),
     fail: (error: SpeechError) => Queue.failCauseUnsafe(stream(), Cause.fail(error)),
   };
 }

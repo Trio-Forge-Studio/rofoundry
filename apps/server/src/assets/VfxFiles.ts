@@ -32,7 +32,6 @@ const filenameHelp = "Use a lowercase hyphenated filename such as impact-ring.vf
 
 const isFilename = (file: string) =>
   file.length <= 64 + suffix.length &&
-  file.endsWith(suffix) &&
   /^[a-z0-9]+(?:-[a-z0-9]+)*\.vfx\.json$/.test(file) &&
   !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\./.test(file);
 

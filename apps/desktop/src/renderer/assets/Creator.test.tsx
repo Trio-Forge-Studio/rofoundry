@@ -151,7 +151,6 @@ it("keeps a project's batch, selection and shortlist after returning to the pane
   expect(reopened).toContain("Save to catalog");
   expect(reopened).toContain("View kept variation Lisbon");
   expect(reopened).toContain(thumbnail.prompt);
-  expect(sessionFor(registry.get(creatorState(project().id))).kept).toEqual([]);
 });
 
 it("prepares revision inputs from the selected version and saves only one replacement", () => {

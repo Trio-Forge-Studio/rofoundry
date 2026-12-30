@@ -880,7 +880,6 @@
     "split": "test",
     "transcript": "uh you know um like",
     "reference": "",
-    "note": "An empty reply is the ideal, but the server rejects it and inserts the text as heard.",
     "checks": {
       "excludes": ["\\b(?:um|uh)\\b"],
       "maxLength": 20
@@ -892,7 +891,6 @@
     "split": "dev",
     "transcript": "hmm uh so yeah",
     "reference": "",
-    "note": "An empty reply is the ideal, but the server rejects it and inserts the text as heard.",
     "checks": {
       "excludes": ["\\b(?:hmm|uh)\\b"],
       "maxLength": 20

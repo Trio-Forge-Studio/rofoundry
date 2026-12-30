@@ -92,10 +92,6 @@ export function resetAllBindings() {
   save({});
 }
 
-export function useShortcut(command: CommandId) {
-  return useKeybindingRules().find((rule) => rule.command === command)?.shortcut;
-}
-
 export function useShortcutLabels() {
   const t = useMessages().commands;
   const snapshot = useKeybindingRules();

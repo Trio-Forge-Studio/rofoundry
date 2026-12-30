@@ -986,7 +986,6 @@ local function anvilIcon(isDev)
 	local size = Vector2.new(32, 32)
 	local image = game:GetService("AssetService"):CreateEditableImage({ Size = size })
 	if not image then return nil end
-	local encoding = game:GetService("EncodingService")
 	local anvilAlpha = "KLUv/WAAAy0GAMKGGSSAT2v0ArR250NMJPpS0AOPxU5NoGYis4vF9n0BN13awb+WkwI2QH8UQlLHJhpUV6R8AohYI2OOnVcCM8yci9CwTpSJaJ0l4OGRSglZDl2bKMJmn6fg62lumx4q9z8Hrb08Je/oNTcgkIPSxRUTfJSwMAsCCBQCsxDI4AxjmMMd6cCwYtdQ/MIVC1jFwkiHi9PQZXABLMAkhaEMcRCHiDsC453hidEwsnA3wK8VTtn4oB1UgzBo4MTkGoiw4yMZ2QoW"
 	local alpha = encoding:DecompressBuffer(encoding:Base64Decode(buffer.fromstring(anvilAlpha)), Enum.CompressionAlgorithm.Zstd)
 	local rgb = if isDev then string.char(0x30, 0x61, 0xd9) else string.char(0xff, 0x8a, 0x4c)

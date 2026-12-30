@@ -113,7 +113,6 @@ export const admin = {
     makeAdmin: "Nommer admin",
     removeAdmin: "Retirer le rôle admin",
     adminSession: "Session admin",
-    you: "Vous",
   },
   invitations: {
     title: "Invitations",

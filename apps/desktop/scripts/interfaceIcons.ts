@@ -39,7 +39,6 @@ const glyphs = {
   CloudUpload: "cloud-arrow-up",
   Columns2: "square-split-horizontal",
   Copy: "copy-simple",
-  CornerDownRight: "arrow-elbow-down-right",
   Diamond: "diamond",
   Download: "download-simple",
   Ellipsis: "dots-three",

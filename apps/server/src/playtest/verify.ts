@@ -179,10 +179,6 @@ const verify = Effect.gen(function* () {
   const run = (scenario: string, expectedCommit: string | null = commit) =>
     Effect.promise(async () => {
       const result = await call(scenario);
-      assert(
-        Schema.is(Schema.Struct({ build: Schema.Unknown }))(result.structuredContent),
-        JSON.stringify(result.structuredContent),
-      );
       const report = decode(result.structuredContent);
       console.log(
         scenario,

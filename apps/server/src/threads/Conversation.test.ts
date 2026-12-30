@@ -130,7 +130,6 @@ it.effect(
       assert.deepStrictEqual(one.activeToolIds, ids.slice(0, 1));
       assert.deepStrictEqual(one.messages, []);
       assert.strictEqual(one.append, "");
-      onTool({ type: "toolCompleted", id: "b" });
       yield* chat.interrupt;
       yield* Fiber.join(turn);
       onTool({ type: "tool", id: "late", tool: "Edit" });

@@ -61,7 +61,6 @@ const expectation = Schema.Union([
   Schema.Struct({ text_contains: Schema.String, at }),
 ]);
 const wait = Schema.Union([expectation, Schema.Struct({ server: code, client: code })]);
-export type Check = typeof wait.Type;
 const actions = ["goto", "click", "press", "prompt", "arrange", "screenshot", "film"] as const;
 const playerNumber = Schema.Union([Schema.Literal(1n), Schema.Literal(2n)]);
 const Step = Schema.Struct({
