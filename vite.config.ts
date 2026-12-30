@@ -10,6 +10,8 @@ const GENERATED = [
 ];
 
 export default defineConfig({
+  // A cached task: it replays a passing check until a file that the check read changes.
+  run: { tasks: { check: "effect-tsgo vp check" } },
   fmt: {
     // Drizzle Kit writes the migrations and their snapshots.
     ignorePatterns: [...GENERATED, "apps/server/drizzle/**", "apps/cloud/drizzle/**"],

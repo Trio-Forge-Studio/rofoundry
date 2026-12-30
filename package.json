@@ -11,7 +11,6 @@
     "benchmark:verify": "node apps/server/src/benchmarks/BrambleBay.ts --verify",
     "build": "vp run @rofoundry/server#build && vp run @rofoundry/desktop#build",
     "build:web": "vp run @rofoundry/web#build",
-    "check": "effect-tsgo vp check",
     "dev": "vp run @rofoundry/desktop#dev",
     "dev:web": "vp run @rofoundry/web#dev",
     "fmt": "vp fmt",
