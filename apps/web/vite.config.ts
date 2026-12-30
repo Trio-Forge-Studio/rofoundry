@@ -4,11 +4,14 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 
+import { testTask } from "../../testTask.ts";
+
 // Points the site at another cloud Worker than wrangler.jsonc names, such as a local one. The
 // build records it, so `vp preview` and `wrangler deploy` use it too. `wrangler preview` does not.
 const apiOrigin = process.env.API_ORIGIN;
 
 export default defineConfig({
+  run: { tasks: { test: testTask } },
   resolve: { tsconfigPaths: true },
   build: { outDir: process.env.ROFOUNDRY_AUTH_SMOKE ? ".headless/auth" : "dist" },
   plugins: [

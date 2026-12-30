@@ -5,6 +5,7 @@ import { defineConfig, type Plugin } from "vite-plus";
 
 import { interfaceIcons } from "./scripts/interfaceIcons.ts";
 import { phosphorCatalog } from "./scripts/phosphorCatalog.ts";
+import { testTask } from "../../testTask.ts";
 import pack from "./pack.config.ts";
 
 const CONTENT_SECURITY_POLICY = [
@@ -51,4 +52,5 @@ export default defineConfig({
     emptyOutDir: true,
   },
   pack,
+  run: { tasks: { test: testTask } },
 });
