@@ -6,6 +6,7 @@ import { Mosaic } from "./Mosaic.tsx";
 import { panelIds, columns, mosaic, compactLayoutWidth } from "./mosaic.ts";
 import { threadPreferences, displayThreads } from "./threadPreferences.ts";
 import { ThreadHistory } from "./ThreadHistory.tsx";
+import { ThreadActivity } from "./ThreadActivity.tsx";
 import { workspaceSaveFailed } from "./workspaceStorage.ts";
 import { ProjectAssets } from "./assets/ProjectAssets.tsx";
 import { MyGame } from "./assets/MyGame.tsx";
@@ -22,6 +23,7 @@ import type {
   ProjectId,
   TurnInput,
   Conversation,
+  Permission,
   Thread,
   ThreadId,
   Provider,
@@ -79,11 +81,7 @@ import {
   Minimize,
   Ellipsis,
   Wrench,
-  CirclePause,
-  CircleAlert,
-  CircleCheck,
   GitBranch,
-  LoaderCircle,
   MicOff,
   Pause,
   FileDiff,
@@ -116,7 +114,7 @@ import { useCommands } from "./keybindings/dispatcher.ts";
 import { ThreadTools } from "./ThreadTools.tsx";
 import { useProjectPaused } from "./ProjectPause.tsx";
 
-import { branchLabel } from "./threadRows.ts";
+import { branchLabel, subagentsOf } from "./threadRows.ts";
 import "./workspace.css";
 
 function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
@@ -167,7 +165,8 @@ export function Workspace({
   }
 
   const available = displayThreads(AsyncResult.isSuccess(threads) ? threads.value : [], options);
-  const drafts = panels ? panelIds(panels.layout).filter(isDraft) : [];
+  const visible = panels ? panelIds(panels.layout) : [];
+  const drafts = visible.filter(isDraft);
   const find = (id: string) => available.find((thread) => thread.id === id);
   const select = (thread: Thread) => open(thread.id);
   const dashboardId: DraftId = `draft:${project.id}:home`;
@@ -183,8 +182,34 @@ export function Workspace({
       agentTools={
         panels && (
           <ThreadHistory
-            visible={panelIds(panels.layout)}
-            minimumWidth={compactLayoutWidth(panels.focused ? panels.active : panels.layout)}
+            visible={visible}
+            minimumWidth={compactLayoutWidth(panels.layout)}
+            focused={panels.focused}
+            tabs={
+              panels.focused && visible.length > 1 ? (
+                <nav className="focus-tabs" aria-label={t.openThreads}>
+                  {visible.map((id) => {
+                    const thread = find(id);
+                    return (
+                      <button
+                        key={id}
+                        aria-current={id === panels.active}
+                        onClick={() => setPanels((state) => state && { ...state, active: id })}
+                      >
+                        {thread && <ThreadActivity thread={thread} />}
+                        <span className="truncate">
+                          {isDraft(id) ? (
+                            <DraftLabel id={id} number={drafts.indexOf(id) + 1} />
+                          ) : (
+                            thread?.title
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              ) : undefined
+            }
             create={() => createThread()}
             split={createThread}
             arrange={(kind) =>
@@ -198,7 +223,7 @@ export function Workspace({
               )
             }
             project={project}
-            threads={available}
+            threads={available.filter((thread) => !thread.parentThreadId)}
             current={find(panels.active)}
             onSelect={select}
             openDrafts={
@@ -273,7 +298,6 @@ export function Workspace({
       </>
     );
 
-  const openIds = panelIds(panels.layout);
   function focus(id: string) {
     setPanels((state) => state && { ...state, active: id, focused: !state.focused });
   }
@@ -294,26 +318,6 @@ export function Workspace({
         </p>
       )}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col" ref={workspace}>
-        {panels.focused && (
-          <nav className="focus-tabs" aria-label={t.openThreads}>
-            {openIds.map((id) => (
-              <button
-                key={id}
-                aria-current={id === panels.active}
-                onClick={() => setPanels((state) => state && { ...state, active: id })}
-              >
-                <PanelActivity thread={find(id)} />
-                <span className="truncate">
-                  {isDraft(id) ? (
-                    <DraftLabel id={id} number={drafts.indexOf(id) + 1} />
-                  ) : (
-                    find(id)?.title
-                  )}
-                </span>
-              </button>
-            ))}
-          </nav>
-        )}
         <Mosaic
           layout={panels.layout}
           active={panels.active}
@@ -330,9 +334,9 @@ export function Workspace({
               onFocus: () => focus(id),
               onSplit: createThread,
               onHide:
-                openIds.length > 1
+                visible.length > 1
                   ? (others = false) => {
-                      const targets = others ? openIds.filter((key) => key !== id) : [id];
+                      const targets = others ? visible.filter((key) => key !== id) : [id];
                       if (
                         targets.some(
                           (key) => isDraft(key) && registry.get(startThreadAtom(key)).waiting,
@@ -360,7 +364,7 @@ export function Workspace({
                   paused={projectPaused}
                   id={id}
                   controls={controls}
-                  intro={!available.length && openIds.length === 1}
+                  intro={!available.length && visible.length === 1}
                 />
               );
             const thread = find(id);
@@ -375,6 +379,7 @@ export function Workspace({
                 thread={thread}
                 projectPaused={projectPaused}
                 controls={controls}
+                subagents={subagentsOf(thread.id, available)}
                 parent={available.find((candidate) => candidate.id === thread.parentThreadId)}
                 onSelect={select}
               />
@@ -531,50 +536,6 @@ function PanelHead({
       </div>
     </div>
   );
-}
-
-function PanelActivity({ thread }: { thread: Thread | undefined }) {
-  const t = useMessages().workspace;
-
-  const activity = useAtomValue(threadActivityAtom, (result) =>
-    thread && AsyncResult.isSuccess(result) ? result.value.threads[thread.id] : undefined,
-  );
-  if (thread?.paused)
-    return (
-      <span className="panel-status" title={t.paused}>
-        <Pause size={14} />
-        <span>{t.paused}</span>
-      </span>
-    );
-  if (activity === "waiting")
-    return (
-      <span className="panel-status text-warning" title={t.approval}>
-        <CirclePause size={14} />
-        <span>{t.approval}</span>
-      </span>
-    );
-  if (activity === "failed")
-    return (
-      <span className="panel-status text-danger" title={t.failed}>
-        <CircleAlert size={14} />
-        <span>{t.failed}</span>
-      </span>
-    );
-  if (activity === "working")
-    return (
-      <span className="panel-status text-ember" title={t.working}>
-        <LoaderCircle size={14} className="motion-safe:animate-spin" />
-        <span>{t.working}</span>
-      </span>
-    );
-  if (activity === "done")
-    return (
-      <span className="panel-status text-success" title={t.done}>
-        <CircleCheck size={14} />
-        <span>{t.done}</span>
-      </span>
-    );
-  return null;
 }
 
 function NewThread({
@@ -1023,17 +984,105 @@ function Composer({
   );
 }
 
+function PermissionRequest({
+  permission,
+  name,
+  source,
+  disabled,
+  respond,
+}: {
+  readonly permission: Permission;
+  readonly name: string;
+  readonly source?: ReactNode;
+  readonly disabled: boolean;
+  readonly respond: (allow: boolean) => void;
+}) {
+  const t = useMessages().workspace;
+  return (
+    <div className="thread-permission dropdown-glass">
+      {source}
+      <h3 className="flex items-center gap-2 font-medium">
+        <ShieldQuestionMark size={17} className="text-ember" />
+        {t.permission(name, permission.tool)}
+      </h3>
+      <pre>{permission.description}</pre>
+      <div className="flex justify-end gap-2">
+        {[false, true].map((allow) => (
+          <button
+            key={String(allow)}
+            type="button"
+            className={allow ? "primary" : "secondary"}
+            disabled={disabled}
+            onClick={() => respond(allow)}
+          >
+            {allow ? t.allow : t.deny}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+type SubagentProps = { readonly thread: Thread; readonly onOpen: () => void };
+
+/** A subagent's permission request. Its thread is in no list, so the parent's panel asks for it. */
+function SubagentPermission(props: SubagentProps) {
+  const waiting = useAtomValue(
+    threadActivityAtom,
+    (result) =>
+      AsyncResult.isSuccess(result) && result.value.threads[props.thread.id] === "waiting",
+  );
+  return waiting && !props.thread.paused && <SubagentRequest {...props} />;
+}
+
+function SubagentRequest({ thread, onOpen }: SubagentProps) {
+  const messages = useMessages();
+  const name = useProviderNames()[thread.provider];
+  const permission = useAtomValue(conversationAtom(thread.id), (result) =>
+    AsyncResult.isSuccess(result) ? result.value.permission : null,
+  );
+  const [answer, respond] = useAtom(respondAtom(thread.id));
+  if (!permission) return null;
+  return (
+    <>
+      <PermissionRequest
+        permission={permission}
+        name={name}
+        source={
+          <button
+            type="button"
+            className="mb-2 block max-w-full truncate text-xs text-muted hover:underline"
+            title={messages.threads.viewThread}
+            onClick={onOpen}
+          >
+            {messages.threads.subagent} · {thread.title}
+          </button>
+        }
+        disabled={answer.waiting}
+        respond={(allow) => respond({ requestId: permission.id, allow })}
+      />
+      {AsyncResult.isFailure(answer) && !answer.waiting && (
+        <p className="surface-glass text-danger" role="alert">
+          {describe(messages.workspace, answer.cause)}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Chat({
   thread,
   projectPaused,
   controls,
   parent,
+  subagents,
   onSelect,
 }: {
   readonly thread: Thread;
   readonly projectPaused: boolean;
   readonly controls: PanelControls;
   readonly parent: Thread | undefined;
+  readonly subagents: readonly Thread[];
   readonly onSelect: (thread: Thread) => void;
 }) {
   const t = useMessages().workspace;
@@ -1129,7 +1178,7 @@ function Chat({
             <ThreadUsage threadId={threadId} />
           </div>
         </div>
-        <PanelActivity thread={thread} />
+        <ThreadActivity thread={thread} />
         <div
           className="thread-toolbox"
           data-open={toolsOpen}
@@ -1250,27 +1299,16 @@ function Chat({
           )
         )}
         {permission && !thread.paused && (
-          <div className="thread-permission dropdown-glass">
-            <h3 className="flex items-center gap-2 font-medium">
-              <ShieldQuestionMark size={17} className="text-ember" />
-              {t.permission(name, permission.tool)}
-            </h3>
-            <pre>{permission.description}</pre>
-            <div className="flex justify-end gap-2">
-              {[false, true].map((allow) => (
-                <button
-                  key={String(allow)}
-                  type="button"
-                  className={allow ? "primary" : "secondary"}
-                  disabled={pending}
-                  onClick={() => void handle(respond({ requestId: permission.id, allow }))}
-                >
-                  {allow ? t.allow : t.deny}
-                </button>
-              ))}
-            </div>
-          </div>
+          <PermissionRequest
+            permission={permission}
+            name={name}
+            disabled={pending}
+            respond={(allow) => void handle(respond({ requestId: permission.id, allow }))}
+          />
         )}
+        {subagents.map((agent) => (
+          <SubagentPermission key={agent.id} thread={agent} onOpen={() => onSelect(agent)} />
+        ))}
         {pauseFailed && (
           <p className="surface-glass text-danger" role="alert">
             {describe(t, pauseRequest.cause)}

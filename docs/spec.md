@@ -101,9 +101,9 @@ Use a stable operation name such as `ProjectStore.list` with `Effect.fn` or `Eff
 
 The **Threads** tab restores each project's mosaic. Without a saved layout, it opens up to three recent threads. Each panel has its own transcript, composer, model settings and approvals. The composer identifies the model. Replies omit the provider and model names.
 
-Drag a header to swap panels or dock one at an edge. Drag a divider to resize the panels, or use the arrow keys while the divider has focus. Double-click a divider to balance the split. Double-click a header to focus a thread and use the tabs to switch threads. Escape restores the mosaic.
+Drag a header to swap panels or dock one at an edge. Drag a divider to resize the panels, or use the arrow keys while the divider has focus. Double-click a divider to balance the split. Double-click a header to focus a thread and use the tabs in the toolbar to switch threads. The thread takes the width of the thread list, which opens from the toolbar meanwhile. Escape restores the mosaic.
 
-**Panel actions** lets you split right, split below or hide a panel. Hiding a panel leaves the agent running. **Thread history** lists saved threads and hidden drafts.
+**Panel actions** lets you split right, split below or hide a panel. Hiding a panel leaves the agent running. **Thread history** lists saved threads and hidden drafts. Right-click a thread to rename, pin or archive it. The list, the command palette and **My Game** leave out subagents: their thread shows as working or waiting for them, and its panel asks for the permissions they need.
 
 The local Electron profile stores panel positions, divider proportions, the active panel, focus mode, composer settings and unsent text. Reopening the app restores hidden drafts and unsent replies without sending them. Clearing a composer or successfully sending its message removes the saved text. Drafts use the profile's local storage and have no separate encryption. Attached images stay with the draft in the profile's IndexedDB until the message is sent.
 

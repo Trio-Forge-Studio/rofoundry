@@ -52,7 +52,6 @@ export const workspace = {
   visibleDrafts: "Brouillons ouverts",
   showAgain: "Restaurer",
   hiddenNotice: "Disposition mise à jour",
-  threadActions: "Actions de la discussion",
   renameItem: "Renommer",
   saveItem: "Enregistrer",
   pinItem: "Épingler",

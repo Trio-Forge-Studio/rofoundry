@@ -70,3 +70,28 @@ it("reviews the first thread", () => {
   expect(html).toContain("Staging v3");
   expect(html).toContain("No pending review evidence");
 });
+
+it("leaves subagents out of the recent threads", () => {
+  const agent = {
+    ...thread,
+    id: ThreadId.make(crypto.randomUUID()),
+    title: "Delegated task",
+    parentThreadId: thread.id,
+  };
+  state.threads.mockReturnValue(AsyncResult.success([thread, agent]));
+  const html = renderToStaticMarkup(<MyGame project={project} {...actions} />);
+  expect(html).toContain(thread.title);
+  expect(html).not.toContain(agent.title);
+});
+
+it("lists the six newest threads, newest first", () => {
+  const threads = Array.from({ length: 8 }, (_, index) => ({
+    ...thread,
+    id: ThreadId.make(crypto.randomUUID()),
+    title: "Task " + index,
+  }));
+  state.threads.mockReturnValue(AsyncResult.success(threads));
+  const html = renderToStaticMarkup(<MyGame project={project} {...actions} />);
+  const recent = html.slice(html.indexOf("game-threads"), html.indexOf("<dl"));
+  expect(recent.match(/Task \d/g)).toEqual([7, 6, 5, 4, 3, 2].map((index) => "Task " + index));
+});

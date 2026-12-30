@@ -226,7 +226,7 @@ export default function CommandPalette({
       groups.push({
         label: m.threads.discussions,
         items: threads
-          .filter((thread) => !options[thread.id]?.archived)
+          .filter((thread) => !thread.parentThreadId && !options[thread.id]?.archived)
           .map((thread) => ({
             label: thread.title,
             threadId: thread.id,

@@ -129,6 +129,11 @@ it("opens the most recent three conversations and selects an open thread without
   ]);
   assert.strictEqual(state.active, fourth);
   assert.deepStrictEqual(panelIds(state.layout), [fourth, third, second]);
+  const delegated = initialPanels(project, [
+    accepted,
+    { ...accepted, id: second, parentThreadId: first },
+  ]);
+  assert.deepStrictEqual(panelIds(delegated.layout), [first]);
   const next = openPanel(state, second);
   assert.strictEqual(next.active, second);
   assert.strictEqual(next.layout, state.layout);

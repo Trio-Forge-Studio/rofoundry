@@ -7,15 +7,13 @@ import codex from "./assets/codex.png";
 import claude from "./assets/claude.svg";
 
 export function ProviderMark({ id, size = 20 }: { id: Provider; size?: number }) {
+  if (id === "claude")
+    return <img width={size} height={size} className="shrink-0" alt="" src={claude} />;
   return (
     <span
       aria-hidden="true"
       className="inline-block shrink-0 bg-current"
-      style={{
-        width: size,
-        height: size,
-        mask: `url("${id === "claude" ? claude : codex}") center / contain no-repeat`,
-      }}
+      style={{ width: size, height: size, mask: `url("${codex}") center / contain no-repeat` }}
     />
   );
 }

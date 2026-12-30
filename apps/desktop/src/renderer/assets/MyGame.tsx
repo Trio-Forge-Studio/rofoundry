@@ -128,7 +128,10 @@ export function MyGame({
 
   const status = useRef<HTMLDListElement>(null);
   const setCatalog = useAtomSet(catalogView(project.id));
-  const recent = threads.filter((item) => !options?.[item.id]?.archived).slice(0, 6);
+  const recent = threads
+    .filter((item) => !item.parentThreadId && !options?.[item.id]?.archived)
+    .slice(-6)
+    .toReversed();
   function library(id?: string) {
     setCatalog((state) => ({
       ...state,

@@ -70,7 +70,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--color-sidebar-line) transparent;
   min-height: 0;
-  padding: 0 8px;
+  padding: 0 8px 8px;
   & h3,
   & p {
     font-size: 0.75rem;
@@ -97,7 +97,6 @@
     color: var(--color-selection-ink);
     background: var(--color-selection);
     font-weight: 595;
-    & svg,
     & time {
       color: inherit;
       opacity: 0.75;
@@ -105,8 +104,54 @@
   }
 }
 
-.thread-list svg:where(:not(.text-warning)) {
-  color: var(--color-sidebar-muted);
+.thread-row {
+  margin-bottom: 2px;
+  &[data-popup-open] .thread-open:not([aria-current="true"]) {
+    background: var(--color-sidebar-hover);
+  }
+  & .thread-open {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    height: auto;
+    margin: 0;
+    padding-block: calc((var(--thread-height) - 18px) / 2);
+    text-align: left;
+  }
+}
+.thread-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  & > :last-child {
+    flex: none;
+    margin-left: auto;
+  }
+}
+.thread-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thread-state {
+  min-height: 16px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.thread-rename {
+  display: flex;
+  align-items: center;
+  /* As tall as the row it replaces. */
+  height: calc(var(--thread-height) + 19px);
+  padding-inline: 2px;
+  & input {
+    width: 100%;
+    height: 32px;
+    padding-inline: 8px;
+    border-radius: 7px;
+    font-weight: 560;
+  }
 }
 
 .discussion-tools,
@@ -177,9 +222,6 @@
     }
     & .thread-list button {
       font-weight: 620;
-      gap: 6px;
-      padding-inline: 7px;
-      min-height: calc(var(--thread-height) + 10px);
     }
     & .thread-list button[aria-current="true"] {
       background: var(--color-selection);
@@ -187,10 +229,6 @@
     & .thread-list h3 {
       margin: 11px 4px 5px;
       font-weight: 670;
-    }
-    & .thread-list button[aria-expanded] {
-      max-width: 23px;
-      padding: 3px;
     }
     & .thread-search {
       height: 36px;
