@@ -208,7 +208,7 @@ The plan needs the production secrets, because the settings hash covers them and
 
 ### The production jobs
 
-`production-plan` runs after `verify` passed in the same run. It applies the two guards and plans. With no changes, the run ends.
+`production-plan` runs beside `verify`, because it only reads. It applies the two guards and plans. With no changes, the run ends. `production` waits for both.
 
 `production` runs when that plan has changes, when the previous production attempt failed, or when a person started the workflow with `force`.
 

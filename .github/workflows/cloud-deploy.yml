@@ -20,8 +20,9 @@ jobs:
     if: github.repository == 'Trio-Forge-Studio/rofoundry' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
 
+  # The plan only reads, so it does not wait for the checks. The deploy waits for both.
   production-plan:
-    needs: verify
+    if: github.repository == 'Trio-Forge-Studio/rofoundry' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions: &deploy-permissions
       contents: read
@@ -45,7 +46,7 @@ jobs:
           run-install: false
 
       - &install
-        run: vp install --frozen-lockfile
+        run: vp install --frozen-lockfile --filter=rofoundry --filter=@rofoundry/cloud...
         working-directory: .
 
       - &guard
@@ -79,7 +80,7 @@ jobs:
         run: echo "### $GITHUB_JOB · $GITHUB_SHA · changed=$CHANGED" >> "$GITHUB_STEP_SUMMARY"
 
   production:
-    needs: production-plan
+    needs: [verify, production-plan]
     if: needs.production-plan.outputs.changed == 'true' || needs.production-plan.outputs.previous_failed == 'true' || inputs.force
     runs-on: ubuntu-24.04
     permissions: *deploy-permissions
