@@ -31,6 +31,10 @@ const usage = `Usage: vp run headless <command>
                          --community seeds a fresh project and signs in to the local catalog fixture.
                          Build with ROFOUNDRY_CLOUD_URL=http://127.0.0.1:41739 first.
   stop                   Stop the app.
+  run [file]             Run several of the commands below, one per line, from a file or stdin.
+                         It is much faster than one command at a time. It stops at the first
+                         failure. The rest of a line is the argument, without shell quotes.
+                         Empty lines and lines that start with # are skipped.
   eval <expression>      Evaluate JavaScript in the page and print the result as JSON.
   wait <expression> [--timeout 10000]
                          Wait until the expression is truthy.
@@ -79,12 +83,15 @@ const decodeBox = Schema.decodeUnknownSync(Schema.NullOr(Box));
 const decodeScreenshot = Schema.decodeUnknownSync(Screenshot);
 const decodeVersion = Schema.decodeUnknownSync(Version);
 
+/** Names the step of a `run` in an error. */
+let current = "";
 function fail(message: string): never {
-  process.stderr.write(`headless: ${message}\n`);
+  process.stderr.write(`headless: ${current}${message}\n`);
   process.exit(1);
 }
 
 const [command = "", ...rest] = process.argv.slice(2);
+const steps = new Set(["eval", "wait", "hover", "click", "type", "press", "theme", "shot"]);
 const valued = new Set([
   "--size",
   "--profile",
@@ -96,13 +103,18 @@ const valued = new Set([
 ]);
 const options = new Map<string, string>();
 const positional: Array<string> = [];
-for (let index = 0; index < rest.length; index++) {
-  const arg = rest[index] ?? "";
-  if (valued.has(arg)) options.set(arg, rest[++index] ?? fail(`${arg} needs a value`));
-  else if (arg.startsWith("--")) options.set(arg, "");
-  else positional.push(arg);
-}
-const argument = (name: string) => positional[0] ?? fail(`${command} needs ${name}\n\n${usage}`);
+const readArguments = (args: ReadonlyArray<string>) => {
+  options.clear();
+  positional.length = 0;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? "";
+    if (valued.has(arg)) options.set(arg, args[++index] ?? fail(`${arg} needs a value`));
+    else if (arg.startsWith("--")) options.set(arg, "");
+    else positional.push(arg);
+  }
+};
+readArguments(rest);
+const argument = (name: string) => positional[0] ?? fail(`missing ${name}\n\n${usage}`);
 const numberOption = (name: string, fallback: number) => {
   const value = Number(options.get(name) ?? fallback);
   return Number.isFinite(value) && value >= 0 ? value : fail(`${name} must be a number`);
@@ -493,8 +505,8 @@ const screenshot = async (page: Page) => {
   process.stdout.write(file + "\n");
 };
 
-const drive = async (page: Page) => {
-  switch (command) {
+const drive = async (page: Page, step: string) => {
+  switch (step) {
     case "eval":
       process.stdout.write(
         JSON.stringify(await page.evaluate(argument("an expression")), null, 2) + "\n",
@@ -526,18 +538,62 @@ const drive = async (page: Page) => {
   }
 };
 
+/** Splits a line of a `run` file. Only `wait` and `shot` take options, so any other argument is the whole rest. */
+const parseStep = (line: string) => {
+  const [step = ""] = line.split(/\s/, 1);
+  const text = line.slice(step.length).trim();
+  if (step === "shot")
+    return { step, args: [...text.matchAll(/"([^"]*)"|\S+/g)].map((part) => part[1] ?? part[0]) };
+  const timeout = step === "wait" ? /^(.*)\s--timeout\s+(\d+)$/.exec(text) : null;
+  if (timeout) return { step, args: [timeout[1] ?? "", "--timeout", timeout[2] ?? ""] };
+  return { step, args: text === "" ? [] : [text] };
+};
+
+/** Lets React render and short transitions end. Separate commands got that time from their own startup. */
+const settle = `Promise.race([
+  new Promise((done) => setTimeout(done, 1000)),
+  new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))).then(() =>
+    Promise.allSettled(
+      document.getAnimations()
+        .filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map((animation) => animation.finished),
+    ),
+  ),
+]).then(() => true)`;
+
+const driveAll = async (page: Page, source: string) => {
+  const lines = source.split(/\r?\n/).map((line) => line.trim());
+  const parsed = lines.flatMap((line, index) =>
+    line === "" || line.startsWith("#") ? [] : [{ ...parseStep(line), line, number: index + 1 }],
+  );
+  if (parsed.length === 0) fail("run needs at least one step");
+  for (const { step, line, number } of parsed)
+    if (!steps.has(step)) fail(`line ${number} is not a step: ${line}`);
+  for (const { step, args, line, number } of parsed) {
+    current = `line ${number}, ${line}: `;
+    readArguments(args);
+    // Each step acts on the page that the previous one left.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await drive(page, step);
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await page.evaluate(settle);
+  }
+};
+
 const run = async () => {
   if (command === "start") return start();
   if (command === "stop") {
     process.stdout.write((await stopSession()) ? "headless: stopped\n" : "headless: not running\n");
     return;
   }
-  if (!["eval", "wait", "hover", "click", "type", "press", "theme", "shot"].includes(command))
-    fail(usage);
+  if (command !== "run" && !steps.has(command)) fail(usage);
+  const source =
+    command === "run" ? NodeFS.readFileSync(positional[0] ?? process.stdin.fd, "utf8") : undefined;
   const session = (await readSession()) ?? fail("not running, start it with vp run headless start");
   const page = await connect(session.port);
   try {
-    await drive(page);
+    if (source === undefined) await drive(page, command);
+    else await driveAll(page, source);
   } finally {
     page.close();
   }
