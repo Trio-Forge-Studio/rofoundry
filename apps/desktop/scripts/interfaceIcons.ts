@@ -5,6 +5,7 @@ import { icons as mingcute } from "@iconify-json/mingcute";
 // Only the glyphs used by the interface are shipped in the document.
 const symbols = {
   AlertTriangle: ["warning", "danger-triangle", "warning"],
+  Archive: ["archive", "archive", "archive"],
   ArrowDown: ["arrow-down", "arrow-down", "arrow-down"],
   ArrowLeft: ["arrow-left", "arrow-left", "arrow-left"],
   ArrowLeftRight: ["arrows-left-right", "transfer-horizontal", "transfer-horizontal"],

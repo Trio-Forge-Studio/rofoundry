@@ -19,6 +19,7 @@ function icon(name: string) {
 }
 export type InterfaceIcon = ReturnType<typeof icon>;
 export const AlertTriangle = icon("AlertTriangle");
+export const Archive = icon("Archive");
 export const ArrowDown = icon("ArrowDown");
 export const ArrowLeft = icon("ArrowLeft");
 export const ArrowLeftRight = icon("ArrowLeftRight");

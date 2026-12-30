@@ -9,6 +9,7 @@ import {
   messageRows,
   threadAge,
   threadDays,
+  threadStatus,
 } from "./threadRows.ts";
 
 it.each([
@@ -218,4 +219,17 @@ it.each([
   ["", ""],
 ])("shows the first line of %j as plain words", (text, line) => {
   expect(firstLine(text)).toBe(line);
+});
+
+it("shows on a thread what its hidden subagents need or do", () => {
+  const parent = thread("Parent", new Date());
+  const child = { ...thread("Child", new Date()), parentThreadId: parent.id };
+  const grandchild = { ...thread("Grandchild", new Date()), parentThreadId: child.id };
+  const peer = thread("Peer", new Date());
+  const threads = [parent, child, grandchild, peer];
+  const status = (statuses: Parameters<typeof threadStatus>[2]) =>
+    threadStatus(parent.id, threads, statuses);
+  expect(status({ [parent.id]: "working", [grandchild.id]: "waiting" })).toBe("waiting");
+  expect(status({ [parent.id]: "done", [child.id]: "working" })).toBe("working");
+  expect(status({ [parent.id]: "done", [child.id]: "failed", [peer.id]: "waiting" })).toBe("done");
 });

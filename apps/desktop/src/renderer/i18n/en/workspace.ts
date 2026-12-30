@@ -45,7 +45,6 @@ export const workspace = {
   visibleDrafts: "Open drafts",
   showAgain: "Restore",
   hiddenNotice: "Panel layout updated",
-  threadActions: "Thread actions",
   renameItem: "Rename",
   saveItem: "Save",
   pinItem: "Pin",
