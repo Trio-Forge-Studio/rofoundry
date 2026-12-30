@@ -31,7 +31,7 @@ export interface LicenseOptions {
   readonly open?: (url: string) => Effect.Effect<boolean>;
 }
 
-/** `until` is when a licensed status lapses unless the Worker renews it. */
+/** `until` is when the status lapses unless a new check renews it. */
 interface Known {
   readonly status: LicenseStatus;
   readonly until: number;
@@ -40,7 +40,8 @@ const known = (status: LicenseStatus, until = Infinity): Known => ({ status, unt
 const licensed = (until: number) => known({ state: "licensed" }, until);
 const notRequired = known({ state: "notRequired" });
 
-const day = 24 * 60 * 60 * 1000;
+const minute = 60_000;
+const day = 24 * 60 * minute;
 const isIssued = Schema.is(LicenseIssued);
 const isRefused = Schema.is(LicenseRefused);
 
@@ -88,7 +89,16 @@ export class License extends Context.Service<
 
         const check = Effect.gen(function* () {
           if (!required || !session || !saved) return notRequired;
-          const token = yield* read(session);
+          const stored = yield* Effect.option(session.read);
+          if (Option.isNone(stored)) {
+            // A failed read does not say that the user signed out, so nothing saved is removed.
+            const held = yield* SubscriptionRef.get(current);
+            const now = yield* Clock.currentTimeMillis;
+            if (held?.status.state === "licensed" && held.until > now) return held;
+            // Signing in again is the way out when the stored session never becomes readable.
+            return known({ state: "signedOut" }, now + minute);
+          }
+          const token = stored.value;
           if (!token) {
             yield* Effect.ignore(saved.remove);
             return known({ state: "signedOut" });
@@ -151,7 +161,7 @@ export class License extends Context.Service<
             const left = until - (yield* Clock.currentTimeMillis);
             yield* Effect.sleep(
               Duration.millis(
-                status.state === "offline" ? 60_000 : Math.max(Math.min(left, day), 1000),
+                status.state === "offline" ? minute : Math.max(Math.min(left, day), 1000),
               ),
             );
           });
