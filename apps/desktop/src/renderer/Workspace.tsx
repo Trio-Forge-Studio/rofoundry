@@ -732,7 +732,7 @@ function Composer({
               aria-label={t.stop}
               onClick={onStop}
             >
-              <Square size={14} fill="currentColor" />
+              <Square size={14} filled />
             </button>
           )}
           {(!onStop || hasDraft) && (
@@ -746,7 +746,7 @@ function Composer({
               }
               disabled={!canSend}
             >
-              <ArrowUp size={19} strokeWidth={2.25} />
+              <ArrowUp size={19} />
             </button>
           )}
         </div>

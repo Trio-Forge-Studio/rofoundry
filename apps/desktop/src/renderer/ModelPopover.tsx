@@ -194,7 +194,7 @@ export function ModelPopover({
                   aria-pressed={!query && tab === "favorites"}
                   onClick={() => show("favorites")}
                 >
-                  <Star size={17} fill="currentColor" />
+                  <Star size={17} filled />
                 </button>
                 {providers.map((id) => (
                   <button
@@ -279,7 +279,7 @@ export function ModelPopover({
                       >
                         <ProviderMark id={item.provider} size={15} />
                         <span className="truncate">{item.name}</span>
-                        {active && <Check size={13} strokeWidth={2.2} />}
+                        {active && <Check size={13} />}
                       </button>
                       {!disabledChoice && controls.kind === "composer" && (
                         <EffortMeter
@@ -302,7 +302,7 @@ export function ModelPopover({
                             )
                           }
                         >
-                          <Star size={14} fill={item.favorite ? "currentColor" : "none"} />
+                          <Star size={14} filled={item.favorite} />
                         </button>
                       )}
                     </div>

@@ -181,7 +181,7 @@ export function ModelPicker({
                   aria-pressed={fast}
                   onClick={() => configure(provider, { ...settings, fast: !fast })}
                 >
-                  <Zap size={15} fill="currentColor" />
+                  <Zap size={15} filled />
                   {t.fast}
                 </button>
                 {permissions}
@@ -209,7 +209,7 @@ export function ModelPicker({
             compact
             disabled={disabled}
           />
-          {fast && <Zap size={15} fill="currentColor" className="text-warning" />}
+          {fast && <Zap size={15} filled className="text-warning" />}
           <ChevronUp size={13} className="opacity-80" />
         </div>
       </ModelPopover>

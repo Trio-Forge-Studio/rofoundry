@@ -190,7 +190,7 @@ A project is one game. It has:
 - **A record in the hub.** This holds the name, the folder, the Roblox universe and place ids and settings.
 - **Threads.** Each thread is one agent conversation with its own git worktree. Threads on one project can edit in parallel.
 
-Open **Settings > Projects** to change a project's display name or icon. Renaming a project leaves its folder and thread worktrees in place. In **Choose icon**, search the Lucide catalog and select a preset color or use the last swatch for a custom color. You can also choose an emoji from the grid or paste one. **Save icon** applies the preview. **Choose file** imports a logo and saves a copy with the project record. **Reset** restores the folder icon.
+Open **Settings > Projects** to change a project's display name or icon. Renaming a project leaves its folder and thread worktrees in place. In **Choose icon**, search the Phosphor catalog and select a preset color or use the last swatch for a custom color. You can also choose an emoji from the grid or paste one. **Save icon** applies the preview. **Choose file** imports a logo and saves a copy with the project record. **Reset** restores the folder icon.
 
 Under **Model for new threads**, search the enabled providers or choose a favorite. Selecting a model sets the project's default provider and shows its available effort levels. The same choices apply to provider defaults and title settings. **Provider default** clears the project override. The composer falls back to the provider preference if the model is unavailable. You can override these choices in the composer. Changing the project default leaves existing threads alone.
 

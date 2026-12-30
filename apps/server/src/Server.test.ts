@@ -1071,7 +1071,7 @@ it.live("keeps the game folder and snapshots settings only for new threads", () 
     assert.strictEqual(first.defaultModel, null);
     const settings = {
       name: "Renamed",
-      icon: { kind: "lucide", name: "FerrisWheel", color: "#8b5cf6" },
+      icon: { kind: "phosphor", name: "treasure-chest", color: "#8b5cf6" },
       defaultModel: { provider: "claude", model: "sonnet", effort: "high" },
     } as const;
     yield* client.updateProject({ projectId, settings: { name: settings.name } });
@@ -1156,9 +1156,9 @@ it("rejects invalid names, model IDs, icon data, external logos and oversized im
   ])
     assert.isFalse(Schema.is(ProjectSettings)(settings));
   const valid = Schema.is(ProjectIcon);
-  assert.isTrue(valid({ kind: "lucide", name: "Rocket" }));
-  assert.isFalse(valid({ kind: "lucide", name: "../unknown" }));
-  assert.isFalse(valid({ kind: "lucide", name: "Box", color: "url(https://example.com)" }));
+  assert.isTrue(valid({ kind: "phosphor", name: "rocket" }));
+  assert.isFalse(valid({ kind: "phosphor", name: "../unknown" }));
+  assert.isFalse(valid({ kind: "phosphor", name: "cube", color: "url(https://example.com)" }));
   for (const src of [
     "https://example.com/image.png",
     "data:image/svg+xml;base64,AAAA",

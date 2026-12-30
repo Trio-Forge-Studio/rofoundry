@@ -155,7 +155,7 @@ const RigHierarchy = memo(function RigHierarchy({
                 aria-pressed={name === selected}
                 onClick={() => onSelect(name === selected ? null : name)}
               >
-                <Marker size={12} aria-hidden />
+                <Marker size={12} filled={name === selected} aria-hidden />
                 <span title={name}>{name}</span>
                 {count ? <small>{t.animation.keyCount(count, t.tag)}</small> : null}
               </button>
@@ -553,9 +553,9 @@ export function AnimationPlayer({
                   </IconButton>
                   <IconButton label={playLabel} disabled={failed} primary onClick={togglePlayback}>
                     {playing ? (
-                      <Pause size={15} fill="currentColor" aria-hidden />
+                      <Pause size={15} filled aria-hidden />
                     ) : (
-                      <Play size={15} fill="currentColor" aria-hidden />
+                      <Play size={15} filled aria-hidden />
                     )}
                   </IconButton>
                   <IconButton
@@ -606,7 +606,7 @@ export function AnimationPlayer({
                       aria-pressed={joint === selected}
                       onClick={() => setSelection(joint)}
                     >
-                      <Diamond size={12} aria-hidden />
+                      <Diamond size={12} filled={joint === selected} aria-hidden />
                       <span title={joint}>{joint}</span>
                       <small>{t.animation.keyCount(keys.length, t.tag)}</small>
                     </button>
