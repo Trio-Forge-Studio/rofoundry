@@ -3,10 +3,9 @@ name: Deploy website
 on:
   push:
     branches: [main]
-    # Everything the site build reads. The site imports a few files from the desktop renderer.
+    # Everything the site build reads.
     paths:
       - apps/web/**
-      - apps/desktop/src/renderer/**
       - .github/workflows/web-deploy.yml
       - .node-version
       - package.json
