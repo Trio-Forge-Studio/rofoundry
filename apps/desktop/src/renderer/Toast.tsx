@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { X } from "./icons.tsx";
 import { useMessages } from "./i18n/runtime.ts";
+import { Button, IconButton } from "./ui/button.tsx";
 
 export function Toast({
   value,
@@ -32,19 +33,18 @@ export function Toast({
     >
       {text}
       {undo && (
-        <button
-          className="secondary"
+        <Button
           onClick={() => {
             clear(undefined);
             undo();
           }}
         >
           {t.undoAction}
-        </button>
+        </Button>
       )}
-      <button className="icon" aria-label={t.dismiss} onClick={() => clear(undefined)}>
+      <IconButton aria-label={t.dismiss} onClick={() => clear(undefined)}>
         <X size={14} />
-      </button>
+      </IconButton>
     </div>
   );
 }

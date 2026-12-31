@@ -17,7 +17,7 @@ import {
   Square,
   TriangleAlert,
 } from "./icons.tsx";
-import { lazy, Suspense, useState } from "react";
+import { type ComponentProps, lazy, type ReactNode, Suspense, useState } from "react";
 
 import {
   branchReviewAtom,
@@ -28,10 +28,37 @@ import {
   studioAtom,
 } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
+import { Button } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
 
 const MapDialog = lazy(() => import("./MapDialog.tsx"));
 const BranchDialog = lazy(() => import("./BranchDialog.tsx"));
 const ReviewDialog = lazy(() => import("./ReviewDialog.tsx"));
+
+/** A tool of the thread. In a narrow thread the tools are a menu, where each shows its name. */
+export function ToolButton({
+  className,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "size">) {
+  return (
+    <Button
+      size="sm"
+      className={cn(
+        "@max-[820px]:w-full @max-[820px]:justify-start @max-[820px]:after:content-[attr(aria-label)]",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/** The words next to a tool's icon, where there is room for them. */
+function ToolText({ children }: { readonly children: ReactNode }) {
+  return <span className="@max-[820px]:hidden">{children}</span>;
+}
 
 export function ThreadTools({
   thread,
@@ -119,9 +146,9 @@ export function ThreadTools({
     return result.value;
   };
   return (
-    <div className="thread-tools flex shrink-0 items-center gap-1.5">
-      <button
-        className={thread.paused && !projectPaused ? "primary" : "toolbar"}
+    <div className="flex shrink-0 items-center gap-1.5 @max-[820px]:w-full @max-[820px]:min-w-0 @max-[820px]:shrink @max-[820px]:flex-wrap @max-[820px]:gap-0.75">
+      <ToolButton
+        variant={thread.paused && !projectPaused ? "primary" : "ghost"}
         aria-label={thread.paused ? t.resumeThread : t.pauseThread}
         title={thread.paused ? t.resumeThread : t.pauseHint}
         disabled={busy || pending || projectPaused}
@@ -131,15 +158,14 @@ export function ThreadTools({
         {thread.paused ? (
           <>
             <Play size={14} />
-            <span>{t.resume}</span>
+            <ToolText>{t.resume}</ToolText>
           </>
         ) : (
           <Pause size={15} />
         )}
-      </button>
+      </ToolButton>
       {thread.paused && cleanupFailed && (
-        <button
-          className="secondary"
+        <ToolButton
           aria-label={t.retryCleanup}
           title={t.retryCleanup}
           disabled={busy || pending}
@@ -147,8 +173,8 @@ export function ThreadTools({
           onClick={requestPause}
         >
           <RefreshCw size={14} />
-          <span>{t.retryCleanup}</span>
-        </button>
+          <ToolText>{t.retryCleanup}</ToolText>
+        </ToolButton>
       )}
       {confirmPause && (
         <Modal
@@ -167,24 +193,22 @@ export function ThreadTools({
               {running !== false && " " + t.interrupted}
             </p>
             <div className="flex justify-end gap-2">
-              <button className="secondary" onClick={() => setConfirmPause(false)}>
-                {t.cancel}
-              </button>
-              <button
-                className="primary"
+              <Button onClick={() => setConfirmPause(false)}>{t.cancel}</Button>
+              <Button
+                variant="primary"
                 onClick={() => {
                   setConfirmPause(false);
                   onPause();
                 }}
               >
                 {thread.paused ? t.retryCleanup : t.pauseThread}
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>
       )}
-      <button
-        className="toolbar"
+      <ToolButton
+        variant="ghost"
         aria-label={studioAction}
         disabled={blocked || starting || !host}
         title={
@@ -228,14 +252,19 @@ export function ThreadTools({
         ) : (
           <Box size={15} className={host?.lowMemory ? "text-warning" : ""} />
         )}
-        <span>
+        <ToolText>
           {studioAction}
           {ready && state.memoryBytes ? " · " + gib(state.memoryBytes) : ""}
-        </span>
-        {ready && <span className="studio-ready" aria-label={t.rojoReady} />}
-      </button>
-      <button
-        className={map ? "primary" : "secondary"}
+        </ToolText>
+        {ready && (
+          <span
+            className="size-1.5 rounded-full bg-success ring-3 ring-success/11"
+            aria-label={t.rojoReady}
+          />
+        )}
+      </ToolButton>
+      <ToolButton
+        variant={map ? "primary" : "secondary"}
         title={map ? (map.diff ? t.reviewMap(map.name) : t.captureMap(map.name)) : t.mapEdits}
         aria-label={t.mapEdits}
         disabled={blocked || frozen}
@@ -248,7 +277,7 @@ export function ThreadTools({
         }}
       >
         <MapPinned size={15} />
-      </button>
+      </ToolButton>
       {mapOpen && !thread.paused && (
         <Suspense fallback={null}>
           <MapDialog
@@ -261,8 +290,7 @@ export function ThreadTools({
           />
         </Suspense>
       )}
-      <button
-        className="secondary"
+      <ToolButton
         aria-label={t.reviewBranch}
         title={t.reviewBranch}
         disabled={busy}
@@ -272,9 +300,10 @@ export function ThreadTools({
         }}
       >
         <GitPullRequest size={15} />
-      </button>
-      <button
-        className={status?.pending ? "primary" : "secondary"}
+      </ToolButton>
+      <span className="my-0.75 hidden h-px w-full bg-line @max-[820px]:block" />
+      <ToolButton
+        variant={status?.pending ? "primary" : "secondary"}
         aria-label={reviewAction}
         title={
           published
@@ -290,32 +319,30 @@ export function ThreadTools({
         }}
       >
         <CloudUpload size={15} />
-        <span>
+        <ToolText>
           {reviewAction}
           {!status?.pending && published && (
             <span className="ml-1.5 text-xs text-success">
               {t.target[published.target]} v{published.version}
             </span>
           )}
-        </span>
-      </button>
+        </ToolText>
+      </ToolButton>
       {warning && !thread.paused && (
         <Modal open title={t.lowMemory} icon={<Box size={16} />} dismiss={() => setWarning(false)}>
           <div className="space-y-4 p-5">
             <p>{t.lowMemoryWarning(memory)}</p>
             <div className="flex justify-end gap-2">
-              <button className="secondary" onClick={() => setWarning(false)}>
-                {t.cancel}
-              </button>
-              <button
-                className="primary"
+              <Button onClick={() => setWarning(false)}>{t.cancel}</Button>
+              <Button
+                variant="primary"
                 onClick={() => {
                   setWarning(false);
                   void action(open(undefined));
                 }}
               >
                 {t.openAnyway}
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>

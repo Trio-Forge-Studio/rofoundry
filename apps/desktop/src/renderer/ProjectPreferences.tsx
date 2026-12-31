@@ -20,6 +20,9 @@ import { ModelSetting } from "./ModelSetting.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { Select } from "./ui/select.tsx";
 import { ApiKeys } from "./ApiKeys.tsx";
+import { Button, buttonVariants } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
+import { SettingsGroup, SettingsPage, SettingsRow } from "./ui/settings.tsx";
 
 const ProjectIconDialog = lazy(() => import("./ProjectIconDialog.tsx"));
 
@@ -35,9 +38,14 @@ export function ProjectPreferences({
   const t = useMessages();
   const [selected, select] = useState(active);
   const project = projects.find((p) => p.id === selected) ?? projects.at(-1);
-  if (!project) return <p className="pref-content text-muted">{t.projects.empty}</p>;
+  if (!project)
+    return (
+      <SettingsPage>
+        <p className="text-muted">{t.projects.empty}</p>
+      </SettingsPage>
+    );
   return (
-    <div className="pref-content @container max-w-[calc(740px+4rem)]">
+    <SettingsPage narrow>
       {projects.length > 1 && (
         <div className="mb-4 flex items-center gap-2">
           <Select
@@ -57,16 +65,17 @@ export function ProjectPreferences({
         </div>
       )}
       <ProjectForm key={project.id} project={project} />
-      <button
+      <Button
         type="button"
-        className="secondary mt-7 text-danger"
+        variant="secondary-danger"
+        className="mt-7"
         aria-haspopup="dialog"
         onClick={() => deleteProject(project.id)}
       >
         <Trash2 size={15} />
         {t.projects.deletion.open}
-      </button>
-    </div>
+      </Button>
+    </SettingsPage>
   );
 }
 
@@ -94,13 +103,14 @@ function ProjectForm({ project }: { project: Project }) {
 
   return (
     <>
-      <section className="divide-y divide-line rounded-xl border border-line bg-panel/40">
-        <div className="pref-line">
+      <SettingsGroup>
+        <SettingsRow>
           <label htmlFor="project-name" className="font-semibold" title={project.folder}>
             {t.projects.name}
           </label>
-          <input
-            className="h-8 max-w-64 px-2 text-[13px]"
+          <Input
+            size="sm"
+            className="h-8 max-w-64"
             id="project-name"
             value={name}
             maxLength={projectNameLimit}
@@ -121,17 +131,18 @@ function ProjectForm({ project }: { project: Project }) {
               }
             }}
           />
-        </div>
+        </SettingsRow>
         <IconPicker project={project} save={(icon) => save(setIcon(icon))} onError={setError} />
-      </section>
-      <div className="pref-line mt-3 flex-wrap rounded-xl border border-line bg-panel/40">
-        <strong>{t.projects.model}</strong>
-        <ModelSetting
-          scope="project"
-          value={projectModel(project)}
-          onChange={(choice) => void save(setModel(choice ?? null))}
-        />
-      </div>
+      </SettingsGroup>
+      <SettingsGroup className="mt-3">
+        <SettingsRow wrap title={t.projects.model}>
+          <ModelSetting
+            scope="project"
+            value={projectModel(project)}
+            onChange={(choice) => void save(setModel(choice ?? null))}
+          />
+        </SettingsRow>
+      </SettingsGroup>
       {error && (
         <p role="alert" className="mt-4 text-danger">
           {error}
@@ -157,12 +168,11 @@ function IconPicker({
   const file = useRef<HTMLInputElement>(null);
   const icon = project.icon;
   return (
-    <div className="pref-line flex-wrap">
-      <strong>{t.projects.icon}</strong>
+    <SettingsRow wrap title={t.projects.icon}>
       <div className="flex items-center gap-2">
         <ProjectMark project={project} size={24} active />
         <Dialog.Root open={open} onOpenChange={setOpen}>
-          <Dialog.Trigger className="secondary" disabled={importing}>
+          <Dialog.Trigger className={buttonVariants()} disabled={importing}>
             {t.projects.chooseIcon}
           </Dialog.Trigger>
           {open && (
@@ -171,19 +181,19 @@ function IconPicker({
             </Suspense>
           )}
         </Dialog.Root>
-        <button className="secondary" disabled={importing} onClick={() => file.current?.click()}>
+        <Button disabled={importing} onClick={() => file.current?.click()}>
           {t.projects.chooseFile}
-        </button>
+        </Button>
         {icon.kind !== "automatic" && (
-          <button
-            className="toolbar"
+          <Button
+            variant="ghost"
             disabled={importing}
             onClick={() => void save({ kind: "automatic" })}
           >
             {t.projects.reset}
-          </button>
+          </Button>
         )}
-        <input
+        <Input
           hidden
           ref={file}
           type="file"
@@ -204,6 +214,6 @@ function IconPicker({
           }}
         />
       </div>
-    </div>
+    </SettingsRow>
   );
 }

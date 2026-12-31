@@ -1,4 +1,6 @@
+import { cva } from "class-variance-authority";
 import {
+  type ComponentProps,
   type ReactNode,
   useEffect,
   useEffectEvent,
@@ -9,8 +11,9 @@ import {
 } from "react";
 import { useMessages } from "./i18n/runtime.ts";
 import { ChevronDown, ChevronUp, X } from "./icons.tsx";
+import { Button, IconButton, Pressable } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
 import { Hint } from "./ui/tooltip.tsx";
-import "./status-pill.css";
 
 /** What the pill can say, most pressing first. It shows one thing at a time. */
 const order = [
@@ -39,6 +42,22 @@ export interface PillFace {
   /** Makes the whole pill a button, for a face without details. */
   readonly open?: () => void;
 }
+
+const faceVariants = cva(
+  "flex min-h-8.5 items-center justify-center gap-2 px-3.5 py-1 leading-snug font-medium motion-safe:animate-pill-reveal [&>svg]:text-panel-muted",
+  {
+    variants: {
+      tone: {
+        neutral: "",
+        warning: "[&>svg:first-child]:text-warning",
+        success: "[&>svg:first-child]:text-success",
+      },
+      pressable: {
+        true: "hover:bg-panel-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ember",
+      },
+    },
+  },
+);
 
 const EXIT_MS = 160;
 const isRequest = ({ kind }: PillFace) => kind === "permission" || kind === "subagent";
@@ -74,7 +93,7 @@ export function StatusPill({ faces }: { readonly faces: readonly (PillFace | und
     const outer = frame.current;
     const box = inner.current;
     if (!mounted || !outer || !box) return undefined;
-    const chat = outer.closest<HTMLElement>(".thread-chat");
+    const chat = outer.closest<HTMLElement>('[data-slot="thread-chat"]');
     const fit = () => {
       outer.style.width = box.offsetWidth + "px";
       outer.style.height = box.offsetHeight + "px";
@@ -104,22 +123,34 @@ export function StatusPill({ faces }: { readonly faces: readonly (PillFace | und
   const toggle = () => current && setToggled({ key: current.key, open: !open });
   const expands = { "aria-expanded": open, "aria-controls": open ? detailId : undefined };
   const inline = !!current?.action || !!current?.dismiss;
+  const tone =
+    current && isRequest(current)
+      ? "warning"
+      : current?.kind === "finished"
+        ? "success"
+        : "neutral";
   const content = current && (
     <>
       {current.icon}
-      {current.title && <span className="pill-title">{current.title}</span>}
-      {current.meta && <span className="pill-meta">{current.meta}</span>}
+      {current.title && (
+        <span className={current.kind === "working" ? "min-w-0 truncate" : "min-w-0 wrap-anywhere"}>
+          {current.title}
+        </span>
+      )}
+      {current.meta && (
+        <span className="flex-none font-normal text-panel-muted tabular-nums">{current.meta}</span>
+      )}
     </>
   );
   return (
-    <div className="pill-anchor">
+    <div className="pointer-events-none @container absolute inset-x-0 bottom-[calc(100%+2px)] z-3 flex justify-center">
       <p className="sr-only" role="status">
         {face?.title}
       </p>
       {current && (
         <div
           ref={frame}
-          className="pill"
+          className="pointer-events-auto relative origin-bottom overflow-clip rounded-3xl bg-pill text-sm text-panel-ink shadow-pill inset-ring inset-ring-panel-ink/13 data-leaving:translate-y-[3px] data-leaving:scale-94 data-leaving:opacity-0 motion-safe:transition-pill"
           data-kind={current.kind}
           data-leaving={!face || undefined}
           inert={!face}
@@ -129,55 +160,77 @@ export function StatusPill({ faces }: { readonly faces: readonly (PillFace | und
             toggle();
           }}
         >
-          <div ref={inner} className="pill-inner" data-open={open || undefined}>
+          {/* The frame animates around the content, which keeps its bottom line still while the pill grows. */}
+          <div
+            ref={inner}
+            className="absolute bottom-0 left-1/2 flex w-max max-w-[100cqi] -translate-x-1/2 flex-col-reverse data-open:w-[min(380px,100cqi)]"
+            data-open={open || undefined}
+          >
             {inline ? (
-              <div key={current.key} className="pill-face">
+              <div key={current.key} className={faceVariants({ tone })}>
                 {content}
                 {current.detail && (
-                  <button type="button" className="pill-action" {...expands} onClick={toggle}>
+                  <Button type="button" variant="soft" size="xs" {...expands} onClick={toggle}>
                     {t.errorDetails}
-                  </button>
+                  </Button>
                 )}
                 {current.action && (
-                  <button type="button" className="pill-action" onClick={current.action.run}>
+                  <Button
+                    type="button"
+                    variant="soft"
+                    size="xs"
+                    className={cn("last:-mr-2", current.detail && "-ml-0.75")}
+                    onClick={current.action.run}
+                  >
                     {current.action.label}
-                  </button>
+                  </Button>
                 )}
                 {current.dismiss && (
                   <Hint side="top" label={t.dismiss}>
-                    <button
+                    <IconButton
                       type="button"
-                      className="pill-dismiss"
+                      tone="soft"
+                      size="sm"
+                      className="-mr-2 -ml-1"
                       aria-label={t.dismiss}
                       onClick={current.dismiss}
                     >
                       <X size={13} />
-                    </button>
+                    </IconButton>
                   </Hint>
                 )}
               </div>
             ) : current.detail ? (
-              <button
+              <Pressable
                 key={current.key}
                 type="button"
-                className="pill-face"
+                className={faceVariants({ tone, pressable: true })}
                 {...expands}
                 onClick={toggle}
               >
                 {content}
                 {open ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
-              </button>
+              </Pressable>
             ) : current.open ? (
-              <button key={current.key} type="button" className="pill-face" onClick={current.open}>
+              <Pressable
+                key={current.key}
+                type="button"
+                className={faceVariants({ tone, pressable: true })}
+                onClick={current.open}
+              >
                 {content}
-              </button>
+              </Pressable>
             ) : (
-              <div key={current.key} className="pill-face">
+              <div key={current.key} className={faceVariants({ tone })}>
                 {content}
               </div>
             )}
             {open && (
-              <div key={current.key + ":detail"} id={detailId} className="pill-detail">
+              <div
+                key={current.key + ":detail"}
+                id={detailId}
+                className="grid max-h-[min(44cqh,340px)] gap-2 overflow-y-auto border-b border-panel-ink/10 px-3 pt-3 pb-2.5 wrap-anywhere motion-safe:animate-pill-reveal"
+              >
                 {current.detail}
               </div>
             )}
@@ -191,13 +244,30 @@ export function StatusPill({ faces }: { readonly faces: readonly (PillFace | und
 const strokes = Array.from({ length: 10 }, (_, i) => i);
 export function PillSpinner() {
   return (
-    <svg className="pill-spinner" viewBox="0 0 16 16" aria-hidden="true">
+    <svg
+      className="size-4 stroke-ember motion-safe:animate-pill-spin"
+      viewBox="0 0 16 16"
+      fill="none"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
       {strokes.map((i) => (
         <path key={i} d="M8 1v3.4" opacity={0.2 + i * 0.085} transform={`rotate(${i * 36} 8 8)`} />
       ))}
     </svg>
   );
 }
+
+const line =
+  "flex min-h-6.5 min-w-0 items-center gap-2 text-left [&>svg]:text-panel-muted [&>span]:truncate";
+
+/** A line of the details: an icon, then a `<span>` that keeps to one line. */
+export const PillRow = (props: ComponentProps<"div">) => <div className={line} {...props} />;
+
+export const PillLink = (props: ComponentProps<"button">) => (
+  <Pressable type="button" className={cn(line, "hover:[&>span]:underline")} {...props} />
+);
 
 /** The time since `since`, in epoch milliseconds. */
 export function Elapsed({ since }: { readonly since: number }) {

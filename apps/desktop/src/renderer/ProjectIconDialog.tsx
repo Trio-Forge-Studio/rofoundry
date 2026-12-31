@@ -2,10 +2,14 @@ import { useMessages } from "./i18n/runtime.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProjectEmoji, type ProjectIcon } from "@rofoundry/contracts";
 import * as Schema from "effect/Schema";
-import { Search, X } from "./icons.tsx";
 import { useRef, useState } from "react";
 
 import PhosphorMark, { defaultIcon, iconLabel, searchIcons } from "./PhosphorMark.tsx";
+import { Button, buttonVariants, Pressable } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Backdrop, DialogClose, DialogPopup } from "./ui/dialog.tsx";
+import { Input, SearchField } from "./ui/input.tsx";
+import { Segment, SegmentItem } from "./ui/segment.tsx";
 
 const defaultColor = "#3b82f6";
 const colors = [
@@ -91,93 +95,88 @@ export default function ProjectIconDialog({
     tab === "Emoji" ? { kind: "emoji", value } : { kind: "phosphor", name, color };
   return (
     <Dialog.Portal>
-      <Dialog.Backdrop forceRender className="dialog-backdrop" />
-      <Dialog.Popup initialFocus={input} className="modal flex w-[512px] flex-col !overflow-hidden">
+      <Backdrop forceRender />
+      <DialogPopup
+        size="custom"
+        initialFocus={input}
+        className="max-h-[90vh] w-[512px] max-w-[94vw] flex-col"
+      >
         <div className="flex min-h-0 flex-col overflow-y-auto p-6">
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-xl font-semibold tracking-tight">
               {t.projects.chooseProjectIcon}
             </Dialog.Title>
-            <Dialog.Close className="icon" aria-label={t.projects.closeIcon}>
-              <X size={15} />
-            </Dialog.Close>
+            <DialogClose label={t.projects.closeIcon} />
           </div>
           <Dialog.Description className="mt-2 text-muted">
             {t.projects.chooseType}
           </Dialog.Description>
-          <div
-            className="segment mt-4 mb-3 self-start"
-            role="group"
-            aria-label={t.projects.iconType}
-          >
+          <Segment className="mt-4 mb-3 self-start" aria-label={t.projects.iconType}>
             {(["Icons", "Emoji"] as const).map((item) => (
-              <button key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
+              <SegmentItem key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>
                 {t.projects.iconTabs[item]}
-              </button>
+              </SegmentItem>
             ))}
-          </div>
+          </Segment>
           {tab === "Icons" ? (
             <>
-              <div className="mb-1 text-[13px] text-muted">{t.projects.color}</div>
+              <div className="mb-1 text-sm text-muted">{t.projects.color}</div>
               <div
                 className="-ml-1.5 flex flex-wrap"
                 role="group"
                 aria-label={t.projects.iconColor}
               >
                 {colors.map(([label, hex]) => (
-                  <button
+                  <Pressable
                     key={hex}
                     title={t.projects.colors[label]}
                     aria-label={t.projects.colors[label]}
                     aria-pressed={color === hex}
                     onClick={() => setColor(hex)}
-                    className="grid size-[30px] place-items-center rounded-full"
+                    className="grid size-8 place-items-center rounded-full"
                   >
                     <span
-                      style={{ backgroundColor: hex }}
-                      className={
-                        "size-4 rounded-full " +
-                        (color === hex ? "outline outline-offset-[3px] outline-ink" : "")
-                      }
+                      style={{ "--swatch": hex }}
+                      className={cn(
+                        "size-4 rounded-full bg-(--swatch)",
+                        color === hex && "outline outline-offset-3 outline-ink",
+                      )}
                     />
-                  </button>
+                  </Pressable>
                 ))}
                 <label
                   title={
                     customColor ? t.projects.customColor + " " + color : t.projects.customColor
                   }
-                  className="relative grid size-[30px] place-items-center rounded-full focus-within:outline-2 focus-within:outline-ember"
+                  className="relative grid size-8 place-items-center rounded-full focus-within:outline-2 focus-within:outline-ember"
                 >
                   <span
-                    className={
-                      "size-4 rounded-full " +
-                      (customColor
-                        ? "outline outline-offset-[3px] outline-ink"
-                        : "bg-[conic-gradient(#f43f5e,#facc15,#4ade80,#22d3ee,#3b82f6,#d946ef,#f43f5e)]")
-                    }
-                    style={{ backgroundColor: customColor ? color : undefined }}
+                    style={{ "--swatch": color }}
+                    className={cn(
+                      "size-4 rounded-full",
+                      customColor
+                        ? "bg-(--swatch) outline outline-offset-3 outline-ink"
+                        : "bg-hues",
+                    )}
                   />
-                  <input
+                  <Input
                     type="color"
                     aria-label={t.projects.customColor}
-                    className="absolute inset-0 m-0 size-full cursor-pointer p-0 opacity-0"
+                    variant="overlay"
                     value={color}
                     onChange={(event) => setColor(event.target.value)}
                   />
                 </label>
               </div>
-              <div className="relative my-3">
-                <Search size={15} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
-                <input
-                  ref={input}
-                  type="search"
-                  className="h-9 w-full pl-9"
-                  placeholder={t.projects.searchIcons}
-                  aria-label={t.projects.searchIcons}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </div>
+              <SearchField
+                ref={input}
+                size="md"
+                className="my-3"
+                placeholder={t.projects.searchIcons}
+                aria-label={t.projects.searchIcons}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
               <IconResults
                 key={query}
                 query={query}
@@ -194,21 +193,21 @@ export default function ProjectIconDialog({
                 aria-label={t.projects.emojiSuggestions}
               >
                 {emojiChoices.map((item) => (
-                  <button
+                  <Pressable
                     key={item}
-                    className={tile + " text-lg"}
+                    className={cn(tile, "text-lg")}
                     aria-pressed={value === item}
                     onClick={() => setEmoji(item)}
                   >
                     {item}
-                  </button>
+                  </Pressable>
                 ))}
               </div>
-              <label className="mt-5 block text-[13px] text-muted">
+              <label className="mt-5 block text-sm text-muted">
                 {t.projects.orPaste}
-                <input
+                <Input
                   ref={input}
-                  className="h-9 text-sm text-ink"
+                  className="mt-2 block h-9 w-full"
                   placeholder={t.projects.paste}
                   value={emoji}
                   onFocus={(event) => event.target.select()}
@@ -231,7 +230,7 @@ export default function ProjectIconDialog({
         </div>
         <div className="flex items-center gap-2 border-t border-line px-6 py-4">
           <div
-            className="mr-auto flex min-w-0 items-center gap-2 text-[13px] text-muted"
+            className="mr-auto flex min-w-0 items-center gap-2 text-sm text-muted"
             aria-live="polite"
           >
             {draft.kind === "phosphor" ? (
@@ -243,9 +242,9 @@ export default function ProjectIconDialog({
               valid && <span className="text-lg">{value}</span>
             )}
           </div>
-          <Dialog.Close className="secondary">{t.projects.cancel}</Dialog.Close>
-          <button
-            className="primary"
+          <Dialog.Close className={buttonVariants()}>{t.projects.cancel}</Dialog.Close>
+          <Button
+            variant="primary"
             disabled={saving || (tab === "Emoji" && !valid)}
             onClick={async () => {
               setSaving(true);
@@ -257,9 +256,9 @@ export default function ProjectIconDialog({
             }}
           >
             {t.projects.saveIcon}
-          </button>
+          </Button>
         </div>
-      </Dialog.Popup>
+      </DialogPopup>
     </Dialog.Portal>
   );
 }
@@ -286,7 +285,7 @@ function IconResults({
     >
       <div className="grid grid-cols-10 gap-y-0.5">
         {matches.slice(0, limit).map((name) => (
-          <button
+          <Pressable
             key={name}
             title={iconLabel(name)}
             aria-label={iconLabel(name)}
@@ -295,7 +294,7 @@ function IconResults({
             onClick={() => select(name)}
           >
             <PhosphorMark name={name} size={18} color={color} />
-          </button>
+          </Pressable>
         ))}
       </div>
       {!matches.length && (
@@ -304,9 +303,9 @@ function IconResults({
         </p>
       )}
       {matches.length > limit && (
-        <button className="toolbar mt-1 w-full" onClick={() => setLimit(limit + 60)}>
+        <Button variant="ghost" className="mt-1 w-full" onClick={() => setLimit(limit + 60)}>
           {t.projects.moreIcons}
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -16,12 +16,15 @@ import {
   List,
   MessagesSquare,
   RotateCcw,
-  Search,
   SlidersHorizontal,
   Star,
   Upload,
   X,
 } from "../icons.tsx";
+import { Button, IconButton, iconButtonVariants } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
+import { Input, SearchField } from "../ui/input.tsx";
+import { menuItemVariants, popupVariants } from "../ui/menu.tsx";
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   downloadName,
@@ -36,6 +39,21 @@ import {
   type CatalogFilters,
   type StatusFilter,
 } from "./catalogModel.ts";
+import {
+  Card,
+  CardButton,
+  CardFormat,
+  CardMeta,
+  CardTitle,
+  CatalogBar,
+  CatalogScroll,
+  Cover,
+  CoverImage,
+  EmptyState,
+  Gallery,
+  Notice,
+  RevisionFrame,
+} from "./CatalogParts.tsx";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import type { AssetsApi } from "./useAssets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
@@ -58,7 +76,10 @@ const catalogScroll = Atom.family((_id: ProjectId) => Atom.make(0).pipe(Atom.kee
 function RevisionStatus({ status }: { status: AssetRevision["status"] }) {
   const t = useMessages();
   return (
-    <span className="m5-asset-status" data-status={status}>
+    <span
+      data-status={status}
+      className="inline-flex items-center gap-1.5 text-2xs whitespace-nowrap text-muted before:size-1.5 before:rounded-full before:bg-current data-[status=accepted]:text-accent data-[status=review]:text-warning data-[status=uploaded]:text-success"
+    >
       {t.assets.statuses[status]}
     </span>
   );
@@ -67,10 +88,18 @@ function RevisionStatus({ status }: { status: AssetRevision["status"] }) {
 function Preview({ revision, file }: { revision: AssetRevision; file: AssetsApi["file"] }) {
   const Icon = kindIcons[revision.kind];
   if (revision.preview.startsWith("data:image/png;base64,"))
-    return <img alt="" src={revision.preview} decoding="async" loading="lazy" />;
-  const fallback = <Icon className="m5-preview-placeholder" aria-hidden="true" />;
+    return <CoverImage alt="" src={revision.preview} loading="lazy" />;
+  const fallback = <Icon className="size-7.5" aria-hidden="true" />;
   if (revision.mime === "model/fbx" || revision.mime === "model/gltf-binary")
-    return <AssetThumbnail key={revision.id} asset={revision} file={file} fallback={fallback} />;
+    return (
+      <AssetThumbnail
+        key={revision.id}
+        asset={revision}
+        file={file}
+        fallback={fallback}
+        className="absolute inset-0"
+      />
+    );
   return fallback;
 }
 
@@ -78,12 +107,10 @@ function Favorite({
   asset,
   api,
   onError,
-  card = false,
 }: {
   asset: Asset;
   api: AssetsApi;
   onError: (error: string) => void;
-  card?: boolean;
 }) {
   const t = useMessages();
   const [pending, setPending] = useState(false);
@@ -100,9 +127,8 @@ function Favorite({
     }
   }
   return (
-    <button
+    <IconButton
       type="button"
-      className={`m5-catalog-button m5-catalog-icon m5-catalog-star${card ? " m5-card-star" : ""}`}
       aria-label={label}
       title={label}
       aria-pressed={asset.favorite}
@@ -110,7 +136,7 @@ function Favorite({
       onClick={() => void toggle()}
     >
       <Star size={15} filled={asset.favorite} />
-    </button>
+    </IconButton>
   );
 }
 
@@ -125,7 +151,10 @@ function StatusMenu({
   return (
     <Menu.Root>
       <Menu.Trigger
-        className="m5-catalog-button m5-catalog-icon m5-status-trigger"
+        className={cn(
+          iconButtonVariants(),
+          "data-[filtered=true]:bg-ember/17 data-[filtered=true]:text-ink",
+        )}
         data-filtered={status !== "all"}
         aria-label={t.assets.filterStatus}
         title={t.assets.filterStatus}
@@ -133,11 +162,19 @@ function StatusMenu({
         <SlidersHorizontal size={15} />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner align="end" sideOffset={5} className="m5-status-positioner">
-          <Menu.Popup className="m5-status-menu">
+        <Menu.Positioner align="end" sideOffset={5} className="z-20">
+          <Menu.Popup className={popupVariants()}>
             <Menu.RadioGroup value={status} onValueChange={onStatus}>
               {Object.entries(t.assets.statuses).map(([value, label]) => (
-                <Menu.RadioItem key={value} value={value} closeOnClick>
+                <Menu.RadioItem
+                  key={value}
+                  value={value}
+                  closeOnClick
+                  className={cn(
+                    menuItemVariants(),
+                    "justify-between gap-3 aria-checked:bg-selection aria-checked:text-selection-ink",
+                  )}
+                >
                   {label}
                   <Menu.RadioItemIndicator>
                     <Check size={14} />
@@ -205,69 +242,71 @@ export function Catalog({
     (filters.status !== "all" || filters.query.trim() !== "") &&
     filterAssets(api.assets, category).length > 0;
   const bar = (
-    <div className="m5-catalog-bar">
-      <div className="m5-catalog-types" role="group" aria-label={t.assets.assetType}>
+    <CatalogBar>
+      <div
+        className="flex min-w-0 flex-wrap items-center gap-1"
+        role="group"
+        aria-label={t.assets.assetType}
+      >
         {typeFilters.map(({ value, Icon }) => (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             key={value}
-            className="m5-catalog-button"
             aria-pressed={filters.kind === value}
             onClick={() => filter({ ...filters, kind: value })}
           >
             <Icon size={15} /> {t.assets.filters[value]}
-          </button>
+          </Button>
         ))}
       </div>
-      <div className="m5-catalog-controls">
-        <button
+      <div className="flex items-center gap-1 max-[720px]:ml-auto">
+        <Button
           type="button"
-          className="m5-catalog-button community-entry"
+          variant="tinted"
+          size="sm"
+          className="mr-1"
           aria-label={t.assets.community.collections.community}
           onClick={onCommunity}
         >
           <Globe size={15} /> {t.assets.community.collections.community}
-        </button>
-        <label className="m5-catalog-search">
-          <Search size={14} />
-          <input
-            type="search"
-            aria-label={t.assets.searchCatalog}
-            placeholder={t.assets.search}
-            value={filters.query}
-            onChange={(event) => filter({ ...filters, query: event.target.value })}
-          />
-        </label>
+        </Button>
+        <SearchField
+          className="w-[clamp(120px,17vw,208px)]"
+          aria-label={t.assets.searchCatalog}
+          placeholder={t.assets.search}
+          value={filters.query}
+          onChange={(event) => filter({ ...filters, query: event.target.value })}
+        />
         {filters.kind !== "ui" && (
           <StatusMenu
             status={filters.status}
             onStatus={(status) => filter({ ...filters, status })}
           />
         )}
-        <div className="m5-catalog-layout" role="group" aria-label={t.assets.layout}>
-          <button
+        <div className="flex items-center gap-1" role="group" aria-label={t.assets.layout}>
+          <IconButton
             type="button"
-            className="m5-catalog-button m5-catalog-icon"
             aria-label={t.assets.grid}
             title={t.assets.grid}
             aria-pressed={layout === "grid"}
             onClick={() => onLayout("grid")}
           >
             <LayoutGrid size={15} />
-          </button>
-          <button
+          </IconButton>
+          <IconButton
             type="button"
-            className="m5-catalog-button m5-catalog-icon"
             aria-label={t.assets.list}
             title={t.assets.list}
             aria-pressed={layout === "list"}
             onClick={() => onLayout("list")}
           >
             <List size={15} />
-          </button>
+          </IconButton>
         </div>
       </div>
-    </div>
+    </CatalogBar>
   );
   if (filters.kind === "ui")
     return (
@@ -279,92 +318,88 @@ export function Catalog({
   return (
     <>
       {bar}
-      <div
-        className="m5-catalog-scroll"
+      <CatalogScroll
         aria-busy={api.loading}
         ref={scroller}
         onScroll={(event) => registry.set(scroll, event.currentTarget.scrollTop)}
       >
         {notice && (
-          <div className="m5-catalog-notice">
-            <span role="status">
+          <Notice tone="success">
+            <span role="status" className="inline-flex items-center gap-2">
               <CircleCheck size={15} /> {notice}
             </span>
-            <button
-              type="button"
-              className="m5-catalog-button m5-catalog-icon"
-              aria-label={t.assets.dismiss}
-              onClick={onDismissNotice}
-            >
+            <IconButton type="button" aria-label={t.assets.dismiss} onClick={onDismissNotice}>
               <X size={14} />
-            </button>
-          </div>
+            </IconButton>
+          </Notice>
         )}
         {api.error && (
-          <div className="m5-catalog-error">
+          <Notice>
             <p role="alert">{api.error}</p>
-            <button type="button" className="secondary" onClick={api.refresh}>
+            <Button type="button" onClick={api.refresh}>
               {t.assets.retry}
-            </button>
-          </div>
+            </Button>
+          </Notice>
         )}
-        {error && (
-          <p className="m5-catalog-error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <Notice role="alert">{error}</Notice>}
         {filters.status !== "all" && (
-          <button
+          <Button
             type="button"
-            className="m5-catalog-button m5-filter-pill"
+            variant="tinted"
+            size="sm"
+            className="mb-3"
             aria-label={t.assets.clearFilter(t.assets.statuses[filters.status])}
             onClick={() => filter({ ...filters, status: "all" })}
           >
             <X size={13} /> {t.assets.statuses[filters.status]}
-          </button>
+          </Button>
         )}
         {matching.length > 0 ? (
-          <ul className="m5-catalog-gallery" data-layout={layout} data-filter={filters.kind}>
+          <Gallery layout={layout} filter={filters.kind}>
             {matching.map((asset) => {
               const revision = asset.revisions[0];
               const Icon = kindIcons[asset.kind];
               return (
-                <li key={asset.id} className="m5-catalog-card">
-                  <button
-                    type="button"
-                    className="m5-catalog-card-main"
+                <Card key={asset.id}>
+                  <CardButton
                     onClick={() => onOpen(asset.id)}
                     aria-label={t.assets.open(asset.name)}
                   >
-                    <span className="m5-catalog-cover" data-kind={asset.kind}>
+                    <Cover kind={asset.kind}>
                       <Preview revision={revision} file={api.file} />
-                    </span>
-                    <span className="m5-catalog-card-title">
+                    </Cover>
+                    <CardTitle>
                       <Icon size={13} />
-                      <span className="m5-catalog-truncate" title={asset.name}>
+                      <span className="truncate" title={asset.name}>
                         {asset.name}
                       </span>
-                    </span>
+                    </CardTitle>
                     {layout === "list" && (
-                      <span className="m5-list-generator">
+                      <span className="w-1/5 text-xs text-muted">
                         {t.assets.generators[revision.generator]}
                       </span>
                     )}
-                    <span className="m5-catalog-card-meta">
+                    <CardMeta>
                       <RevisionStatus status={revision.status} />
                       <span>v{revision.version}</span>
-                      <span className="m5-catalog-format">{formats[revision.mime]}</span>
-                    </span>
-                  </button>
-                  <Favorite asset={asset} api={api} card onError={setError} />
-                </li>
+                      <CardFormat>{formats[revision.mime]}</CardFormat>
+                    </CardMeta>
+                  </CardButton>
+                  <div
+                    className={
+                      layout === "list"
+                        ? "absolute top-1/2 right-3 -translate-y-1/2"
+                        : "absolute top-3 right-3 rounded-md bg-panel opacity-0 group-hover/card:opacity-100 has-aria-pressed:opacity-100 has-focus-visible:opacity-100"
+                    }
+                  >
+                    <Favorite asset={asset} api={api} onError={setError} />
+                  </div>
+                </Card>
               );
             })}
-          </ul>
+          </Gallery>
         ) : api.loading ? (
-          <p className="m5-catalog-empty" role="status">
-            {t.assets.loading}
-          </p>
+          <EmptyState role="status">{t.assets.loading}</EmptyState>
         ) : (
           !api.error && (
             <CatalogEmpty
@@ -373,20 +408,38 @@ export function Catalog({
             />
           )
         )}
-      </div>
+      </CatalogScroll>
     </>
   );
 }
 
 function RevisionPreview({ revision, api }: { revision: AssetRevision; api: AssetsApi }) {
   if (revision.mime === rbxmMime) return <NativeVfxInfo asset={revision} />;
-  if (revision.kind === "model") return <ModelPreview sample={revision} file={api.file} />;
+  if (revision.kind === "model")
+    return (
+      <ModelPreview className="h-[clamp(310px,55vh,600px)]" sample={revision} file={api.file} />
+    );
   if (revision.kind === "music" || revision.kind === "sound") {
     return <AudioPlayer sample={revision} file={api.file} label={`v${revision.version}`} />;
   }
   return (
-    <div className="m5-revision-preview" data-kind={revision.kind}>
+    <RevisionFrame
+      className={
+        revision.kind === "icon" || revision.kind === "image"
+          ? "mx-auto aspect-square w-[min(100%,60vh)]"
+          : undefined
+      }
+    >
       <OriginalImage sample={revision} file={api.file} />
+    </RevisionFrame>
+  );
+}
+
+function Fact({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="flex-none text-muted">{term}</dt>
+      <dd className="text-right wrap-anywhere">{children}</dd>
     </div>
   );
 }
@@ -454,82 +507,64 @@ function RevisionInfo({
   }
 
   return (
-    <div className="m5-revision-info">
-      <div className="m5-revision-info-title">
-        <h3>
+    <div className="flex flex-col gap-4 rounded-xl border border-edge bg-panel p-5 text-sm text-panel-ink">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <h3 className="text-base font-semibold">
           {t.assets.kinds[asset.kind]} · v{revision.version}
         </h3>
         <RevisionStatus status={status} />
       </div>
-      <dl>
-        <div>
-          <dt>{t.assets.format}</dt>
-          <dd>{formats[revision.mime]}</dd>
-        </div>
-        <div>
-          <dt>{t.assets.createdWith}</dt>
-          <dd>{source}</dd>
-        </div>
-        <div>
-          <dt>{t.assets.created}</dt>
-          <dd>{created}</dd>
-        </div>
+      <dl className="grid gap-2.5 text-xs">
+        <Fact term={t.assets.format}>{formats[revision.mime]}</Fact>
+        <Fact term={t.assets.createdWith}>{source}</Fact>
+        <Fact term={t.assets.created}>{created}</Fact>
         {!imported && revision.generator !== "import" && (
-          <div>
-            <dt>{t.assets.seed}</dt>
-            <dd>{revision.seed}</dd>
-          </div>
+          <Fact term={t.assets.seed}>{revision.seed}</Fact>
         )}
-        {revision.robloxId && (
-          <div>
-            <dt>{t.assets.robloxId}</dt>
-            <dd>{revision.robloxId}</dd>
-          </div>
-        )}
+        {revision.robloxId && <Fact term={t.assets.robloxId}>{revision.robloxId}</Fact>}
       </dl>
       {!imported && (
-        <div className="m5-revision-prompt">
-          <h4>{revision.generator === "import" ? t.workspace.importName : t.assets.prompt}</h4>
-          <p>{revision.prompt}</p>
+        <div className="border-t border-line pt-2.5">
+          <h4 className="mb-1 font-semibold">
+            {revision.generator === "import" ? t.workspace.importName : t.assets.prompt}
+          </h4>
+          <p className="leading-normal wrap-anywhere whitespace-pre-wrap">{revision.prompt}</p>
         </div>
       )}
       {threadId ? (
-        <button
+        <Button
           type="button"
-          className="m5-catalog-button m5-revision-thread"
+          variant="ghost-accent"
+          size="sm"
+          className="-ml-1.5 self-start"
           onClick={() => onThread(threadId)}
         >
           <MessagesSquare size={15} /> {t.assets.sourceThread} <ArrowUpRight size={13} />
-        </button>
+        </Button>
       ) : (
         !imported &&
         revision.generator !== "import" && (
-          <div className="m5-revision-author">{t.assets.createdByYou}</div>
+          <div className="text-xs text-muted">{t.assets.createdByYou}</div>
         )
       )}
-      <div className="m5-revision-actions">
-        <button
-          type="button"
-          className="secondary"
-          disabled={busy}
-          onClick={() => void run(download)}
-        >
+      <div className="flex flex-wrap gap-1.5 border-t border-line pt-2.5">
+        <Button type="button" disabled={busy} onClick={() => void run(download)}>
           <Download size={15} /> {t.assets.download}
-        </button>
+        </Button>
         {current && !imported && (
-          <button type="button" className="secondary" onClick={onRevise}>
+          <Button type="button" onClick={onRevise}>
             <RotateCcw size={15} /> {t.assets.revise}
-          </button>
+          </Button>
         )}
         {!current && (
-          <button type="button" className="primary" onClick={onLatest}>
+          <Button type="button" variant="primary" onClick={onLatest}>
             {t.assets.latest}
-          </button>
+          </Button>
         )}
         {canAccept && !supported && (
-          <button
+          <Button
             type="button"
-            className="primary"
+            variant="primary"
             disabled={busy}
             onClick={() =>
               void run(() =>
@@ -538,12 +573,12 @@ function RevisionInfo({
             }
           >
             <Check size={15} /> {t.assets.accept(revision.version)}
-          </button>
+          </Button>
         )}
         {canUpload && (
-          <button
+          <Button
             type="button"
-            className="primary"
+            variant="primary"
             disabled={busy || creator === undefined}
             onClick={() => {
               setFailure("");
@@ -559,24 +594,20 @@ function RevisionInfo({
                 : canAccept
                   ? t.assets.accept(revision.version)
                   : t.assets.upload}
-          </button>
+          </Button>
         )}
       </div>
       {canUpload && creator && (
         <Destination creator={creator} disabled={busy} onChange={() => showUpload(true)} />
       )}
       {current && status === "accepted" && !supported && revision.mime !== rbxmMime && (
-        <p className="m5-revision-note">
+        <p className="text-xs text-muted">
           {revision.kind === "model" ? t.assets.requireModel : t.assets.requireAudio}
         </p>
       )}
-      {!current && <p className="m5-revision-note">{t.assets.previousRevision}</p>}
-      {canAccept && contribute && <p className="m5-revision-note">{t.assets.contributeNote}</p>}
-      {error && (
-        <p className="m5-catalog-error" role="alert">
-          {error}
-        </p>
-      )}
+      {!current && <p className="text-xs text-muted">{t.assets.previousRevision}</p>}
+      {canAccept && contribute && <p className="text-xs text-muted">{t.assets.contributeNote}</p>}
+      {error && <Notice role="alert">{error}</Notice>}
       {current && threadId && (
         <CommentForm
           send={(comment) => api.comment({ assetId: asset.id, version: revision.version }, comment)}
@@ -634,9 +665,9 @@ export function AssetDetail({
     onVersion(next === latest.version ? null : next);
   }
   return (
-    <div className="m5-catalog-scroll">
-      <div className="m5-asset-detail">
-        <div className="m5-asset-detail-title">
+    <CatalogScroll>
+      <div className="mx-auto my-2 w-full max-w-[1140px]">
+        <div className="mb-5.5 flex min-w-0 items-center gap-2 text-xs text-muted">
           <span>{t.assets.kinds[asset.kind]}</span>
           <ChevronRight size={14} />
           {editing ? (
@@ -657,7 +688,8 @@ export function AssetDetail({
                 }
               }}
             >
-              <input
+              <Input
+                size="sm"
                 autoFocus
                 aria-label={t.workspace.renameItem}
                 maxLength={96}
@@ -668,56 +700,56 @@ export function AssetDetail({
                   if (event.key === "Escape") setEditing(false);
                 }}
               />
-              <button className="primary" disabled={!name.trim() || saving}>
+              <Button variant="primary" disabled={!name.trim() || saving}>
                 {t.workspace.saveItem}
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                disabled={saving}
-                onClick={() => setEditing(false)}
-              >
+              </Button>
+              <Button type="button" disabled={saving} onClick={() => setEditing(false)}>
                 {t.workspace.cancel}
-              </button>
+              </Button>
             </form>
           ) : (
             <>
-              <h2 className="m5-catalog-truncate" ref={heading} tabIndex={-1}>
+              <h2
+                className="flex-1 truncate text-base font-semibold text-ink"
+                ref={heading}
+                tabIndex={-1}
+              >
                 {asset.name}
               </h2>
-              <button
-                className="secondary"
+              <Button
                 onClick={() => {
                   setName(asset.name);
                   setEditing(true);
                 }}
               >
                 {t.workspace.renameItem}
-              </button>
+              </Button>
             </>
           )}
           <Favorite asset={asset} api={api} onError={setError} />
         </div>
-        {error && (
-          <p className="m5-catalog-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="m5-revision-layout" data-kind={asset.kind}>
-          <div>
+        {error && <Notice role="alert">{error}</Notice>}
+        <div className="grid grid-cols-[minmax(0,1.65fr)_minmax(320px,1fr)] items-start gap-6.5 max-[540px]:grid-cols-1">
+          <div className="min-w-0">
             <RevisionPreview key={revision.id} revision={revision} api={api} />
-            <div className="m5-revision-versions" role="group" aria-label={t.assets.revisions}>
+            <div
+              className="mt-3.5 flex flex-wrap items-center gap-2 text-xs text-muted"
+              role="group"
+              aria-label={t.assets.revisions}
+            >
               <span>{t.assets.revisions}</span>
               {asset.revisions.map(({ version: itemVersion }) => (
-                <button
+                <Button
                   type="button"
-                  className="m5-catalog-button"
+                  variant="ghost"
+                  size="sm"
+                  className="min-w-9"
                   key={itemVersion}
                   aria-pressed={itemVersion === revision.version}
                   onClick={() => show(itemVersion)}
                 >
                   v{itemVersion}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -734,6 +766,6 @@ export function AssetDetail({
           />
         </div>
       </div>
-    </div>
+    </CatalogScroll>
   );
 }

@@ -63,15 +63,15 @@ function buttons(
 
 it("offers close and recovery when the current Studio stops responding, even on low memory", () => {
   const button = buttons([{ threadId: thread.id, phase: "unresponsive" }]);
-  expect(button("Close Studio")).not.toContain("disabled");
+  expect(button("Close Studio")).not.toContain('disabled=""');
   expect(button("Close Studio")).toContain("Studio is not responding");
-  expect(button("Map edits")).toContain("disabled");
-  expect(button("Pause thread")).not.toContain("disabled");
+  expect(button("Map edits")).toContain('disabled=""');
+  expect(button("Pause thread")).not.toContain('disabled=""');
 });
 
 it("lets the user open the Studio of a thread that waits in the queue", () => {
   const button = buttons([{ threadId: thread.id, phase: "queued" }]);
-  expect(button("Studio queued · Open now")).not.toContain("disabled");
+  expect(button("Studio queued · Open now")).not.toContain('disabled=""');
   expect(button("Studio queued · Open now")).toContain("below the Studio threshold");
 });
 
@@ -81,15 +81,15 @@ it("does not block a healthy thread when another Studio stops responding", () =>
     { threadId: thread.id, phase: "ready", port: 1234, pid: 999, version: "1" },
   ]);
   expect(button("Close Studio")).toContain("Rojo + companion ready");
-  expect(button("Map edits")).not.toContain("disabled");
+  expect(button("Map edits")).not.toContain('disabled=""');
 });
 
 it("keeps resume and branch review available while paused", () => {
   const button = buttons([], true);
-  expect(button("Resume thread")).not.toContain("disabled");
-  expect(button("Open Studio")).toContain("disabled");
-  expect(button("Map edits")).toContain("disabled");
-  expect(button("Review branch")).not.toContain("disabled");
+  expect(button("Resume thread")).not.toContain('disabled=""');
+  expect(button("Open Studio")).toContain('disabled=""');
+  expect(button("Map edits")).toContain('disabled=""');
+  expect(button("Review branch")).not.toContain('disabled=""');
 });
 
 it("confirms before pausing when either activity stream is unavailable", () => {
@@ -100,8 +100,8 @@ it("confirms before pausing when either activity stream is unavailable", () => {
 
 it("offers cleanup retry without resuming after a failed pause", () => {
   const button = buttons([{ threadId: thread.id, phase: "ready" }], true, true);
-  expect(button("Retry cleanup")).not.toContain("disabled");
+  expect(button("Retry cleanup")).not.toContain('disabled=""');
   expect(button("Retry cleanup")).toContain('aria-haspopup="dialog"');
-  expect(button("Resume thread")).not.toContain("disabled");
-  expect(button("Map edits")).toContain("disabled");
+  expect(button("Resume thread")).not.toContain('disabled=""');
+  expect(button("Map edits")).toContain('disabled=""');
 });

@@ -28,8 +28,8 @@ export default function CatalogGlb({
     },
   });
   return (
-    <div className="art-preview">
-      <StageView control={control} name={name} />
+    <div className="grid min-w-0 gap-2.5">
+      <StageView className="h-[clamp(210px,38vh,400px)]" control={control} name={name} />
       {animated && <Transport stage={control.stage} />}
     </div>
   );

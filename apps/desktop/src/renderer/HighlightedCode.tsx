@@ -13,7 +13,7 @@ function renderLine(tokens: ThemedToken[], line: number) {
     <Fragment key={line}>
       {line > 0 && "\n"}
       {tokens.map(({ content, offset, htmlStyle }) => (
-        <span key={offset} style={{ color: htmlStyle?.color }}>
+        <span key={offset} className="text-(--token)" style={{ "--token": htmlStyle?.color }}>
           {content}
         </span>
       ))}

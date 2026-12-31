@@ -9,14 +9,25 @@ export function useStudioLight() {
 
 export function StudioAxes() {
   return (
-    <svg className="studio-axes" viewBox="-38 -38 76 76" aria-hidden="true">
+    <svg
+      data-slot="studio-axes"
+      className="pointer-events-none absolute top-2.5 right-2.5 size-[74px]"
+      viewBox="-38 -38 76 76"
+      aria-hidden="true"
+    >
       {(["X", "Y", "Z"] as const).map((axis, i) => (
-        <g key={axis} color={["#ff718d", "#52dfab", "#7da4ff"][i]}>
+        <g key={axis} className={["text-axis-x", "text-axis-y", "text-axis-z"][i]}>
           <line stroke="currentColor" strokeWidth="2" />
           <circle r="3" fill="currentColor" opacity=".6" />
           <g>
             <circle r="8" fill="currentColor" />
-            <text textAnchor="middle" y="3.5" fontSize="10" fontWeight="800" fill="#171627">
+            <text
+              textAnchor="middle"
+              y="3.5"
+              fontSize="10"
+              fontWeight="800"
+              className="fill-on-ember"
+            >
               {axis}
             </text>
           </g>

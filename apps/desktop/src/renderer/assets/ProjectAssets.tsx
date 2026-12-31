@@ -9,16 +9,22 @@ import { catalogView } from "./catalogView.ts";
 import { Anvil } from "../Anvil.tsx";
 import { ArrowLeft, GitBranch, Plus, Sparkles, Settings, Box, Boxes, Globe } from "../icons.tsx";
 import { lazy, Suspense, useState, useRef } from "react";
+import { Button, IconButton } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
+import { Count } from "../ui/count.tsx";
+import { Input } from "../ui/input.tsx";
+import { RailButton, railButtonVariants } from "../ui/rail.tsx";
+import { Row } from "../ui/row.tsx";
 import { Select } from "../ui/select.tsx";
 import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
+import { EmptyState, Notice } from "./CatalogParts.tsx";
 import { Community } from "./Community.tsx";
 import { Creator } from "./Creator.tsx";
 import { emptyFilters, filterAssets, isPlayback } from "./catalogModel.ts";
 import { useAssets } from "./useAssets.ts";
 import { PauseButton, PauseError } from "../ProjectPause.tsx";
 import { UpdateButton } from "../UpdateButton.tsx";
-import "./catalog.css";
 
 const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
 const StoryViewer = lazy(() => import("./StoryViewer.tsx"));
@@ -147,14 +153,23 @@ export function ProjectAssets({
         const selectedView = projectViews.find(({ id }) => id === next);
         if (selectedView) onView(selectedView.id);
       }}
-      className="m5-project-views"
+      className="contents"
     >
-      <nav className="project-rail" aria-label={t.projects.projectViews} data-tooltip-side="right">
-        <div className="rail-brand" title="Rofoundry">
+      <nav
+        data-slot="project-rail"
+        className="fixed inset-y-0 left-0 flex w-(--rail-width) flex-col gap-1 overflow-y-auto bg-rail px-1 pt-2 pb-3 text-rail-ink scrollbar-none"
+        aria-label={t.projects.projectViews}
+        data-tooltip-side="right"
+      >
+        <div
+          className="drag mx-auto mt-0.5 mb-2 grid h-9.5 w-10 flex-none place-items-center rounded-xl bg-action shadow-action [&_svg]:text-white"
+          title="Rofoundry"
+        >
           <Anvil dev={false} size={25} />
         </div>
         <Tabs.List
-          className="m5-project-tabs"
+          data-slot="project-tabs"
+          className="flex flex-col gap-1"
           aria-label={t.projects.projectViews}
           activateOnFocus={false}
         >
@@ -164,52 +179,68 @@ export function ProjectAssets({
               value={id}
               title={t.projects.views[id].label}
               data-current={view === id && !section}
+              className={railButtonVariants()}
               onClick={() => {
                 if (id === "assets" && playback) library("all");
               }}
             >
               <Icon filled />
-              <span>{t.projects.views[id].label}</span>
+              <span className="compact:sr-only">{t.projects.views[id].label}</span>
               {id === "assets" && awaitingReview > 0 && (
-                <span
-                  className="m5-catalog-review-count"
+                <Count
+                  tone="action"
+                  className="absolute top-1 right-1"
                   title={t.projects.reviewAssets(awaitingReview, t.tag)}
                 >
                   {awaitingReview.toLocaleString(t.tag)}
-                </span>
+                </Count>
               )}
             </Tabs.Tab>
           ))}
         </Tabs.List>
         {(["models", "vfx"] as const).map((kind) => (
-          <button
+          <RailButton
             key={kind}
             aria-pressed={section === kind}
             title={kind === "models" ? t.art.models : t.assets.filters[kind]}
             onClick={() => library(kind)}
           >
             {kind === "models" ? <Box filled /> : <Sparkles filled />}
-            <span>{kind === "models" ? t.art.models : t.assets.filters[kind]}</span>
-          </button>
+            <span className="compact:sr-only">
+              {kind === "models" ? t.art.models : t.assets.filters[kind]}
+            </span>
+          </RailButton>
         ))}
         <div className="mt-auto flex flex-col gap-1">
           <UpdateButton rail />
-          <button title={t.workspace.settings} aria-label={t.workspace.settings} onClick={settings}>
+          <RailButton
+            title={t.workspace.settings}
+            aria-label={t.workspace.settings}
+            onClick={settings}
+          >
             <Settings filled />
-            <span>{t.workspace.settings}</span>
-          </button>
+            <span className="compact:sr-only">{t.workspace.settings}</span>
+          </RailButton>
         </div>
       </nav>
       {view !== "agents" && (
-        <header className="m5-project-toolbar" data-view={view}>
-          <div className="m5-project-toolbar-start">
+        <header
+          data-view={view}
+          className={cn(
+            "flex flex-none items-center gap-1.5 px-(--gap) max-[540px]:px-2",
+            view === "game"
+              ? "absolute top-2 right-[calc(clamp(304px,23vw,370px)+28px)] z-1 min-h-10 max-[870px]:right-3"
+              : "min-h-13.5",
+          )}
+        >
+          <div className="flex min-w-0 items-center empty:hidden">
             {view === "assets" &&
               (creating || selected || preview || community ? (
-                <button type="button" className="m5-catalog-button" onClick={() => showCatalog()}>
+                <Button type="button" variant="ghost" size="sm" onClick={() => showCatalog()}>
                   <ArrowLeft size={15} /> {t.projects.catalog}
-                </button>
+                </Button>
               ) : (
-                <span className="m5-catalog-heading">
+                <span className="ml-1 flex items-center gap-2 text-lg font-bold tracking-tight">
                   {ui ? (
                     t.projects.uiPreviews
                   ) : playback ? (
@@ -220,29 +251,24 @@ export function ProjectAssets({
                     )
                   ) : (
                     <>
-                      {t.projects.catalog}{" "}
-                      <span className="m5-catalog-count">
-                        {matching.length.toLocaleString(t.tag)}
-                      </span>
+                      {t.projects.catalog} <Count>{matching.length.toLocaleString(t.tag)}</Count>
                     </>
                   )}
                 </span>
               ))}
           </div>
-          <div className="m5-project-toolbar-end">
+          <div className="ml-auto flex min-w-0 items-center justify-end gap-1.5">
             {section && (
               <>
-                <button
+                <Button
                   type="button"
-                  className="secondary"
                   onClick={() => library(section === "models" ? "model" : "all")}
                 >
                   <Boxes size={15} />
                   {t.projects.catalog}
-                </button>
-                <button
+                </Button>
+                <IconButton
                   type="button"
-                  className="icon"
                   title={t.assets.community.collections.community}
                   aria-label={t.assets.community.collections.community}
                   onClick={() =>
@@ -250,7 +276,7 @@ export function ProjectAssets({
                   }
                 >
                   <Globe size={16} />
-                </button>
+                </IconButton>
               </>
             )}
             <PauseButton project={project} compact />
@@ -277,7 +303,7 @@ export function ProjectAssets({
             )}
             {view === "assets" && !creating && !worktreeView && !community && !selected && (
               <>
-                <input
+                <Input
                   hidden
                   type="file"
                   ref={pngInput}
@@ -316,27 +342,27 @@ export function ProjectAssets({
                     }
                   }}
                 />
-                <button
+                <Button
                   type="button"
-                  className="secondary"
                   title={t.workspace.pngHint}
                   disabled={importing}
                   onClick={() => pngInput.current?.click()}
                 >
                   {t.workspace.importPng}
-                </button>
+                </Button>
               </>
             )}
             {view === "assets" && !creating && !worktreeView && !community && (
-              <button
+              <Button
                 type="button"
-                className="primary"
+                variant="primary"
                 aria-label={t.projects.createAsset}
                 title={t.projects.createAsset}
                 onClick={() => create()}
               >
-                <Plus size={15} /> <span>{t.projects.createAsset}</span>
-              </button>
+                <Plus size={15} />{" "}
+                <span className="max-[540px]:hidden">{t.projects.createAsset}</span>
+              </Button>
             )}
           </div>
         </header>
@@ -347,7 +373,7 @@ export function ProjectAssets({
         keepMounted
         // Base UI makes panels focusable, which rings the whole view.
         tabIndex={undefined}
-        className="m5-assets-panel"
+        className="mx-(--gap) mb-(--gap) flex min-h-0 min-w-0 flex-1 flex-col gap-(--gap) bg-canvas"
       >
         {!creating &&
           !selection &&
@@ -358,16 +384,18 @@ export function ProjectAssets({
               (asset) => key === asset.id + ":" + asset.revisions[0].version,
             );
             return (
-              <button key={key} className="row px-4" onClick={() => create(previous, sample.kind)}>
+              <Row key={key} onClick={() => create(previous, sample.kind)}>
                 {t.workspace.resumeBatch} · {t.assets.kinds[sample.kind]} ({s?.kept.length})
-              </button>
+              </Row>
             );
           })}
         {!creating && !selection && importError && (
-          <div role="alert" className="m5-catalog-error">
+          <Notice role="alert">
             {importError}
-            <button onClick={() => setImportError("")}>{t.workspace.dismiss}</button>
-          </div>
+            <Button variant="link" size="inline" onClick={() => setImportError("")}>
+              {t.workspace.dismiss}
+            </Button>
+          </Notice>
         )}
         {view === "assets" &&
           !creating &&
@@ -401,13 +429,7 @@ export function ProjectAssets({
               }
             />
           ) : preview ? (
-            <Suspense
-              fallback={
-                <p className="m5-catalog-empty" role="status">
-                  {t.projects.openingStory}
-                </p>
-              }
-            >
+            <Suspense fallback={<EmptyState role="status">{t.projects.openingStory}</EmptyState>}>
               <StoryViewer
                 key={preview.threadId + preview.story}
                 {...preview}
@@ -450,13 +472,7 @@ export function ProjectAssets({
               }
               onDismissNotice={() => setCatalog((state) => ({ ...state, notice: "" }))}
               viewer={
-                <Suspense
-                  fallback={
-                    <p className="m5-catalog-empty" role="status">
-                      {labels?.loading}
-                    </p>
-                  }
-                >
+                <Suspense fallback={<EmptyState role="status">{labels?.loading}</EmptyState>}>
                   {playback === "vfx" ? (
                     <VfxViewer key={checkout?.id ?? project.id} {...viewer} />
                   ) : (
@@ -481,11 +497,7 @@ export function ProjectAssets({
               stories={
                 checkout ? (
                   <Suspense
-                    fallback={
-                      <p className="m5-catalog-empty" role="status">
-                        {t.projects.loadingPreviews}
-                      </p>
-                    }
+                    fallback={<EmptyState role="status">{t.projects.loadingPreviews}</EmptyState>}
                   >
                     <StoryGallery
                       key={checkout.id}
@@ -514,7 +526,7 @@ export function ProjectAssets({
             />
           ))}
         {catalog.nonce > 0 && (
-          <div className="m5-creator-host" style={{ display: creating ? undefined : "none" }}>
+          <div className={creating ? "flex min-h-0 min-w-0 flex-1 flex-col bg-canvas" : "hidden"}>
             <Creator
               key={project.id}
               project={project}

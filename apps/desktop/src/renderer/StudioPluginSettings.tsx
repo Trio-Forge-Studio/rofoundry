@@ -12,7 +12,15 @@ import {
   studioAtom,
   studioPluginAtom,
 } from "./atoms.ts";
-import { Toggle } from "./ProviderControls.tsx";
+import { Button } from "./ui/button.tsx";
+import {
+  SettingsDescription,
+  SettingsGroup,
+  SettingsPage,
+  SettingsRow,
+  SettingsTitle,
+} from "./ui/settings.tsx";
+import { Switch } from "./ui/switch.tsx";
 
 export function StudioPluginSettings() {
   const t = useMessages().models;
@@ -44,11 +52,9 @@ export function StudioPluginSettings() {
     : undefined;
 
   return (
-    <div className="pref-content">
-      <div className="appearance-heading">
-        <h2>{t.installation}</h2>
-        <button
-          className="secondary"
+    <SettingsPage>
+      <SettingsTitle title={t.installation}>
+        <Button
           disabled={busy || result.waiting}
           onClick={() => {
             setError("");
@@ -57,8 +63,8 @@ export function StudioPluginSettings() {
         >
           <RefreshCw size={14} className={result.waiting ? "animate-spin" : ""} />
           {t.checkAgain}
-        </button>
-      </div>
+        </Button>
+      </SettingsTitle>
       {error && (
         <p role="alert" className="mb-3 text-danger">
           {error}
@@ -70,12 +76,12 @@ export function StudioPluginSettings() {
         </p>
       ) : (
         <>
-          <div className="setting-group">
-            <div className="pref-line flex-wrap">
+          <SettingsGroup>
+            <SettingsRow wrap>
               <div className="flex items-center gap-3">
                 <Anvil dev={plugin.isDev} size={32} />
                 <div>
-                  <strong>
+                  <strong className="font-semibold">
                     Rofoundry{plugin.installedVersion && " v" + plugin.installedVersion}
                   </strong>
                   <div role="status" className="mt-1 flex items-center gap-1.5 text-sm text-muted">
@@ -89,22 +95,16 @@ export function StudioPluginSettings() {
                 </div>
               </div>
               {action && (
-                <button
-                  className="secondary"
-                  disabled={busy || result.waiting}
-                  onClick={() => void update(install())}
-                >
+                <Button disabled={busy || result.waiting} onClick={() => void update(install())}>
                   {action}
-                </button>
+                </Button>
               )}
-            </div>
-            <div className="pref-line">
-              <div className="min-w-0">
-                <strong>{t.pluginFile}</strong>
-                <p className="select-text font-mono break-all">{plugin.path}</p>
-              </div>
-              <button
-                className="secondary shrink-0"
+            </SettingsRow>
+            <SettingsRow
+              title={t.pluginFile}
+              description={<SettingsDescription mono>{plugin.path}</SettingsDescription>}
+            >
+              <Button
                 onClick={async () => {
                   await navigator.clipboard.writeText(plugin.path);
                   setCopied(true);
@@ -112,28 +112,26 @@ export function StudioPluginSettings() {
               >
                 {copied ? <Check size={14} /> : <Copy size={14} />}
                 {copied ? t.copied : t.copyPath}
-              </button>
-            </div>
-          </div>
-          <div className="appearance-heading mt-7">
-            <h2>{t.studioSessions}</h2>
+              </Button>
+            </SettingsRow>
+          </SettingsGroup>
+          <SettingsTitle title={t.studioSessions} className="mt-7">
             {ready !== undefined && (
               <span className="text-sm text-muted">{t.connected(ready)}</span>
             )}
-          </div>
-          <div className="setting-group">
-            <div className="pref-line">
-              <strong>{t.openPanel}</strong>
-              <Toggle
+          </SettingsTitle>
+          <SettingsGroup>
+            <SettingsRow title={t.openPanel}>
+              <Switch
                 label={t.openPanel}
                 checked={plugin.openPanel}
                 disabled={busy || result.waiting}
-                set={(open) => void update(panel(open))}
+                onCheckedChange={(open) => void update(panel(open))}
               />
-            </div>
-          </div>
+            </SettingsRow>
+          </SettingsGroup>
         </>
       )}
-    </div>
+    </SettingsPage>
   );
 }

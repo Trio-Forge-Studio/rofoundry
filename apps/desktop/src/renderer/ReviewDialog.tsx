@@ -17,6 +17,8 @@ import { declineReviewAtom, requestReviewAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { ReviewDetails } from "./ReviewDetails.tsx";
 import { ReviewUploads, uploadChoices } from "./ReviewUploads.tsx";
+import { Button } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
 
 function History({ history }: { readonly history: readonly Publication[] }) {
   const messages = useMessages();
@@ -160,7 +162,8 @@ export default function ReviewDialog({
           <div className="flex gap-3">
             <label className="min-w-0 flex-1">
               {t.universeId(t.target[review.target])}
-              <input
+              <Input
+                className="mt-2 block w-full"
                 name="universeId"
                 inputMode="numeric"
                 pattern="[1-9][0-9]{0,18}"
@@ -171,7 +174,8 @@ export default function ReviewDialog({
             </label>
             <label className="min-w-0 flex-1">
               {t.placeId(t.target[review.target])}
-              <input
+              <Input
+                className="mt-2 block w-full"
                 name="placeId"
                 inputMode="numeric"
                 pattern="[1-9][0-9]{0,18}"
@@ -183,7 +187,8 @@ export default function ReviewDialog({
           </div>
           <label className="block">
             {t.cloudKey}
-            <input
+            <Input
+              className="mt-2 block w-full"
               type="password"
               autoComplete="off"
               name="apiKey"
@@ -211,9 +216,10 @@ export default function ReviewDialog({
           )}
           <div className="flex flex-wrap justify-end gap-2">
             {!stale && (
-              <button
+              <Button
                 type="button"
-                className="toolbar mr-auto"
+                variant="ghost"
+                className="mr-auto"
                 disabled={busy}
                 onClick={() =>
                   void run(decline({ threadId, requestId: review.requestId }), () =>
@@ -222,11 +228,10 @@ export default function ReviewDialog({
                 }
               >
                 {t.decline}
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
-              className="secondary"
               disabled={busy}
               onClick={() => {
                 setError("");
@@ -234,14 +239,14 @@ export default function ReviewDialog({
               }}
             >
               {t.publications}
-            </button>
-            <button type="submit" className="primary" disabled={busy || !!stale}>
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy || !!stale}>
               {busy
                 ? t.awaiting
                 : uncertain === review.requestId
                   ? t.uploadAgain
                   : t.confirmPublication(t.destination[review.target])}
-            </button>
+            </Button>
           </div>
         </form>
       ) : (
@@ -253,8 +258,8 @@ export default function ReviewDialog({
           )}
           <div className="space-y-3">
             {pending ? (
-              <button
-                className="primary"
+              <Button
+                variant="primary"
                 disabled={busy}
                 onClick={() => {
                   setError("");
@@ -262,25 +267,25 @@ export default function ReviewDialog({
                 }}
               >
                 {t.reviewTarget[pending.target]}
-              </button>
+              </Button>
             ) : (
               <>
                 <p>{hint ?? (last && t.promoteOrStage(last.version))}</p>
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    className={hint ? "primary" : "secondary"}
+                  <Button
+                    variant={hint ? "primary" : "secondary"}
                     disabled={busy}
                     onClick={() => void run(request({ threadId, target: "staging" }), setReview)}
                   >
                     {t.reviewTarget.staging}
-                  </button>
-                  <button
-                    className={hint ? "secondary" : "primary"}
+                  </Button>
+                  <Button
+                    variant={hint ? "secondary" : "primary"}
                     disabled={busy || !!hint}
                     onClick={() => void run(request({ threadId, target: "live" }), setReview)}
                   >
                     {t.promote}
-                  </button>
+                  </Button>
                 </div>
               </>
             )}

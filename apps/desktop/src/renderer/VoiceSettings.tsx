@@ -24,7 +24,6 @@ import {
   type ProviderSettings,
 } from "./modelPreferences.ts";
 import { ModelSetting } from "./ModelSetting.tsx";
-import { Toggle } from "./ProviderControls.tsx";
 import { setCleanupModel, usePreferences } from "./providerSettings.ts";
 import { useProviderNames } from "./providers.ts";
 import {
@@ -46,6 +45,16 @@ import {
 } from "./speech/status.ts";
 import { holdMicrophone } from "./speech/capture.ts";
 import { Select } from "./ui/select.tsx";
+import { Button, IconButton } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
+import {
+  SettingsGroup,
+  SettingsPage,
+  SettingsRow,
+  SettingsTitle,
+  SettingsDescription,
+} from "./ui/settings.tsx";
+import { Switch } from "./ui/switch.tsx";
 
 type Action = "download" | "cancel" | "delete";
 
@@ -73,14 +82,10 @@ function modelView(
         label: t.missing,
         detail: t.modelSize(megabytes(modelBytes)),
         action: (
-          <button
-            className="secondary"
-            disabled={pending === "download"}
-            onClick={() => run("download")}
-          >
+          <Button disabled={pending === "download"} onClick={() => run("download")}>
             <Download size={14} />
             {t.download}
-          </button>
+          </Button>
         ),
       }),
       downloading: ({ received: bytes, total }) => {
@@ -89,13 +94,9 @@ function modelView(
           label: t.downloading,
           detail: t.progress(megabytes(received), megabytes(total)),
           action: (
-            <button
-              className="secondary"
-              disabled={pending === "cancel"}
-              onClick={() => run("cancel")}
-            >
+            <Button disabled={pending === "cancel"} onClick={() => run("cancel")}>
               {t.cancel}
-            </button>
+            </Button>
           ),
           progress: (
             <div
@@ -107,8 +108,8 @@ function modelView(
               className="h-1.5 w-full overflow-hidden rounded-full bg-line"
             >
               <div
-                className="h-full rounded-full bg-ember motion-safe:transition-[width]"
-                style={{ width: (total ? (received / total) * 100 : 0) + "%" }}
+                className="h-full w-(--progress) rounded-full bg-ember motion-safe:transition-all"
+                style={{ "--progress": (total ? (received / total) * 100 : 0) + "%" }}
               />
             </div>
           ),
@@ -119,22 +120,18 @@ function modelView(
         label: t.ready,
         detail: t.usedSize(megabytes(modelBytes)),
         action: (
-          <button className="secondary" disabled={pending === "delete"} onClick={confirmDelete}>
+          <Button disabled={pending === "delete"} onClick={confirmDelete}>
             {t.delete}
-          </button>
+          </Button>
         ),
       }),
       failed: ({ message }) => ({
         icon: <CircleAlert size={14} className="shrink-0 text-warning" />,
         label: t.failedDownload(message),
         action: (
-          <button
-            className="secondary"
-            disabled={pending === "download"}
-            onClick={() => run("download")}
-          >
+          <Button disabled={pending === "download"} onClick={() => run("download")}>
             {t.retry}
-          </button>
+          </Button>
         ),
       }),
     }),
@@ -172,36 +169,40 @@ function ModelRow({ model, download }: { model: SpeechModel; download: SpeechMod
     () => setConfirming(true),
   );
   return (
-    <div className="pref-line flex-wrap gap-y-2">
-      <div className="min-w-0 flex-1">
-        <strong>{model.name}</strong>
-        <p className={view.icon && "flex items-center gap-1.5"}>
-          {view.icon}
-          <span>
-            <span role="status">{view.label}</span>
-            {view.detail}
+    <SettingsRow
+      wrap
+      title={model.name}
+      description={
+        <SettingsDescription>
+          <span className={view.icon && "flex items-center gap-1.5"}>
+            {view.icon}
+            <span>
+              <span role="status">{view.label}</span>
+              {view.detail}
+            </span>
           </span>
-        </p>
-      </div>
+        </SettingsDescription>
+      }
+    >
       {view.action}
       {view.progress}
       {confirming && download.state === "ready" && (
         <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-line p-3">
           <span className="mr-auto">{t.deleteConfirm}</span>
-          <button className="toolbar" onClick={() => setConfirming(false)}>
+          <Button variant="ghost" onClick={() => setConfirming(false)}>
             {t.cancel}
-          </button>
-          <button className="secondary text-danger" onClick={() => void run("delete")}>
+          </Button>
+          <Button variant="secondary-danger" onClick={() => void run("delete")}>
             {t.deleteModel}
-          </button>
+          </Button>
         </div>
       )}
       {error && download.state !== "failed" && (
-        <p role="alert" className="w-full text-danger">
+        <p role="alert" className="w-full text-sm text-danger">
           {error}
         </p>
       )}
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -226,11 +227,7 @@ function Device({ device }: { device: SpeechDevice | null }) {
         : t.cpu
       : chosen && kindText(t, chosen.kind);
   return (
-    <div className="pref-line">
-      <div className="min-w-0">
-        <strong>{t.device}</strong>
-        {detail && <p>{detail}</p>}
-      </div>
+    <SettingsRow title={t.device} description={detail}>
       {choices && chosen && (
         <Select
           wide
@@ -243,7 +240,7 @@ function Device({ device }: { device: SpeechDevice | null }) {
           }}
         />
       )}
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -251,17 +248,16 @@ function KeepMicrophone() {
   const t = useMessages().appearance;
   const { keepMicrophoneOpen } = useAtomValue(voicePreferencesAtom);
   return (
-    <div className="pref-line">
-      <strong>{t.keepMicrophone}</strong>
-      <Toggle
+    <SettingsRow title={t.keepMicrophone}>
+      <Switch
         label={t.keepMicrophone}
         checked={keepMicrophoneOpen}
-        set={(on) => {
+        onCheckedChange={(on) => {
           setVoicePreferences({ keepMicrophoneOpen: on });
           void holdMicrophone(on).catch(() => undefined);
         }}
       />
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -272,13 +268,12 @@ function Dictionary() {
   const [problems, setProblems] = useState<string[]>([]);
   return (
     <>
-      <div className="appearance-heading mt-7">
-        <h2>{t.dictionary}</h2>
+      <SettingsTitle title={t.dictionary} className="mt-7">
         {words.length > 0 && <span className="text-sm text-muted">{t.words(words.length)}</span>}
-      </div>
-      <div className="setting-group">
+      </SettingsTitle>
+      <SettingsGroup>
         <form
-          className="pref-line flex-wrap gap-y-2"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
           onSubmit={(event) => {
             event.preventDefault();
             const { tooLong, overLimit } = addDictionaryWords(draft);
@@ -289,9 +284,10 @@ function Dictionary() {
             ]);
           }}
         >
-          <input
+          <Input
             aria-label={t.addWords}
-            className="h-7 min-w-0 flex-1 px-2 text-[13px]"
+            size="sm"
+            className="h-7"
             placeholder={t.placeholder}
             spellCheck={false}
             value={draft}
@@ -300,12 +296,12 @@ function Dictionary() {
               setProblems([]);
             }}
           />
-          <button type="submit" className="secondary" disabled={!draft.trim()}>
+          <Button type="submit" disabled={!draft.trim()}>
             <Plus size={14} />
             {t.add}
-          </button>
+          </Button>
           {problems.length > 0 && (
-            <p role="alert" className="w-full text-danger">
+            <p role="alert" className="w-full text-sm text-danger">
               {problems.join(" ")}
             </p>
           )}
@@ -315,22 +311,22 @@ function Dictionary() {
             {words.map((word) => (
               <li
                 key={word}
-                className="flex max-w-full items-center gap-0.5 rounded-md border border-line bg-panel py-0.5 pr-0.5 pl-2 text-[13px] text-panel-ink"
+                className="flex max-w-full items-center gap-0.5 rounded-md border border-line bg-panel py-0.5 pr-0.5 pl-2 text-sm text-panel-ink"
               >
                 <span className="truncate">{word}</span>
-                <button
-                  className="icon size-5"
+                <IconButton
+                  size="xs"
                   aria-label={t.remove(word)}
                   title={t.remove(word)}
                   onClick={() => removeDictionaryWord(word)}
                 >
                   <X size={12} />
-                </button>
+                </IconButton>
               </li>
             ))}
           </ul>
         )}
-      </div>
+      </SettingsGroup>
     </>
   );
 }
@@ -365,55 +361,54 @@ function Cleanup({ openProviders }: { openProviders: () => void }) {
   };
   return (
     <>
-      <div className="appearance-heading mt-7">
-        <h2>{t.cleanup}</h2>
-      </div>
-      <div className="setting-group">
-        <div className="pref-line">
-          <div>
-            <strong>{t.clean}</strong>
-            <p>{t.cleanHint}</p>
-          </div>
-          <Toggle
+      <SettingsTitle title={t.cleanup} className="mt-7" />
+      <SettingsGroup>
+        <SettingsRow title={t.clean} description={t.cleanHint}>
+          <Switch
             label={t.clean}
             checked={cleanup}
-            set={(on) => setVoicePreferences({ cleanup: on })}
+            onCheckedChange={(on) => setVoicePreferences({ cleanup: on })}
           />
-        </div>
-        <div className={"pref-line flex-wrap gap-y-2" + (cleanup ? "" : " opacity-60")}>
-          <div className="min-w-0 flex-1 basis-52">
-            <strong>{t.separate}</strong>
-            {cleanup &&
+        </SettingsRow>
+        <div className={cleanup ? undefined : "opacity-60"}>
+          <SettingsRow
+            wrap
+            title={t.separate}
+            description={
+              cleanup &&
               !separate &&
               (text ? (
-                <p>{t.usingText(text)}</p>
+                <SettingsDescription>{t.usingText(text)}</SettingsDescription>
               ) : (
-                <p>
+                <SettingsDescription>
                   {t.noText}{" "}
-                  <button
-                    type="button"
-                    className="text-ink underline underline-offset-2"
-                    onClick={openProviders}
-                  >
+                  <Button type="button" variant="link" size="inline" onClick={openProviders}>
                     {t.chooseProvider}
-                  </button>
-                </p>
-              ))}
-          </div>
-          {separate && (
-            <ModelSetting
-              scope="cleanup"
+                  </Button>
+                </SettingsDescription>
+              ))
+            }
+          >
+            {separate && (
+              <ModelSetting
+                scope="cleanup"
+                disabled={!cleanup}
+                value={own}
+                onChange={(model) => {
+                  setCleanupModel(model);
+                  if (!model) choose(false);
+                }}
+              />
+            )}
+            <Switch
+              label={t.separate}
+              checked={separate}
               disabled={!cleanup}
-              value={own}
-              onChange={(model) => {
-                setCleanupModel(model);
-                if (!model) choose(false);
-              }}
+              onCheckedChange={useSeparate}
             />
-          )}
-          <Toggle label={t.separate} checked={separate} disabled={!cleanup} set={useSeparate} />
+          </SettingsRow>
         </div>
-      </div>
+      </SettingsGroup>
     </>
   );
 }
@@ -445,8 +440,7 @@ function HoldKey() {
     return undefined;
   };
   return (
-    <div className="pref-line">
-      <strong>{t.holdToTalk}</strong>
+    <SettingsRow title={t.holdToTalk}>
       <div className="flex items-center gap-1">
         <span role="status" className="sr-only">
           {refusal}
@@ -466,17 +460,16 @@ function HoldKey() {
           }}
           onCancel={forget}
         />
-        <button
-          className="icon"
+        <IconButton
           aria-label={commands.reset}
           title={commands.reset}
           disabled={key === defaultPushToTalkKey}
           onClick={() => setVoicePreferences({ pushToTalkKey: undefined })}
         >
           <RotateCcw size={14} />
-        </button>
+        </IconButton>
       </div>
-    </div>
+    </SettingsRow>
   );
 }
 
@@ -484,18 +477,16 @@ export function VoiceSettings({ openProviders }: { openProviders: () => void }) 
   const t = useMessages().appearance;
   const result = useAtomValue(speechStatusAtom);
   return (
-    <div className="pref-content">
-      <div className="appearance-heading">
-        <h2>{t.dictation}</h2>
-      </div>
+    <SettingsPage>
+      <SettingsTitle title={t.dictation} />
       {AsyncResult.isSuccess(result) ? (
-        <div className="setting-group">
+        <SettingsGroup>
           <ModelRow model={result.value.model} download={result.value.download} />
           {/* Listing the devices installs the speech runtime, which the model download does first. */}
           {result.value.download.state === "ready" && <Device device={result.value.device} />}
           <KeepMicrophone />
           <HoldKey />
-        </div>
+        </SettingsGroup>
       ) : (
         <p role="status" className="text-muted">
           {AsyncResult.isFailure(result) ? t.statusError : t.checking}
@@ -503,6 +494,6 @@ export function VoiceSettings({ openProviders }: { openProviders: () => void }) 
       )}
       <Dictionary />
       <Cleanup openProviders={openProviders} />
-    </div>
+    </SettingsPage>
   );
 }

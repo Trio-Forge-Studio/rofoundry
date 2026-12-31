@@ -17,13 +17,17 @@ import {
   updateChild,
   type Operator,
 } from "./whenTree.ts";
+import { Button, IconButton } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
+import { Input } from "../ui/input.tsx";
+import { popupVariants } from "../ui/menu.tsx";
 
 type Change = (node: WhenNode | undefined) => void;
 
 export function Warning({ message }: { message: string }) {
   return (
     <Tooltip>
-      <TooltipTrigger aria-label={message} className="icon text-warning">
+      <TooltipTrigger aria-label={message} render={<IconButton tone="warning" />}>
         <TriangleAlert size={15} />
       </TooltipTrigger>
       <TooltipContent>{message}</TooltipContent>
@@ -44,14 +48,15 @@ function AddButtons({
   return (
     <>
       {(["condition", "group"] as const).map((kind) => (
-        <button
+        <Button
           key={kind}
-          className="toolbar gap-1 px-2"
+          variant="ghost"
+          size="sm"
           onClick={() => onChange(addChild(node, operator, kind))}
         >
           <Plus size={13} />
           {kind === "condition" ? t.condition : t.group}
-        </button>
+        </Button>
       ))}
     </>
   );
@@ -78,22 +83,22 @@ function NodeEditor({
   const parts = conditionParts(node);
   const negated = node.type === "not";
   const toggle = (
-    <button
-      className="toolbar border border-line aria-pressed:bg-selection aria-pressed:text-selection-ink"
+    <Button
+      variant="outline"
       aria-pressed={negated}
       onClick={() => onChange(setConditionNegated(node, !negated))}
     >
       {t.not}
-    </button>
+    </Button>
   );
   const remove = (
-    <button
-      className="icon ml-auto"
+    <IconButton
+      className="ml-auto"
       aria-label={parts ? t.removeCondition : t.removeGroup}
       onClick={() => onChange(undefined)}
     >
       <X size={15} />
-    </button>
+    </IconButton>
   );
   if (parts) {
     const value = parts.identifier;
@@ -185,8 +190,10 @@ function Editor({ value, onChange }: { value: WhenNode | undefined; onChange: Ch
           <AddButtons node={value} operator="and" onChange={change} />
         </div>
       </div>
-      <input
-        className="w-full font-mono text-xs"
+      <Input
+        mono
+        size="sm"
+        className="h-8 w-full"
         aria-label={t.expression}
         aria-invalid={parsed === null}
         placeholder={t.always}
@@ -234,7 +241,12 @@ export function WhenBuilder({
       </div>
       <Popover.Portal>
         <Popover.Positioner align="start" sideOffset={6} className="z-50">
-          <Popover.Popup className="dropdown-glass max-h-(--available-height) w-md max-w-(--available-width) space-y-3 overflow-y-auto rounded-xl p-3 text-sm">
+          <Popover.Popup
+            className={cn(
+              popupVariants({ padding: "panel" }),
+              "max-h-(--available-height) w-md max-w-(--available-width) space-y-3 overflow-y-auto",
+            )}
+          >
             <Editor value={value} onChange={onChange} />
           </Popover.Popup>
         </Popover.Positioner>

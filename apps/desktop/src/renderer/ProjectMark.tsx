@@ -14,13 +14,13 @@ export function ProjectMark({
   active?: boolean;
 }) {
   if (icon.kind === "logo")
-    return <img alt="" src={icon.src} width={size} height={size} className="shrink-0 rounded-sm" />;
+    return <img alt="" src={icon.src} width={size} height={size} className="shrink-0 rounded-xs" />;
   if (icon.kind === "emoji")
     return (
       <span
         aria-hidden
-        className="grid shrink-0 place-items-center leading-none"
-        style={{ width: size, height: size, fontSize: size }}
+        className="grid size-(--size) shrink-0 place-items-center text-(length:--size) leading-none"
+        style={{ "--size": size + "px" }}
       >
         {icon.value}
       </span>

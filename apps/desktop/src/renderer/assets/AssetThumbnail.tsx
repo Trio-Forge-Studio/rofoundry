@@ -6,11 +6,14 @@ import {
   type Vfx,
 } from "@rofoundry/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { cn } from "../ui/cn.ts";
 import { cachedThumbnail, modelThumbnailKey, vfxThumbnailKey } from "./thumbnailCache.ts";
 import type { AssetsApi } from "./useAssets.ts";
 
 type Props = {
   fallback: ReactNode;
+  /** Sets the size, or the place in a positioned frame. */
+  className?: string;
 } & (
   | { effect: Vfx; asset?: never; file?: never }
   | {
@@ -47,7 +50,7 @@ async function localThumbnail(effect: Vfx, signal: AbortSignal) {
   return cachedThumbnail(vfxThumbnailKey(hash), signal, () => renderVfx(effect, signal));
 }
 
-export function AssetThumbnail({ effect, asset, file, fallback }: Props) {
+export function AssetThumbnail({ effect, asset, file, fallback, className }: Props) {
   const ref = useRef<HTMLSpanElement>(null);
   const [image, setImage] = useState<string>();
   const { id, mime, sha256, generator = "community" } = asset ?? {};
@@ -83,8 +86,22 @@ export function AssetThumbnail({ effect, asset, file, fallback }: Props) {
     };
   }, [effect, id, mime, sha256, generator, file]);
   return (
-    <span className="asset-thumbnail" ref={ref}>
-      {image ? <img alt="" src={image} decoding="async" draggable={false} /> : fallback}
+    <span
+      data-slot="asset-thumbnail"
+      className={cn("grid grid-cols-1 grid-rows-1 place-items-center", className)}
+      ref={ref}
+    >
+      {image ? (
+        <img
+          alt=""
+          src={image}
+          decoding="async"
+          draggable={false}
+          className="size-full object-contain"
+        />
+      ) : (
+        fallback
+      )}
     </span>
   );
 }

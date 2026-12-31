@@ -1,11 +1,10 @@
 import { useMessages } from "./i18n/runtime.ts";
-import { Backdrop } from "./ui/backdrop.tsx";
 import { Combobox } from "@base-ui/react/combobox";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Dialog } from "@base-ui/react/dialog";
 import { validGameName } from "@rofoundry/contracts";
 import type { NewProject, Project, ProjectId } from "@rofoundry/contracts";
-import { Box, FolderOpen, Plus, Search, X } from "./icons.tsx";
+import { Box, FolderOpen, Plus, Search } from "./icons.tsx";
 import { type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -13,6 +12,12 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { appInfoAtom, setupStepAtom } from "./atoms.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import type { ProjectTabs } from "./projectTabs.ts";
+import { Button, buttonVariants } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Backdrop, DialogClose, DialogPopup } from "./ui/dialog.tsx";
+import { Input, inputVariants } from "./ui/input.tsx";
+import { menuItemVariants, popupVariants } from "./ui/menu.tsx";
+import { Row } from "./ui/row.tsx";
 
 interface ModalProps {
   readonly open: boolean;
@@ -49,20 +54,18 @@ export function Modal({
     >
       <Dialog.Portal>
         <Backdrop forceRender={!!nested} />
-        <Dialog.Popup
+        <DialogPopup
+          size={wide ? "md" : "sm"}
           ref={panel}
           initialFocus={() => panel.current?.querySelector("input") ?? true}
-          className={`modal ${wide ? "w-xl" : "w-[480px]"}`}
         >
           <div className="flex items-center gap-2.5 border-b border-line px-5 py-3">
             <span className="text-muted">{icon}</span>
             <Dialog.Title className="font-semibold">{title}</Dialog.Title>
-            <Dialog.Close className="icon ml-auto" aria-label={t.close} disabled={busy}>
-              <X size={16} />
-            </Dialog.Close>
+            <DialogClose label={t.close} className="ml-auto" disabled={busy} />
           </div>
           {children}
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -115,7 +118,10 @@ function ProjectList({
       className={className}
       onScroll={(event) => setFirst(Math.floor(event.currentTarget.scrollTop / projectRowHeight))}
     >
-      <div className="relative" style={{ height: projects.length * projectRowHeight }}>
+      <div
+        className="relative h-(--list-height)"
+        style={{ "--list-height": `${projects.length * projectRowHeight}px` }}
+      >
         {indices.map((index) => {
           const project = projects[index];
           if (!project) return null;
@@ -124,10 +130,8 @@ function ProjectList({
             "aria-posinset": index + 1,
             "aria-setsize": projects.length,
             style: {
-              position: "absolute",
-              insetInline: 0,
-              top: index * projectRowHeight,
-              height: projectRowHeight,
+              "--row-top": `${index * projectRowHeight}px`,
+              "--row-height": `${projectRowHeight}px`,
             },
           });
         })}
@@ -143,11 +147,11 @@ export function FolderMenu({ actions }: { actions: ReturnType<FolderActions> }) 
   return (
     <ContextMenu.Portal>
       <ContextMenu.Positioner className="isolate z-50">
-        <ContextMenu.Popup className="dropdown-glass min-w-40 rounded-lg p-1 text-[13px] outline-none">
+        <ContextMenu.Popup className={popupVariants()}>
           {actions.map((item) => (
             <ContextMenu.Item
               key={item.label}
-              className={`cursor-pointer rounded-md px-2 py-1.5 outline-none data-highlighted:bg-raised ${item.danger ? "text-danger" : "data-highlighted:text-raised-ink"}`}
+              className={menuItemVariants({ tone: item.danger ? "danger" : "neutral" })}
               onClick={item.run}
             >
               {item.label}
@@ -225,7 +229,7 @@ export function ProjectSwitcher({
             <Search size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
             <Combobox.Input
               autoFocus
-              className="w-full pl-9"
+              className={cn(inputVariants(), "w-full pl-9")}
               placeholder={t.searchHint}
               aria-label={t.search}
             />
@@ -247,7 +251,10 @@ export function ProjectSwitcher({
                       {...position}
                       value={project}
                       title={project.folder}
-                      className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 data-highlighted:bg-raised"
+                      className={cn(
+                        "flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 data-highlighted:bg-raised",
+                        position && "absolute inset-x-0 top-(--row-top) h-(--row-height)",
+                      )}
                     />
                   }
                 >
@@ -275,14 +282,14 @@ export function ProjectSwitcher({
         <p className="p-8 text-center text-muted">{t.noProjects}</p>
       )}
       <div className="border-t border-line p-2">
-        <button className="row" onClick={existing}>
+        <Row onClick={existing}>
           <FolderOpen size={16} />
           {t.existingGame}
-        </button>
-        <button className="row text-ink" disabled={!create} onClick={create}>
+        </Row>
+        <Row tone="ink" disabled={!create} onClick={create}>
           <Plus size={16} />
           {t.newProject}
-        </button>
+        </Row>
       </div>
     </Modal>
   );
@@ -361,17 +368,12 @@ function ProjectForm({
             <p>{t.steps[step]}</p>
             <p className="text-muted">{t.setupHint}</p>
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="secondary"
-                disabled={step === "committing"}
-                onClick={cancel}
-              >
+              <Button type="button" disabled={step === "committing"} onClick={cancel}>
                 {t.cancel}
-              </button>
-              <button type="button" className="primary" onClick={dismiss}>
+              </Button>
+              <Button type="button" variant="primary" onClick={dismiss}>
                 {t.background}
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
@@ -380,7 +382,8 @@ function ProjectForm({
               <>
                 <label className="block">
                   {t.gameName}
-                  <input
+                  <Input
+                    className="mt-2 block w-full"
                     required
                     name="name"
                     aria-invalid={invalid}
@@ -413,7 +416,7 @@ function ProjectForm({
                 {opening ? t.choose : linux ? t.linuxFolder : t.folder}
               </label>
               <div className="mt-2 flex gap-2">
-                <input
+                <Input
                   id="folder"
                   name="parentFolder"
                   required
@@ -422,9 +425,8 @@ function ProjectForm({
                   placeholder={t.choose}
                 />
                 {AsyncResult.isSuccess(info) && !linux && (
-                  <button
+                  <Button
                     type="button"
-                    className="secondary"
                     onClick={async () => {
                       const path = await window.rofoundry.chooseFolder();
                       if (path) {
@@ -435,31 +437,27 @@ function ProjectForm({
                   >
                     <FolderOpen size={15} />
                     {t.browse}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
-            <p className="text-[13px] text-muted">{opening ? t.trustedGame : t.starter}</p>
+            <p className="text-sm text-muted">{opening ? t.trustedGame : t.starter}</p>
             {valid && !opening && <p className="font-mono text-xs wrap-anywhere">{destination}</p>}
             {error && !edited && (
               <div role="alert" className="text-sm text-danger">
                 {error}
                 {error === t.taken && (
-                  <button
-                    type="button"
-                    className="secondary ml-2"
-                    onClick={() => existing(destination)}
-                  >
+                  <Button type="button" className="ml-2" onClick={() => existing(destination)}>
                     {t.existingGame}
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <Dialog.Close className="secondary">{t.cancel}</Dialog.Close>
-              <button type="submit" className="primary" disabled={!valid}>
+              <Dialog.Close className={buttonVariants()}>{t.cancel}</Dialog.Close>
+              <Button type="submit" variant="primary" disabled={!valid}>
                 {opening ? t.open : t.create}
-              </button>
+              </Button>
             </div>
           </fieldset>
         )}

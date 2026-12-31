@@ -11,6 +11,14 @@ import { useEffect, useState } from "react";
 import { Session, licenseAtom, runtime } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
 import { WebLink } from "./WebLink.tsx";
+import { Button } from "./ui/button.tsx";
+import {
+  SettingsDescription,
+  SettingsGroup,
+  SettingsPage,
+  SettingsRow,
+  SettingsTitle,
+} from "./ui/settings.tsx";
 
 // Signing in or out changes the license, so the account is read again with it.
 export const accountAtom = runtime.atom((get) => {
@@ -41,8 +49,8 @@ export function AccountAvatar({ name, size = 28 }: { name: string | null; size?:
   const initial = name?.trim().charAt(0).toUpperCase();
   return (
     <span
-      className="grid shrink-0 place-items-center rounded-full bg-ember font-semibold text-on-ember"
-      style={{ width: size, height: size }}
+      className="grid size-(--size) shrink-0 place-items-center rounded-full bg-ember font-semibold text-on-ember"
+      style={{ "--size": size + "px" }}
     >
       {initial || <UserRound size={size * 0.55} />}
     </span>
@@ -75,16 +83,15 @@ export function AccountSettings() {
   const current = AsyncResult.isSuccess(status) ? status.value : undefined;
   const failure = AsyncResult.isFailure(status) ? reason(status.cause) : null;
   return (
-    <div className="pref-content">
-      <div className="appearance-heading">
-        <h2>{t.heading}</h2>
+    <SettingsPage>
+      <SettingsTitle title={t.heading}>
         {failure && (
-          <button className="secondary" disabled={status.waiting} onClick={refresh}>
+          <Button disabled={status.waiting} onClick={refresh}>
             <RefreshCw size={14} className={status.waiting ? "animate-spin" : ""} />
             {t.checkAgain}
-          </button>
+          </Button>
         )}
-      </div>
+      </SettingsTitle>
       {(error ?? failure) && (
         <p role="alert" className="mb-3 text-danger">
           {t.errors[error ?? failure ?? "failed"]}
@@ -99,40 +106,40 @@ export function AccountSettings() {
       ) : current.state === "unavailable" ? (
         <p className="text-muted">{t.errors.unavailable}</p>
       ) : current.state === "signedIn" ? (
-        <div className="setting-group">
-          <div className="pref-line">
+        <SettingsGroup>
+          <SettingsRow>
             <div className="flex min-w-0 items-center gap-3">
               <AccountAvatar name={current.user.name} size={32} />
               <div className="min-w-0">
-                <strong className="block truncate">{current.user.name}</strong>
-                <p className="truncate text-sm text-muted">{current.user.email}</p>
+                <strong className="block truncate font-semibold">{current.user.name}</strong>
+                <p className="mt-0.5 truncate text-sm text-muted">{current.user.email}</p>
               </div>
             </div>
-            <button className="secondary shrink-0" disabled={busy} onClick={() => void leave()}>
+            <Button disabled={busy} onClick={() => void leave()}>
               {busy && <LoaderCircle size={14} className="animate-spin" />}
               {busy ? t.signingOut : t.signOut}
-            </button>
-          </div>
-        </div>
+            </Button>
+          </SettingsRow>
+        </SettingsGroup>
       ) : attempt ? (
         <SignIn key={attempt} finish={finish} />
       ) : (
-        <div className="setting-group">
-          <div className="pref-line">
-            <p className="text-muted">{t.signedOut}</p>
-            <button
-              className="primary shrink-0"
+        <SettingsGroup>
+          <SettingsRow>
+            <p className="text-sm text-muted">{t.signedOut}</p>
+            <Button
+              variant="primary"
               onClick={() => {
                 setError(null);
                 setAttempt((value) => value + 1);
               }}
             >
               {t.signIn}
-            </button>
-          </div>
-        </div>
+            </Button>
+          </SettingsRow>
+        </SettingsGroup>
       )}
-    </div>
+    </SettingsPage>
   );
 }
 
@@ -156,29 +163,26 @@ function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }
   const [copied, setCopied] = useState(false);
 
   return (
-    <div className="setting-group">
+    <SettingsGroup>
       {step ? (
         <>
-          <div className="pref-line flex-wrap">
+          <SettingsRow wrap>
             <div className="min-w-0">
-              <strong>{t.code}</strong>
+              <strong className="font-semibold">{t.code}</strong>
               <span className="mt-1 block font-mono text-2xl font-semibold tracking-widest select-text">
                 {step.userCode}
               </span>
             </div>
-            <button className="secondary shrink-0" onClick={() => finish(null)}>
-              {t.cancel}
-            </button>
-          </div>
-          <div className="pref-line">
+            <Button onClick={() => finish(null)}>{t.cancel}</Button>
+          </SettingsRow>
+          <SettingsRow>
             <div className="min-w-0">
-              <p>{step.opened ? t.opened : t.openManually}</p>
-              <p className="mt-1 font-mono text-sm break-all text-muted select-text">
+              <SettingsDescription>{step.opened ? t.opened : t.openManually}</SettingsDescription>
+              <SettingsDescription mono>
                 <WebLink href={step.url} className="hover:underline" />
-              </p>
+              </SettingsDescription>
             </div>
-            <button
-              className="secondary shrink-0"
+            <Button
               onClick={async () => {
                 await navigator.clipboard.writeText(step.url);
                 setCopied(true);
@@ -186,8 +190,8 @@ function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }
             >
               {copied ? <Check size={14} /> : <Copy size={14} />}
               {copied ? t.copied : t.copyLink}
-            </button>
-          </div>
+            </Button>
+          </SettingsRow>
           <p role="status" className="flex items-center gap-2 px-3 py-2 text-sm text-muted">
             <LoaderCircle size={14} className="animate-spin" />
             {t.waiting}
@@ -199,6 +203,6 @@ function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }
           {t.checking}
         </p>
       )}
-    </div>
+    </SettingsGroup>
   );
 }

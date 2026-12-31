@@ -1,6 +1,7 @@
 import { messagesAtom, registry, useMessages } from "../i18n/runtime.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { StoryBundle, StoryControl, StoryNode, ThreadId } from "@rofoundry/contracts";
+import { cva } from "class-variance-authority";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as Stream from "effect/Stream";
@@ -18,7 +19,15 @@ import {
   Tablet,
   X,
 } from "../icons.tsx";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { runtime, Session } from "../atoms.ts";
 import { draftMessage } from "../drafts.ts";
 import { keepSurface, mountStory, takeSurface } from "../storyPlayer.ts";
@@ -32,7 +41,11 @@ import {
   type Selection,
 } from "../storyScene.ts";
 import { Select } from "../ui/select.tsx";
-import "./storyViewer.css";
+import { Button, IconButton } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
+import { Count } from "../ui/count.tsx";
+import { Checkbox, Input, Textarea } from "../ui/input.tsx";
+import { CatalogBar } from "./CatalogParts.tsx";
 
 type Props = {
   threadId: ThreadId;
@@ -52,13 +65,58 @@ type SessionState =
   | { kind: "error"; message: string }
   | { kind: "play"; player: Player }
   | { kind: "comment"; player: Player; nodes: readonly StoryNode[]; selection?: Selection };
-function Loading({ children }: { children: string }) {
+
+const statusVariants = cva("wrap-anywhere whitespace-pre-wrap", {
+  variants: {
+    tone: { neutral: "text-muted", danger: "max-h-full overflow-auto text-danger" },
+    place: {
+      page: "m-auto max-w-full p-4",
+      /** In the middle of the stage. */
+      stage: "absolute inset-0 m-auto size-fit max-w-full p-4",
+      /** In a corner of the stage, over the last picture of the story. */
+      poster: "absolute bottom-2 left-2 z-1 rounded-sm border border-line bg-panel px-2.5 py-1.5",
+    },
+  },
+});
+
+function Loading({ poster, children }: { poster: boolean; children: string }) {
   return (
-    <div role="status" className="story-status">
+    <div
+      role="status"
+      className={cn(
+        "flex items-center justify-center gap-2",
+        statusVariants({ tone: "neutral", place: poster ? "poster" : "stage" }),
+      )}
+    >
       <LoaderCircle size={16} className="animate-spin" />
       {children}
     </div>
   );
+}
+
+function StoryPin({ className, ...props }: ComponentProps<"span">) {
+  return (
+    <span
+      className={cn(
+        "grid size-5.5 flex-none place-items-center rounded-full bg-ember text-2xs font-bold text-on-ember",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function InspectorSection({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-none flex-col gap-3 border-line py-4 not-first:border-t">
+      <h3 className="flex items-center gap-2 font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function InspectorText(props: ComponentProps<"p">) {
+  return <p className="wrap-anywhere whitespace-pre-wrap text-muted" {...props} />;
 }
 
 const storySource = (threadId: ThreadId, story: string, rebuild: boolean) =>
@@ -108,22 +166,23 @@ export default function StoryViewer(props: Props) {
   }
   const failure = AsyncResult.isFailure(result) ? Cause.squash(result.cause) : undefined;
   return (
-    <section className="story-viewer" aria-label={t.projects.story}>
-      <div className="m5-catalog-bar">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col text-sm" aria-label={t.projects.story}>
+      <CatalogBar className="flex-nowrap">
         <h2 className="truncate font-mono text-xs" title={story}>
           {story}
         </h2>
-        <button
-          className="m5-catalog-button"
+        <Button
+          variant="ghost"
+          size="sm"
           disabled={AsyncResult.isInitial(result)}
           onClick={() => restart(revision + 1)}
         >
           <RefreshCw size={14} />
           {t.projects.rebuild}
-        </button>
-      </div>
+        </Button>
+      </CatalogBar>
       {failure ? (
-        <p role="alert" className="story-status">
+        <p role="alert" className={statusVariants({ tone: "danger", place: "page" })}>
           {failure instanceof Error ? failure.message : t.projects.storyError}
         </p>
       ) : (
@@ -262,9 +321,9 @@ function Preview({
   }
 
   return (
-    <div className="story-layout">
-      <div className="story-main">
-        <div className="story-tools">
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(254px,23vw,324px)] max-[760px]:grid-cols-1 max-[760px]:grid-rows-[minmax(0,1fr)_auto]">
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <div className="flex flex-wrap items-center gap-1 border-b border-line py-1.5 pr-3 pl-4.5 text-muted">
           <DeviceIcon size={15} />
           <Select<Device>
             label={t.projects.device}
@@ -299,55 +358,63 @@ function Preview({
             onValueChange={setZoom}
           />
           <div className="ml-auto flex gap-1">
-            <button
+            <Button
               type="button"
-              className="m5-catalog-button"
+              variant="ghost"
+              size="sm"
               aria-pressed={playing}
               onClick={play}
               disabled={!playing && !commenting}
             >
               <Play size={14} />
               {t.projects.play}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="m5-catalog-button"
+              variant="ghost"
+              size="sm"
               aria-pressed={commenting}
               onClick={inspect}
               disabled={!playing && !commenting}
             >
               <MessageSquarePlus size={14} />
               {t.projects.comment}
-            </button>
+            </Button>
           </div>
         </div>
-        <div className="story-stage">
+        <div className="bg-dots relative @container-size flex min-h-0 flex-1 overflow-auto bg-panel p-5.5">
           {session.kind === "loading" && (
-            <div className={poster ? "story-loading-poster" : undefined}>
-              <Loading>{bundle ? t.projects.startingPreview : t.projects.preparingStory}</Loading>
-            </div>
+            <Loading poster={poster !== undefined}>
+              {bundle ? t.projects.startingPreview : t.projects.preparingStory}
+            </Loading>
           )}
           {session.kind === "error" && (
-            <p role="alert" className="story-status">
+            <p role="alert" className={statusVariants({ tone: "danger", place: "stage" })}>
               {session.message}
             </p>
           )}
           <div
-            className="story-frame"
+            className={cn(
+              "relative m-auto aspect-(--frame-aspect) w-(--frame-width) flex-none overflow-hidden rounded-xs shadow-md ring-1 ring-line",
+              !playing && !commenting && !poster && "invisible",
+            )}
             style={{
-              width:
+              "--frame-width":
                 zoom === "Fit"
                   ? "min(100cqw, " + (100 * width) / height + "cqh)"
-                  : (width * Number(zoom)) / 100,
-              aspectRatio: width + "/" + height,
-              visibility: playing || commenting || poster ? "visible" : "hidden",
+                  : (width * Number(zoom)) / 100 + "px",
+              "--frame-aspect": width + "/" + height,
             }}
           >
-            <div ref={container} hidden={!playing && !commenting} />
-            {poster && <img alt="" src={poster} />}
+            <div
+              ref={container}
+              hidden={!playing && !commenting}
+              className="*:absolute *:inset-0 *:size-full *:touch-none"
+            />
+            {poster && <img alt="" src={poster} className="absolute inset-0 size-full" />}
             {commenting && (
               <div
-                className="story-picker"
+                className="absolute inset-0 cursor-crosshair touch-none"
                 onPointerMove={(event) => {
                   const { x, y } = point(event);
                   setHover(pick(session.nodes, x, y));
@@ -369,13 +436,13 @@ function Preview({
               >
                 {highlight && (
                   <div
-                    className="story-highlight"
+                    className="pointer-events-none absolute top-(--top) left-(--left) h-(--height) w-(--width) rotate-(--rotation) bg-ember/12 outline-2 outline-ember"
                     style={{
-                      left: (100 * highlight.rect[0]) / width + "%",
-                      top: (100 * highlight.rect[1]) / height + "%",
-                      width: (100 * highlight.rect[2]) / width + "%",
-                      height: (100 * highlight.rect[3]) / height + "%",
-                      transform: "rotate(" + highlight.rotation + "deg)",
+                      "--left": (100 * highlight.rect[0]) / width + "%",
+                      "--top": (100 * highlight.rect[1]) / height + "%",
+                      "--width": (100 * highlight.rect[2]) / width + "%",
+                      "--height": (100 * highlight.rect[3]) / height + "%",
+                      "--rotation": highlight.rotation + "deg",
                     }}
                   />
                 )}
@@ -383,16 +450,16 @@ function Preview({
                   (pin, index) =>
                     pin.viewport === viewport &&
                     pin.controls === controls && (
-                      <span
+                      <StoryPin
                         key={pin.selection.id}
-                        className="story-pin"
+                        className="pointer-events-none absolute top-(--top) left-(--left) -translate-x-1/2 -translate-y-full rounded-bl-none shadow-md"
                         style={{
-                          left: (100 * pin.selection.x) / width + "%",
-                          top: (100 * pin.selection.y) / height + "%",
+                          "--left": (100 * pin.selection.x) / width + "%",
+                          "--top": (100 * pin.selection.y) / height + "%",
                         }}
                       >
                         {(index + 1).toLocaleString(t.tag)}
-                      </span>
+                      </StoryPin>
                     ),
                 )}
               </div>
@@ -400,16 +467,20 @@ function Preview({
           </div>
         </div>
       </div>
-      <aside className="story-inspector">
+      <aside className="flex min-h-0 min-w-0 flex-col overflow-auto border-l border-line bg-canvas px-4 max-[760px]:max-h-[35vh] max-[760px]:border-t max-[760px]:border-l-0">
         {commenting ? (
-          <section>
-            <h3>
-              <MousePointer2 size={15} />
-              {t.projects.selection}
-            </h3>
+          <InspectorSection
+            title={
+              <>
+                <MousePointer2 size={15} className="text-muted" />
+                {t.projects.selection}
+              </>
+            }
+          >
             {selection && target ? (
               <>
                 <Select
+                  wide
                   label={t.projects.element}
                   value={String(target.id)}
                   items={selection.layers.map((layer) => ({
@@ -422,25 +493,30 @@ function Preview({
                       setSession({ ...session, selection: { ...selection, target: layer } });
                   }}
                 />
-                <div className="story-properties">
+                <div className="flex items-center justify-between gap-2 text-xs wrap-anywhere text-muted tabular-nums">
                   <strong>{target.class}</strong>
                   <span>
                     {Math.round(target.rect[2])} × {Math.round(target.rect[3])}
                   </span>
                 </div>
                 {target.props?.text && (
-                  <p aria-label={t.projects.elementText}>{target.props.text}</p>
+                  <InspectorText aria-label={t.projects.elementText}>
+                    {target.props.text}
+                  </InspectorText>
                 )}
-                <textarea
+                <Textarea
+                  className="min-h-20 w-full flex-none resize-y"
                   aria-label={t.projects.commentSelection}
                   placeholder={t.projects.change}
                   rows={3}
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                 />
-                <button
+                <Button
                   type="button"
-                  className="m5-catalog-button self-start"
+                  variant="ghost"
+                  size="sm"
+                  className="self-start"
                   disabled={!current}
                   onClick={() => {
                     if (current) {
@@ -452,19 +528,22 @@ function Preview({
                 >
                   <Pin size={14} />
                   {t.projects.pinComment}
-                </button>
+                </Button>
               </>
             ) : (
-              <p>{t.projects.commentHint}</p>
+              <InspectorText>{t.projects.commentHint}</InspectorText>
             )}
-          </section>
+          </InspectorSection>
         ) : (
-          <section>
-            <h3>
-              <SlidersHorizontal size={15} />
-              {t.projects.controls}
-            </h3>
-            {controls.length === 0 && <p>{t.projects.noControls}</p>}
+          <InspectorSection
+            title={
+              <>
+                <SlidersHorizontal size={15} className="text-muted" />
+                {t.projects.controls}
+              </>
+            }
+          >
+            {controls.length === 0 && <InspectorText>{t.projects.noControls}</InspectorText>}
             {controls.map(({ path, value }, index) => {
               const label = path.join(" / ");
               function update(next: StoryControl["value"]) {
@@ -474,17 +553,21 @@ function Preview({
                 setControls(controls.with(index, control));
               }
               return (
-                <label className="story-control" key={JSON.stringify(path)}>
+                <label
+                  className="flex items-center justify-between gap-2 wrap-anywhere"
+                  key={JSON.stringify(path)}
+                >
                   {label}
                   {typeof value === "boolean" ? (
-                    <input
+                    <Checkbox
                       aria-label={label}
-                      type="checkbox"
                       checked={value}
                       onChange={(event) => update(event.target.checked)}
                     />
                   ) : (
-                    <input
+                    <Input
+                      size="sm"
+                      className="w-1/2 flex-none"
                       aria-label={label}
                       type={typeof value === "number" ? "number" : "text"}
                       defaultValue={value}
@@ -502,42 +585,45 @@ function Preview({
                 </label>
               );
             })}
-          </section>
+          </InspectorSection>
         )}
         {pins.length > 0 && (
-          <section>
-            <h3>
-              {t.projects.comments}{" "}
-              <span className="m5-catalog-count">{pins.length.toLocaleString(t.tag)}</span>
-            </h3>
+          <InspectorSection
+            title={
+              <>
+                {t.projects.comments} <Count>{pins.length.toLocaleString(t.tag)}</Count>
+              </>
+            }
+          >
             {pins.map((pin, index) => (
-              <div className="story-comment" key={pin.selection.id}>
-                <span className="story-pin">{(index + 1).toLocaleString(t.tag)}</span>
+              <div className="flex items-start gap-2" key={pin.selection.id}>
+                <StoryPin>{(index + 1).toLocaleString(t.tag)}</StoryPin>
                 <div className="min-w-0">
-                  <strong>{pin.selection.target.name}</strong>
-                  <p>{pin.message}</p>
+                  <strong className="wrap-anywhere">{pin.selection.target.name}</strong>
+                  <InspectorText>{pin.message}</InspectorText>
                 </div>
-                <button
-                  className="m5-catalog-button m5-catalog-icon"
+                <IconButton
+                  className="-mt-1 ml-auto"
                   aria-label={t.projects.removeComment((index + 1).toLocaleString(t.tag))}
                   onClick={() => setPins(pins.filter((item) => item !== pin))}
                 >
                   <X size={14} />
-                </button>
+                </IconButton>
               </div>
             ))}
-          </section>
+          </InspectorSection>
         )}
         {(commenting || pins.length > 0) && (
-          <footer>
-            <button
+          <footer className="sticky bottom-0 mt-auto bg-canvas pt-3 pb-4">
+            <Button
               type="button"
-              className="primary w-full"
+              variant="primary"
+              className="w-full"
               disabled={!pins.length && !current}
               onClick={() => toDraft(current)}
             >
               {t.projects.addToDraft}
-            </button>
+            </Button>
           </footer>
         )}
       </aside>

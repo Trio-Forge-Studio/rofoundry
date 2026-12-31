@@ -1,6 +1,5 @@
 import { useMessages, type Messages, useLanguage, setLanguage } from "./i18n/runtime.ts";
 import { locales, type Language } from "./i18n/locales.ts";
-import { Backdrop } from "./ui/backdrop.tsx";
 import { Dialog } from "@base-ui/react/dialog";
 import { ProviderModels } from "./ProviderModels.tsx";
 import { useAtom, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
@@ -59,7 +58,7 @@ import {
 
 import { Usage } from "./Usage.tsx";
 
-import { Close, ProviderMark, Toggle } from "./ProviderControls.tsx";
+import { ProviderMark } from "./ProviderControls.tsx";
 import { InstallProvider } from "./InstallProvider.tsx";
 import { StudioPluginSettings } from "./StudioPluginSettings.tsx";
 import { EnvironmentSettings } from "./EnvironmentSettings.tsx";
@@ -70,6 +69,20 @@ import { AccountAvatar, AccountSettings, useAccountUser } from "./Account.tsx";
 import { useAppearanceSaveError } from "./appearance.ts";
 import { clearBadge, defaultNotifications, notificationSettings } from "./alerts.ts";
 import { contributionsDisabled } from "./assets/contributions.ts";
+import { Button, IconButton, Pressable } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Backdrop, DialogClose, DialogPopup } from "./ui/dialog.tsx";
+import { Input } from "./ui/input.tsx";
+import { Row } from "./ui/row.tsx";
+import {
+  SettingsDescription,
+  SettingsGroup,
+  SettingsHeader,
+  SettingsPage,
+  SettingsRow,
+  SettingsTitle,
+} from "./ui/settings.tsx";
+import { Switch } from "./ui/switch.tsx";
 
 type Page = keyof Messages["settings"]["pages"];
 type SettingsPage = Exclude<Page, "Usage">;
@@ -261,8 +274,14 @@ export function Preferences({
     >
       <Dialog.Portal>
         <Backdrop />
-        <Dialog.Popup
-          className={page === "Usage" ? "preferences" : "preferences settings"}
+        <DialogPopup
+          size="custom"
+          surface={page === "Usage" ? "glass" : "solid"}
+          className={
+            page === "Usage"
+              ? "h-[min(800px,calc(100vh-88px))] w-[min(1180px,calc(100vw-64px))]"
+              : "top-[44px] bottom-[16px] my-auto h-[min(960px,calc(100vh-60px))] w-[min(1320px,calc(100vw-clamp(32px,5vw,80px)))] translate-y-0"
+          }
           ref={popup}
           initialFocus={page === "Usage" ? false : popup}
           onKeyDown={(event) => {
@@ -292,16 +311,17 @@ export function Preferences({
             <Usage />
           ) : (
             <>
-              <aside className="settings-sidebar">
+              <aside className="flex w-[clamp(12.5rem,21vw,14.75rem)] shrink-0 flex-col border-r border-sidebar-line bg-sidebar text-sidebar-ink">
                 <div className="relative mx-2 my-2 flex h-8 shrink-0 items-center text-sidebar-muted focus-within:text-sidebar-ink">
                   <Search className="pointer-events-none absolute left-2" size={16} />
-                  <input
+                  <Input
                     ref={search}
+                    variant="sidebar"
                     type="search"
                     aria-label={t.searchSettings}
                     aria-keyshortcuts="/"
                     placeholder={t.search}
-                    className="h-full rounded-lg border-0 bg-transparent py-1 pr-2 pl-8 font-medium text-sidebar-ink placeholder:text-sidebar-muted focus:bg-sidebar-ink/5 focus:outline-offset-0"
+                    className="h-full"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     onKeyDown={(event) => {
@@ -325,16 +345,20 @@ export function Preferences({
                   )}
                 </div>
                 <nav
-                  className="min-h-0 flex-1 scroll-pb-6 space-y-5 overflow-y-auto px-2 pb-6"
+                  className="min-h-0 flex-1 scroll-pb-6 space-y-5 overflow-y-auto px-2 pb-6 scrollbar-none"
                   aria-label={t.title}
                 >
                   {groups.map(({ label, items }) => (
                     <div className="space-y-1" key={label || items[0]?.id}>
-                      {label && <h3 className="px-2.5 pb-1 text-xs text-sidebar-muted">{label}</h3>}
+                      {label && (
+                        <h3 className="px-2.5 pb-1 text-xs font-semibold text-sidebar-muted">
+                          {label}
+                        </h3>
+                      )}
                       {items.map(({ id, Icon, title, match }) => (
-                        <button
+                        <Row
                           type="button"
-                          className="row"
+                          variant="sidebar"
                           aria-current={page === id ? "page" : undefined}
                           key={id}
                           data-page={id}
@@ -347,7 +371,7 @@ export function Preferences({
                               <span className="block truncate text-xs font-normal">{match}</span>
                             )}
                           </span>
-                        </button>
+                        </Row>
                       ))}
                     </div>
                   ))}
@@ -358,9 +382,9 @@ export function Preferences({
                   )}
                 </nav>
                 <div className="relative shrink-0 px-2 pb-3 pt-1 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-sidebar">
-                  <button
+                  <Row
                     type="button"
-                    className="row"
+                    variant="sidebar"
                     aria-label={t.accountPage.open}
                     onClick={() => openPage("Account")}
                   >
@@ -368,18 +392,18 @@ export function Preferences({
                     <span className="min-w-0 truncate">
                       {user ? user.name : t.accountPage.signIn}
                     </span>
-                  </button>
+                  </Row>
                 </div>
               </aside>
               <section className="flex min-w-0 flex-1 flex-col">
-                <div className="pref-head">
+                <SettingsHeader>
                   <span className="text-muted">{t.title}</span>
                   <span className="text-muted" aria-hidden="true">
                     /
                   </span>
-                  <strong className="mr-auto">{t.pages[page]}</strong>
-                  <Close />
-                </div>
+                  <strong className="mr-auto font-semibold">{t.pages[page]}</strong>
+                  <DialogClose label={t.close} />
+                </SettingsHeader>
                 {saveError && (
                   <p role="alert" className="px-5 py-2 text-danger">
                     {t.appearanceError}
@@ -417,7 +441,7 @@ export function Preferences({
               </section>
             </>
           )}
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -426,11 +450,10 @@ function General() {
   const t = useMessages().settings.general;
   const language = useLanguage();
   return (
-    <div className="pref-content space-y-7">
+    <SettingsPage>
       <NotificationSettings />
-      <div className="setting-group">
-        <div className="pref-line">
-          <strong>{t.language}</strong>
+      <SettingsGroup className="my-7">
+        <SettingsRow title={t.language}>
           <Select<Language>
             label={t.language}
             value={language}
@@ -441,10 +464,10 @@ function General() {
             ]}
             onValueChange={setLanguage}
           />
-        </div>
-      </div>
+        </SettingsRow>
+      </SettingsGroup>
       <Privacy />
-    </div>
+    </SettingsPage>
   );
 }
 
@@ -453,34 +476,26 @@ function NotificationSettings() {
   const [settings = defaultNotifications, setSettings] = useAtom(notificationSettings);
   return (
     <section>
-      <h2 className="mb-3 px-4">{t.notifications}</h2>
-      <div className="setting-group">
-        <div className="pref-line">
-          <div>
-            <strong>{t.chime}</strong>
-            <p>{t.chimeHint}</p>
-          </div>
-          <Toggle
+      <SettingsTitle title={t.notifications} className="mx-4" />
+      <SettingsGroup>
+        <SettingsRow title={t.chime} description={t.chimeHint}>
+          <Switch
             label={t.chime}
             checked={settings.chime}
-            set={(enabled) => setSettings({ ...settings, chime: enabled })}
+            onCheckedChange={(enabled) => setSettings({ ...settings, chime: enabled })}
           />
-        </div>
-        <div className="pref-line">
-          <div>
-            <strong>{t.desktop}</strong>
-            <p>{t.desktopHint}</p>
-          </div>
-          <Toggle
+        </SettingsRow>
+        <SettingsRow title={t.desktop} description={t.desktopHint}>
+          <Switch
             label={t.desktop}
             checked={settings.desktop}
-            set={(desktop) => {
+            onCheckedChange={(desktop) => {
               setSettings({ ...settings, desktop });
               if (!desktop) clearBadge();
             }}
           />
-        </div>
-      </div>
+        </SettingsRow>
+      </SettingsGroup>
     </section>
   );
 }
@@ -503,34 +518,31 @@ function Privacy() {
   };
   return (
     <section>
-      <h2 className="mb-3 px-4">{t.privacyTitle}</h2>
-      <div className="setting-group">
-        <div className="pref-line">
-          <div>
-            <strong>{t.disableContributions}</strong>
-            <p>{t.contributionsHint}</p>
-          </div>
-          <Toggle label={t.disableContributions} checked={disabled} set={setDisabled} />
-        </div>
-        <div className="pref-line">
-          <div>
-            <strong>{t.share}</strong>
-            <details className="mt-0.5 text-[0.8125rem] leading-5 text-muted">
+      <SettingsTitle title={t.privacyTitle} className="mx-4" />
+      <SettingsGroup>
+        <SettingsRow title={t.disableContributions} description={t.contributionsHint}>
+          <Switch label={t.disableContributions} checked={disabled} onCheckedChange={setDisabled} />
+        </SettingsRow>
+        <SettingsRow
+          title={t.share}
+          description={
+            <details className="mt-0.5 text-sm text-muted">
               <summary className="cursor-pointer hover:text-ink">{t.sharedData}</summary>
-              <p>{t.data}</p>
-              <p>{t.privacy}</p>
+              <p className="mt-0.5">{t.data}</p>
+              <p className="mt-0.5">{t.privacy}</p>
             </details>
-          </div>
+          }
+        >
           {AsyncResult.isSuccess(setting) && (
-            <Toggle
+            <Switch
               label={t.share}
               checked={setting.value}
               disabled={busy || setting.waiting}
-              set={setSharing}
+              onCheckedChange={setSharing}
             />
           )}
-        </div>
-      </div>
+        </SettingsRow>
+      </SettingsGroup>
       {AsyncResult.isFailure(setting) && (
         <p role="alert" className="mt-3 text-danger">
           {t.loadError}
@@ -549,72 +561,77 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
   const prefs = usePreferences();
   const sourcing = prefs.assetSourcing ?? "hybrid";
   return (
-    <div className="pref-content flex h-full flex-col !py-5">
-      <div className="pref-line mb-3 flex-wrap rounded-xl border border-line bg-panel/40">
-        <div className="min-w-0 flex-1 basis-52">
-          <strong>{t.textModel}</strong>
-          <p>{t.textHint}</p>
-        </div>
-        <ModelSetting scope="text" value={availableTextModel(prefs)} onChange={setTextModel} />
-      </div>
+    <SettingsPage dense className="flex h-full flex-col">
+      <SettingsGroup className="mb-3">
+        <SettingsRow wrap title={t.textModel} description={t.textHint}>
+          <ModelSetting scope="text" value={availableTextModel(prefs)} onChange={setTextModel} />
+        </SettingsRow>
+      </SettingsGroup>
 
-      <div className="pref-line mb-3 flex-wrap rounded-xl border border-line bg-panel/40">
-        <div className="min-w-0 flex-1 basis-52">
-          <strong>{t.assetSourcing}</strong>
-          <p aria-live="polite">
-            {t.sourcingHints[sourcing]} {t.manualCreation}
-          </p>
-        </div>
-        <Select<AssetSourcing>
-          label={t.assetSourcing}
-          value={sourcing}
-          items={[
-            { value: "catalog", label: t.sourcingOptions.catalog },
-            { value: "hybrid", label: t.sourcingOptions.hybrid },
-            { value: "generate", label: t.sourcingOptions.generate },
-          ]}
-          onValueChange={setAssetSourcing}
-        />
-      </div>
-      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
-        <div>
-          <strong>{t.suggest}</strong>
-          <p>{t.suggestHint}</p>
-        </div>
-        <Toggle
-          label={t.suggest}
-          checked={prefs.suggestNextPrompt ?? false}
-          set={setSuggestNextPrompt}
-        />
-      </div>
-      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
-        <strong>{t.followUp}</strong>
-        <Select<FollowUp>
-          label={t.followUp}
-          value={prefs.followUp ?? defaultFollowUp}
-          items={[
-            { value: "steer", label: t.followUpSteer },
-            { value: "queue", label: t.followUpQueue },
-          ]}
-          onValueChange={setFollowUp}
-        />
-      </div>
-      <div className="pref-line mb-3 rounded-xl border border-line bg-panel/40">
-        <div>
-          <strong>{t.resume}</strong>
-          <p>{t.resumeHint}</p>
-        </div>
-        <Toggle
-          label={t.resume}
-          checked={prefs.continueAfterRestart ?? true}
-          set={setContinueAfterRestart}
-        />
-      </div>
-      <div className="grid min-h-80 flex-1 grid-cols-[minmax(202px,32%)_minmax(0,1fr)] grid-rows-1 overflow-hidden rounded-xl border border-line bg-panel/40">
+      <SettingsGroup className="mb-3">
+        <SettingsRow
+          wrap
+          title={t.assetSourcing}
+          description={
+            <SettingsDescription aria-live="polite">
+              {t.sourcingHints[sourcing]} {t.manualCreation}
+            </SettingsDescription>
+          }
+        >
+          <Select<AssetSourcing>
+            label={t.assetSourcing}
+            value={sourcing}
+            items={[
+              { value: "catalog", label: t.sourcingOptions.catalog },
+              { value: "hybrid", label: t.sourcingOptions.hybrid },
+              { value: "generate", label: t.sourcingOptions.generate },
+            ]}
+            onValueChange={setAssetSourcing}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup className="mb-3">
+        <SettingsRow title={t.suggest} description={t.suggestHint}>
+          <Switch
+            label={t.suggest}
+            checked={prefs.suggestNextPrompt ?? false}
+            onCheckedChange={setSuggestNextPrompt}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup className="mb-3">
+        <SettingsRow title={t.followUp}>
+          <Select<FollowUp>
+            label={t.followUp}
+            value={prefs.followUp ?? defaultFollowUp}
+            items={[
+              { value: "steer", label: t.followUpSteer },
+              { value: "queue", label: t.followUpQueue },
+            ]}
+            onValueChange={setFollowUp}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup className="mb-3">
+        <SettingsRow title={t.resume} description={t.resumeHint}>
+          <Switch
+            label={t.resume}
+            checked={prefs.continueAfterRestart ?? true}
+            onCheckedChange={setContinueAfterRestart}
+          />
+        </SettingsRow>
+      </SettingsGroup>
+      <div className="grid min-h-80 flex-1 grid-cols-[minmax(202px,32%)_minmax(0,1fr)] grid-rows-1 overflow-hidden rounded-2xl border border-line bg-panel/45">
         <div className="overflow-y-auto border-r border-line">
           {ids.map((id) => (
-            <div key={id} className={"provider-tab " + (selected === id ? "chosen" : "")}>
-              <button
+            <div
+              key={id}
+              className={cn(
+                "flex items-center gap-2 border-b border-line pr-4",
+                selected === id ? "bg-raised" : "hover:bg-panel",
+              )}
+            >
+              <Pressable
                 className="flex min-w-0 flex-1 items-start gap-2.5 py-4 pl-4 text-left"
                 aria-pressed={selected === id}
                 onClick={() => select(id)}
@@ -625,16 +642,16 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
                     <Status id={id} />
                   ) : (
                     <>
-                      <h3 className="truncate">{displayName(id, prefs[id])}</h3>
+                      <h3 className="truncate font-semibold">{displayName(id, prefs[id])}</h3>
                       <span className="text-xs text-muted">{t.disabled}</span>
                     </>
                   )}
                 </div>
-              </button>
-              <Toggle
+              </Pressable>
+              <Switch
                 label={t.enableName(names[id])}
                 checked={prefs[id].enabled}
-                set={(enabled) => change(id, { enabled })}
+                onCheckedChange={(enabled) => change(id, { enabled })}
               />
             </div>
           ))}
@@ -644,14 +661,12 @@ function Providers({ selected, select }: { selected: Provider; select: (id: Prov
         ) : (
           <div className="grid place-content-center justify-items-center gap-3 p-5">
             <ProviderMark id={selected} />
-            <strong>{t.disabledName(names[selected])}</strong>
-            <button className="secondary" onClick={() => change(selected, { enabled: true })}>
-              {t.enable}
-            </button>
+            <strong className="font-semibold">{t.disabledName(names[selected])}</strong>
+            <Button onClick={() => change(selected, { enabled: true })}>{t.enable}</Button>
           </div>
         )}
       </div>
-    </div>
+    </SettingsPage>
   );
 }
 function Status({ id }: { id: Provider }) {
@@ -665,8 +680,8 @@ function Status({ id }: { id: Provider }) {
   }, [info, pref.models, id]);
   return (
     <>
-      <h3 className="truncate">{displayName(id, pref)}</h3>
-      <p role="status" className="mt-0.5 text-xs leading-[18px] text-muted">
+      <h3 className="truncate font-semibold">{displayName(id, pref)}</h3>
+      <p role="status" className="mt-0.5 text-xs leading-4.5 text-muted">
         {info?.status === "connected"
           ? [t.connected, info.plan].filter(Boolean).join(" · ")
           : info?.status === "signedOut"
@@ -708,56 +723,55 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
     else refresh();
   };
   return (
-    <div className="provider-detail min-w-0 overflow-y-auto">
-      <div className="pref-line">
-        <ProviderMark id={id} size={17} />
-        <h3 className="truncate text-base">{displayName(id, pref)}</h3>
-        <button
-          className="icon ml-auto"
-          title={t.refresh}
-          aria-label={t.refresh}
-          disabled={loading || !!busy}
-          onClick={refresh}
-        >
-          <RefreshCw className={loading ? "animate-spin" : ""} size={14} />
-        </button>
-        <button
-          className="toolbar"
-          onClick={() => {
-            filter.current?.focus({ preventScroll: true });
-            filter.current?.scrollIntoView({ block: "center" });
-          }}
-        >
-          {t.models} <ArrowDown size={13} />
-        </button>
-      </div>
-      <div className="pref-line">
+    <div className="min-w-0 overflow-y-auto *:data-[slot=settings-row]:border-b *:data-[slot=settings-row]:border-line">
+      <SettingsRow>
+        <div className="flex min-w-0 items-center gap-2">
+          <ProviderMark id={id} size={17} />
+          <h3 className="truncate text-base font-semibold">{displayName(id, pref)}</h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <IconButton
+            title={t.refresh}
+            aria-label={t.refresh}
+            disabled={loading || !!busy}
+            onClick={refresh}
+          >
+            <RefreshCw className={loading ? "animate-spin" : ""} size={14} />
+          </IconButton>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              filter.current?.focus({ preventScroll: true });
+              filter.current?.scrollIntoView({ block: "center" });
+            }}
+          >
+            {t.models} <ArrowDown size={13} />
+          </Button>
+        </div>
+      </SettingsRow>
+      <SettingsRow>
         <label className="shrink-0 font-semibold" htmlFor="provider-name">
           {t.displayName}
         </label>
-        <input
+        <Input
           id="provider-name"
-          className="h-7 max-w-56 px-2 text-[13px]"
+          size="sm"
+          className="h-7 max-w-56"
           placeholder={names[id]}
           maxLength={36}
           value={pref.displayName ?? ""}
           onChange={(event) => change(id, { displayName: event.target.value })}
         />
-      </div>
-      <div className="pref-line">
-        <div>
-          <strong>{t.usage}</strong>
-          <p>{t.usageHint}</p>
-        </div>
-        <Toggle
+      </SettingsRow>
+      <SettingsRow title={t.usage} description={t.usageHint}>
+        <Switch
           label={t.access(names[id])}
           checked={pref.usage}
-          set={(usage) => change(id, { usage })}
+          onCheckedChange={(usage) => change(id, { usage })}
         />
-      </div>
-      <h3 className="px-4 pt-5 pb-1 text-base">{t.setup}</h3>
-      <div className="pref-line">
-        <strong>{t.cli(names[id])}</strong>
+      </SettingsRow>
+      <h3 className="px-4 pt-5 pb-1 text-base font-semibold">{t.setup}</h3>
+      <SettingsRow title={t.cli(names[id])}>
         {info?.status === "notInstalled" ? (
           <InstallProvider provider={id} />
         ) : (
@@ -765,38 +779,39 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
             {info?.version ? "v" + info.version : loading ? t.checking : t.unavailable}
           </span>
         )}
-      </div>
-      <div className="pref-line flex-wrap">
+      </SettingsRow>
+      <SettingsRow wrap>
         <div className="min-w-0">
-          <strong>{t.account}</strong>
+          <strong className="font-semibold">{t.account}</strong>
           {busy ? (
-            <p role="status">{busy === "login" ? t.finish : t.signingOut}</p>
+            <SettingsDescription role="status">
+              {busy === "login" ? t.finish : t.signingOut}
+            </SettingsDescription>
           ) : connected && info.account ? (
-            <p className="break-all">{info.account}</p>
+            <SettingsDescription className="wrap-anywhere">{info.account}</SettingsDescription>
           ) : null}
         </div>
         <div className="ml-auto flex items-center gap-1">
-          <button
-            className="secondary"
+          <Button
             disabled={loading || !!busy || !info?.version}
             onClick={() => (connected ? setConfirm("login") : void accountAction("login"))}
           >
             {busy === "login" && <LoaderCircle size={14} className="animate-spin" />}
             {connected ? t.change : t.signIn}
-          </button>
+          </Button>
           {connected && (
-            <button
-              className="toolbar"
+            <Button
+              variant="ghost"
               disabled={loading || !!busy}
               onClick={() => setConfirm("logout")}
             >
               {t.signOut}
-            </button>
+            </Button>
           )}
         </div>
         {distro && !connected && info?.runtimePath && (
           <div className="w-full">
-            <p>{t.terminal(distro)}</p>
+            <SettingsDescription>{t.terminal(distro)}</SettingsDescription>
             <code className="mt-2 block select-text break-all text-xs">
               {"'" +
                 info.runtimePath.replaceAll("'", "'\\''") +
@@ -807,17 +822,15 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
         )}
         {confirm && (
           <div className="w-full rounded-lg border border-edge bg-panel p-3">
-            <strong>
+            <strong className="font-semibold">
               {confirm === "login" ? t.confirmChange(names[id]) : t.confirmLogout(names[id])}
             </strong>
-            <p>{t.shared}</p>
+            <SettingsDescription>{t.shared}</SettingsDescription>
             <div className="mt-2 flex justify-end gap-2">
-              <button className="toolbar" onClick={() => setConfirm(undefined)}>
+              <Button variant="ghost" onClick={() => setConfirm(undefined)}>
                 {t.cancel}
-              </button>
-              <button className="secondary" onClick={() => void accountAction(confirm)}>
-                {t.continue}
-              </button>
+              </Button>
+              <Button onClick={() => void accountAction(confirm)}>{t.continue}</Button>
             </div>
           </div>
         )}
@@ -826,7 +839,7 @@ function ProviderDetail({ id, pref }: { id: Provider; pref: Preference }) {
             {error}
           </span>
         )}
-      </div>
+      </SettingsRow>
       <details className="border-b border-line px-4 py-3">
         <summary className="cursor-pointer font-semibold">{t.runtime}</summary>
         <p className="mt-2 font-mono text-xs leading-5 break-all text-muted">
@@ -867,33 +880,36 @@ function About() {
       </p>
     );
   return (
-    <div className="pref-content">
-      <div className="setting-group">
-        <div className="pref-line">
-          <div className="min-w-0">
-            <strong>{t.version}</strong>
-            <p className="font-mono break-all select-text">{result.value.appVersion}</p>
-            <p role="status">{updateMessage(t, update)}</p>
-          </div>
+    <SettingsPage>
+      <SettingsGroup>
+        <SettingsRow
+          title={t.version}
+          description={
+            <>
+              <SettingsDescription mono>{result.value.appVersion}</SettingsDescription>
+              <SettingsDescription role="status">{updateMessage(t, update)}</SettingsDescription>
+            </>
+          }
+        >
           {update.status !== "unavailable" && update.status !== "ready" && (
-            <button
-              className="secondary shrink-0"
+            <Button
               disabled={update.status === "checking" || update.status === "downloading"}
               onClick={() => window.rofoundry.checkUpdate()}
             >
               <RefreshCw size={14} /> {update.status === "failed" ? t.retry : t.check}
-            </button>
+            </Button>
           )}
-        </div>
-        <div className="pref-line">
-          <div>
-            <strong>{t.track}</strong>
-            {saveFailed && (
-              <p role="alert" className="text-danger">
+        </SettingsRow>
+        <SettingsRow
+          title={t.track}
+          description={
+            saveFailed && (
+              <p role="alert" className="mt-0.5 text-sm text-danger">
                 {t.trackError}
               </p>
-            )}
-          </div>
+            )
+          }
+        >
           <Select<UpdateTrack>
             label={t.track}
             value={update.track}
@@ -906,8 +922,8 @@ function About() {
               setSaveFailed(!(await window.rofoundry.setUpdateTrack(track)));
             }}
           />
-        </div>
-      </div>
-    </div>
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsPage>
   );
 }

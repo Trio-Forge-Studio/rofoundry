@@ -35,5 +35,5 @@ it("opens a request on its own and keeps other details closed", () => {
 });
 
 it("draws nothing without a face", () => {
-  expect(render(undefined)).not.toContain("pill-face");
+  expect(render(undefined)).not.toContain("data-kind");
 });

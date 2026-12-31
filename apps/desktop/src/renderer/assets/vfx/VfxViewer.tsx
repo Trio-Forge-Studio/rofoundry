@@ -10,7 +10,8 @@ import { runtime, Session } from "../../atoms.ts";
 import { useMessages } from "../../i18n/runtime.ts";
 import { VfxStage } from "./VfxStage.tsx";
 import { AssetThumbnail } from "../AssetThumbnail.tsx";
-import "./vfx.css";
+import { Pressable } from "../../ui/button.tsx";
+import { cn } from "../../ui/cn.ts";
 
 type File = {
   file: string;
@@ -21,6 +22,35 @@ type File = {
 
 const noWorktree = Atom.make(AsyncResult.success<readonly VfxEntry[]>([]));
 const allVisible: ReadonlySet<string> = new Set();
+
+const listItem =
+  "flex w-full items-center gap-2.5 rounded-md border border-transparent px-2 py-1.5 text-start text-xs leading-normal text-panel-muted";
+
+function ItemText({
+  name,
+  title,
+  detail,
+  muted = false,
+}: {
+  name: string;
+  title: string;
+  detail?: string | undefined;
+  muted?: boolean;
+}) {
+  return (
+    <span className="min-w-0 flex-1">
+      <strong
+        className={cn("block truncate font-medium", muted ? "text-panel-muted" : "text-panel-ink")}
+        title={title}
+      >
+        {name}
+      </strong>
+      {detail !== undefined && (
+        <small className="mt-px block truncate text-2xs leading-normal">{detail}</small>
+      )}
+    </span>
+  );
+}
 
 function updateFiles(previous: readonly File[], entries: readonly VfxEntry[]): readonly File[] {
   const known = new Map(previous.map((file) => [file.file, file]));
@@ -96,7 +126,10 @@ export default function VfxViewer({
 
   if (busy) {
     return (
-      <p className="vfx-load" role="status">
+      <p
+        className="flex flex-1 items-center justify-center gap-2 text-xs wrap-anywhere text-panel-muted"
+        role="status"
+      >
         <LoaderCircle size={16} className="animate-spin" /> {t.assets.vfx.loading}
       </p>
     );
@@ -112,8 +145,8 @@ export default function VfxViewer({
   const hidden = layerVisibility?.file === viewKey ? layerVisibility.hidden : allVisible;
 
   return (
-    <div className="vfx-browser">
-      <div className="vfx-layout">
+    <div className="@container min-h-0 flex-1 overflow-auto pb-0.5">
+      <div className="grid h-full min-h-[330px] grid-cols-[minmax(0,1fr)_clamp(176px,25cqi,274px)] gap-(--gap) @max-[575px]:h-auto @max-[575px]:grid-cols-[minmax(0,1fr)]">
         {effect ? (
           <VfxStage
             key={viewKey}
@@ -123,57 +156,70 @@ export default function VfxViewer({
             hidden={hidden}
             light={light}
             onLight={setLight}
+            viewport="min-h-[210px] @max-[575px]:min-h-[clamp(210px,53cqi,360px)]"
           />
         ) : (
-          <div className="vfx-no-preview">
+          <div className="grid min-w-0 place-content-center justify-items-center gap-3 rounded-2xl border border-edge bg-panel p-6 text-center text-sm text-panel-muted shadow-lift">
             <Sparkles size={30} />
             <p>{t.assets.empty.vfx}</p>
           </div>
         )}
-        <aside className="vfx-inspector">
-          <section aria-label={t.assets.vfx.effects}>
-            <h3>{t.assets.vfx.effects}</h3>
+        <aside className="min-w-0 overflow-auto rounded-2xl border border-edge bg-panel text-panel-ink shadow-lift">
+          <section className="p-3" aria-label={t.assets.vfx.effects}>
+            <h3 className="mx-0.5 mb-2 text-sm font-bold">{t.assets.vfx.effects}</h3>
             {error && (
-              <p className="vfx-file-error" role="alert">
+              <p
+                className="px-2 pb-1 text-xs leading-normal wrap-anywhere text-warning"
+                role="alert"
+              >
                 {error}
               </p>
             )}
             {files.length ? (
-              <ul className="vfx-file-list">
+              <ul className="grid gap-0.75">
                 {files.map((file) => {
                   const label = (
                     <>
                       {file.error ? (
-                        <AlertTriangle size={16} className="vfx-warning" />
+                        <AlertTriangle size={16} className="text-warning" />
                       ) : (
                         file.effect && (
-                          <AssetThumbnail effect={file.effect} fallback={<FileCode size={16} />} />
+                          <AssetThumbnail
+                            className="aspect-4/3 w-[48px] flex-none overflow-hidden rounded-xs bg-panel"
+                            effect={file.effect}
+                            fallback={<FileCode size={16} />}
+                          />
                         )
                       )}
-                      <span>
-                        <strong title={file.effect?.name ?? file.file}>
-                          {file.effect?.name ?? file.file}
-                        </strong>
-                        {file.effect && <small title={file.file}>{file.file}</small>}
-                      </span>
+                      <ItemText
+                        name={file.effect?.name ?? file.file}
+                        title={file.effect?.name ?? file.file}
+                        detail={file.effect && file.file}
+                      />
                     </>
                   );
                   return (
                     <li key={file.file}>
                       {file.effect ? (
-                        <button
+                        <Pressable
                           type="button"
-                          className="vfx-file"
+                          className={cn(
+                            listItem,
+                            "hover:bg-raised aria-pressed:border-ember/30 aria-pressed:bg-ember/10",
+                          )}
                           aria-pressed={file.file === active?.file}
                           onClick={() => setSelected(file.file)}
                         >
                           {label}
-                        </button>
+                        </Pressable>
                       ) : (
-                        <div className="vfx-file">{label}</div>
+                        <div className={listItem}>{label}</div>
                       )}
                       {file.error && (
-                        <p className="vfx-file-error" role="alert">
+                        <p
+                          className="px-2 pb-1 text-xs leading-normal wrap-anywhere text-warning"
+                          role="alert"
+                        >
                           {file.error}
                         </p>
                       )}
@@ -183,25 +229,25 @@ export default function VfxViewer({
               </ul>
             ) : (
               !error && (
-                <p className="vfx-file-hint">
+                <p className="px-0.5 pb-1 text-xs leading-normal wrap-anywhere text-panel-muted">
                   {threadId ? t.assets.vfx.emptyWorktree : t.assets.vfx.noWorktree}
                 </p>
               )
             )}
           </section>
           {effect && (
-            <section aria-label={t.assets.vfx.layers}>
-              <h3>{t.assets.vfx.layers}</h3>
-              <ul className="vfx-layers">
+            <section className="border-t border-edge p-3" aria-label={t.assets.vfx.layers}>
+              <h3 className="mx-0.5 mb-2 text-sm font-bold">{t.assets.vfx.layers}</h3>
+              <ul className="grid gap-0.75">
                 {effect.layers.map((layer) => {
                   const visible = !hidden.has(layer.name);
                   return (
                     <li key={layer.name}>
-                      <button
+                      <Pressable
                         type="button"
                         aria-label={t.assets.vfx.visible(layer.name)}
                         aria-pressed={visible}
-                        className="vfx-layer"
+                        className={cn(listItem, "hover:bg-raised")}
                         onClick={() => {
                           const next = new Set(hidden);
                           if (visible) next.add(layer.name);
@@ -210,9 +256,9 @@ export default function VfxViewer({
                         }}
                       >
                         <span
-                          className="vfx-swatch"
+                          className="size-3.5 flex-none rounded-full border border-panel-ink/24 bg-(image:--swatch)"
                           style={{
-                            backgroundImage:
+                            "--swatch":
                               "linear-gradient(135deg," +
                               layer.color
                                 .map(([time, color]) => color + " " + time * 100 + "%")
@@ -220,12 +266,14 @@ export default function VfxViewer({
                               ")",
                           }}
                         />
-                        <span>
-                          <strong title={layer.name}>{layer.name}</strong>
-                          <small>{t.assets.vfx.kinds[layer.kind]}</small>
-                        </span>
+                        <ItemText
+                          name={layer.name}
+                          title={layer.name}
+                          detail={t.assets.vfx.kinds[layer.kind]}
+                          muted={!visible}
+                        />
                         {visible ? <Eye size={16} /> : <EyeOff size={16} />}
-                      </button>
+                      </Pressable>
                     </li>
                   );
                 })}

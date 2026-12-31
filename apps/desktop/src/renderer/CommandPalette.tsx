@@ -23,7 +23,6 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
-  X,
 } from "./icons.tsx";
 import { type ReactNode, useRef, useState } from "react";
 
@@ -33,7 +32,8 @@ import { CalculationResult } from "./CalculationResult.tsx";
 import { performanceOverlayAtom } from "./PerformanceOverlay.tsx";
 import { projectViews, type ProjectView } from "./projectViews.tsx";
 import { ProjectMark } from "./ProjectMark.tsx";
-import { Backdrop } from "./ui/backdrop.tsx";
+import { Backdrop, DialogClose, DialogPopup } from "./ui/dialog.tsx";
+import { inputVariants } from "./ui/input.tsx";
 
 type Command = {
   project?: Project;
@@ -260,10 +260,11 @@ export default function CommandPalette({
     >
       <Dialog.Portal>
         <Backdrop />
-        <Dialog.Popup
+        <DialogPopup
+          size="md"
           initialFocus={false}
           finalFocus={() => previousFocus instanceof HTMLElement && previousFocus}
-          className="modal top-[18vh] w-xl translate-y-0 max-h-[76vh]"
+          className="top-[18vh] max-h-[76vh] translate-y-0"
         >
           <Autocomplete.Root
             items={calculation ? [] : groups}
@@ -299,11 +300,9 @@ export default function CommandPalette({
                 }}
                 aria-label={t.search}
                 placeholder={t.placeholder}
-                className="border-0 bg-transparent p-0 focus:outline-none"
+                className={inputVariants({ variant: "bare" })}
               />
-              <Dialog.Close className="icon" aria-label={t.close}>
-                <X size={16} />
-              </Dialog.Close>
+              <DialogClose label={t.close} />
             </div>
             {calculation ? (
               <CalculationResult calculation={calculation} replace={replace} copy={copy} />
@@ -356,7 +355,7 @@ export default function CommandPalette({
               </>
             )}
           </Autocomplete.Root>
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

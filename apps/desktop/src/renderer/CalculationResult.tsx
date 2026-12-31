@@ -9,6 +9,7 @@ import { type Ref, useMemo, useState } from "react";
 import { exchangeRatesAtom } from "./atoms.ts";
 import type { Calculation } from "./calculator.ts";
 import { convert, devExRates, money } from "./currency.ts";
+import { Button, IconButton } from "./ui/button.tsx";
 import { Select } from "./ui/select.tsx";
 
 const local = Atom.make(AsyncResult.success<ExchangeRates>({ quotes: {}, offline: false }));
@@ -35,9 +36,10 @@ function CopyResult({ value, button }: { value: string; button: Props["copy"] })
   const t = useMessages().commands;
   const [message, setMessage] = useState<"copy" | "copied" | "copyFailed">("copy");
   return (
-    <button
+    <Button
       ref={button}
-      className="toolbar gap-2 text-xs"
+      variant="ghost"
+      size="xs"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
@@ -50,7 +52,7 @@ function CopyResult({ value, button }: { value: string; button: Props["copy"] })
       {message === "copied" ? <Check size={14} className="text-ember" /> : <Copy size={14} />}
       <span aria-live="polite">{t[message]}</span>
       <kbd>{t.enter}</kbd>
-    </button>
+    </Button>
   );
 }
 
@@ -126,14 +128,16 @@ export function CalculationResult({ calculation, replace, copy }: Props) {
             {amount.toLocaleString("en-US", { maximumSignificantDigits: 15 })}
           </div>
         </div>
-        <button
-          className="icon size-9 rounded-full border border-line"
+        <IconButton
+          tone="outline"
+          size="lg"
+          shape="round"
           aria-label={t.swap}
           title={t.swap}
           onClick={() => change(to, from)}
         >
           <ArrowLeftRight size={16} />
-        </button>
+        </IconButton>
         <div className="min-w-0 [&_button]:-ml-1.5 [&_button]:max-w-full">
           <Select
             label={t.to}

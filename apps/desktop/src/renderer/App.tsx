@@ -37,7 +37,6 @@ import {
 } from "./icons.tsx";
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { Anvil } from "./Anvil.tsx";
 import CommandPalette from "./CommandPalette.tsx";
 import { useCommands } from "./keybindings/dispatcher.ts";
 import { useShortcutLabels } from "./keybindings/store.ts";
@@ -67,6 +66,10 @@ import {
 import { closeTab, openTab, restoreTabs } from "./projectTabs.ts";
 import { threadPreferences } from "./threadPreferences.ts";
 import { StarterBrick } from "./StarterBrick.tsx";
+import { TitleBar } from "./TitleBar.tsx";
+import { Button, IconButton } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Row } from "./ui/row.tsx";
 import { dictationControlAtom, voiceSettingsAtom } from "./speech/dictation.ts";
 import { bindPushToTalk } from "./speech/pushToTalk.ts";
 
@@ -109,9 +112,7 @@ function LoadError({ retry }: { readonly retry: () => void }) {
   return (
     <main className="grid h-full place-content-center gap-3 text-center text-sm text-muted">
       <p role="alert">{t.projectsError}</p>
-      <button className="secondary" onClick={retry}>
-        {t.tryAgain}
-      </button>
+      <Button onClick={retry}>{t.tryAgain}</Button>
     </main>
   );
 }
@@ -227,7 +228,7 @@ function ProjectActivity({ id }: { readonly id: ProjectId }) {
             role="img"
             aria-label={description}
             title={description}
-            className={`flex h-4.5 items-center gap-0.5 ${className}`}
+            className={cn("flex h-4.5 items-center gap-0.5", className)}
           >
             <Icon aria-hidden size={14} />
             {count.toLocaleString(messages.tag)}
@@ -563,22 +564,19 @@ function ProjectShell({
     <Tabs.Root
       value={tabs.active}
       onValueChange={open}
-      className="app-shell flex h-full flex-col text-sm"
+      data-slot="app-shell"
+      className="group/shell flex h-full flex-col text-sm has-data-[slot=project-rail]:pl-(--rail-width)"
     >
       <Suspense fallback={null}>
         <FileIconSprite />
       </Suspense>
-      <header className="titlebar">
-        <div className="brand">
-          <Anvil dev={import.meta.env.DEV} size={20} />
-          <span>Rofoundry</span>
-        </div>
+      <TitleBar>
         {tabs.open.length > 0 && (
           <Tabs.List
             ref={strip}
             activateOnFocus={false}
             aria-label={t.openProjects}
-            className="tabs flex min-w-0 gap-1 overflow-x-auto"
+            className="no-drag flex min-w-0 gap-1 overflow-x-auto overscroll-x-contain scrollbar-none"
             onWheel={(event) => {
               if (!event.deltaX && !event.shiftKey && !event.ctrlKey) {
                 event.currentTarget.scrollLeft += event.deltaY;
@@ -594,7 +592,10 @@ function ProjectShell({
                 <ContextMenu.Root key={id}>
                   <ContextMenu.Trigger
                     role="presentation"
-                    className={`group relative flex shrink-0 items-center ${active ? "min-w-32" : ""}`}
+                    className={cn(
+                      "group relative flex shrink-0 items-center",
+                      active && "min-w-32",
+                    )}
                     onMouseDown={(event) => {
                       if (event.button === 2) event.preventDefault();
                     }}
@@ -605,7 +606,7 @@ function ProjectShell({
                     <Tabs.Tab
                       ref={active ? selectedTab : null}
                       value={id}
-                      className="project-tab"
+                      className="relative flex h-8.25 w-full min-w-0 items-center gap-2 rounded-lg text-sm font-bold text-chrome-ink/75 -outline-offset-3 group-hover:bg-raised group-hover:text-raised-ink not-data-active:px-2 data-active:bg-raised data-active:pr-9 data-active:pl-2.5 data-active:text-raised-ink data-active:shadow-lift"
                       title={project.folder}
                       aria-keyshortcuts={
                         closeTabLabel.aria ? "Delete " + closeTabLabel.aria : "Delete"
@@ -627,15 +628,16 @@ function ProjectShell({
                       <ArchivedEnds id={id} />
                     </Tabs.Tab>
                     {active && (
-                      <button
+                      <IconButton
+                        size="sm"
                         tabIndex={-1}
                         aria-label={t.closeName(project.name)}
                         title={closeTabLabel.title(t.closeProject)}
-                        className="icon absolute right-1.5 size-6"
+                        className="absolute right-1.5"
                         onClick={() => close(id)}
                       >
                         <X size={14} />
-                      </button>
+                      </IconButton>
                     )}
                   </ContextMenu.Trigger>
                   <FolderMenu actions={folderActions(project)} />
@@ -644,8 +646,8 @@ function ProjectShell({
             })}
           </Tabs.List>
         )}
-        <button
-          className="toolbar"
+        <Button
+          variant="ghost"
           aria-label={t.newProject}
           aria-haspopup="dialog"
           aria-keyshortcuts={createProject.aria}
@@ -654,11 +656,11 @@ function ProjectShell({
           onClick={newProject}
         >
           <Plus size={17} /> {!current && <span>{t.newProject}</span>}
-        </button>
+        </Button>
         <div className="ml-auto flex shrink-0 items-center gap-1 pl-3">
-          <button
+          <Button
             ref={paletteButton}
-            className="toolbar gap-1"
+            variant="ghost"
             aria-label={t.palette}
             aria-keyshortcuts={palette.aria}
             aria-haspopup="dialog"
@@ -667,10 +669,9 @@ function ProjectShell({
           >
             <Search size={15} />
             {palette.kbd && <kbd>{palette.kbd}</kbd>}
-          </button>
+          </Button>
           <UpdateButton />
-          <button
-            className="icon"
+          <IconButton
             aria-label={messages.performance.title}
             title={performance.title(messages.performance.title)}
             aria-keyshortcuts={performance.aria}
@@ -678,9 +679,8 @@ function ProjectShell({
             onClick={() => setDialog("performance")}
           >
             <Gauge size={17} />
-          </button>
-          <button
-            className="icon"
+          </IconButton>
+          <IconButton
             aria-label={t.usage}
             title={usage.title(t.usage)}
             aria-keyshortcuts={usage.aria}
@@ -688,10 +688,9 @@ function ProjectShell({
             onClick={() => setDialog("usage")}
           >
             <ChartNoAxesColumn size={17} />
-          </button>
-          <button
-            className="icon"
-            data-settings=""
+          </IconButton>
+          <IconButton
+            className="group-has-data-[slot=project-rail]/shell:hidden"
             aria-label={t.settings}
             title={settings.title(t.settings)}
             aria-keyshortcuts={settings.aria}
@@ -699,9 +698,9 @@ function ProjectShell({
             onClick={() => setDialog("settings")}
           >
             <Settings size={16} />
-          </button>
+          </IconButton>
         </div>
-      </header>
+      </TitleBar>
       {toast && (
         <Toast
           value={toast}
@@ -720,15 +719,13 @@ function ProjectShell({
       {notice && (
         <div role="alert" className="flex items-center justify-between gap-3 px-4 py-2 text-danger">
           <span className="min-w-0 wrap-anywhere">{notice}</span>
-          <button className="secondary" onClick={() => setNotice(null)}>
-            {t.dismiss}
-          </button>
+          <Button onClick={() => setNotice(null)}>{t.dismiss}</Button>
         </div>
       )}
       {creation && dialog !== "new" && (
         <div
           role={creation.status === "failed" ? "alert" : "status"}
-          className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line bg-panel px-4 py-1 text-[13px]"
+          className="flex min-h-10 shrink-0 items-center gap-2 border-b border-line bg-panel px-4 py-1 text-sm"
         >
           {creation.status === "preparing" ? (
             <>
@@ -736,13 +733,12 @@ function ProjectShell({
               <span className="truncate">
                 {t.preparing(creation.name)} {t.steps[setupStep]}
               </span>
-              <button
-                className="secondary"
+              <Button
                 disabled={setupStep === "committing"}
                 onClick={() => cancelCreate(Atom.Interrupt)}
               >
                 {t.cancel}
-              </button>
+              </Button>
             </>
           ) : (
             <>
@@ -750,9 +746,9 @@ function ProjectShell({
                 <>
                   <CircleCheck size={15} className="shrink-0 text-ember" />
                   <span className="truncate">{t.ready(creation.project.name)}</span>
-                  <button className="toolbar text-ember" onClick={() => open(creation.project.id)}>
+                  <Button variant="ghost-accent" onClick={() => open(creation.project.id)}>
                     {t.open}
-                  </button>
+                  </Button>
                 </>
               ) : (
                 <>
@@ -760,23 +756,27 @@ function ProjectShell({
                   <span className="max-h-20 overflow-y-auto wrap-anywhere">
                     {t.creationFailed(creation.input.name)} {creation.message}
                   </span>
-                  <button className="toolbar text-ember" onClick={newProject}>
+                  <Button variant="ghost-accent" onClick={newProject}>
                     {t.edit}
-                  </button>
+                  </Button>
                 </>
               )}
-              <button
-                className="icon ml-auto"
+              <IconButton
+                className="ml-auto"
                 aria-label={t.dismiss}
                 onClick={() => setCreation(undefined)}
               >
                 <X size={15} />
-              </button>
+              </IconButton>
             </>
           )}
         </div>
       )}
-      <main inert={!!dialog} ref={panel} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <main
+        inert={!!dialog}
+        ref={panel}
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col min-[1000px]:has-data-[slot=pinned-history]:pl-(--history-inset)"
+      >
         {current ? (
           <Tabs.Panel
             value={current.id}
@@ -921,9 +921,7 @@ function ProjectGate({
     return (
       <section className="m-auto space-y-3 p-6 text-center">
         <p role="alert">{t.projectsError}</p>
-        <button className="secondary" onClick={retry}>
-          {t.retry}
-        </button>
+        <Button onClick={retry}>{t.retry}</Button>
       </section>
     );
   return (
@@ -934,12 +932,10 @@ function ProjectGate({
       <p className="font-mono text-xs wrap-anywhere">{project.folder}</p>
       <p>{t.restoreFolder}</p>
       <div className="flex justify-center gap-2">
-        <button className="secondary" onClick={retry}>
-          {t.retry}
-        </button>
-        <button className="primary" onClick={locate}>
+        <Button onClick={retry}>{t.retry}</Button>
+        <Button variant="primary" onClick={locate}>
           {t.locate}
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -982,7 +978,7 @@ function Home({
     <section className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-8 text-center">
       <div className="my-auto flex w-full max-w-lg flex-col items-center pb-10 [@media(max-height:640px)]:pb-0">
         <StarterBrick />
-        <h1 className="mb-2 text-[28px] leading-tight font-semibold tracking-tight">
+        <h1 className="mb-2 text-3xl leading-tight font-semibold tracking-tight">
           {projects.length ? t.openProject : t.firstGame}
         </h1>
         {projects.length ? (
@@ -991,36 +987,31 @@ function Home({
               .slice(-3)
               .toReversed()
               .map((project) => (
-                <button
-                  key={project.id}
-                  className="row gap-3 text-left"
-                  title={project.folder}
-                  onClick={() => open(project.id)}
-                >
+                <Row key={project.id} title={project.folder} onClick={() => open(project.id)}>
                   <ProjectMark project={project} />
-                  <span className="max-w-1/2 truncate font-medium text-ink">{project.name}</span>
+                  <span className="ml-1 max-w-1/2 truncate font-medium text-ink">
+                    {project.name}
+                  </span>
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">
                     {project.folder}
                   </span>
-                </button>
+                </Row>
               ))}
           </div>
         ) : (
-          <p className="mb-6 text-[15px] text-muted">{t.start}</p>
+          <p className="mb-6 text-base text-muted">{t.start}</p>
         )}
         <div className="flex gap-2">
-          <button className="secondary" onClick={existing}>
-            {t.existingGame}
-          </button>
+          <Button onClick={existing}>{t.existingGame}</Button>
           {projects.length > 0 && (
-            <button className="secondary" onClick={browse}>
+            <Button onClick={browse}>
               {t.allProjects} {browseKey && <kbd>{browseKey}</kbd>}
-            </button>
+            </Button>
           )}
-          <button className="primary" disabled={!create} onClick={create}>
+          <Button variant="primary" disabled={!create} onClick={create}>
             <Plus size={16} />
             {t.newProject} {createKey && <kbd>{createKey}</kbd>}
-          </button>
+          </Button>
         </div>
       </div>
     </section>

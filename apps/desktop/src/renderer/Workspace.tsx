@@ -28,6 +28,7 @@ import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
+  type ComponentProps,
   type ReactNode,
   useContext,
   useEffect,
@@ -69,6 +70,8 @@ import {
 import { useOpenThread } from "./openThread.ts";
 import { tokenSpeed, usageLabel } from "./threadUsage.ts";
 import { useAppearance } from "./appearance.ts";
+import { Button, IconButton } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
 import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
@@ -115,7 +118,7 @@ import { StartingThread, Timeline } from "./Timeline.tsx";
 import { QueuedMessages } from "./QueuedMessages.tsx";
 import { followUpFor, submitWay, unsentText } from "./followUp.ts";
 import { useCommands } from "./keybindings/dispatcher.ts";
-import { ThreadTools } from "./ThreadTools.tsx";
+import { ThreadTools, ToolButton } from "./ThreadTools.tsx";
 import { useProjectPaused } from "./ProjectPause.tsx";
 
 import {
@@ -128,7 +131,54 @@ import {
   threadSections,
   turnEnd,
 } from "./threadRows.ts";
-import "./workspace.css";
+
+function ThreadView(props: ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="thread-view"
+      className="@container-size/thread-view m-(--gap) flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl border border-edge bg-panel text-panel-ink inset-shadow-2xs inset-shadow-white/8"
+      {...props}
+    />
+  );
+}
+
+/** A thread or a new one: its head, what was said and the composer. `--gutter` is its side margin. */
+function ThreadChat(props: ComponentProps<"section">) {
+  return (
+    <section
+      data-slot="thread-chat"
+      className="relative @container flex min-h-0 min-w-0 flex-1 flex-col [--gutter:0.875rem] chat-compact:[--gutter:0.5rem]"
+      {...props}
+    />
+  );
+}
+
+function ThreadHead(props: ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="thread-head"
+      className="flex min-h-[46px] flex-none items-center gap-1.5 border-b border-line bg-raised/55 px-2 py-1.25 @max-[540px]:gap-0.75 @max-[540px]:px-1.5"
+      {...props}
+    />
+  );
+}
+
+function ThreadTitle(props: ComponentProps<"h2">) {
+  return <h2 className="min-w-0 flex-1 truncate text-sm font-bold tracking-tight" {...props} />;
+}
+
+/** The end of a thread, with the composer. It lies over the end of a conversation. */
+function ThreadDock({ over = false, ...props }: ComponentProps<"div"> & { over?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "mx-auto grid w-[calc(100%-2*var(--gutter))] max-w-(--chat-width) flex-none grid-cols-1 gap-2.5 pt-1.5 pb-(--gutter) wrap-anywhere chat-compact:gap-1.25",
+        over ? "absolute inset-x-0 bottom-0" : "relative",
+      )}
+      {...props}
+    />
+  );
+}
 
 export function Workspace({
   settings,
@@ -169,7 +219,7 @@ export function Workspace({
   function focusComposer(from: Element | null, frames = 120) {
     window.requestAnimationFrame(() => {
       const field = panel.current?.querySelector<HTMLElement>(
-        '.thread-composer .cm-content[contenteditable="true"]',
+        '[data-slot="thread-composer"] .cm-content[contenteditable="true"]',
       );
       const moved = document.activeElement !== from && document.activeElement !== document.body;
       if (field) field.focus();
@@ -287,18 +337,16 @@ export function Workspace({
     return (
       <>
         {rail}
-        <div className="thread-view">
+        <ThreadView>
           {AsyncResult.isFailure(threads) ? (
             <div className="flex items-start gap-3 p-5">
               <p role="alert">{describe(t, threads.cause)}</p>
-              <button className="secondary" onClick={refresh}>
-                {t.retry}
-              </button>
+              <Button onClick={refresh}>{t.retry}</Button>
             </div>
           ) : (
             <p className="p-5 text-muted">{t.loading}</p>
           )}
-        </div>
+        </ThreadView>
       </>
     );
 
@@ -321,7 +369,7 @@ export function Workspace({
           {t.saveError}
         </p>
       )}
-      <div className="thread-view" ref={panel}>
+      <ThreadView ref={panel}>
         {isDraft(active) ? (
           <NewThread
             key={active}
@@ -345,14 +393,14 @@ export function Workspace({
             onOpen={open}
           />
         ) : (
-          <section className="thread-chat">
-            <div className="thread-head">{controls}</div>
+          <ThreadChat>
+            <ThreadHead>{controls}</ThreadHead>
             <p role="status" className="p-5 text-muted">
               {t.openingThread}
             </p>
-          </section>
+          </ThreadChat>
         )}
-      </div>
+      </ThreadView>
     </>
   );
 }
@@ -438,34 +486,39 @@ function NewThread({
   );
   if (starting)
     return (
-      <section className="thread-chat" aria-label={t.newThread}>
-        <div className="thread-head">
+      <ThreadChat aria-label={t.newThread}>
+        <ThreadHead>
           {controls}
-          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{label}</h2>
-        </div>
+          <ThreadTitle>{label}</ThreadTitle>
+        </ThreadHead>
         <StartingThread id={id} projectId={project.id} />
-        <div className="thread-dock">{composer}</div>
-      </section>
+        <ThreadDock over>{composer}</ThreadDock>
+      </ThreadChat>
     );
   return (
-    <section className="thread-chat" aria-label={t.newThread}>
-      <div className="thread-head">
+    <ThreadChat aria-label={t.newThread}>
+      <ThreadHead>
         {controls}
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{t.newThread}</h2>
+        <ThreadTitle>{t.newThread}</ThreadTitle>
         {onOpen && (
-          <button className="icon" title={t.focus} aria-label={t.focus} onClick={onOpen}>
+          <IconButton title={t.focus} aria-label={t.focus} onClick={onOpen}>
             <Maximize size={16} />
-          </button>
+          </IconButton>
         )}
-      </div>
+      </ThreadHead>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <div className="my-auto px-3 py-2 text-center">
           {onOpen && (
-            <div className="dashboard-anvil">
+            <div className="mb-3.5 grid place-items-center drop-shadow-lift *:text-ember">
               <Anvil dev={false} size={56} />
             </div>
           )}
-          <h1 className="flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight">
+          <h1
+            className={cn(
+              "flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight chat-compact:p-4 chat-compact:text-lg/normal",
+              onOpen && "font-bold",
+            )}
+          >
             <span>{t.build}</span>
             <span className="flex min-w-0 max-w-full">
               <span className="truncate font-semibold" title={project.name}>
@@ -478,20 +531,18 @@ function NewThread({
             <div className="mx-auto mt-3 max-w-xl space-y-3 text-sm text-muted">
               <div className="flex items-center justify-center gap-1">
                 <p>{t.starterNote}</p>
-                <button
-                  className="icon shrink-0"
+                <IconButton
                   title={t.dismiss}
                   aria-label={t.dismiss}
                   onClick={() => dismissIntro(true)}
                 >
                   <X size={14} />
-                </button>
+                </IconButton>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
                 {[t.explainStarter, t.changeStarter].map((text) => (
-                  <button
+                  <Button
                     key={text}
-                    className="secondary"
                     onClick={(event) => {
                       setDraft((current) => (current ? current + "\n" + text : text));
                       event.currentTarget
@@ -501,21 +552,26 @@ function NewThread({
                     }}
                   >
                     {text}
-                  </button>
+                  </Button>
                 ))}
               </div>
               <div className="flex justify-center gap-3">
-                <button className="toolbar" aria-expanded={guide} onClick={() => setGuide(!guide)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={guide}
+                  onClick={() => setGuide(!guide)}
+                >
                   {t.studioGuide}
-                </button>
+                </Button>
               </div>
               {guide && <p>{t.studioHint}</p>}
             </div>
           )}
         </div>
-        <div className="thread-dock">{composer}</div>
+        <ThreadDock>{composer}</ThreadDock>
       </div>
-    </section>
+    </ThreadChat>
   );
 }
 
@@ -549,7 +605,7 @@ function ThreadUsage({ threadId }: { threadId: ThreadId }) {
     <Tooltip>
       <TooltipTrigger
         delay={150}
-        className="shrink-0 tabular-nums hover:text-ink"
+        className="shrink-0 tabular-nums hover:text-ink @max-[540px]:max-w-[45%] @max-[540px]:truncate"
         aria-label={t.threadUsage}
       >
         {usageLabel(usage, messages)}
@@ -591,9 +647,9 @@ function Changes({ thread, dismiss }: { thread: Thread; dismiss: () => void }) {
             ? thread.title
             : t.since(thread.title, thread.baseCommit.slice(0, 8))}
         </span>
-        <button className="icon" aria-label={t.refresh} onClick={refresh}>
+        <IconButton aria-label={t.refresh} onClick={refresh}>
           <RefreshCw size={14} />
-        </button>
+        </IconButton>
       </div>
       <div className="max-h-[55vh] overflow-auto border-t border-line bg-canvas p-4 font-mono text-xs leading-5">
         {AsyncResult.isSuccess(changes) ? (
@@ -766,7 +822,12 @@ function Composer({
       }}
     >
       <StatusPill faces={[...ownFaces, ...faces, missingModel]} />
-      <div ref={composer} className="thread-composer composer-glass grid min-w-0 gap-2" {...intake}>
+      <div
+        ref={composer}
+        data-slot="thread-composer"
+        className="composer-glass grid min-w-0 gap-2 rounded-xl border-edge! bg-composer px-2 pt-2.5 pb-2 text-ink has-[.cm-focused]:border-ember! has-[.cm-focused]:outline-3 has-[.cm-focused]:outline-ember/12 data-dropping:outline-3 data-dropping:outline-ember/22 chat-compact:gap-1 chat-compact:rounded-lg [@media(prefers-reduced-transparency:reduce)]:bg-input"
+        {...intake}
+      >
         <ComposerImages draftKey={draftKey} />
         <ComposerFiles draftKey={draftKey} />
         <PromptEditor
@@ -777,7 +838,7 @@ function Composer({
           name={name}
           pending={pending}
         />
-        <div className="composer-controls flex items-center gap-1">
+        <div className="@container flex items-center gap-1">
           {pref.enabled ? (
             <ModelPicker
               anchor={composer}
@@ -794,32 +855,32 @@ function Composer({
               }}
             />
           ) : (
-            <button
-              type="button"
-              className="text-left text-xs text-ember underline"
-              onClick={providersSettings}
-            >
+            <Button type="button" variant="link" size="xs" onClick={providersSettings}>
               {onProviderChange ? t.selectProvider : t.enable(name)}
-            </button>
+            </Button>
           )}
 
           <AttachFiles draftKey={draftKey} disabled={pending} />
           <DictationButton draftKey={draftKey} disabled={pending} />
           {onStop && (
-            <button
+            <IconButton
               type="button"
-              className="thread-send stop"
+              tone="stop"
+              size="lg"
+              className="chat-compact:size-7.5"
               title={t.stop}
               aria-label={t.stop}
               onClick={onStop}
             >
               <Square size={14} filled />
-            </button>
+            </IconButton>
           )}
           {(!onStop || hasDraft) && (
-            <button
+            <IconButton
               type="submit"
-              className="thread-send"
+              tone="send"
+              size="lg"
+              className={cn("chat-compact:size-7.5", onStop && "ml-0.5")}
               aria-label={onStop ? (usual === "queue" ? t.queue : t.sendNow) : t.send}
               aria-keyshortcuts="Enter"
               title={
@@ -828,7 +889,7 @@ function Composer({
               disabled={!canSend}
             >
               <ArrowUp size={19} />
-            </button>
+            </IconButton>
           )}
         </div>
       </div>
@@ -896,6 +957,7 @@ function Chat({
   const t = messages.workspace;
 
   const threadId = thread.id;
+  const showBranch = useAppearance().branch;
   const registry = useContext(RegistryContext);
   useSeen(thread, covered);
   const [configured, configure] = useAtom(turnSettings(thread.id));
@@ -1076,34 +1138,37 @@ function Chat({
       : undefined,
   ];
   return (
-    <section className="thread-chat" aria-label={t.conversation}>
-      <div className="thread-head">
+    <ThreadChat aria-label={t.conversation}>
+      <ThreadHead>
         {controls}
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-semibold tracking-tight" title={thread.title}>
-            {thread.title}
-          </h2>
-          <div className="thread-meta flex items-center gap-3 text-xs text-muted">
+          <ThreadTitle title={thread.title}>{thread.title}</ThreadTitle>
+          <div className="flex items-center gap-3 text-xs text-muted @max-[540px]:gap-1 @max-[540px]:text-2xs">
             {parent && (
-              <button
+              <Button
                 type="button"
-                className="max-w-64 truncate hover:text-ink hover:underline"
+                variant="link-muted"
+                size="inline"
+                className="max-w-64 @max-[540px]:max-w-[45%]"
                 title={t.openParent(parent.title)}
                 onClick={() => onOpen(parent.id)}
               >
-                {t.subagent(parent.title)}
-              </button>
+                <span className="truncate">{t.subagent(parent.title)}</span>
+              </Button>
             )}
-            <div className="thread-branch min-w-0" title={thread.branch + "\n" + thread.folder}>
-              <GitBranch size={13} />
-              <span className="truncate">{branchLabel(thread)}</span>
-            </div>
+            {showBranch && (
+              <div
+                className="mt-0.5 flex min-w-0 items-center gap-1.25 font-medium @max-[540px]:mt-0 @max-[540px]:gap-1"
+                title={thread.branch + "\n" + thread.folder}
+              >
+                <GitBranch size={13} />
+                <span className="truncate">{branchLabel(thread)}</span>
+              </div>
+            )}
             <ThreadUsage threadId={threadId} />
           </div>
         </div>
         <div
-          className="thread-toolbox"
-          data-open={toolsOpen}
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setToolsOpen(false);
           }}
@@ -1115,20 +1180,34 @@ function Chat({
           }}
         >
           <Hint label={t.tools}>
-            <button
-              className="icon thread-tools-trigger"
+            <Button
+              variant="ghost"
+              size="xs"
+              className="hidden h-7 @max-[820px]:inline-flex"
               aria-label={t.tools}
               aria-expanded={toolsOpen}
               onClick={() => setToolsOpen(!toolsOpen)}
             >
               <Wrench size={15} /> <span>{t.toolsShort}</span>
-            </button>
+            </Button>
           </Hint>
-          <div className="thread-tool-row" onClick={() => setToolsOpen(false)}>
+          <div
+            className={cn(
+              "flex items-center gap-1.5",
+              toolsOpen
+                ? "@max-[820px]:absolute @max-[820px]:top-[46px] @max-[820px]:right-1.5 @max-[820px]:z-2 @max-[820px]:max-h-[min(230px,calc(100%-50px))] @max-[820px]:max-w-[calc(100%-12px)] @max-[820px]:flex-wrap @max-[820px]:overflow-auto @max-[820px]:rounded-lg @max-[820px]:border @max-[820px]:border-edge @max-[820px]:bg-panel @max-[820px]:p-1.5 @max-[820px]:shadow-lg"
+                : "@max-[820px]:hidden",
+            )}
+            onClick={() => setToolsOpen(false)}
+          >
             <Hint label={t.changes}>
-              <button className="icon" aria-label={t.changes} onClick={() => setShowChanges(true)}>
+              <ToolButton
+                variant="ghost"
+                aria-label={t.changes}
+                onClick={() => setShowChanges(true)}
+              >
                 <FileDiff size={16} />
-              </button>
+              </ToolButton>
             </Hint>
             <ThreadTools
               thread={thread}
@@ -1146,7 +1225,7 @@ function Chat({
           </div>
         </div>
         {showChanges && <Changes thread={thread} dismiss={() => setShowChanges(false)} />}
-      </div>
+      </ThreadHead>
       {state && AsyncResult.isFailure(state) ? (
         <p role="alert" className="flex-1 p-5">
           {describe(t, state.cause)}
@@ -1164,7 +1243,7 @@ function Chat({
           mode={mode}
         />
       )}
-      <div className="thread-dock" ref={composer}>
+      <ThreadDock over={!state} ref={composer}>
         {!state && (
           <QueuedMessages
             threadId={threadId}
@@ -1206,7 +1285,7 @@ function Chat({
             }
           }}
         />
-      </div>
-    </section>
+      </ThreadDock>
+    </ThreadChat>
   );
 }

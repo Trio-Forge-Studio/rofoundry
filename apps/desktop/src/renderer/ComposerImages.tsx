@@ -10,6 +10,7 @@ import {
   type ClipboardEvent,
   type DragEvent,
   type HTMLAttributes,
+  type ReactNode,
 } from "react";
 
 import { attachFiles, draftFiles, fileName, unsentFiles } from "./draftFiles.ts";
@@ -22,9 +23,13 @@ import {
 } from "./draftImages.ts";
 import type { DraftKey } from "./drafts.ts";
 import { FileTypeIcon } from "./FileChip.tsx";
-import { ImageViewer } from "./ImageViewer.tsx";
+import { ImageViewer, ViewedImage } from "./ImageViewer.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 import type { PillFace } from "./StatusPill.tsx";
+import { IconButton, Pressable } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Input } from "./ui/input.tsx";
+import { menuItemVariants, popupVariants } from "./ui/menu.tsx";
 import { Hint } from "./ui/tooltip.tsx";
 
 const isImage = (file: { readonly name: string; readonly type: string }) =>
@@ -121,7 +126,7 @@ export function AttachFiles({
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <input
+      <Input
         ref={input}
         type="file"
         hidden
@@ -134,19 +139,30 @@ export function AttachFiles({
       />
       <Menu.Root>
         <Hint side="top" label={t.attachFiles}>
-          <Menu.Trigger className="thread-attach" aria-label={t.attachFiles} disabled={disabled}>
+          <Menu.Trigger
+            render={
+              <IconButton
+                tone="soft"
+                size="lg"
+                shape="round"
+                className="ml-auto chat-compact:size-7.5"
+              />
+            }
+            aria-label={t.attachFiles}
+            disabled={disabled}
+          >
             <Paperclip size={17} />
           </Menu.Trigger>
         </Hint>
         <Menu.Portal>
           <Menu.Positioner side="top" align="end" sideOffset={6} className="z-50">
-            <Menu.Popup className="dropdown-glass min-w-36 rounded-lg p-1">
-              <Menu.Item className={itemClass} onClick={() => input.current?.click()}>
+            <Menu.Popup className={popupVariants()}>
+              <Menu.Item className={menuItemVariants()} onClick={() => input.current?.click()}>
                 <FileIcon size={15} />
                 {t.chooseFiles}
               </Menu.Item>
               <Menu.Item
-                className={itemClass}
+                className={menuItemVariants()}
                 onClick={() =>
                   void window.rofoundry.chooseAttachedFolders().then((paths) =>
                     attachFiles(
@@ -168,8 +184,36 @@ export function AttachFiles({
   );
 }
 
-const itemClass =
-  "row cursor-pointer gap-2 text-sm outline-none data-highlighted:bg-raised data-highlighted:text-ink";
+function AttachedFile({
+  file,
+  sent = false,
+  children,
+}: {
+  readonly file: TurnFile;
+  readonly sent?: boolean;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <li
+      className={cn(
+        "inline-flex h-7.5 max-w-64 items-center gap-1.5 rounded-md border border-current/14 pl-2 text-sm",
+        sent ? "bg-bubble pr-2 text-bubble-ink" : "pr-1",
+      )}
+      title={file.path}
+    >
+      {file.kind === "folder" ? (
+        <Folder size={14} className="text-muted" />
+      ) : (
+        <FileTypeIcon
+          path={file.path}
+          className="size-3.75 text-(--file-color,var(--color-muted))"
+        />
+      )}
+      <span className="truncate">{fileName(file.path)}</span>
+      {children}
+    </li>
+  );
+}
 
 /** The files and folders of a draft, which the user can take out before sending. */
 export function ComposerFiles({ draftKey }: { readonly draftKey: DraftKey }) {
@@ -177,24 +221,19 @@ export function ComposerFiles({ draftKey }: { readonly draftKey: DraftKey }) {
   const [files, setFiles] = useAtom(draftFiles(draftKey));
   if (!files?.length) return null;
   return (
-    <ul className="composer-files" aria-label={t.attachedFiles}>
-      {files.map((file) => {
-        const name = fileName(file.path);
-        return (
-          <li key={file.path} className="composer-file" title={file.path}>
-            {file.kind === "folder" ? <Folder size={14} /> : <FileTypeIcon path={file.path} />}
-            <span className="truncate">{name}</span>
-            <button
-              type="button"
-              className="composer-file-remove"
-              aria-label={t.removeFile(name)}
-              onClick={() => setFiles(unsentFiles(files, [file]))}
-            >
-              <X size={12} />
-            </button>
-          </li>
-        );
-      })}
+    <ul className="flex flex-wrap gap-1.5 px-1.5 pt-1 pb-0.5" aria-label={t.attachedFiles}>
+      {files.map((file) => (
+        <AttachedFile key={file.path} file={file}>
+          <IconButton
+            type="button"
+            size="xs"
+            aria-label={t.removeFile(fileName(file.path))}
+            onClick={() => setFiles(unsentFiles(files, [file]))}
+          >
+            <X size={12} />
+          </IconButton>
+        </AttachedFile>
+      ))}
     </ul>
   );
 }
@@ -203,12 +242,12 @@ export function ComposerFiles({ draftKey }: { readonly draftKey: DraftKey }) {
 export function TurnFiles({ files }: { readonly files: readonly TurnFile[] }) {
   const t = useMessages().workspace;
   return (
-    <ul className="composer-files turn-files" aria-label={t.attachedFiles}>
+    <ul
+      className="mb-1.5 ml-auto flex max-w-4/5 flex-wrap justify-end gap-1.5"
+      aria-label={t.attachedFiles}
+    >
       {files.map((file) => (
-        <li key={file.path} className="composer-file" title={file.path}>
-          {file.kind === "folder" ? <Folder size={14} /> : <FileTypeIcon path={file.path} />}
-          <span className="truncate">{fileName(file.path)}</span>
-        </li>
+        <AttachedFile key={file.path} file={file} sent />
       ))}
     </ul>
   );
@@ -242,30 +281,43 @@ export function ComposerImages({ draftKey }: { readonly draftKey: DraftKey }) {
   const shown = images[index];
   if (!images.length && !preparing) return null;
   return (
-    <ul className="composer-images" aria-label={t.attachedImages} aria-busy={preparing > 0}>
+    <ul
+      className="flex flex-wrap gap-2 px-1.5 pt-1 pb-0.5"
+      aria-label={t.attachedImages}
+      aria-busy={preparing > 0}
+    >
       {images.map((image) => (
-        <li key={image.id}>
-          <button
+        <li key={image.id} className="relative">
+          <Pressable
             type="button"
-            className="composer-image"
+            className="block size-15 cursor-zoom-in overflow-hidden rounded-lg border border-current/14"
             aria-label={t.openImage(image.name)}
             title={image.name}
             onClick={() => setOpen(image.id)}
           >
-            <img src={image.thumbnail ?? image.url} alt="" draggable={false} />
-          </button>
-          <button
+            <img
+              src={image.thumbnail ?? image.url}
+              alt=""
+              draggable={false}
+              className="size-full object-cover"
+            />
+          </Pressable>
+          <Pressable
             type="button"
-            className="composer-image-remove"
+            className="absolute -top-1.5 -right-1.5 grid size-4.75 place-items-center rounded-full bg-ink text-canvas ring-2 ring-panel"
             aria-label={t.removeImage(image.name)}
             onClick={() => setImages((current) => current.filter((other) => other.id !== image.id))}
           >
             <X size={11} />
-          </button>
+          </Pressable>
         </li>
       ))}
       {Array.from({ length: preparing }, (_, at) => (
-        <li key={at} className="composer-image composer-image-pending" aria-hidden>
+        <li
+          key={at}
+          className="grid size-15 place-items-center rounded-lg border border-current/14 bg-current/8 text-muted"
+          aria-hidden
+        >
           <LoaderCircle size={16} className="animate-spin" />
         </li>
       ))}
@@ -277,7 +329,7 @@ export function ComposerImages({ draftKey }: { readonly draftKey: DraftKey }) {
           onIndex={(next) => setOpen(images[next]?.id)}
           dismiss={() => setOpen(undefined)}
         >
-          <img src={shown.url} alt={shown.name} />
+          <ViewedImage src={shown.url} alt={shown.name} />
         </ImageViewer>
       )}
     </ul>

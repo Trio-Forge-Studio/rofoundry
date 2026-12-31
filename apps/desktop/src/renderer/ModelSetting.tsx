@@ -56,7 +56,7 @@ export function ModelSetting({
   const title = value ? names[provider] + " · " + name : name;
 
   return (
-    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5 [&_[data-slot=select-trigger]]:h-8">
+    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
       <ModelPopover
         disabled={disabled}
         providers={providers}
@@ -80,7 +80,7 @@ export function ModelSetting({
           aria-label={label}
           aria-description={title}
           title={title}
-          className="flex h-8 min-w-0 max-w-60 items-center gap-2 rounded-md border border-edge bg-panel px-2.5 text-[13px] font-medium whitespace-nowrap text-panel-ink hover:bg-raised hover:text-raised-ink data-popup-open:bg-raised"
+          className="flex h-8 min-w-0 max-w-60 items-center gap-2 rounded-md border border-edge bg-panel px-2.5 text-sm font-medium whitespace-nowrap text-panel-ink hover:bg-raised hover:text-raised-ink data-popup-open:bg-raised"
         >
           {value && <ProviderMark id={provider} size={15} />}
           <span className="truncate">{name}</span>
@@ -88,7 +88,7 @@ export function ModelSetting({
         </Popover.Trigger>
       </ModelPopover>
       {value && !selected && (
-        <p role="status" className="w-full text-right">
+        <p role="status" className="w-full text-right text-muted">
           {scope === "cleanup" ? t.cleanupFallback : t.threadFallback}
         </p>
       )}

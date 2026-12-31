@@ -8,6 +8,9 @@ import {
 } from "@rofoundry/contracts/ipc";
 import { ArrowUpRight, Check, KeyRound, LoaderCircle } from "./icons.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
+import { SettingsGroup, SettingsPage } from "./ui/settings.tsx";
 
 const providers = { openai: "OpenAI", google: "Google Gemini", elevenlabs: "ElevenLabs" };
 const changes = new EventTarget();
@@ -132,26 +135,22 @@ function KeyRow({
         {mode === "idle" && (
           <div className="flex flex-wrap items-center gap-1">
             {saved && (
-              <button
-                className="toolbar"
+              <Button
+                variant="ghost"
                 aria-label={t.removeKey(name)}
                 onClick={() => setMode("remove")}
               >
                 {t.remove}
-              </button>
+              </Button>
             )}
-            <button
-              className="secondary"
-              aria-label={t.keyAction(action, name)}
-              onClick={() => setMode("edit")}
-            >
+            <Button aria-label={t.keyAction(action, name)} onClick={() => setMode("edit")}>
               {action}
-            </button>
+            </Button>
             {provider === "elevenlabs" && (
-              <button type="button" className="secondary" onClick={() => setMode("connect")}>
+              <Button type="button" onClick={() => setMode("connect")}>
                 <span>{t.connect}</span>
                 <ArrowUpRight size={14} />
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -167,18 +166,18 @@ function KeyRow({
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <button type="button" className="toolbar" onClick={saving ? cancelConnection : close}>
+            <Button type="button" variant="ghost" onClick={saving ? cancelConnection : close}>
               {t.cancel}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="primary"
+              variant="primary"
               disabled={saving}
               onClick={() => void connect()}
             >
               {saving && <LoaderCircle className="animate-spin" size={14} />}
               {saving ? t.waiting : t.continueBrowser}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -197,13 +196,14 @@ function KeyRow({
           }}
         >
           {mode === "edit" ? (
-            <input
+            <Input
               ref={input}
+              size="sm"
               autoFocus
               type="password"
               autoComplete="new-password"
               spellCheck={false}
-              className="h-8 min-w-40 flex-1 px-2 text-[13px]"
+              className="h-8 min-w-40"
               aria-label={t.apiKey(name)}
               disabled={saving}
               placeholder={t.pasteKey(name)}
@@ -213,17 +213,17 @@ function KeyRow({
               {projectId ? t.removeOverride : t.removeDefault}
             </p>
           )}
-          <button type="button" className="toolbar" disabled={saving} onClick={close}>
+          <Button type="button" variant="ghost" disabled={saving} onClick={close}>
             {t.cancel}
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className={mode === "edit" ? "primary" : "secondary text-danger"}
+            variant={mode === "edit" ? "primary" : "secondary-danger"}
             disabled={saving}
           >
             {saving && <LoaderCircle className="animate-spin" size={14} />}
             {mode === "edit" ? t.saveKey : t.confirmRemoval}
-          </button>
+          </Button>
           {error && (
             <p role="alert" className="w-full text-xs text-danger">
               {error}
@@ -238,8 +238,8 @@ function KeyRow({
 export function ApiKeys({ projectId = null }: { projectId?: ProjectId | null }) {
   const t = useMessages().models;
   const status = useApiKeyStatus(projectId);
-  return (
-    <section className={projectId ? "mt-7" : "pref-content max-w-[calc(740px+4rem)]"}>
+  const keys = (
+    <>
       <div className="mx-4 mb-4">
         <div className="flex items-center gap-2">
           <KeyRound size={16} className="text-muted" />
@@ -249,7 +249,7 @@ export function ApiKeys({ projectId = null }: { projectId?: ProjectId | null }) 
           {projectId ? t.projectKeysHint : t.defaultKeysHint}
         </p>
       </div>
-      <div className="divide-y divide-line rounded-xl border border-line bg-panel/40">
+      <SettingsGroup>
         {!status ? (
           <p className="p-4 text-muted">{t.checkingKeys}</p>
         ) : status.ok ? (
@@ -266,7 +266,12 @@ export function ApiKeys({ projectId = null }: { projectId?: ProjectId | null }) 
             {t.readKeysError}
           </p>
         )}
-      </div>
-    </section>
+      </SettingsGroup>
+    </>
+  );
+  return projectId ? (
+    <section className="mt-7">{keys}</section>
+  ) : (
+    <SettingsPage narrow>{keys}</SettingsPage>
   );
 }

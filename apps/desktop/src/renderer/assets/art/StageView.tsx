@@ -15,11 +15,12 @@ import {
 import { useMessages } from "../../i18n/runtime.ts";
 import { message } from "../Review.tsx";
 import { useStudioLight } from "../StudioAxes.tsx";
+import { Button, IconButton } from "../../ui/button.tsx";
+import { cn } from "../../ui/cn.ts";
 import { openGlb } from "./glb.ts";
 import { usePlayback, type StageControl } from "./useStage.ts";
-import "./art.css";
 
-function Tool({
+export function Tool({
   Icon,
   label,
   onClick,
@@ -33,8 +34,10 @@ function Tool({
   busy?: boolean;
 }) {
   return (
-    <button
+    <IconButton
       type="button"
+      tone="tool"
+      size="lg"
       title={label}
       aria-label={label}
       aria-pressed={pressed}
@@ -42,7 +45,19 @@ function Tool({
       onClick={onClick}
     >
       {busy ? <LoaderCircle className="animate-spin" size={17} /> : <Icon size={17} />}
-    </button>
+    </IconButton>
+  );
+}
+
+export function ToolGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="pointer-events-auto grid gap-0.5 rounded-xl border border-line bg-panel p-0.75 text-panel-ink shadow-lift"
+    >
+      {children}
+    </div>
   );
 }
 
@@ -58,15 +73,18 @@ export function StageNotice({
 }) {
   const t = useMessages();
   return (
-    <div className="art-notice" role="alert">
-      <strong>{title}</strong>
+    <div
+      className="pointer-events-auto flex max-w-[440px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-panel py-2.5 pr-2.5 pl-3.5 text-panel-ink shadow-lift"
+      role="alert"
+    >
+      <strong className="flex-1 font-semibold">{title}</strong>
       {action && (
-        <button type="button" className="secondary" onClick={action.run}>
+        <Button type="button" onClick={action.run}>
           {action.label}
-        </button>
+        </Button>
       )}
       {details && (
-        <details>
+        <details className="basis-full text-xs leading-normal wrap-anywhere text-panel-muted">
           <summary>{t.workspace.errorDetails}</summary>
           {details}
         </details>
@@ -84,6 +102,7 @@ export function StageView({
   onHover,
   tools,
   children,
+  className,
 }: {
   control: StageControl;
   name: string;
@@ -95,6 +114,7 @@ export function StageView({
   onHover?: ((part: string | undefined) => void) | undefined;
   tools?: ReactNode;
   children?: ReactNode;
+  className?: string;
 }) {
   const t = useMessages();
   const a = t.art;
@@ -159,13 +179,18 @@ export function StageView({
   const step = Math.PI / 12;
   return (
     <section
-      className="animation-viewport art-stage"
+      className={cn(
+        "stage-backdrop relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-line text-stage-ink",
+        className,
+      )}
       data-light={light}
       aria-label={a.preview}
       aria-busy={pending}
     >
       <canvas
         key={control.graphics}
+        // The scene paints its marks with the color of the canvas.
+        className="absolute inset-0 size-full cursor-grab text-action -outline-offset-3 active:cursor-grabbing"
         ref={control.attach}
         tabIndex={shown ? 0 : -1}
         aria-label={t.assets.rotateKeys(shown?.name ?? name)}
@@ -205,14 +230,15 @@ export function StageView({
       />
       {children}
       {shown && (
-        <div className="art-tools">
+        // On a low stage, a second column opens on the left.
+        <div className="pointer-events-none absolute top-3 right-3 flex max-h-[calc(100%-24px)] flex-col flex-wrap-reverse content-start gap-2">
           {tools}
-          <div role="group" aria-label={t.assets.camera}>
+          <ToolGroup label={t.assets.camera}>
             <Tool Icon={Plus} label={t.assets.zoomIn} onClick={() => stage?.zoom(0.75)} />
             <Tool Icon={Minus} label={t.assets.zoomOut} onClick={() => stage?.zoom(1.33)} />
             <Tool Icon={House} label={t.assets.reset} onClick={() => stage?.home()} />
-          </div>
-          <div role="group" aria-label={a.display}>
+          </ToolGroup>
+          <ToolGroup label={a.display}>
             <Tool
               Icon={light ? Moon : Sun}
               label={light ? t.assets.vfx.dark : t.assets.vfx.light}
@@ -229,8 +255,8 @@ export function StageView({
                 onClick={() => setCompared(!compared)}
               />
             )}
-          </div>
-          <div role="group" aria-label={a.exports}>
+          </ToolGroup>
+          <ToolGroup label={a.exports}>
             <Tool
               Icon={Camera}
               label={a.savePicture}
@@ -244,10 +270,10 @@ export function StageView({
                 onClick={() => void saveVideo()}
               />
             )}
-          </div>
+          </ToolGroup>
         </div>
       )}
-      <div className="art-notices">
+      <div className="pointer-events-none absolute inset-x-0 bottom-3.5 grid justify-items-center gap-2 px-3.5">
         {notice ??
           (lost ? (
             <StageNotice title={a.webgl} action={{ label: t.assets.retry, run: control.retry }} />
@@ -266,7 +292,10 @@ export function StageView({
             )
           ))}
         {pending && (
-          <p className="art-loading" role="status">
+          <p
+            className="flex items-center gap-2 rounded-full border border-line bg-panel px-3 py-1.5 text-xs text-panel-ink shadow-lift"
+            role="status"
+          >
             <LoaderCircle size={14} className="animate-spin" /> {a.preparing}
           </p>
         )}

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { webAddress } from "../shared/links.ts";
 import { useMessages } from "./i18n/runtime.ts";
+import { menuItemVariants, popupVariants } from "./ui/menu.tsx";
 
 const trimmed = (address: string) => {
   let href = address;
@@ -78,9 +79,9 @@ export function WebLink({
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Positioner className="isolate z-50">
-          <ContextMenu.Popup className="dropdown-glass min-w-40 rounded-lg p-1 text-[13px] outline-none">
+          <ContextMenu.Popup className={popupVariants()}>
             <ContextMenu.Item
-              className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-raised data-highlighted:text-raised-ink"
+              className={menuItemVariants()}
               onClick={() => void navigator.clipboard.writeText(address).catch(() => undefined)}
             >
               <Copy size={14} />

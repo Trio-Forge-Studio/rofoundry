@@ -1,16 +1,48 @@
 import { useMessages, registry, messagesAtom } from "../i18n/runtime.ts";
 import type { AssetSample } from "@rofoundry/contracts";
 import { LoaderCircle, Pause, Play, Repeat, RotateCcw, Volume2, VolumeX } from "../icons.tsx";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { cva, type VariantProps } from "class-variance-authority";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formats, kindIcons } from "./catalogModel.ts";
+import { IconButton } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
+import { Slider } from "../ui/slider.tsx";
 import type { AssetsApi } from "./useAssets.ts";
-import "./audio.css";
+
+const playerVariants = cva(
+  "@container min-w-0 rounded-2xl border border-edge bg-panel p-5.5 text-sm leading-normal text-panel-ink max-lg:p-4",
+  {
+    variants: {
+      /** What the player leaves room for: the rest of the page, or also a list of takes. */
+      fit: {
+        page: "",
+        window: "flex-none short:p-3.5",
+        takes: "flex-none short:p-3.5 squat:py-2.5",
+      },
+    },
+    defaultVariants: { fit: "page" },
+  },
+);
+
+const timelineVariants = cva("waveform relative mx-px", {
+  variants: {
+    fit: {
+      page: "mt-7.5 mb-5 h-[clamp(76px,14vh,128px)]",
+      window: "mt-7.5 mb-5 h-[clamp(76px,14vh,128px)] short:mt-5.5 short:mb-2.5 short:h-[72px]",
+      takes: "mt-6 mb-2.5 h-[clamp(56px,calc(26vh-106px),118px)]",
+    },
+  },
+  defaultVariants: { fit: "page" },
+});
+type Fit = VariantProps<typeof playerVariants>["fit"];
 
 type PlayerProps = {
   sample: Pick<AssetSample, "id" | "name" | "kind" | "generator" | "mime">;
   file: AssetsApi["file"];
   label: string;
   actions?: ReactNode;
+  fit?: Fit;
+  className?: string;
 };
 
 export function clock(seconds: number, precise = false, tag = registry.get(messagesAtom).tag) {
@@ -48,23 +80,24 @@ async function decodeWaveform(bytes: ArrayBuffer) {
   );
 }
 
-export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
+export function AudioPlayer({ sample, file, label, actions, fit, className }: PlayerProps) {
   const t = useMessages();
   const Icon = kindIcons[sample.kind];
   const [loop, setLoop] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const level = muted ? 0 : Math.round(volume * 100);
-  const volumeStyle: CSSProperties & { "--volume": string } = { "--volume": level + "%" };
   return (
-    <section className="audio-player" aria-label={t.assets.audioPreview}>
-      <header>
-        <span className="audio-icon">
+    <section className={cn(playerVariants({ fit }), className)} aria-label={t.assets.audioPreview}>
+      <header className="flex items-center gap-3 @max-[370px]:gap-1.5">
+        <span className="grid size-10.5 place-items-center rounded-lg bg-ember/15 text-accent @max-[370px]:hidden">
           <Icon size={20} />
         </span>
-        <div className="audio-track" aria-live="polite">
-          <h3 title={sample.name}>{sample.name}</h3>
-          <p>
+        <div className="min-w-0 flex-1" aria-live="polite">
+          <h3 className="truncate text-base font-semibold" title={sample.name}>
+            {sample.name}
+          </h3>
+          <p className="mt-0.5 text-xs leading-normal text-panel-soft">
             {label} · {t.assets.generators[sample.generator]} · {formats[sample.mime]}
           </p>
         </div>
@@ -74,22 +107,26 @@ export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
         key={sample.id}
         id={sample.id}
         file={file}
+        fit={fit}
         loop={loop}
         volume={muted ? 0 : volume}
         controls={
           <>
-            <button
+            <IconButton
               type="button"
+              tone="accent"
+              size="lg"
               aria-label={t.assets.loop}
               title={t.assets.loop}
               aria-pressed={loop}
               onClick={() => setLoop(!loop)}
             >
               <Repeat size={16} />
-            </button>
-            <div className="audio-volume">
-              <button
+            </IconButton>
+            <div className="ml-auto flex items-center gap-1">
+              <IconButton
                 type="button"
+                size="lg"
                 aria-label={muted || !volume ? t.assets.unmute : t.assets.mute}
                 title={muted || !volume ? t.assets.unmute : t.assets.mute}
                 onClick={() => {
@@ -98,13 +135,10 @@ export function AudioPlayer({ sample, file, label, actions }: PlayerProps) {
                 }}
               >
                 {muted || !volume ? <VolumeX size={16} /> : <Volume2 size={16} />}
-              </button>
-              <input
-                type="range"
-                min="0"
-                max="100"
+              </IconButton>
+              <Slider
+                className="w-[min(96px,18cqw)] @max-[370px]:w-11.5"
                 aria-label={t.assets.volume}
-                style={volumeStyle}
                 value={level}
                 onChange={(event) => {
                   setMuted(false);
@@ -124,12 +158,14 @@ function Transport({
   file,
   volume,
   loop,
+  fit,
   controls,
 }: {
   id: string;
   file: AssetsApi["file"];
   volume: number;
   loop: boolean;
+  fit: Fit;
   controls: ReactNode;
 }) {
   const t = useMessages();
@@ -222,22 +258,39 @@ function Transport({
         onSeeked={({ currentTarget }) => setElapsed(currentTarget.currentTime)}
         onError={() => setError("audioPlay")}
       />
-      <div className="audio-timeline">
-        <svg viewBox={`0 0 ${bars * 4} 100`} preserveAspectRatio="none" aria-hidden="true">
+      <div className={timelineVariants({ fit })}>
+        <svg
+          className="h-[calc(100%-12px)] w-full"
+          viewBox={`0 0 ${bars * 4} 100`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        >
           <path d={path || `M0 50H${bars * 4}`} />
           <path
+            className="text-accent"
             d={path || `M0 50H${bars * 4}`}
-            style={{ clipPath: `inset(0 ${100 - progress}% 0 0)` }}
+            clipPath={`inset(0 ${100 - progress}% 0 0)`}
           />
         </svg>
-        <span className="audio-playhead" style={{ left: progress + "%" }} />
+        <span
+          className="pointer-events-none absolute inset-y-0 left-(--progress) w-px bg-accent before:absolute before:-top-0.5 before:-left-0.75 before:size-[7px] before:rounded-full before:bg-inherit"
+          style={{ "--progress": progress + "%" }}
+        />
         {hover !== null && duration > 0 && (
-          <span className="audio-hover" style={{ left: hover * 100 + "%" }}>
-            <span>{clock(hover * duration, precise, t.tag)}</span>
+          <span
+            className="pointer-events-none absolute inset-y-0 left-(--hover) w-px bg-panel-soft"
+            style={{ "--hover": hover * 100 + "%" }}
+          >
+            <span className="absolute -top-5.5 -translate-x-1/2 text-2xs text-panel-ink tabular-nums">
+              {clock(hover * duration, precise, t.tag)}
+            </span>
           </span>
         )}
-        <input
-          type="range"
+        <Slider
+          variant="overlay"
           aria-label={t.assets.seek}
           aria-valuetext={t.assets.position(
             clock(elapsed, precise, t.tag),
@@ -259,10 +312,13 @@ function Transport({
           }}
         />
       </div>
-      <div className="audio-controls">
-        <button
+      <div className="flex items-center gap-3 @max-[370px]:gap-1.5">
+        <IconButton
           type="button"
-          className="audio-play"
+          tone="primary"
+          size="xl"
+          shape="round"
+          data-action="play"
           aria-label={action}
           title={action}
           onClick={toggle}
@@ -277,14 +333,20 @@ function Transport({
           ) : (
             <Play size={16} filled />
           )}
-        </button>
-        <span className="audio-time">
+        </IconButton>
+        <span className="font-medium tabular-nums">
           {clock(elapsed, precise, t.tag)}{" "}
-          <span>/ {duration ? clock(duration, precise, t.tag) : "–:––"}</span>
+          <span className="text-panel-soft">
+            / {duration ? clock(duration, precise, t.tag) : "–:––"}
+          </span>
         </span>
         {controls}
       </div>
-      {error && <p role="alert">{t.assets[error]}</p>}
+      {error && (
+        <p className="mt-2.5 text-danger" role="alert">
+          {t.assets[error]}
+        </p>
+      )}
     </>
   );
 }

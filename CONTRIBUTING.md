@@ -11,3 +11,4 @@ This file is for the coding agents that work on Rofoundry for Hezaerd. If anyone
 - **Keep private data out.** Never commit a secret, a token, personal data or a Studio screenshot.
 - **Write a plain title.** Use a conventional commit title in plain language, such as `feat(hub): list the projects`. `vp install` sets up a `commit-msg` hook that checks the title with commitlint. Fill in every section of the [pull request template](.github/pull_request_template.md).
 - **Credit the agent in the body.** Add no co-author line and no "generated with" line to a commit. Name the model and the harness that did the work at the end of the pull request body instead.
+- **Follow the design system.** Before you change the desktop UI, read [docs/design-system.md](docs/design-system.md). `vp run check` rejects a new stylesheet, a raw control or a value outside the theme.

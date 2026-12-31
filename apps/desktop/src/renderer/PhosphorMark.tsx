@@ -82,11 +82,11 @@ export default function PhosphorMark({
   return (
     <svg
       aria-hidden
-      className="shrink-0"
+      className="shrink-0 text-(--icon-color)"
       width={size}
       height={size}
       viewBox="0 0 256 256"
-      style={{ color }}
+      style={{ "--icon-color": color }}
       dangerouslySetInnerHTML={markup.get(name) ?? markup.get(defaultIcon)}
     />
   );

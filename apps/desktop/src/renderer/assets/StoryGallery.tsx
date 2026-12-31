@@ -6,7 +6,20 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlert, LoaderCircle, PanelsTopLeft, RefreshCw } from "../icons.tsx";
 import { useEffect, useRef, useState } from "react";
 import { CatalogEmpty } from "./CatalogEmpty.tsx";
+import {
+  Card,
+  CardButton,
+  CardMeta,
+  CardTitle,
+  CatalogScroll,
+  Cover,
+  CoverImage,
+  EmptyState,
+  Gallery,
+  Notice,
+} from "./CatalogParts.tsx";
 import { storyCatalog, storyThumbnail, type Story } from "./storyCache.ts";
+import { Button } from "../ui/button.tsx";
 import { Hint } from "../ui/tooltip.tsx";
 
 type Cover = Story & { refreshCount: number };
@@ -27,7 +40,7 @@ function Thumbnail({ threadId, story, refreshCount }: Cover) {
     const reason = Cause.squash(preview.cause);
     const label = image ? (
       <span
-        className="absolute bottom-1 right-1 rounded bg-panel p-1 text-danger"
+        className="absolute right-1 bottom-1 rounded-xs bg-panel p-1 text-danger"
         aria-label={t.projects.previewUnavailable}
       >
         <CircleAlert size={14} />
@@ -37,7 +50,7 @@ function Thumbnail({ threadId, story, refreshCount }: Cover) {
     );
     return (
       <>
-        {image && <img alt="" src={image} decoding="async" />}
+        {image && <CoverImage alt="" src={image} />}
         <Hint
           label={
             reason instanceof Error && reason.message
@@ -50,7 +63,7 @@ function Thumbnail({ threadId, story, refreshCount }: Cover) {
       </>
     );
   }
-  if (image) return <img alt="" src={image} decoding="async" />;
+  if (image) return <CoverImage alt="" src={image} />;
   return <LoaderCircle size={16} className="animate-spin" aria-hidden />;
 }
 
@@ -66,11 +79,7 @@ function StoryCover(props: Cover) {
     if (cover.current) observer.observe(cover.current);
     return () => observer.disconnect();
   }, []);
-  return (
-    <span ref={cover} className="m5-catalog-cover">
-      {visible && <Thumbnail {...props} />}
-    </span>
-  );
+  return <Cover ref={cover}>{visible && <Thumbnail {...props} />}</Cover>;
 }
 
 export default function StoryGallery({
@@ -108,12 +117,13 @@ export default function StoryGallery({
   const matching = stories.filter((story) => story.toLowerCase().includes(term));
   const error = AsyncResult.isFailure(result) && Cause.squash(result.cause);
   return (
-    <div className="m5-catalog-scroll" aria-busy={result.waiting}>
+    <CatalogScroll aria-busy={result.waiting}>
       <div className="mb-3 flex items-center justify-between text-xs text-muted">
         <span>{matching.length > 0 && t.projects.previews(matching.length, t.tag)}</span>
-        <button
+        <Button
           type="button"
-          className="m5-catalog-button"
+          variant="ghost"
+          size="sm"
           disabled={result.waiting}
           onClick={() => {
             setRefreshCount(refreshCount + 1);
@@ -121,47 +131,43 @@ export default function StoryGallery({
           }}
         >
           <RefreshCw size={14} /> {t.projects.refresh}
-        </button>
+        </Button>
       </div>
       {error ? (
-        <p className="m5-catalog-error" role="alert">
+        <Notice role="alert">
           {error instanceof Error ? error.message : t.projects.worktreeError}
-        </p>
+        </Notice>
       ) : matching.length ? (
-        <ul className="m5-catalog-gallery" data-layout={layout} data-filter="ui">
+        <Gallery layout={layout} filter="ui">
           {matching.map((story) => (
-            <li className="m5-catalog-card" key={story}>
-              <button
-                type="button"
-                className="m5-catalog-card-main"
+            <Card key={story}>
+              <CardButton
                 title={story}
                 aria-label={t.projects.openStory(story)}
                 onClick={() => onOpen(story)}
               >
                 <StoryCover refreshCount={refreshCount} threadId={threadId} story={story} />
-                <span className="m5-catalog-card-title">
-                  <PanelsTopLeft size={13} className="shrink-0" />
-                  <span className="m5-catalog-truncate">
+                <CardTitle>
+                  <PanelsTopLeft size={13} />
+                  <span className="truncate">
                     {story
                       .split("/")
                       .at(-1)
                       ?.replace(/\.story\.\w+$/, "")}
                   </span>
-                </span>
-                <span className="m5-catalog-card-meta">
-                  <span className="m5-catalog-truncate">{story}</span>
-                </span>
-              </button>
-            </li>
+                </CardTitle>
+                <CardMeta wide>
+                  <span className="truncate">{story}</span>
+                </CardMeta>
+              </CardButton>
+            </Card>
           ))}
-        </ul>
+        </Gallery>
       ) : result.waiting ? (
-        <p className="m5-catalog-empty" role="status">
-          {t.projects.loadingPreviews}
-        </p>
+        <EmptyState role="status">{t.projects.loadingPreviews}</EmptyState>
       ) : (
         <CatalogEmpty kind="ui" onClear={stories.length ? onClear : undefined} />
       )}
-    </div>
+    </CatalogScroll>
   );
 }

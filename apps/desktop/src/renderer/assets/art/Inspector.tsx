@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Clapperboard, Eye, EyeOff, Scan, Send, Shapes, X } from "../../icons.tsx";
 import { useMessages } from "../../i18n/runtime.ts";
+import { Button, IconButton, Pressable } from "../../ui/button.tsx";
+import { cn } from "../../ui/cn.ts";
+import { Textarea } from "../../ui/input.tsx";
 import { message } from "../Review.tsx";
 import type { Part } from "./parts.ts";
 import { StageNotice } from "./StageView.tsx";
@@ -20,12 +23,18 @@ function Attached({
 }) {
   const a = useMessages().art;
   return (
-    <span className="art-attached">
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-action/19 py-0.75 pr-0.75 pl-2 text-xs font-semibold">
       {icon}
-      <span>{label}</span>
-      <button type="button" aria-label={a.detach(label)} title={a.detach(label)} onClick={onRemove}>
+      <span className="truncate">{label}</span>
+      <IconButton
+        type="button"
+        size="xs"
+        aria-label={a.detach(label)}
+        title={a.detach(label)}
+        onClick={onRemove}
+      >
         <X size={12} />
-      </button>
+      </IconButton>
     </span>
   );
 }
@@ -67,16 +76,16 @@ export function Request({
   }
   return (
     <form
-      className="art-request"
+      className="mr-3.5 grid flex-none gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <h3>{a.request}</h3>
-      <div className="art-request-box">
+      <h3 className="text-xs font-semibold text-panel-muted">{a.request}</h3>
+      <div className="grid gap-2 rounded-xl border border-edge bg-input p-2.5 text-ink focus-within:border-ember">
         {(part || moment) && (
-          <div className="art-attachments">
+          <div className="flex flex-wrap gap-1.5">
             {part && (
               <Attached
                 icon={<Shapes size={13} />}
@@ -93,7 +102,9 @@ export function Request({
             )}
           </div>
         )}
-        <textarea
+        <Textarea
+          variant="bare"
+          className="field-sizing-content max-h-[30vh]"
           aria-label={t.assets.comment}
           placeholder={a.requestPlaceholder}
           maxLength={limit}
@@ -109,16 +120,16 @@ export function Request({
             void submit();
           }}
         />
-        <button type="submit" className="primary" disabled={!ready}>
+        <Button type="submit" variant="primary" className="justify-self-end" disabled={!ready}>
           <Send size={14} /> {t.assets.sendComment}
-        </button>
+        </Button>
       </div>
       {state === "sent" && (
-        <p className="art-sent" role="status">
+        <p className="flex items-center justify-between gap-2 text-panel-muted" role="status">
           {t.assets.commentSent}
-          <button type="button" className="secondary" onClick={onOpen}>
+          <Button type="button" onClick={onOpen}>
             {a.openThread}
-          </button>
+          </Button>
         </p>
       )}
       {error && <StageNotice title={a.sendFailed} details={error} />}
@@ -155,18 +166,21 @@ export function Parts({
     onHide(next);
   }
   return (
-    <section className="art-parts" aria-label={a.parts}>
-      <header>
-        <h3>{a.parts}</h3>
+    <section className="flex min-h-0 flex-1 flex-col gap-1.5" aria-label={a.parts}>
+      <header className="mr-3.5 flex justify-between text-xs text-panel-muted">
+        <h3 className="font-semibold">{a.parts}</h3>
         {hidden.size > 0 ? (
-          <button type="button" onClick={() => onHide(new Set())}>
+          <Button type="button" variant="link" size="inline" onClick={() => onHide(new Set())}>
             {a.showAll}
-          </button>
+          </Button>
         ) : (
           <span>{parts.length.toLocaleString(t.tag)}</span>
         )}
       </header>
-      <ul onPointerLeave={() => onHover(undefined)}>
+      <ul
+        className="-ml-2 min-h-0 flex-1 scrollbar-gutter-stable overflow-y-auto pr-2 pb-3"
+        onPointerLeave={() => onHover(undefined)}
+      >
         {parts.map(({ name, triangles }) => {
           const label = partLabel(name);
           const off = hidden.has(name);
@@ -175,39 +189,55 @@ export function Parts({
           return (
             <li
               key={name}
-              data-hovered={hovered === name}
-              data-off={off}
+              className={cn(
+                "group/part flex items-center rounded-md pr-0.5",
+                selected === name ? "bg-action/20" : hovered === name && "bg-raised",
+                off && "text-panel-muted",
+              )}
               onPointerEnter={() => onHover(name)}
             >
-              <button
+              <Pressable
                 type="button"
-                className="art-part"
+                className={cn(
+                  "flex min-w-0 flex-1 items-baseline justify-between gap-2 py-1.5 pr-1 pl-2 text-left",
+                  off && "opacity-55",
+                )}
                 aria-pressed={selected === name}
                 onClick={() => onSelect(selected === name ? undefined : name)}
               >
-                <span>{label}</span>
-                <small>{triangles.toLocaleString(t.tag)}</small>
-              </button>
-              <button
-                type="button"
-                className="art-part-tool"
-                data-quiet={!alone}
-                aria-pressed={alone}
-                title={a.isolatePart(label)}
-                aria-label={a.isolatePart(label)}
-                onClick={() => isolate(name, alone)}
+                <span className="truncate">{label}</span>
+                <small className="text-xs text-panel-muted tabular-nums">
+                  {triangles.toLocaleString(t.tag)}
+                </small>
+              </Pressable>
+              <span
+                className={
+                  alone
+                    ? undefined
+                    : "opacity-0 group-hover/part:opacity-100 has-focus-visible:opacity-100"
+                }
               >
-                <Scan size={14} />
-              </button>
-              <button
+                <IconButton
+                  type="button"
+                  size="sm"
+                  tone="accent"
+                  aria-pressed={alone}
+                  title={a.isolatePart(label)}
+                  aria-label={a.isolatePart(label)}
+                  onClick={() => isolate(name, alone)}
+                >
+                  <Scan size={14} />
+                </IconButton>
+              </span>
+              <IconButton
                 type="button"
-                className="art-part-tool"
+                size="sm"
                 title={visibility}
                 aria-label={visibility}
                 onClick={() => toggle(name)}
               >
                 {off ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
+              </IconButton>
             </li>
           );
         })}

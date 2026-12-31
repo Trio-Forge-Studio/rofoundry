@@ -1,6 +1,8 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import type { ReactNode } from "react";
 import { Check, ChevronDown } from "../icons.tsx";
+import { cn } from "./cn.ts";
+import { menuItemVariants, popupVariants } from "./menu.tsx";
 
 type SelectProps<T extends string> = {
   label: string;
@@ -35,7 +37,11 @@ export function Select<T extends string>({
         data-slot="select-trigger"
         data-variant={variant}
         aria-label={label}
-        className={`flex h-8 min-w-0 ${wide ? "max-w-80" : "max-w-60"} items-center justify-between gap-2 rounded-md border border-edge bg-panel px-2.5 text-[13px] font-medium whitespace-nowrap text-panel-ink hover:bg-raised hover:text-raised-ink data-popup-open:bg-raised data-[variant=ghost]:border-transparent data-[variant=ghost]:bg-transparent data-[variant=ghost]:px-1.5 data-[variant=ghost]:hover:bg-raised`}
+        className={cn(
+          "flex h-8 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-md border text-sm font-medium whitespace-nowrap text-panel-ink hover:bg-raised hover:text-raised-ink data-popup-open:bg-raised",
+          wide ? "max-w-80" : "max-w-60",
+          variant === "ghost" ? "border-transparent px-1.5" : "border-edge bg-panel px-2.5",
+        )}
       >
         <SelectPrimitive.Value className="truncate" />
         <SelectPrimitive.Icon render={<ChevronDown size={14} className="text-muted" />} />
@@ -49,7 +55,10 @@ export function Select<T extends string>({
         >
           <SelectPrimitive.Popup
             data-slot="select-content"
-            className="dropdown-glass max-h-(--available-height) min-w-[max(10rem,var(--anchor-width))] overflow-y-auto rounded-lg p-1 text-[13px] outline-none"
+            className={cn(
+              popupVariants(),
+              "max-h-(--available-height) min-w-[max(10rem,var(--anchor-width))] overflow-y-auto",
+            )}
           >
             <SelectPrimitive.List>
               {items.map((item) => (
@@ -57,7 +66,7 @@ export function Select<T extends string>({
                   data-slot="select-item"
                   key={item.value}
                   value={item.value}
-                  className="relative flex cursor-pointer items-center rounded-md py-1.5 pr-8 pl-2 outline-none select-none data-highlighted:bg-raised"
+                  className={cn(menuItemVariants(), "relative pr-8")}
                 >
                   <SelectPrimitive.ItemText className="max-w-80 truncate">
                     {item.label}

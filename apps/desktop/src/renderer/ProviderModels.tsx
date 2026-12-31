@@ -13,8 +13,11 @@ import {
   type Preference,
 } from "./modelPreferences.ts";
 import { change } from "./providers.ts";
-import { Toggle } from "./ProviderControls.tsx";
 import { ModelSetting } from "./ModelSetting.tsx";
+import { Button, IconButton } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Input } from "./ui/input.tsx";
+import { Switch } from "./ui/switch.tsx";
 
 export function ProviderModels({
   id,
@@ -39,20 +42,23 @@ export function ProviderModels({
   const patch = (update: Partial<Preference>) => change(id, update);
   return (
     <section className="px-4 pt-5 pb-4">
-      <h3 className="text-base">{t.models}</h3>
+      <h3 className="text-base font-semibold">{t.models}</h3>
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-        <input
+        <Input
           ref={filterRef}
+          size="sm"
           type="search"
           aria-label={t.filter}
           placeholder={t.filter}
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          className="h-7 max-w-56 min-w-28 px-2 py-1 text-[13px]"
+          className="h-7 max-w-56 min-w-28"
         />
         {models.length > 0 && (
-          <button
-            className="ml-auto px-1 text-muted hover:text-ink"
+          <Button
+            variant="ghost"
+            size="xs"
+            className="ml-auto"
             onClick={() => {
               const next = visibility(
                 pref,
@@ -64,7 +70,7 @@ export function ProviderModels({
             }}
           >
             {visible.length ? t.disableAll : t.enableAll}
-          </button>
+          </Button>
         )}
         {models.length > visible.length && (
           <span className="text-muted">{t.hidden(models.length - visible.length)}</span>
@@ -82,13 +88,15 @@ export function ProviderModels({
           onCancel={() => setAdding(false)}
         />
       ) : (
-        <button
-          className="mt-2 ml-auto flex items-center gap-1 py-1 text-xs text-muted hover:text-ink"
+        <Button
+          variant="ghost"
+          size="xs"
+          className="mt-2 ml-auto flex"
           onClick={() => setAdding(true)}
         >
           <Plus size={13} />
           {t.addCustom}
-        </button>
+        </Button>
       )}
       <div className="mt-2">
         {!models.some(matches) && (
@@ -98,7 +106,7 @@ export function ProviderModels({
           const rows = group.rows.filter(matches);
           if (!rows.length) return null;
           return (
-            <div key={group.label} className="model-group">
+            <div key={group.label} className="not-first:mt-3.5">
               {group.label && (
                 <h4 className="flex h-7 items-center text-xs text-muted">{group.label}</h4>
               )}
@@ -107,69 +115,78 @@ export function ProviderModels({
                 const starred = pref.favorites?.includes(key) ?? false;
                 const hidden = pref.hidden.includes(key);
                 return (
-                  <div key={key} className="model-row" data-hidden={hidden}>
-                    <button
+                  <div
+                    key={key}
+                    className={cn(
+                      "-mx-2 grid h-7 grid-cols-[24px_minmax(0,1fr)_54px_88px_26px] items-center gap-2 rounded-md px-2 text-ink/90 hover:bg-raised/60 motion-safe:transition",
+                      hidden && "opacity-45 has-focus-visible:opacity-80",
+                    )}
+                  >
+                    <IconButton
                       aria-pressed={starred}
                       aria-label={t.favorite(key)}
                       title={starred ? t.removeFavorite : t.addFavorite}
-                      className="icon size-5 aria-pressed:text-ember"
+                      tone="accent"
+                      size="xs"
                       onClick={() => {
                         setHiddenGroup((ids) => ids.filter((modelId) => modelId !== key));
                         patch(toggleFavorite(pref, key));
                       }}
                     >
                       <Star size={13} filled={starred} />
-                    </button>
+                    </IconButton>
                     <div
                       className="flex min-w-0 items-baseline gap-2"
                       title={model.name + " · " + key}
                     >
-                      <span className="truncate text-[13px] font-semibold">{model.name}</span>
+                      <span className="truncate font-semibold">{model.name}</span>
                       {model.name !== key && (
-                        <span className="min-w-0 truncate font-mono text-[11px] text-muted/70">
+                        <span className="min-w-0 truncate font-mono text-2xs text-muted/70">
                           {key}
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-muted/80">{model.fast && t.fastBadge}</span>
+                    <span className="text-2xs text-muted/80">{model.fast && t.fastBadge}</span>
                     <div className="flex items-center justify-end gap-0.5">
                       {pref.custom.includes(key) && (
-                        <button
+                        <IconButton
                           aria-label={t.removeModel(key)}
                           title={t.removeCustom}
-                          className="icon size-5 hover:text-danger"
+                          tone="danger"
+                          size="xs"
                           onClick={() => patch(removeCustom(pref, key))}
                         >
                           <Trash2 size={13} />
-                        </button>
+                        </IconButton>
                       )}
                       {!hidden && (
                         <>
-                          <button
-                            className="icon size-5"
+                          <IconButton
+                            size="xs"
                             title={t.moveUp}
                             aria-label={t.moveModelUp(key)}
                             disabled={!!query || !index}
                             onClick={() => patch(moveModel(models, rows, index, -1))}
                           >
                             <ArrowUp size={13} />
-                          </button>
-                          <button
-                            className="icon size-5"
+                          </IconButton>
+                          <IconButton
+                            size="xs"
                             title={t.moveDown}
                             aria-label={t.moveModelDown(key)}
                             disabled={!!query || index === rows.length - 1}
                             onClick={() => patch(moveModel(models, rows, index, 1))}
                           >
                             <ArrowDown size={13} />
-                          </button>
+                          </IconButton>
                         </>
                       )}
                     </div>
-                    <Toggle
+                    <Switch
+                      size="sm"
                       label={t.enable(key)}
                       checked={!hidden}
-                      set={(on) => patch(visibility(pref, [key], on))}
+                      onCheckedChange={(on) => patch(visibility(pref, [key], on))}
                     />
                   </div>
                 );
@@ -179,7 +196,7 @@ export function ProviderModels({
         })}
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-        <strong>{t.defaultModel}</strong>
+        <strong className="font-semibold">{t.defaultModel}</strong>
         <ModelSetting
           scope={id}
           value={

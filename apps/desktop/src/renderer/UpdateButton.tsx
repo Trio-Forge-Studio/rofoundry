@@ -5,6 +5,10 @@ import { useState } from "react";
 import { createProjectAtom, updateAtom } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
 import { CircleArrowUp, RefreshCw } from "./icons.tsx";
+import { Button, buttonVariants } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { popupVariants } from "./ui/menu.tsx";
+import { railButtonVariants } from "./ui/rail.tsx";
 
 /** Shown once an update is downloaded. It opens what changed, with the restart below it. */
 export function UpdateButton({ rail = false }: { rail?: boolean }) {
@@ -32,11 +36,17 @@ export function UpdateButton({ rail = false }: { rail?: boolean }) {
         openOnHover
         delay={150}
         closeDelay={150}
-        data-update=""
-        className={rail ? "rail-update" : "toolbar text-ember"}
+        className={
+          rail
+            ? railButtonVariants()
+            : cn(
+                buttonVariants({ variant: "ghost-accent" }),
+                "group-has-data-[slot=project-rail]/shell:hidden",
+              )
+        }
       >
-        <CircleArrowUp size={16} filled />
-        <span>{t.update}</span>
+        <CircleArrowUp size={16} filled className={rail ? "text-ember" : undefined} />
+        <span className={rail ? "compact:sr-only" : undefined}>{t.update}</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -47,7 +57,12 @@ export function UpdateButton({ rail = false }: { rail?: boolean }) {
           collisionAvoidance={{ fallbackAxisSide: "none" }}
           className="z-50"
         >
-          <Popover.Popup className="dropdown-glass flex max-h-[min(32rem,var(--available-height))] w-88 max-w-(--available-width) flex-col rounded-xl text-[13px] leading-5">
+          <Popover.Popup
+            className={cn(
+              popupVariants({ padding: "none" }),
+              "flex max-h-[min(32rem,var(--available-height))] w-88 max-w-(--available-width) flex-col",
+            )}
+          >
             <div className="px-4 pt-3.5 pb-3">
               <Popover.Title className="text-sm font-semibold">{t.updateReady}</Popover.Title>
               <p className="text-xs text-panel-muted">
@@ -82,13 +97,14 @@ export function UpdateButton({ rail = false }: { rail?: boolean }) {
               </div>
             )}
             <div className="border-t border-current/10 p-3">
-              <button
-                className="primary w-full justify-center"
+              <Button
+                variant="primary"
+                className="w-full"
                 disabled={creating}
                 onClick={() => window.rofoundry.restartUpdate()}
               >
                 <RefreshCw size={14} /> {t.restart}
-              </button>
+              </Button>
             </div>
           </Popover.Popup>
         </Popover.Positioner>
