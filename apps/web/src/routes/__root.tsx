@@ -32,8 +32,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "UTF-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "color-scheme", content: "dark" },
-      { name: "theme-color", content: "#0a0a09" },
+      { name: "color-scheme", content: "light" },
+      { name: "theme-color", content: "#ede8f8" },
     ],
     links: [
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
@@ -91,12 +91,12 @@ function ImpersonationBar() {
   return (
     <div
       role="status"
-      className="fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-full border border-primary/40 bg-[#1d1410] px-5 py-2 text-sm shadow-lg"
+      className="fixed inset-x-0 bottom-4 z-50 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-full bg-rail px-5 py-2 text-sm text-rail-foreground"
     >
       <span className="wrap-anywhere">{t.impersonating(email)}</span>
       <button
         type="button"
-        className="font-semibold text-primary hover:text-foreground"
+        className="font-semibold text-white underline underline-offset-4"
         disabled={busy}
         aria-busy={busy}
         onClick={async () => {

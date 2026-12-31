@@ -1,11 +1,8 @@
-/* Only this app's sources: the desktop stylesheet below must not pull in the desktop's classes. */
+/* Only this app's sources. */
 @import "tailwindcss" source(".");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "./components/voice-plate.css";
-/* The demos draw the desktop app's 3D preview and Assets view. */
-@import "../../desktop/src/renderer/assets/model.css";
-@import "../../desktop/src/renderer/assets/creator.css";
+@import "./components/home/home.css";
 
 @font-face {
   font-family: "Bricolage Grotesque";
@@ -16,94 +13,110 @@
 }
 
 @font-face {
-  font-family: Inter;
-  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "Plus Jakarta Sans Variable";
+  src: url("@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2")
+    format("woff2");
+  font-weight: 200 800;
   font-display: swap;
 }
 
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
-  font-weight: 500;
-  font-display: swap;
+/* The desktop app's lilac: light by day, dark when the game on the home page turns to night. */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --background: #ede8f8;
+  --foreground: #271e3e;
+  --panel: #f9f7ff;
+  --card: #fff;
+  --muted: #e5dcff;
+  --bubble: #e8e2fa;
+  --muted-foreground: #5f5673;
+  --accent: #7651d3;
+  --accent-foreground: #fff;
+  /* The accent as text on the canvas. */
+  --primary: #6a45c9;
+  --border: #d3c8ea;
+  /* The side of a raised key or card. */
+  --edge: #cfc4e8;
+  --pink: #ff6186;
+  --pink-edge: #c6315b;
+  --pink-foreground: #330d26;
+  --rail: #2c2342;
+  --rail-foreground: #e9e4fb;
+  --success: #1c7550;
+  --destructive: #a3264c;
+  --radius: 0.6rem;
+  /* The page gutter. */
+  --gutter: clamp(20px, 4.4vw, 84px);
 }
 
-/* The site is dark only: pitch, carbon, spark and ash. */
-:root {
-  --background: #0a0a09;
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #11111d;
+  --foreground: #f1effe;
+  --panel: #202031;
+  --card: #29293e;
+  --muted: #443769;
+  --bubble: #343252;
+  --muted-foreground: #b1afc9;
+  --accent: #bc9aff;
+  --accent-foreground: #1a1130;
+  --primary: #c9aeff;
+  --border: #39384e;
+  --edge: #0c0c16;
+  --pink: #ff789b;
+  --pink-edge: #953657;
+  --rail: #171627;
+}
+
+/* The flat violet of the account, legal and admin pages. */
+[data-theme="violet"] {
+  --background: #6a45c9;
   --foreground: #fff;
-  --card: #0a0a09;
-  --card-foreground: #fff;
-  --popover: #0a0a09;
-  --popover-foreground: #fff;
-  --primary: #ff8a4c;
-  --primary-foreground: #151514;
-  --secondary: #151514;
-  --secondary-foreground: #fff;
-  --muted: #151514;
-  --muted-foreground: #bdbbb5;
-  --destructive: #ff918a;
-  --border: #ffffff30;
-  --input: #ffffff30;
-  --ring: #ff8a4c;
-  --radius: 4px;
-  /* The page gutter and the height of the fixed header. */
-  --edge: max(6vw, (100vw - 80rem) / 2);
-  --bar: clamp(4.5rem, 9svh, 6rem);
+  --panel: #5936b4;
+  --card: #5936b4;
+  --muted: #7f5fd6;
+  --muted-foreground: #ece4ff;
+  --accent: #fff;
+  --accent-foreground: #6a45c9;
+  --primary: #fff;
+  --border: #8c6fdb;
+  --edge: #43268f;
+
+  & :focus-visible {
+    outline-color: #fff;
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-panel: var(--panel);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: calc(var(--radius) - 1px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 1px);
-  --font-sans: Inter, "Segoe UI", sans-serif;
+  --color-edge: var(--edge);
+  --color-input: var(--border);
+  --color-ring: var(--accent);
+  --color-pink: var(--pink);
+  --color-pink-foreground: var(--pink-foreground);
+  --color-rail: var(--rail);
+  --color-rail-foreground: var(--rail-foreground);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 3px);
+  --radius-xl: calc(var(--radius) + 8px);
+  --font-sans: "Plus Jakarta Sans Variable", "Segoe UI", sans-serif;
   --font-display: "Bricolage Grotesque", "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", Consolas, monospace;
-}
-
-/*
- * Registered in this order so that a later query wins, as in a stylesheet. A query list needs
- * the block form: the short form drops everything after the comma.
- */
-@custom-variant narrow {
-  @media (max-width: 48rem), (orientation: portrait) {
-    @slot;
-  }
-}
-@custom-variant compact {
-  @media (max-width: 34rem), (orientation: portrait) {
-    @slot;
-  }
-}
-@custom-variant short (@media (max-height: 45rem));
-@custom-variant squat (@media (max-height: 38rem) and (orientation: landscape));
-@custom-variant upright (@media (max-aspect-ratio: 4/5));
-
-/* The scroll-driven story, where the browser has scroll timelines and motion is welcome. */
-@custom-variant scrolly {
-  @supports (animation-timeline: view()) and (animation-range: contain 0% contain 100%) {
-    @media (prefers-reduced-motion: no-preference) and (min-height: 38rem) {
-      @slot;
-    }
-  }
 }
 
 @layer base {
@@ -112,14 +125,13 @@
   }
 
   html {
-    color-scheme: dark;
     background: var(--background);
     color: var(--foreground);
     font:
-      100%/1.55 Inter,
+      500 100%/1.5 "Plus Jakarta Sans Variable",
       "Segoe UI",
       sans-serif;
-    scroll-padding-top: var(--bar);
+    -webkit-text-size-adjust: 100%;
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -129,139 +141,99 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 3px solid var(--color-ring);
     outline-offset: 3px;
-    box-shadow: 0 0 0 3px var(--background);
   }
 
   h1,
   h2 {
-    font: 700 clamp(2.5rem, 4.5vw, 4.6rem) / 1.04 var(--font-display);
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.028em;
+    line-height: 1;
     text-wrap: balance;
   }
 
   p {
-    font-size: clamp(1rem, 1.32vw, 1.25rem);
     text-wrap: pretty;
   }
 }
 
-/* The perforated edge runs across the ticket when the price stacks below the license. */
-.license-stub {
-  position: relative;
+/* Every action is a key: a raised block that goes down under the finger. */
+@layer components {
+  .key {
+    --side: var(--edge);
+    --line: var(--border);
+    --depth: 3px;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55em;
+    min-height: 2.75rem;
+    padding: 0.4rem 1.1rem;
+    border-radius: var(--radius);
+    background: var(--card);
+    box-shadow:
+      0 var(--depth) 0 var(--side),
+      0 0 0 1px var(--line);
+    color: var(--foreground);
+    cursor: pointer;
+    font-size: 0.97rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    user-select: none;
 
-  &::before {
-    content: "";
-    position: absolute;
-    inset: -1rem 0 auto;
-    height: 2rem;
-    background:
-      radial-gradient(circle at left, var(--background) 0.94rem, transparent 1rem),
-      radial-gradient(circle at right, var(--background) 0.94rem, transparent 1rem),
-      radial-gradient(circle, var(--background) 2px, transparent 2.5px) center / 12px 100%;
-  }
+    & svg {
+      flex-shrink: 0;
+      width: 1.25em;
+      height: 1.25em;
+      pointer-events: none;
+    }
 
-  @media (width >= 48rem) {
-    &::before {
-      inset: 0 auto 0 -1rem;
-      width: 2rem;
-      height: auto;
-      background:
-        radial-gradient(circle at top, var(--background) 0.94rem, transparent 1rem),
-        radial-gradient(circle at bottom, var(--background) 0.94rem, transparent 1rem),
-        radial-gradient(circle, var(--background) 2px, transparent 2.5px) center / 100% 12px;
+    &:hover {
+      filter: brightness(1.04);
+    }
+
+    &:active {
+      translate: 0 2px;
+      box-shadow: 0 calc(var(--depth) - 2px) 0 var(--side);
+    }
+
+    &:disabled {
+      cursor: default;
+      filter: none;
+      opacity: 0.6;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition:
+        translate 0.06s,
+        box-shadow 0.06s,
+        background 0.2s;
     }
   }
-}
 
-/* The desktop app's dark Default theme, for the demos that draw its components. */
-.desktop-app {
-  --color-canvas: #000;
-  --color-panel: #111;
-  --color-raised: #111;
-  --color-line: #191919;
-  --color-edge: #1e1e1e;
-  --color-ink: #f5f5f5;
-  --color-muted: #818181;
-  --color-ember: var(--primary);
-  --color-on-ember: #131313;
-  --color-panel-ink: var(--color-ink);
-  --color-panel-muted: var(--color-muted);
-  --color-raised-ink: var(--color-ink);
-  --color-selection: var(--color-raised);
-  --color-selection-ink: var(--color-ink);
-  --color-success: #79d6ac;
-  --color-danger: #ff918a;
-  position: relative;
-  background: var(--color-canvas);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 1.5;
+  .key-pink {
+    --side: var(--pink-edge);
+    --line: transparent;
+    background: var(--pink);
+    color: var(--pink-foreground);
+  }
 
-  /* The site styles its own headings and paragraphs. The desktop sheets win over this. */
-  & :where(h2, h3, p) {
-    font-family: inherit;
-    font-size: inherit;
+  .key-square {
+    width: 2.75rem;
+    padding: 0;
   }
-}
 
-/* The desktop sheets let a view fill the window. On the page, a demo keeps the height it is given. */
-.model-demo {
-  flex: none;
-}
-
-.model-demo {
-  .creator-stage {
-    overflow: visible;
-    padding-inline: clamp(10px, 2.4cqw, 22px);
+  .key-big {
+    --depth: 5px;
+    min-height: 3.75rem;
+    padding-inline: 1.9rem;
+    border-radius: 0.75rem;
+    font-size: 1.15rem;
   }
-  .creator-frame {
-    min-height: 0;
-  }
-  .creator-frame .model-view {
-    width: 100%;
-  }
-  .model-view > svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    outline-offset: -3px;
-  }
-  .creator-prompt textarea {
-    min-height: 0;
-    cursor: default;
-  }
-  /* The desktop app's select trigger. */
-  .creator-select {
-    border: 1px solid var(--color-edge);
-    color: var(--color-panel-ink);
-    font-weight: 500;
-  }
-}
-
-/* A phone shows the unselected asset types as icons only. */
-@media (max-width: 34rem) {
-  .model-demo .creator-types .creator-button:not([aria-pressed="true"]) {
-    gap: 0;
-    font-size: 0;
-  }
-}
-
-/* Darkens a picture behind the copy on its left. */
-@utility scrim {
-  background: linear-gradient(90deg, #0a0a09ed, #0a0a09ad 37%, transparent 58%);
-}
-
-/*
- * Each step of the story is one utility, because the `animation` shorthand resets
- * `animation-timeline` and must come first. `--journey` is the story's view timeline.
- */
-@utility timeline-journey {
-  /* The shorthand resets the inset, which would otherwise follow the scroll padding. */
-  view-timeline: --journey block;
-  view-timeline-inset: 0;
 }
 
 /* Fades in after a pause, so a quick answer replaces the spinner before it ever shows. */
@@ -272,49 +244,6 @@
       appear 0.2s ease-out 0.3s both,
       turn 1s linear infinite;
   }
-}
-
-@utility animate-darken {
-  animation: darken linear both;
-  animation-timeline: scroll(root);
-  animation-range: 0 25svh;
-}
-
-@utility animate-descend {
-  animation: descend ease-in-out both;
-  animation-timeline: --journey;
-  animation-range: contain 0% contain 64%;
-}
-
-@utility animate-pour {
-  animation: pour linear both;
-  animation-timeline: --journey;
-  animation-range: contain 18% contain 71%;
-}
-
-/* Runs against the pour, so the painting stays still as the mask travels with the molten metal. */
-@utility animate-pour-still {
-  animation: pour linear reverse both;
-  animation-timeline: --journey;
-  animation-range: contain 18% contain 71%;
-}
-
-@utility animate-approach {
-  animation: approach linear both;
-  animation-timeline: --journey;
-  animation-range: contain 38% contain 100%;
-}
-
-@utility animate-introduce {
-  animation: introduce linear backwards;
-  animation-timeline: --journey;
-  animation-range: contain 60% contain 84%;
-}
-
-@utility animate-settle {
-  animation: settle ease-out both;
-  animation-timeline: view();
-  animation-range: entry 0% cover 65%;
 }
 
 @keyframes appear {
@@ -329,45 +258,9 @@
   }
 }
 
-@keyframes darken {
-  from {
-    background-color: transparent;
-  }
-  to {
-    background-color: var(--background);
-  }
-}
-
-@keyframes pour {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(-100%);
-  }
-}
-
-@keyframes descend {
-  to {
-    transform: translate(-5%, -14%) scale(1.7);
-  }
-}
-
-@keyframes approach {
-  to {
-    transform: scale(1.1);
-  }
-}
-
-@keyframes settle {
-  from {
-    transform: scale(1.1);
-  }
-}
-
-@keyframes introduce {
+@keyframes pop {
   from {
     opacity: 0;
-    pointer-events: none;
+    transform: translateY(8px) scale(0.94);
   }
 }

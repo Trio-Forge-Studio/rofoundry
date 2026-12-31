@@ -54,9 +54,7 @@ jobs:
           paths=(.github/workflows/ci.yml .node-version package.json pnpm-lock.yaml pnpm-workspace.yaml
             tsconfig.base.json vite.config.ts testTask.ts packages/contracts apps/cloud)
           if [ "$SUITE" = website ]; then
-            # The site also imports a few files of the desktop renderer.
-            mapfile -t shared < <(git grep -hoE 'desktop/src/renderer/[^"]+' -- apps/web/src | sort -u)
-            paths+=(apps/web "${shared[@]/#/apps/}")
+            paths+=(apps/web)
           fi
           if [ "$PULL_REQUEST" = true ] && git diff --quiet HEAD^1 HEAD -- "${paths[@]}"; then
             echo "::notice::Skipped the $SUITE suite. The change touches none of: ${paths[*]}"

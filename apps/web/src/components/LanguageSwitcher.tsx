@@ -61,7 +61,7 @@ export function LanguageSwitcher({
         >
           <Select.Popup
             className={cn(
-              "min-w-(--anchor-width) rounded-md border bg-popover p-1 text-sm text-popover-foreground shadow-lg outline-none",
+              "min-w-(--anchor-width) rounded-md border bg-popover p-1 text-sm text-popover-foreground shadow-[0_4px_0_var(--edge)] outline-none",
               "origin-(--transform-origin) motion-safe:transition-[opacity,scale] motion-safe:duration-150",
               "data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
             )}

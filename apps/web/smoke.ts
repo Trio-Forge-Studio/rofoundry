@@ -23,9 +23,7 @@ async function checkLegalPages(
         await tab.locator('link[rel="canonical"]').getAttribute("href"),
         `https://rofoundry.com/${route}`,
       );
-      await (
-        await axeScan(tab)
-      )(route);
+      await axeScan(tab)(route);
       assert(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await tab.screenshot({ path: `${path}-${route}.png`, fullPage: true });
     }),
@@ -50,7 +48,7 @@ async function checkFrench(
     locale: "fr-FR",
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(15_000);
   const failures: string[] = [];
   page.on("pageerror", (error) => failures.push(error.message));
   page.on("console", (message) => {
@@ -62,7 +60,7 @@ async function checkFrench(
   assert.equal(await page.locator("html").getAttribute("lang"), "fr-FR");
   assert.match(
     await page.getByRole("heading", { level: 1 }).innerText(),
-    /Créez votre propre\s+jeu Roblox/i,
+    /^Demandez votre jeu Roblox/,
   );
   assert.equal(
     await page.locator('link[rel="canonical"]').getAttribute("href"),
@@ -74,16 +72,16 @@ async function checkFrench(
   );
   assert.equal(await page.locator('meta[property="og:locale"]').getAttribute("content"), "fr_FR");
   const license = await page.locator("#license").innerText();
-  assert.match(license, /^119,99\s€$/m);
-  assert.match(license, /Paiement unique · TVA incluse/);
+  assert.match(license, /119,99\s€ payés une seule fois, TVA incluse/);
   assert.equal(
     await page.getByRole("link", { name: "Acheter Rofoundry" }).getAttribute("href"),
     "/fr-FR/account",
   );
-  await (
-    await axeScan(page)
-  )("fr-FR");
-  assert.equal(await page.getByRole("navigation", { name: "Principale" }).count(), 1);
+  await axeScan(page)("fr-FR");
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("navigation", { name: "Principale" }).waitFor();
+  await page.keyboard.press("Escape");
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: `${path}-fr.png` });
   await page.screenshot({ path: `${path}-fr-full.png`, fullPage: true });
@@ -98,9 +96,7 @@ async function checkFrench(
         await tab.locator('link[rel="canonical"]').getAttribute("href"),
         `https://rofoundry.com/fr-FR/${route}`,
       );
-      await (
-        await axeScan(tab)
-      )(`fr-FR/${route}`);
+      await axeScan(tab)(`fr-FR/${route}`);
       assert(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await tab.screenshot({ path: `${path}-fr-${route}.png`, fullPage: true });
     }),
@@ -143,150 +139,109 @@ async function checkFrench(
   assert.deepEqual(failures, []);
 }
 
-async function checkCrossing(page: Page, path: string) {
-  const drift = await page.evaluate(async () => {
-    const end = scrollY;
-    const stage = document.querySelector("[data-slot=stage]")!;
-    const composer = document.querySelector("[data-slot=composer]")!;
-    const offset = () => composer.getBoundingClientRect().top - stage.getBoundingClientRect().top;
-    const resting = offset();
-    const seek = async (position: number) => {
-      scrollTo({ top: end * position, behavior: "instant" });
-      await new Promise<void>((done) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => done())),
-      );
-      return Math.abs(offset() - resting);
-    };
-    const max = Math.max(await seek(0.7), await seek(0.95), await seek(1.1), await seek(0.75));
-    await seek(0.5);
-    return max;
-  });
-  assert(drift < 1, `Composer moved ${drift}px relative to the bridge while scrolling`);
-  const request = page.locator("#request h2");
-  const clear = await request.evaluate(
-    (heading) =>
-      !heading.checkVisibility({ opacityProperty: true }) ||
-      heading.getBoundingClientRect().top >= innerHeight,
-  );
-  assert(clear, "The request must stay out of the way during the jump");
-  const frame = await page.screenshot({ path });
-  const acrossScreen = await page.evaluate(async (png) => {
-    const image = new Image();
-    image.src = "data:image/png;base64," + png;
-    await image.decode();
-    const strip = new OffscreenCanvas(3, 1).getContext("2d");
-    if (!strip) return false;
-    strip.imageSmoothingQuality = "high";
-    strip.drawImage(image, 0, image.height * 0.4, image.width, 1, 0, 0, 3, 1);
-    const pixels = strip.getImageData(0, 0, 3, 1).data;
-    const reds = pixels.filter((_, i) => i % 4 === 0);
-    const blues = pixels.filter((_, i) => i % 4 === 2);
-    return Math.min(...reds) > 200 && Math.max(...blues) < 128;
-  }, frame.toString("base64"));
-  assert(acrossScreen, "Molten metal must cross the full width between the two runners");
+const chip = (page: Page, change: string) =>
+  page.getByRole("button", { name: `Remove: ${change}`, exact: true });
+
+/** The page is one game: what a visitor asks for anywhere shows in every section. */
+async function checkGame(page: Page, path: string) {
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await page.locator('[data-picture="live"]').waitFor();
+  await page.locator(".view-hero[data-drawn]").waitFor();
+  await page.getByRole("textbox", { name: "Ask for a change to the game" }).fill("Make it night");
+  await page.keyboard.press("Enter");
+  await chip(page, "Night").waitFor();
+  await page.locator('html[data-theme="dark"]').waitFor();
+  await page.screenshot({ path: `${path}-night.png` });
+  await axeScan(page)("night");
+
+  // The keys under the second picture change the same game.
+  await page.getByRole("button", { name: /Undo$/ }).click();
+  await chip(page, "Night").waitFor({ state: "detached" });
+  await page.locator("html:not([data-theme])").waitFor();
+  await page
+    .getByRole("article")
+    .filter({ hasText: "Add a dragon." })
+    .getByRole("button", { name: "Keep it" })
+    .click();
+  await chip(page, "A dragon").waitFor();
+  await page.locator("#ideas").screenshot({ path: `${path}-ideas.png` });
+
+  await press("Put it in my game");
+  await chip(page, "A kart").waitFor();
+  assert(await page.getByRole("button", { name: "It’s in your game" }).isDisabled());
+  await press("thumbnails");
+  const picture = page.getByRole("img", { name: /blocky kart race/ });
+  await picture.evaluate((image: HTMLImageElement) => image.decode());
+  await press("Pizza town");
+  await page.getByRole("img", { name: /pizza chef/ }).waitFor();
+  await press("animations");
+  await press("Dance");
+  await page.locator("#make").screenshot({ path: `${path}-make.png` });
+
+  // A note changes the control it is pinned to.
+  const shop = page.locator("#point").getByRole("button", { name: "Shop", exact: true });
+  await press("Tablet");
+  await shop.click();
+  const small = await shop.boundingBox();
+  await press("Bigger");
+  await page.getByText("Done.", { exact: true }).waitFor();
+  await page.waitForFunction(([element, width]) => element.getBoundingClientRect().width > width, [
+    await shop.elementHandle(),
+    small?.width ?? 0,
+  ] as const);
+  await page.locator("#point").screenshot({ path: `${path}-point.png` });
+
+  // The test starts on sight and photographs this game, so its captions name what the visitor asked for.
+  const film = page.locator("#test");
+  await film.scrollIntoViewIfNeeded();
+  await film.getByRole("button", { name: "Test it again" }).waitFor({ timeout: 90_000 });
+  assert.equal(await film.locator("li[data-done]").count(), 4);
+  await film.screenshot({ path: `${path}-test.png` });
+
+  const publish = page.locator("#publish");
+  assert.match(await publish.innerText(), /Version 2: .*A dragon.*A kart/);
+  await publish.screenshot({ path: `${path}-publish.png` });
+  await press("Approve version 2");
+  await publish.getByText("Your players have this version.").waitFor();
+  await publish.getByRole("button", { name: "Ask for the next change" }).waitFor();
 }
 
-async function checkComposer(page: Page, path: string, reducedMotion: boolean) {
-  const demo = page.getByRole("figure", { name: "Rofoundry composer demo" });
-  const typing = demo.getByRole("button", { name: "Show typing" });
-  const voice = demo.getByRole("button", { name: "Show voice input" });
-  const request = demo.getByText("Make each stone fall one second after I step on it.", {
-    exact: true,
-  });
-  const scope = demo.locator("canvas");
-  if (reducedMotion) {
-    assert(await request.isVisible());
-    assert.equal(await demo.getByRole("button").count(), 2);
-    await typing.click();
-    assert.equal(await typing.getAttribute("aria-pressed"), "true");
-    await voice.click();
-    assert(await request.isVisible());
-  } else {
-    await typing.click();
-    await demo.getByText(/^Make each/).waitFor();
-    assert(!(await request.isVisible()));
-    await voice.click();
-    await demo.getByText(/one second/).waitFor();
-    await demo.getByRole("button", { name: "Pause" }).click();
-  }
-  assert.equal(await voice.getAttribute("aria-pressed"), "true");
-  assert(
-    await scope.evaluate((canvas: HTMLCanvasElement) => {
-      const pixels = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-      return pixels.data.some((value, i) => i % 4 === 3 && value > 0);
-    }),
-  );
-  await page.screenshot({ path: `${path}-bridge.png` });
-  if (!reducedMotion) {
-    await demo.getByRole("button", { name: "Resume" }).click();
-    await request.waitFor();
-    await demo.getByRole("button", { name: "Replay demo" }).press("Enter");
-    assert.equal(await typing.getAttribute("aria-pressed"), "true");
-  }
-}
-
-async function checkModel(page: Page, path: string) {
-  const demo = page.getByRole("group", { name: "Rofoundry 3D model demo" });
-  const model = demo.getByRole("img", { name: /^Rotate Crystal cluster/ });
-  await model.scrollIntoViewIfNeeded();
-  const home = await model.innerHTML();
-  const box = await model.boundingBox();
-  assert(box);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2, { steps: 4 });
-  await page.mouse.up();
-  assert.notEqual(await model.innerHTML(), home, "Dragging must turn the crystal");
-  await demo.getByRole("button", { name: "Reset view" }).click();
-  assert.equal(await model.innerHTML(), home);
-  const keep = demo.getByRole("button", { name: "Keep Crystal cluster" });
-  await keep.click();
-  assert.equal(await keep.getAttribute("aria-pressed"), "true");
-  assert.equal(await demo.locator(".creator-count").innerText(), "1");
-  await demo.getByRole("button", { name: "Generate" }).click();
-  await demo.getByRole("status").waitFor();
-  await demo.getByText("Batch 2").waitFor();
-  assert.equal(await keep.getAttribute("aria-pressed"), "false");
-  assert.notEqual(await model.innerHTML(), home, "Each batch must make a new crystal");
-  await demo.screenshot({ path: `${path}-model.png` });
-}
-
-async function checkExamples(page: Page, path: string) {
-  await page.getByRole("link", { name: "Explore features" }).click();
+async function checkOffer(page: Page, url: string, path: string) {
+  await page.getByRole("banner").getByRole("link", { name: "Get Rofoundry" }).click();
+  await page.waitForURL(new URL("#license", url).href);
+  const license = page.locator("#license");
   await page.waitForFunction(() => {
-    const section = document.getElementById("features")?.getBoundingClientRect();
-    const header = document.querySelector("header")?.getBoundingClientRect();
-    return section && header && Math.abs(section.top - header.bottom) < 1;
+    const heading = document.querySelector("#license h2")?.getBoundingClientRect();
+    return heading && heading.top >= 0 && heading.bottom <= innerHeight;
   });
-  const pizza = page.getByRole("img", { name: /pizza chef/i });
-  await pizza.evaluate((image: HTMLImageElement) => image.decode());
-  assert(await pizza.isVisible());
-  await page.screenshot({ path: `${path}-features.png` });
+  assert.match(await license.innerText(), /Lifetime license/);
+  assert.match(await license.innerText(), /€119\.99 paid once, taxes included/);
+  assert.equal(
+    await page.getByRole("link", { name: "Buy Rofoundry" }).getAttribute("href"),
+    "/account",
+  );
+  await license.locator(".view[data-drawn]").waitFor();
+  await license.screenshot({ path: `${path}-license.png` });
+}
 
-  await checkModel(page, path);
-
-  const devices = page.getByRole("group", { name: "Racing interface preview" });
-  const kart = devices.getByRole("img");
-  await devices.scrollIntoViewIfNeeded();
-  await kart.evaluate((image: HTMLImageElement) => image.decode());
-  const desktop = await kart.boundingBox();
-  assert(desktop && desktop.width > desktop.height);
-  const tabletButton = devices.getByRole("button", { name: "Tablet" });
-  await tabletButton.click();
-  assert.equal(await tabletButton.getAttribute("aria-pressed"), "true");
-  const tablet = await kart.boundingBox();
-  assert(tablet && tablet.width < desktop.width && tablet.width > tablet.height);
-  await devices.screenshot({ path: `${path}-tablet.png` });
-  await devices.getByRole("button", { name: "Phone" }).click();
-  const phone = await kart.boundingBox();
-  assert(phone && phone.width > 2 * phone.height && phone.width < desktop.width);
-  await devices.screenshot({ path: `${path}-phone.png` });
-  const boost = devices.getByRole("button", { name: /boost/i });
-  const pin = devices.getByText(/Make this bigger/);
-  await boost.click();
-  assert(await pin.isVisible());
-  await boost.click();
-  assert(!(await pin.isVisible()));
+/** Without WebGL the pictures stay still and the page still answers. */
+async function checkWithoutPicture(url: string) {
+  await using plain = await chromium.launch({ args: ["--disable-gpu", "--disable-3d-apis"] });
+  await using page = await plain.newPage({ viewport: { width: 1440, height: 900 } });
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") failures.push(message.text());
+  });
+  await page.goto(url);
+  await page.locator('[data-picture="off"]').waitFor();
+  assert.equal(await page.getByRole("button", { name: "Play this obby" }).count(), 0);
+  await page.getByRole("textbox", { name: "Ask for a change to the game" }).fill("Add a dragon");
+  await page.keyboard.press("Enter");
+  await chip(page, "A dragon").waitFor();
+  await page.screenshot({ path: "../../.headless/site/no-webgl.png", fullPage: true });
+  assert.deepEqual(failures, []);
+  process.stdout.write("Web smoke passed without WebGL\n");
 }
 
 await using browser = await chromium.launch();
@@ -296,6 +251,7 @@ try {
   const url = site.resolvedUrls?.local[0];
   assert(url);
   await checkSeo(browser, url);
+  await checkWithoutPicture(url);
   const viewports = [
     { width: 1440, height: 900 },
     { width: 390, height: 844 },
@@ -305,7 +261,7 @@ try {
     viewports.flatMap((viewport) =>
       motion.map(async (reducedMotion) => {
         await using page = await browser.newPage({ viewport, reducedMotion });
-        page.setDefaultTimeout(5000);
+        page.setDefaultTimeout(15_000);
         const failures: string[] = [];
         page.on("pageerror", (error) => failures.push(error.message));
         page.on("console", (message) => {
@@ -318,51 +274,25 @@ try {
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await checkAccessibility(page);
         const title = page.getByRole("heading", { level: 1 });
-        assert.match(await title.innerText(), /Make your own\s+Roblox game/i);
+        assert.equal(await title.innerText(), "Make a Roblox game by asking for it.");
         const path = `../../.headless/site/${viewport.width}-${reducedMotion}`;
         await page.screenshot({ path: `${path}.png` });
-        const how = page.getByRole("link", { name: "How it works" });
-        if (await how.isVisible()) await how.click();
-        else await page.goto(new URL("#request", url).href);
-        await page.waitForURL(new URL("#request", url).href);
-        await page.waitForFunction(() => {
-          const scene = document.getElementById("request")?.getBoundingClientRect();
-          return scene && Math.abs(scene.top) < 1;
-        });
-        await checkComposer(page, path, reducedMotion === "reduce");
-        if (reducedMotion === "reduce") {
+        await checkGame(page, path);
+        if (reducedMotion === "reduce")
           assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
-        } else {
-          await checkCrossing(page, `${path}-crossing.png`);
-        }
-        await checkExamples(page, path);
-        const offer = page.getByRole("link", { name: "Get Rofoundry" }).first();
-        await offer.click();
-        await page.waitForURL(new URL("#license", url).href);
-        await page.waitForFunction(() => {
-          const heading = document.querySelector("#license h2")?.getBoundingClientRect();
-          return heading && heading.top >= 0 && heading.bottom <= innerHeight;
-        });
-        const license = await page.locator("#license").innerText();
-        assert.match(license, /lifetime/i);
-        assert.match(license, /^€119\.99$/m);
-        assert.match(license, /Pay once · Taxes included/);
-        assert.equal(
-          await page.getByRole("link", { name: "Buy Rofoundry" }).getAttribute("href"),
-          "/account",
-        );
-        await page.locator("#license").screenshot({ path: `${path}-license.png` });
-        await page.getByRole("link", { name: "Check what you’ll need" }).click();
-        await page.waitForURL(new URL("#setup", url).href);
-        await page.locator("#setup").waitFor({ state: "visible" });
-        const question = page.getByRole("button", { name: "Do I need to know how to code?" });
-        const answer = page.getByText(/^No\. Start with a sentence/);
+        await checkOffer(page, url, path);
+        const question = page.getByText("What does the license cover?");
+        const answer = page.getByText(/^One purchase, lifetime access/);
         await question.click();
         await answer.waitFor({ state: "visible" });
-        await question.press("Enter");
+        await question.click();
         await answer.waitFor({ state: "hidden" });
-        await page.getByRole("link", { name: "Back to top" }).click();
+
+        // The last section sends its request to the game at the top.
+        await page.getByRole("textbox", { name: "What will you ask for?" }).fill("Make it snow");
+        await page.keyboard.press("Enter");
         await page.waitForFunction(() => scrollY === 0);
+        await chip(page, "Snow").waitFor();
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         if (reducedMotion === "reduce") {
           await checkLegalPages(browser, viewport, url, path);

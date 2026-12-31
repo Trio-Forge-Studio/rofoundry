@@ -1,15 +1,6 @@
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
-import {
-  CircleAlertIcon,
-  EyeIcon,
-  EyeOffIcon,
-  LoaderCircleIcon,
-  LockKeyholeIcon,
-  MailIcon,
-  UserRoundIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { CircleAlertIcon, EyeIcon, EyeOffIcon, LoaderCircleIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { auth, errorMessage, verificationURL } from "@/auth";
@@ -34,12 +25,12 @@ export function Alert({ children, focus = true }: { children: ReactNode; focus?:
   }, [focus]);
   return (
     <p
-      className="flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-destructive"
+      className="flex items-start gap-2.5 rounded-lg border bg-card p-3 text-[0.95rem] font-medium text-foreground"
       role="alert"
       tabIndex={-1}
       ref={alert}
     >
-      <CircleAlertIcon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+      <CircleAlertIcon className="mt-0.5 size-[1.15rem] shrink-0 text-primary" aria-hidden="true" />
       {children}
     </p>
   );
@@ -155,7 +146,7 @@ export function AuthForm<Values>({
         )}
         <Button
           variant={secondary ? "secondary" : "default"}
-          className={cn("min-h-12 rounded-[0.6rem]", !captcha && "not-first:mt-3")}
+          className={cn("min-h-[3.25rem] text-base", !captcha && "not-first:mt-2")}
           type="submit"
           disabled={waiting}
           aria-busy={pending || checking}
@@ -187,14 +178,12 @@ type TextField = {
 function Field({
   field,
   label,
-  icon: Icon,
   recovery,
   children,
   ...props
 }: ComponentProps<typeof Input> & {
   field: TextField;
   label: string;
-  icon: LucideIcon;
   recovery?: boolean;
 }) {
   const localeParams = useLocaleParams();
@@ -205,10 +194,6 @@ function Field({
     <div className="grid grid-cols-[1fr_auto] items-baseline gap-2">
       <Label htmlFor={id}>{label}</Label>
       <div className="relative col-span-full flex min-w-0 items-center">
-        <Icon
-          className="pointer-events-none absolute left-4 size-[1.125rem] text-muted-foreground"
-          aria-hidden="true"
-        />
         <Input
           id={id}
           name={field.name}
@@ -219,8 +204,7 @@ function Field({
           aria-errormessage={error ? id + "-error" : undefined}
           aria-describedby={props.minLength ? id + "-hint" : undefined}
           className={cn(
-            "h-[3.125rem] rounded-[0.6rem] pl-11 placeholder:text-[#92918c] hover:border-white/30",
-            "focus:border-ring focus:ring-3 focus:ring-primary/15 focus:outline-hidden motion-safe:transition-colors",
+            "h-[3.25rem] hover:border-primary/50 motion-safe:transition-colors",
             children && "pr-12",
           )}
           required
@@ -256,7 +240,6 @@ export function Name({ field }: { field: TextField }) {
   return (
     <Field
       label={m.name}
-      icon={UserRoundIcon}
       field={field}
       autoComplete="name"
       placeholder={m.namePlaceholder}
@@ -270,7 +253,6 @@ export function Email({ field }: { field: TextField }) {
   return (
     <Field
       label={m.email}
-      icon={MailIcon}
       type="email"
       field={field}
       autoComplete="email"
@@ -303,7 +285,6 @@ export function Password({
   return (
     <Field
       label={shown}
-      icon={LockKeyholeIcon}
       recovery={recovery}
       type={visible ? "text" : "password"}
       field={field}
@@ -337,6 +318,7 @@ export function Resend({ email, next }: { email: string; next?: string | undefin
       key={email}
       defaultValues={{}}
       submit={m.resend}
+      secondary
       captcha="on-submit"
       done={m.resent}
       action={async (_, options) =>

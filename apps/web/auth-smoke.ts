@@ -104,7 +104,8 @@ signInTo(await redirected("/device"), "/device");
 signInTo(await redirected(numericDevice), numericDevice);
 console.log("Signed out, direct loads render", paths.join(", "), "and redirect account pages");
 await using browser = await chromium.launch();
-await using page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const reducedMotion = "reduce";
+await using page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion });
 page.setDefaultTimeout(10000);
 const errors: string[] = [];
 const config = site + "/v1/config";
@@ -128,6 +129,11 @@ page.on("console", (message) => {
 const input = (name: string) => page.getByLabel(name, { exact: true });
 const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
 const link = (name: string) => page.getByRole("link", { name, exact: true }).click();
+// The home page's menu on a phone. A click before React has the page does nothing.
+async function openMenu() {
+  await page.locator("[data-picture=live], [data-picture=off]").waitFor();
+  await click("Menu");
+}
 const visible = (text: string) => page.getByText(text, { exact: true }).first().waitFor();
 // Links inside the site swap the page in place, so the old page stays until the new one renders.
 const heading = (name: string) =>
@@ -142,8 +148,6 @@ async function shot(name: string, layout: "mobile" | "desktop" = "mobile", tab =
   }
   await tab.evaluate(() => document.fonts.ready.then(() => undefined));
   assert(await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
-  if (desktop && (await tab.locator("picture img").count()))
-    await tab.locator("picture img").evaluate((image: HTMLImageElement) => image.decode());
   const path = resolve("../../.headless/auth", name + (desktop ? "-desktop.png" : ".png"));
   await tab.screenshot({ path, fullPage: true, animations: "disabled" });
   console.log(path);
@@ -180,6 +184,7 @@ async function resend() {
 async function signOut() {
   await click("Sign out");
   await page.waitForURL(site + "/");
+  await openMenu();
   await link("Sign in");
   await heading("Welcome back");
 }
@@ -234,6 +239,7 @@ await page.route(
   { times: 1 },
 );
 const resendButton = page.getByRole("button", { name: /Resend verification email/ });
+await resendButton.scrollIntoViewIfNeeded();
 const position = await resendButton.boundingBox();
 await resendButton.click();
 const disabled = await resendButton.isDisabled();
@@ -253,7 +259,7 @@ assert.equal(new URL(page.url()).searchParams.get("next"), "/account");
 await shot("sign-in");
 const signedInResponse = page.waitForResponse(signInEndpoint);
 await signIn(password);
-await heading("Player");
+await visible("Player");
 await visible(email);
 // The site's own response sets the session cookie, for the site's host only.
 assert.match((await (await signedInResponse).headerValue("set-cookie")) ?? "", /session_token=/);
@@ -270,7 +276,7 @@ async function readSession() {
 }
 const session = await readSession();
 await visible("This browser");
-assert(await page.getByRole("button", { name: "Sign out other devices" }).isDisabled());
+assert.equal(await page.getByRole("button", { name: "Sign out other devices" }).count(), 0);
 await page.getByRole("button", { name: "Buy the lifetime license" }).waitFor();
 await shot("account");
 await click("Buy the lifetime license");
@@ -281,7 +287,7 @@ const checkout = { id: stripe.state.session.id, object: "checkout.session" };
 const paid = await stripe.deliver(origin, "evt_paid", "checkout.session.completed", checkout);
 assert.equal(paid.status, 200);
 await visible("Rofoundry is yours.");
-await visible("€119.99");
+await page.getByText(/^Lifetime license, purchased on/).waitFor();
 assert.equal(
   await page.getByRole("link", { name: "Download for Windows" }).getAttribute("href"),
   "https://download.rofoundry.com/win/Rofoundry-Setup-x64.exe",
@@ -294,7 +300,7 @@ assert(await page.getByRole("button", { name: "Delete account" }).isDisabled());
 await shot("purchased");
 // The account page in French, with French dates and money. The saved language stays English.
 await page.goto(site + "/fr-FR/account");
-await heading("Player");
+await visible("Player");
 await visible("Rofoundry est à vous.");
 await visible("Télécharger pour Windows");
 await visible("Ce navigateur");
@@ -325,6 +331,7 @@ await page.setViewportSize({ width: 360, height: 800 });
 }
 await page.goto(site + "/");
 await page.evaluate(() => Object.assign(window, { stayed: true }));
+await openMenu();
 await link("Account");
 await page.waitForURL(site + "/account");
 await visible(email);
@@ -334,7 +341,7 @@ await page.waitForURL(site + "/account");
 await click("Edit");
 await input("Name").fill("Builder");
 await click("Save name");
-await heading("Builder");
+await visible("Builder");
 assert.equal(await input("Name").count(), 0);
 {
   // Start names a built server function by the SHA-256 of its file and handler, and refuses a
@@ -362,7 +369,7 @@ await visible("Password changed.");
 assert.equal(await input("Current password").count(), 0);
 await signOut();
 await signIn(changed);
-await heading("Builder");
+await visible("Builder");
 const ended = (await readSession()).cookie;
 await signOut();
 // A cookie from a session that ended renders the signed-out navbar and redirects like none.
@@ -415,8 +422,12 @@ const code = await issueCode(origin, site);
 await page.goto(code.verification_uri_complete);
 await visible(code.user_code);
 await shot("device");
+await page.setViewportSize({ width: 1280, height: 900 });
+await shot("device", "desktop");
 await click("Approve");
-await visible("Device approved. Return to Rofoundry.");
+await heading("Device approved.");
+await shot("device-approved", "desktop");
+await page.setViewportSize({ width: 360, height: 800 });
 const token = await approvedToken(origin, code.device_code);
 const user = await me(origin, token);
 assert.equal(user.email, email);
@@ -437,11 +448,11 @@ await input("Device code").fill(denied.user_code);
 await click("Check code");
 await visible(denied.user_code);
 await click("Deny");
-await visible("Device denied. You can close this page.");
+await heading("Device denied.");
 
 // The admin page exists only for an admin. An admin sends a license to an address with no account.
 await page.goto(site + "/account");
-await heading("Builder");
+await visible("Builder");
 assert.equal(await page.getByRole("link", { name: "Admin", exact: true }).count(), 0);
 await page.goto(site + "/admin");
 await visible("This page does not exist.");
@@ -479,7 +490,10 @@ await shot("admin-invitations");
 
 // The invited friend opens the link signed out, creates the account and accepts the license.
 {
-  await using guest = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await using guest = await browser.newPage({
+    viewport: { width: 1280, height: 900 },
+    reducedMotion,
+  });
   guest.setDefaultTimeout(10000);
   guest.on("pageerror", (error) => errors.push(error.message));
   const button = (name: string) => guest.getByRole("button", { name, exact: true });
@@ -509,7 +523,7 @@ await shot("admin-invitations");
   await button("Accept the license").click();
   await title("Rofoundry is yours.");
   await guest.getByRole("link", { name: "Go to your account", exact: true }).click();
-  await guest.getByText("Granted", { exact: true }).waitFor();
+  await guest.getByText(/^Lifetime license, granted on/).waitFor();
   await guest.getByRole("link", { name: "Download for Windows", exact: true }).waitFor();
   assert.equal(await guest.getByRole("link", { name: "Admin", exact: true }).count(), 0);
 }
@@ -535,7 +549,7 @@ await shot("admin-user", "desktop");
 // The admin signs in as the account through Better Auth's admin plugin and comes back.
 await click("Sign in as this account");
 await page.waitForURL(site + "/account");
-await heading("Friend");
+await visible("Friend");
 await visible(`Signed in as ${friend}`);
 await shot("impersonating", "desktop");
 await click("Back to admin");
@@ -597,6 +611,8 @@ await shot("admin-overview", "desktop");
   await page.unroute(slow);
 }
 await page.setViewportSize({ width: 360, height: 800 });
+await nav("Overview");
+await heading("Overview");
 await shot("admin-overview");
 
 assert.deepEqual(errors, []);

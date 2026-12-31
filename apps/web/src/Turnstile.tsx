@@ -7,7 +7,7 @@ interface Widget {
     element: HTMLElement,
     options: {
       sitekey: string;
-      theme: "dark";
+      theme: "light" | "dark";
       language: Locale;
       appearance: "interaction-only";
       size: "flexible" | "compact";
@@ -72,7 +72,7 @@ export function Turnstile({
         if (disposed || !element) return;
         const id = widget.render(element, {
           sitekey,
-          theme: "dark",
+          theme: element.closest("[data-theme=dark]") ? "dark" : "light",
           language,
           appearance: "interaction-only",
           size: element.clientWidth < 300 ? "compact" : "flexible",

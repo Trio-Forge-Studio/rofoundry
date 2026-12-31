@@ -1,5 +1,4 @@
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
-import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { auth, verificationURL } from "@/auth";
@@ -12,6 +11,7 @@ import {
   useMessages,
 } from "@/i18n";
 import { AuthForm, Email, Name, Password, Resend } from "@/AuthForm";
+import { Split } from "@/components/Split";
 import { safeNext } from "@/next-path";
 
 export const Route = createFileRoute("/{-$locale}/_auth/sign-up")({
@@ -41,38 +41,29 @@ function SignUp() {
   const signIn = (
     <p>
       {m.haveAccount}{" "}
-      <Link
-        className="font-medium text-primary hover:underline"
-        to="/{-$locale}/sign-in"
-        params={localeParams}
-        search={{ next }}
-      >
+      <Link to="/{-$locale}/sign-in" params={localeParams} search={{ next }}>
         {m.signIn}
       </Link>
     </p>
   );
   if (address)
     return (
-      <>
-        <h1>{m.checkEmail}</h1>
-        <p role="status">{m.sent(address)}</p>
-        <Resend email={address} next={next} />
-        {signIn}
-      </>
+      <Split
+        title={m.checkEmail}
+        lead={
+          <div className="grid gap-2">
+            <p>{m.sent(address)}</p>
+            {signIn}
+          </div>
+        }
+        action={<Resend email={address} next={next} />}
+      />
     );
   return (
-    <>
-      <header className="mb-2 grid gap-3">
-        <h1>{m.heading}</h1>
-        {signIn}
-      </header>
+    <Split title={m.heading} lead={signIn}>
       <AuthForm
         defaultValues={{ name: "", email: invited ?? "", password: "" }}
-        submit={
-          <>
-            {m.submit} <ArrowRightIcon aria-hidden="true" />
-          </>
-        }
+        submit={m.submit}
         captcha="on-mount"
         action={async ({ name, email, password }, options) => {
           const { error } = await auth.signUp.email(
@@ -91,7 +82,7 @@ function SignUp() {
           </>
         )}
       </AuthForm>
-      <p className="text-sm! [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-3 [&_a:hover]:text-primary">
+      <p className="mt-5 text-sm text-muted-foreground [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-3 [&_a:hover]:text-primary">
         {m.acceptTerms(
           <a key="terms" href={localePath("/terms-of-service")}>
             {m.termsOfService}
@@ -101,6 +92,6 @@ function SignUp() {
           </a>,
         )}
       </p>
-    </>
+    </Split>
   );
 }

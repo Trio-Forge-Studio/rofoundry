@@ -107,23 +107,23 @@ function Users() {
         />
       </div>
       {result === undefined ? (
-        <Panel flush>
+        <Panel>
           <RowsPending />
         </Panel>
       ) : typeof result === "number" ? (
         <LoadFailed />
       ) : (
         <Updating active={isPlaceholderData}>
-          <Panel flush>
+          <Panel>
             {result.users.length === 0 ? (
-              <p className="px-5 py-4 text-muted-foreground">{t.empty}</p>
+              <p className="text-muted-foreground">{t.empty}</p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t.columns.account}</TableHead>
                     <TableHead>{t.columns.license}</TableHead>
-                    <TableHead className="hidden text-right md:table-cell">
+                    <TableHead className="hidden pr-8 text-right md:table-cell">
                       {t.columns.machines}
                     </TableHead>
                     <TableHead className="hidden lg:table-cell">{t.columns.lastActive}</TableHead>
@@ -133,10 +133,10 @@ function Users() {
                 <TableBody>
                   {result.users.map((user) => (
                     <TableRow key={user.id}>
-                      <TableCell className="max-w-[18rem]">
-                        <div className="flex items-center gap-2">
+                      <TableCell className="max-w-[12rem] sm:max-w-[18rem]">
+                        <div className="flex items-center gap-3">
                           <Link
-                            className="truncate font-medium hover:text-primary"
+                            className="truncate font-bold hover:text-primary"
                             to="/{-$locale}/admin/users/$userId"
                             params={{ ...params, userId: user.id }}
                           >
@@ -146,12 +146,12 @@ function Users() {
                           {!user.verified && <Badge>{t.unverified}</Badge>}
                           {user.banned && <Badge tone="danger">{t.banned}</Badge>}
                         </div>
-                        <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                        <p className="truncate text-muted-foreground">{user.email}</p>
                       </TableCell>
                       <TableCell>
                         <LicenseBadge license={user.license} />
                       </TableCell>
-                      <TableCell className="hidden text-right tabular-nums md:table-cell">
+                      <TableCell className="hidden pr-8 text-right tabular-nums md:table-cell">
                         {user.machines}
                       </TableCell>
                       <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">

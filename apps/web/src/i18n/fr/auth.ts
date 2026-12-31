@@ -83,8 +83,8 @@ export const auth = {
   device: {
     heading: "Connecter un appareil",
     checking: "Vérification du code",
-    approved: "Appareil approuvé. Revenez dans Rofoundry.",
-    denied: "Appareil refusé. Vous pouvez fermer cette page.",
+    approved: { title: "Appareil approuvé.", lead: "Revenez dans Rofoundry." },
+    denied: { title: "Appareil refusé.", lead: "Vous pouvez fermer cette page." },
     invalid: "Ce code n’est pas valide ou a expiré. Demandez un nouveau code dans Rofoundry.",
     accountChanged: "Votre compte a changé. Reconnectez-vous et vérifiez le code.",
     code: "Code de l’appareil",

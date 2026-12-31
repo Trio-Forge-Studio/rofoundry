@@ -1,10 +1,10 @@
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
-import { ArrowRightIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { auth } from "@/auth";
 import { Alert } from "@/AuthForm";
+import { Split } from "@/components/Split";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localeOfParam, messagesFor, useLocaleParams, useLocalePath, useMessages } from "@/i18n";
 import { acceptInvite } from "@/invites";
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/{-$locale}/_auth/invite")({
   component: InvitePage,
 });
 
-const action = cn(buttonVariants(), "min-h-12 rounded-[0.6rem]");
+const action = cn(buttonVariants(), "key-big");
 
 function InvitePage() {
   const messages = useMessages();
@@ -39,83 +39,91 @@ function InvitePage() {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string>();
 
-  const page = (body: ReactNode, heading = t.heading) => (
-    <>
-      <h1>{heading}</h1>
-      {body}
-    </>
-  );
+  const refused = (reason: string) => <Split title={t.heading} lead={<p>{reason}</p>} />;
   if (typeof invite === "number")
-    return page(
-      <Alert focus={false}>{invite === 404 ? t.invalid : messages.common.connectionError}</Alert>,
-    );
+    return refused(invite === 404 ? t.invalid : messages.common.connectionError);
 
   const mine = session?.user.email.toLowerCase() === invite.email;
-  const account = (
-    <a className={action} href={localePath("/account")}>
-      {t.goToAccount} <ArrowRightIcon aria-hidden="true" />
-    </a>
-  );
-  if (accepted || (invite.state === "accepted" && mine)) return page(account, t.accepted);
-  if (invite.state === "accepted") return page(<Alert focus={false}>{t.taken}</Alert>);
-  if (invite.state !== "pending") return page(<Alert focus={false}>{t.expired}</Alert>);
+  if (accepted || (invite.state === "accepted" && mine))
+    return (
+      <Split
+        title={t.accepted}
+        action={
+          <a className={action} href={localePath("/account")}>
+            {t.goToAccount}
+          </a>
+        }
+      />
+    );
+  if (invite.state === "accepted") return refused(t.taken);
+  if (invite.state !== "pending") return refused(t.expired);
 
   const lead = <p>{t.forEmail(invite.email)}</p>;
   if (!session) {
     const next = localePath("/invite") + "?token=" + encodeURIComponent(token);
-    return page(
-      <>
-        {lead}
-        <Link
-          className={action}
-          to={invite.account ? "/{-$locale}/sign-in" : "/{-$locale}/sign-up"}
-          params={localeParams}
-          search={{ next, email: invite.email }}
-        >
-          {invite.account ? t.signIn : t.createAccount} <ArrowRightIcon aria-hidden="true" />
-        </Link>
-      </>,
+    return (
+      <Split
+        title={t.heading}
+        lead={lead}
+        action={
+          <Link
+            className={action}
+            to={invite.account ? "/{-$locale}/sign-in" : "/{-$locale}/sign-up"}
+            params={localeParams}
+            search={{ next, email: invite.email }}
+          >
+            {invite.account ? t.signIn : t.createAccount}
+          </Link>
+        }
+      />
     );
   }
   if (!mine) {
-    return page(
-      <>
-        <Alert focus={false}>{t.wrongAccount(invite.email, session.user.email)}</Alert>
-        <Button
-          variant="secondary"
-          className="min-h-12 rounded-[0.6rem]"
-          onClick={async () => {
-            await auth.signOut().catch(() => undefined);
-            // The page reads the session from the route context, which the root route fills.
-            await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-            await router.invalidate();
-          }}
-        >
-          {t.signOut}
-        </Button>
-      </>,
+    return (
+      <Split
+        title={t.heading}
+        lead={<p>{t.wrongAccount(invite.email, session.user.email)}</p>}
+        action={
+          <Button
+            className="key-big"
+            onClick={async () => {
+              await auth.signOut().catch(() => undefined);
+              // The page reads the session from the route context, which the root route fills.
+              await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+              await router.invalidate();
+            }}
+          >
+            {t.signOut}
+          </Button>
+        }
+      />
     );
   }
-  return page(
-    <>
-      {lead}
-      <Button
-        className="min-h-12 rounded-[0.6rem]"
-        disabled={pending}
-        aria-busy={pending}
-        onClick={async () => {
-          setPending(true);
-          setFailure(undefined);
-          const status = await acceptInvite(token);
-          setPending(false);
-          if (status === 200) return setAccepted(true);
-          if (status === 410) return queryClient.invalidateQueries(inviteQuery(token));
-          setFailure(status === 0 ? messages.common.connectionError : t.acceptFailed);
-        }}
-      >
-        {pending ? messages.auth.pleaseWait : t.accept}
-      </Button>
-      {failure && <Alert>{failure}</Alert>}
-    </>,
+  return (
+    <Split
+      title={t.heading}
+      lead={lead}
+      action={
+        <>
+          <Button
+            className="key-big"
+            disabled={pending}
+            aria-busy={pending}
+            onClick={async () => {
+              setPending(true);
+              setFailure(undefined);
+              const status = await acceptInvite(token);
+              setPending(false);
+              if (status === 200) return setAccepted(true);
+              if (status === 410) return queryClient.invalidateQueries(inviteQuery(token));
+              setFailure(status === 0 ? messages.common.connectionError : t.acceptFailed);
+            }}
+          >
+            {pending ? messages.auth.pleaseWait : t.accept}
+          </Button>
+          {failure && <Alert>{failure}</Alert>}
+        </>
+      }
+    />
   );
 }

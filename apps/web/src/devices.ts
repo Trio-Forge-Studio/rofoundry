@@ -1,5 +1,3 @@
-import { GlobeIcon, MonitorIcon, SmartphoneIcon, type LucideIcon } from "lucide-react";
-
 import type { Messages } from "@/i18n";
 
 // Names a session's device from its user agent, for the account page and the admin dashboard.
@@ -26,19 +24,16 @@ export function describe(
 ): {
   name: string;
   version?: string;
-  icon: LucideIcon;
-  app?: boolean;
 } {
   const agent = userAgent ?? "";
   const app = /^Rofoundry\/(\S+)/.exec(agent);
-  if (app) return { name: t.desktop, version: "v" + app[1], icon: MonitorIcon, app: true };
+  if (app) return { name: t.desktop, version: "v" + app[1] };
   // Earlier desktop builds sent the default user agent of Node's fetch.
-  if (agent === "node") return { name: t.desktop, icon: MonitorIcon, app: true };
+  if (agent === "node") return { name: t.desktop };
   const browser = browsers.find(([token]) => agent.includes(token))?.[1];
   const system = systems.find(([token]) => agent.includes(token))?.[1];
-  const icon = /iPhone|Android.*Mobile/.test(agent) ? SmartphoneIcon : GlobeIcon;
-  if (browser && system) return { name: t.browserOn(browser, system), icon };
-  return { name: browser ?? system ?? t.unknown, icon };
+  if (browser && system) return { name: t.browserOn(browser, system) };
+  return { name: browser ?? system ?? t.unknown };
 }
 
 const units = [

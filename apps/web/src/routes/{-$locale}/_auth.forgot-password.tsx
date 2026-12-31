@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { auth } from "@/auth";
 import { AuthForm, Email } from "@/AuthForm";
+import { Split } from "@/components/Split";
 import { useLocaleParams, useLocalePath, useMessages } from "@/i18n";
 
 export const Route = createFileRoute("/{-$locale}/_auth/forgot-password")({
@@ -12,9 +13,7 @@ function ForgotPassword() {
   const localePath = useLocalePath();
   const m = useMessages().auth.forgotPassword;
   return (
-    <>
-      <h1>{m.heading}</h1>
-      <p>{m.intro}</p>
+    <Split title={m.heading} lead={<p>{m.intro}</p>}>
       <AuthForm
         defaultValues={{ email: "" }}
         submit={m.submit}
@@ -34,12 +33,12 @@ function ForgotPassword() {
         {(Field) => <Field name="email">{(field) => <Email field={field} />}</Field>}
       </AuthForm>
       <Link
-        className="text-primary hover:text-foreground"
+        className="mt-6 inline-block font-bold text-primary hover:underline"
         to="/{-$locale}/sign-in"
         params={localeParams}
       >
         {m.back}
       </Link>
-    </>
+    </Split>
   );
 }

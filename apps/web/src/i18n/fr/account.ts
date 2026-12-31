@@ -1,12 +1,10 @@
 import type { Messages } from "../en/index.ts";
 
 export const account = {
-  eyebrow: "Compte",
   admin: "Administration",
   signOut: "Se déconnecter",
   signOutFailed: "Échec de la déconnexion. Réessayer",
   cancel: "Annuler",
-  deleteHint: "Supprimer votre compte et sa licence",
   deleteAccount: "Supprimer le compte",
   profile: {
     title: "Profil",
@@ -34,17 +32,12 @@ export const account = {
     confirming: "Confirmation de votre paiement…",
     yours: "Votre licence",
     owned: "Rofoundry est à vous.",
-    status: "Statut",
-    active: "Active",
-    purchased: "Date d’achat",
-    granted: "Offerte le",
-    paid: "Montant payé",
+    purchased: (date: string) => `Licence à vie, achetée le ${date}.`,
+    granted: (date: string) => `Licence à vie, offerte le ${date}.`,
     download: "Télécharger pour Windows",
     receipt: "Reçu",
     lifetime: "Une licence à vie.",
-    price: "Prix",
-    taxes: "TVA",
-    included: "Incluse",
+    price: (price: string) => `${price}, TVA incluse.`,
     salesOpenAtLaunch: "En vente dès le lancement.",
     seeLicense: "Voir la licence Rofoundry",
     buy: "Acheter la licence à vie",
