@@ -5,22 +5,21 @@ import { cn } from "@/lib/utils";
 
 // Links use `buttonVariants` on an `<a>`. `Button` is for actions.
 const buttonVariants = cva(
-  "inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-[0.6em] font-semibold motion-safe:transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[1.2em]",
+  "cursor-pointer disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
+      // `key` and its variants are in styles.css.
       variant: {
-        default:
-          "bg-primary text-primary-foreground hover:bg-foreground hover:text-primary-foreground",
-        inverse: "bg-foreground text-primary-foreground hover:bg-primary",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-white/20",
-        link: "hover:text-primary",
-        icon: "rounded-md hover:text-primary",
+        default: "key key-pink",
+        secondary: "key",
+        link: "inline-flex min-h-11 items-center justify-center gap-[0.5em] font-semibold hover:text-primary disabled:opacity-50 [&_svg:not([class*='size-'])]:size-[1.2em]",
+        icon: "inline-flex items-center justify-center rounded-md hover:text-primary disabled:opacity-50 [&_svg:not([class*='size-'])]:size-[1.2em]",
       },
       size: {
-        default: "rounded-md px-[1.35em] py-[0.75em]",
+        default: "",
         inline: "",
         icon: "size-11",
-        sm: "min-h-9 rounded-md border border-white/12 px-3 text-sm font-medium",
+        sm: "min-h-9 px-3 py-1 text-sm",
       },
     },
     defaultVariants: {

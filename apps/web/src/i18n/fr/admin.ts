@@ -9,7 +9,6 @@ export const admin = {
     invitations: "Invitations",
     sales: "Ventes",
     account: "Votre compte",
-    site: "Retour au site",
   },
   failed: "Impossible de charger cette page. Vérifiez votre connexion et réessayez.",
   retry: "Réessayer",

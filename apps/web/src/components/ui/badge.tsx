@@ -2,21 +2,19 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
-const badgeVariants = cva(
-  "inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
-  {
-    variants: {
-      tone: {
-        neutral: "border-white/12 text-muted-foreground",
-        primary: "border-primary/40 text-primary",
-        success: "border-[#79d6ac]/40 text-[#79d6ac]",
-        danger: "border-destructive/40 text-destructive",
-      },
+const badgeVariants = cva("text-[0.94rem] font-medium whitespace-nowrap", {
+  variants: {
+    tone: {
+      neutral: "text-muted-foreground",
+      primary: "text-foreground",
+      success: "text-success",
+      danger: "text-destructive",
     },
-    defaultVariants: { tone: "neutral" },
   },
-);
+  defaultVariants: { tone: "neutral" },
+});
 
+/** A state in a word. Its colour repeats what the word says. */
 function Badge({
   className,
   tone,

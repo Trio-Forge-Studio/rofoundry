@@ -1,8 +1,8 @@
-import { questions } from "@/components/Faq";
+import { questions } from "@/components/home/Faq";
 import { localizePath, type Locale, type Messages } from "@/i18n";
 
 export const HOME = "https://rofoundry.com/";
-export const IMAGE = `${HOME}bridge.jpg`;
+export const IMAGE = `${HOME}og.jpg`;
 
 /** The address of the home page in `locale`: https://rofoundry.com/ or https://rofoundry.com/fr-FR. */
 export const homeUrl = (locale: Locale) => new URL(localizePath(locale, "/"), HOME).href;

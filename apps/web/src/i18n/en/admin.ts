@@ -7,7 +7,6 @@ export const admin = {
     invitations: "Invitations",
     sales: "Sales",
     account: "Your account",
-    site: "Back to site",
   },
   failed: "Could not load this page. Check your connection and try again.",
   retry: "Retry",

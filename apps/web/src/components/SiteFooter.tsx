@@ -1,42 +1,24 @@
-import { ArrowUpIcon } from "lucide-react";
-
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { buttonVariants } from "@/components/ui/button";
+import { Logo } from "@/components/Logo";
 import { useLocalePath, useMessages } from "@/i18n";
-import { cn } from "@/lib/utils";
 
 export function SiteFooter() {
   const m = useMessages().site;
   const path = useLocalePath();
   return (
-    <footer className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t px-(--edge) py-8 text-[0.9rem] text-muted-foreground narrow:grid [&_p]:text-[0.9rem]">
+    <footer className="flex flex-wrap items-center gap-x-7 gap-y-2 bg-rail px-(--gutter) py-4 text-[0.95rem] text-rail-foreground [&_a:hover]:text-white [&_a]:underline-offset-4 [&_a:hover]:underline">
+      <Logo name={false} />
       <p>{m.byline}</p>
       <p>{m.notAffiliated}</p>
-      <div className="flex gap-x-6">
-        {[
-          ["/privacy-policy", m.privacy],
-          ["/terms-of-service", m.terms],
-        ].map(([href = "", label]) => (
-          <a
-            key={href}
-            className={buttonVariants({ variant: "link", size: "inline" })}
-            href={path(href)}
-          >
-            {label}
-          </a>
-        ))}
+      <div className="ml-auto flex items-center gap-x-5 max-md:ml-0">
+        <a className="inline-flex min-h-11 items-center" href={path("/privacy-policy")}>
+          {m.privacy}
+        </a>
+        <a className="inline-flex min-h-11 items-center" href={path("/terms-of-service")}>
+          {m.terms}
+        </a>
         <LanguageSwitcher />
       </div>
-      <a
-        className={cn(
-          buttonVariants({ variant: "link", size: "inline" }),
-          "ml-auto text-foreground narrow:ml-0",
-        )}
-        href="#top"
-      >
-        {m.backToTop}
-        <ArrowUpIcon />
-      </a>
     </footer>
   );
 }

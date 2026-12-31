@@ -1,9 +1,10 @@
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
-import { ArrowRightIcon, CircleCheckIcon } from "lucide-react";
+import { CircleCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { auth } from "@/auth";
 import { localeOfParam, localizePath, useLocaleParams, useLocalePath, useMessages } from "@/i18n";
 import { Alert, AuthForm, Email, Password, Resend } from "@/AuthForm";
+import { Split } from "@/components/Split";
 import { safeNext } from "@/next-path";
 
 export const Route = createFileRoute("/{-$locale}/_auth/sign-in")({
@@ -36,26 +37,24 @@ function SignIn() {
   const [unverified, setUnverified] = useState("");
   const search = Route.useSearch();
   return (
-    <>
-      <header className="mb-2 grid gap-3">
-        <h1>{m.heading}</h1>
+    <Split
+      title={m.heading}
+      lead={
         <p>
           {m.newHere}{" "}
-          <Link
-            className="font-medium text-primary hover:underline"
-            to="/{-$locale}/sign-up"
-            params={localeParams}
-            search={{ next: search.next }}
-          >
+          <Link to="/{-$locale}/sign-up" params={localeParams} search={{ next: search.next }}>
             {m.createAccount}
           </Link>
         </p>
-      </header>
+      }
+    >
       {search.error !== undefined ? (
-        <Alert>{m.invalidLink}</Alert>
+        <div className="mb-6">
+          <Alert>{m.invalidLink}</Alert>
+        </div>
       ) : (
         search.verified === "1" && (
-          <p role="status" className="flex items-center gap-2 text-[#79d6ac]">
+          <p role="status" className="mb-6 flex items-center gap-2 font-semibold text-success">
             <CircleCheckIcon className="size-5" aria-hidden="true" />
             {m.verified}
           </p>
@@ -63,11 +62,7 @@ function SignIn() {
       )}
       <AuthForm
         defaultValues={{ email: search.email ?? "", currentPassword: "" }}
-        submit={
-          <>
-            {m.submit} <ArrowRightIcon aria-hidden="true" />
-          </>
-        }
+        submit={m.submit}
         action={async ({ email, currentPassword }) => {
           const { error } = await auth.signIn.email({ email, password: currentPassword });
           // A full load renders the destination on the server with the new session cookie.
@@ -83,7 +78,11 @@ function SignIn() {
           </>
         )}
       </AuthForm>
-      {unverified && <Resend email={unverified} next={search.next} />}
-    </>
+      {unverified && (
+        <div className="mt-4">
+          <Resend email={unverified} next={search.next} />
+        </div>
+      )}
+    </Split>
   );
 }

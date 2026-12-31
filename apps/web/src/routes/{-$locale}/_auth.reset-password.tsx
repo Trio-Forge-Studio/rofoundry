@@ -2,9 +2,11 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { auth } from "@/auth";
-import { Alert, AuthForm, Password } from "@/AuthForm";
+import { AuthForm, Password } from "@/AuthForm";
+import { Split } from "@/components/Split";
 import { buttonVariants } from "@/components/ui/button";
 import { useLocaleParams, useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/{-$locale}/_auth/reset-password")({
   validateSearch: (
@@ -24,31 +26,38 @@ function ResetPassword() {
   const { token, error } = Route.useSearch();
   if (!token || error !== undefined)
     return (
-      <>
-        <h1>{m.heading}</h1>
-        <Alert>{m.invalidLink}</Alert>
-        <Link
-          className="text-primary hover:text-foreground"
-          to="/{-$locale}/forgot-password"
-          params={localeParams}
-        >
-          {m.requestLink}
-        </Link>
-      </>
+      <Split
+        title={m.heading}
+        lead={<p role="alert">{m.invalidLink}</p>}
+        action={
+          <Link
+            className={cn(buttonVariants(), "key-big")}
+            to="/{-$locale}/forgot-password"
+            params={localeParams}
+          >
+            {m.requestLink}
+          </Link>
+        }
+      />
     );
   if (changed)
     return (
-      <>
-        <h1>{m.doneHeading}</h1>
-        <p role="status">{m.done}</p>
-        <Link className={buttonVariants()} to="/{-$locale}/sign-in" params={localeParams}>
-          {m.signIn}
-        </Link>
-      </>
+      <Split
+        title={m.doneHeading}
+        lead={<p>{m.done}</p>}
+        action={
+          <Link
+            className={cn(buttonVariants(), "key-big")}
+            to="/{-$locale}/sign-in"
+            params={localeParams}
+          >
+            {m.signIn}
+          </Link>
+        }
+      />
     );
   return (
-    <>
-      <h1>{m.heading}</h1>
+    <Split title={m.heading}>
       <AuthForm
         defaultValues={{ password: "", confirm: "" }}
         submit={m.submit}
@@ -78,6 +87,6 @@ function ResetPassword() {
           </>
         )}
       </AuthForm>
-    </>
+    </Split>
   );
 }

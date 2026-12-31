@@ -1,5 +1,4 @@
 export const legal = {
-  eyebrow: "Legal",
   updated: "Effective and last updated",
   terms: {
     title: "Terms of Service",

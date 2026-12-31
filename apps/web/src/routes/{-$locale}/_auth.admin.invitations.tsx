@@ -94,7 +94,7 @@ function Invitations() {
             {(Field) => <Field name="email">{(field) => <Email field={field} />}</Field>}
           </AuthForm>
           {line && (
-            <p role="status" className="mt-4 text-[#79d6ac]">
+            <p role="status" className="mt-4 text-success">
               {line}
             </p>
           )}
@@ -112,7 +112,7 @@ function Invitations() {
         }
       />
       {invites === undefined ? (
-        <Panel flush>
+        <Panel>
           <RowsPending />
         </Panel>
       ) : typeof invites === "number" ? (
@@ -147,14 +147,14 @@ function InviteTable({
     setBusy(undefined);
   };
   return (
-    <Panel flush>
+    <Panel>
       {failure && (
-        <div className="px-5 pb-3">
+        <div className="pb-3">
           <Alert>{failure}</Alert>
         </div>
       )}
       {invites.length === 0 ? (
-        <p className="px-5 py-4 text-muted-foreground">{t.empty}</p>
+        <p className="text-muted-foreground">{t.empty}</p>
       ) : (
         <Table>
           <TableHeader>
@@ -172,7 +172,7 @@ function InviteTable({
           <TableBody>
             {invites.map((invite) => (
               <TableRow key={invite.id}>
-                <TableCell className="max-w-[16rem] truncate font-medium">
+                <TableCell className="max-w-[9.5rem] sm:max-w-[16rem] truncate font-bold">
                   {invite.userId ? (
                     <Link
                       className="hover:text-primary"

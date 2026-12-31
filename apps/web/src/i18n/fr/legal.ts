@@ -1,7 +1,6 @@
 import type { Messages } from "../en/index.ts";
 
 export const legal = {
-  eyebrow: "Juridique",
   updated: "Entrée en vigueur et dernière mise à jour le",
   terms: {
     title: "Conditions générales d’utilisation",

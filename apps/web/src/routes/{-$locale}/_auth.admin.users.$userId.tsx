@@ -26,6 +26,7 @@ import {
   PageHeader,
   Panel,
   RowsPending,
+  row,
   textAction,
   useRefreshAdmin,
 } from "@/components/admin/parts";
@@ -47,9 +48,6 @@ export const Route = createFileRoute("/{-$locale}/_auth/admin/users/$userId")({
   pendingComponent: UserPending,
 });
 
-const row =
-  "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-white/8 py-3 first:border-t-0 first:pt-0 last:pb-0";
-
 function UserPending() {
   const t = useMessages().admin.user;
   return (
@@ -64,18 +62,18 @@ function UserPending() {
           </div>
         }
       />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="grid gap-4">
+      <div className="grid items-start gap-x-16 gap-y-13 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="grid gap-13">
           <Panel title={t.licenses}>
-            <RowsPending rows={1} flush={false} />
+            <RowsPending rows={1} />
           </Panel>
           <Panel title={t.devices}>
-            <RowsPending rows={3} flush={false} />
+            <RowsPending rows={3} />
           </Panel>
         </div>
-        <div className="grid gap-4">
+        <div className="grid gap-13">
           <Panel title={t.access}>
-            <RowsPending rows={2} flush={false} />
+            <RowsPending rows={2} />
           </Panel>
           <Panel title={t.notes}>
             <Skeleton className="h-20 w-full" />
@@ -113,26 +111,26 @@ function Profile({ detail, back }: { detail: AdminUser; back: React.ReactNode })
         detail={
           <div className="grid gap-2">
             <span className="wrap-anywhere">{user.email}</span>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
               <LicenseBadge license={user.license} />
               <Badge tone={user.verified ? "success" : "neutral"}>
                 {user.verified ? t.verified : t.unverified}
               </Badge>
               {user.admin && <Badge tone="primary">{t.admin}</Badge>}
               {user.banned && <Badge tone="danger">{t.banned}</Badge>}
-              <span className="text-sm">{t.joined(day(messages.tag, user.joinedAt))}</span>
+              <span className="text-[0.94rem]">{t.joined(day(messages.tag, user.joinedAt))}</span>
             </div>
           </div>
         }
         actions={user.license === null ? <SendLicense email={user.email} /> : undefined}
       />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="grid gap-4">
+      <div className="grid items-start gap-x-16 gap-y-13 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="grid gap-13">
           <Licenses licenses={detail.licenses} />
           <Devices sessions={detail.sessions} />
           <Invitations invites={detail.invites} />
         </div>
-        <div className="grid gap-4 lg:sticky lg:top-6">
+        <div className="grid gap-13">
           <Access user={user} />
           <Notes userId={user.id} notes={detail.notes} />
         </div>
@@ -186,8 +184,8 @@ function Access({ user }: { user: AdminUser["user"] }) {
   return (
     <Panel title={t.access}>
       {user.banned && (
-        <div className="mb-4 grid gap-1 rounded-lg border border-destructive/25 bg-destructive/10 p-3 text-sm">
-          <p className="font-medium text-destructive">{t.banned}</p>
+        <div className="mb-4">
+          <p className="font-bold text-destructive">{t.banned}</p>
           {user.banReason && <p>{t.banReason(user.banReason)}</p>}
           {user.banExpires && <p>{t.bannedUntil(day(messages.tag, user.banExpires))}</p>}
         </div>
@@ -262,7 +260,7 @@ function Access({ user }: { user: AdminUser["user"] }) {
       )}
       {line &&
         (line.ok ? (
-          <p role="status" className="mt-3 text-sm text-[#79d6ac]">
+          <p role="status" className="mt-3 text-sm text-success">
             {line.text}
           </p>
         ) : (
@@ -312,7 +310,7 @@ function SendLicense({ email }: { email: string }) {
       </Button>
       {line &&
         (line.ok ? (
-          <p role="status" className="text-sm text-[#79d6ac]">
+          <p role="status" className="text-sm text-success">
             {line.text}
           </p>
         ) : (
@@ -339,13 +337,13 @@ function Licenses({ licenses }: { licenses: AdminUser["licenses"] }) {
         {licenses.map((license) => (
           <li key={license.id} className={row}>
             <div className="grid gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{t.source[license.source]}</span>
+              <div className="flex flex-wrap items-center gap-x-3">
+                <span className="font-bold">{t.source[license.source]}</span>
                 <Badge tone={license.status === "active" ? "success" : "danger"}>
                   {t.status[license.status]}
                 </Badge>
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[0.92rem] text-muted-foreground">
                 {[
                   day(messages.tag, license.at),
                   license.amount !== null && license.currency
@@ -402,32 +400,22 @@ function Devices({ sessions }: { sessions: AdminUser["sessions"] }) {
       {sessions.length === 0 && <p className="text-muted-foreground">{t.noDevices}</p>}
       <ul>
         {sessions.map((session) => {
-          const { name, version, icon: Icon, app } = describe(session.userAgent, devices);
+          const { name, version } = describe(session.userAgent, devices);
           return (
-            <li key={session.id} className={cn(row, "flex-nowrap")}>
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  className={cn(
-                    "grid size-9 shrink-0 place-items-center rounded-lg",
-                    app ? "bg-primary/12 text-primary" : "bg-white/5 text-muted-foreground",
-                  )}
-                >
-                  <Icon className="size-[1.1rem]" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {[
-                      version,
-                      lastActive(new Date(session.lastActiveAt), messages.tag, devices),
-                      t.signedIn(day(messages.tag, session.signedInAt)),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
+            <li key={session.id} className={row}>
+              <div className="min-w-0">
+                <p className="truncate font-bold">{name}</p>
+                <p className="truncate text-[0.92rem] text-muted-foreground">
+                  {[
+                    version,
+                    lastActive(new Date(session.lastActiveAt), messages.tag, devices),
+                    t.signedIn(day(messages.tag, session.signedInAt)),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
               </div>
-              <div className="flex flex-wrap justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-x-4">
                 {session.impersonated && <Badge>{t.adminSession}</Badge>}
                 {session.machine && <Badge tone="primary">{t.seat}</Badge>}
               </div>
@@ -450,8 +438,8 @@ function Invitations({ invites }: { invites: AdminUser["invites"] }) {
         {invites.map((invite) => (
           <li key={invite.id} className={row}>
             <div>
-              <p className="font-medium">{labels.kind[invite.kind]}</p>
-              <p className="text-xs text-muted-foreground">
+              <p className="font-bold">{labels.kind[invite.kind]}</p>
+              <p className="text-[0.92rem] text-muted-foreground">
                 {invite.acceptedAt
                   ? `${labels.columns.accepted} ${day(messages.tag, invite.acceptedAt)}`
                   : `${labels.columns.sent} ${day(messages.tag, invite.sentAt)}`}
@@ -497,7 +485,7 @@ function Notes({ userId, notes }: { userId: string; notes: AdminUser["notes"] })
           value={draft}
           maxLength={2000}
           rows={3}
-          className="w-full resize-y rounded-md border border-input bg-muted px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:border-ring"
+          className="w-full resize-y rounded-md border border-input bg-card px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:border-ring"
           onChange={(event) => setDraft(event.target.value)}
         />
         <Button
@@ -517,9 +505,9 @@ function Notes({ userId, notes }: { userId: string; notes: AdminUser["notes"] })
         </div>
       )}
       {notes.length === 0 && <p className="mt-4 text-sm text-muted-foreground">{t.noNotes}</p>}
-      <ul className="mt-4 grid gap-3">
+      <ul className="mt-4">
         {notes.map((note) => (
-          <li key={note.id} className="rounded-lg border border-white/8 p-3">
+          <li key={note.id} className="border-b py-4">
             <p className="text-sm whitespace-pre-wrap wrap-anywhere">{note.text}</p>
             <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
               <span>{t.by(note.author ?? "—", day(messages.tag, note.at))}</span>

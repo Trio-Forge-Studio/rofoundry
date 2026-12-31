@@ -57,16 +57,16 @@ function Sales() {
         detail={typeof result === "object" ? t.total(result.total) : undefined}
       />
       {result === undefined ? (
-        <Panel flush>
+        <Panel>
           <RowsPending />
         </Panel>
       ) : typeof result === "number" ? (
         <LoadFailed />
       ) : (
         <Updating active={isPlaceholderData}>
-          <Panel flush>
+          <Panel>
             {result.sales.length === 0 ? (
-              <p className="px-5 py-4 text-muted-foreground">{t.empty}</p>
+              <p className="text-muted-foreground">{t.empty}</p>
             ) : (
               <Table>
                 <TableHeader>
@@ -86,15 +86,15 @@ function Sales() {
                       <TableCell className="whitespace-nowrap text-muted-foreground">
                         {day(messages.tag, sale.at)}
                       </TableCell>
-                      <TableCell className="max-w-[16rem]">
+                      <TableCell className="max-w-[9.5rem] sm:max-w-[16rem]">
                         <Link
-                          className="block truncate font-medium hover:text-primary"
+                          className="block truncate font-bold hover:text-primary"
                           to="/{-$locale}/admin/users/$userId"
                           params={{ ...params, userId: sale.userId }}
                         >
                           {sale.name}
                         </Link>
-                        <p className="truncate text-xs text-muted-foreground">{sale.email}</p>
+                        <p className="truncate text-muted-foreground">{sale.email}</p>
                       </TableCell>
                       <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
                         {sale.amount !== null && sale.currency

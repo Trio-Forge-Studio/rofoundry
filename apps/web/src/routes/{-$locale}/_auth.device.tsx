@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { auth } from "@/auth";
 import { useMessages, type Messages } from "@/i18n";
 import { Alert, AuthForm } from "@/AuthForm";
+import { Split } from "@/components/Split";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,21 +76,43 @@ function Device() {
         return;
       }
       const result = await auth.device[action]({ userCode: state.code });
-      setState(
-        result.error ? invalid(messages) : { kind: action === "approve" ? "approved" : "denied" },
-      );
+      if (result.error) return setState(invalid(messages));
+      setState({ kind: action === "approve" ? "approved" : "denied" });
     } catch {
       setState({ kind: "invalid", message: connectionError });
     }
   }
 
+  if (state.kind === "approved" || state.kind === "denied") {
+    const { title, lead } = m[state.kind];
+    return <Split title={title} lead={<p>{lead}</p>} />;
+  }
+  const account = <p>{m.signedInAs(user.email)}</p>;
+  if (state.kind === "review" || state.kind === "deciding") {
+    const half = Math.ceil(state.code.length / 2);
+    return (
+      <Split title={[state.code.slice(0, half), state.code.slice(half)]} lead={account}>
+        <h2 className="text-[2.2rem]">{m.heading}</h2>
+        <p className="mt-4">{m.warning}</p>
+        <fieldset className="mt-8 flex min-w-0 gap-3" disabled={state.kind === "deciding"}>
+          <Button type="button" onClick={() => void decide("approve")}>
+            {m.approve}
+          </Button>
+          <Button variant="secondary" type="button" onClick={() => void decide("deny")}>
+            {m.deny}
+          </Button>
+        </fieldset>
+      </Split>
+    );
+  }
   return (
-    <>
-      <h1>{m.heading}</h1>
+    <Split title={m.heading} lead={account}>
       {state.kind === "checking" && <Spinner label={m.checking} />}
-      {state.kind === "approved" && <p role="status">{m.approved}</p>}
-      {state.kind === "denied" && <p role="status">{m.denied}</p>}
-      {state.kind === "invalid" && <Alert>{state.message}</Alert>}
+      {state.kind === "invalid" && (
+        <div className="mb-6">
+          <Alert>{state.message}</Alert>
+        </div>
+      )}
       {(state.kind === "needs-code" || state.kind === "invalid") && (
         <AuthForm
           defaultValues={{ code: "" }}
@@ -110,6 +133,7 @@ function Device() {
                     onChange={(event) => field.handleChange(event.target.value)}
                     onBlur={field.handleBlur}
                     autoComplete="one-time-code"
+                    className="h-[3.25rem]"
                     required
                   />
                 </Label>
@@ -118,23 +142,6 @@ function Device() {
           )}
         </AuthForm>
       )}
-      {(state.kind === "review" || state.kind === "deciding") && (
-        <>
-          <p>{m.signedInAs(user.email)}</p>
-          <strong className="bg-muted p-4 text-center font-mono text-[length:clamp(1.7rem,8vw,2.25rem)] font-medium tracking-widest text-primary">
-            {state.code}
-          </strong>
-          <p>{m.warning}</p>
-          <fieldset className="grid min-w-0 grid-cols-2 gap-4" disabled={state.kind === "deciding"}>
-            <Button type="button" onClick={() => void decide("approve")}>
-              {m.approve}
-            </Button>
-            <Button variant="secondary" type="button" onClick={() => void decide("deny")}>
-              {m.deny}
-            </Button>
-          </fieldset>
-        </>
-      )}
-    </>
+    </Split>
   );
 }

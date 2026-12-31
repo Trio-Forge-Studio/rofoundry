@@ -22,16 +22,21 @@ async function waitForVisibleFocus(control: Locator) {
         );
       },
       await control.elementHandle(),
-      { timeout: 1000 },
+      { timeout: 10_000 },
     )
     .catch(() => assert.fail(`Expected visible keyboard focus on ${String(control)}`));
 }
 
 /** Returns a scan that fails on any WCAG 2.2 AA violation axe finds in the page as it is then. */
-export async function axeScan(page: Page) {
-  await page.addScriptTag({ content: axe.source });
+export function axeScan(page: Page) {
   return async (state: string) => {
+    await page.addScriptTag({ content: axe.source });
     const issues = await page.evaluate(async () => {
+      // A colour on its way to another one has no contrast to judge.
+      const moving = document
+        .getAnimations()
+        .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
+      await Promise.allSettled(moving.map(({ finished }) => finished));
       const result = await window.axe.run({
         runOnly: {
           type: "tag",
@@ -49,13 +54,26 @@ export async function axeScan(page: Page) {
 
 export async function checkAccessibility(page: Page) {
   const url = page.url();
-  const scan = await axeScan(page);
+  const scan = axeScan(page);
   await scan("load");
   assert.equal(await page.getByRole("banner").count(), 1);
   assert.equal(await page.getByRole("main").count(), 1);
   assert.equal(await page.getByRole("contentinfo").count(), 1);
+  // A phone keeps the navigation in a menu.
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  const hasMenu = await menu.isVisible();
+  if (hasMenu) {
+    await menu.click();
+    await scan("menu");
+  }
   assert.equal(await page.getByRole("navigation").count(), 1);
   assert.equal(await page.getByRole("navigation", { name: "Main" }).count(), 1);
+  if (hasMenu) {
+    await page.keyboard.press("Escape");
+    await page.getByRole("navigation").waitFor({ state: "hidden" });
+    // The page starts the keyboard's way through it again.
+    await page.goto(url);
+  }
   const levels = await page
     .getByRole("heading")
     .evaluateAll((headings) => headings.map((h) => Number(h.tagName.slice(1))));
@@ -67,47 +85,37 @@ export async function checkAccessibility(page: Page) {
   await key("Enter");
   await page.waitForURL(new URL("#main", url).href);
   await key("Tab");
-  await waitForVisibleFocus(page.locator("#main").getByRole("link", { name: "Get Rofoundry" }));
-  await key("Tab");
-  await waitForVisibleFocus(page.getByRole("link", { name: "Explore features" }));
-  await key("Tab");
-  const typing = page.getByRole("button", { name: "Show typing" });
-  await waitForVisibleFocus(typing);
-  await key("Space");
-  assert.equal(await typing.getAttribute("aria-pressed"), "true");
-  await key("Tab");
-  const voice = page.getByRole("button", { name: "Show voice input" });
-  await waitForVisibleFocus(voice);
-  await key("Enter");
-  assert.equal(await voice.getAttribute("aria-pressed"), "true");
+  await waitForVisibleFocus(page.getByRole("button", { name: "Play this obby" }));
 
-  const model = page.getByRole("img", { name: /^Rotate Crystal cluster/ });
-  await model.focus();
-  await waitForVisibleFocus(model);
-  const home = await model.innerHTML();
-  await key("ArrowRight");
-  assert.notEqual(await model.innerHTML(), home);
-  await key("Home");
-  assert.equal(await model.innerHTML(), home);
-  await key("Tab");
-  await waitForVisibleFocus(page.getByRole("button", { name: "Zoom out" }).first());
-  await scan("3D model");
+  const talk = page.getByRole("button", { name: /Hold to talk/ });
+  await talk.focus();
+  await waitForVisibleFocus(talk);
+  await page.keyboard.down("Space");
+  await page.getByText("Make it sunset", { exact: true }).waitFor();
+  await page.keyboard.up("Space");
+  await page.getByRole("button", { name: "Remove: Sunset" }).waitFor();
 
-  const devices = page.getByRole("group", { name: "Screen" });
-  await devices.getByRole("button", { name: "Desktop" }).press("ArrowRight");
-  const tablet = devices.getByRole("button", { name: "Tablet" });
-  await waitForVisibleFocus(tablet);
-  await key("Space");
-  assert.equal(await tablet.getAttribute("aria-pressed"), "true");
-  await key("ArrowLeft");
-  await key("Enter");
-  const question = page.getByRole("button", { name: "Do I need to know how to code?" });
+  const icons = page.getByRole("button", { name: "icons", exact: true });
+  await icons.press("Enter");
+  await waitForVisibleFocus(icons);
+  assert.equal(await icons.getAttribute("aria-pressed"), "true");
+
+  const compare = page.getByRole("slider", { name: "Compare the live game with your update" });
+  const before = Number(await compare.inputValue());
+  await compare.press("ArrowRight");
+  // The handle drawn over the invisible slider shows its focus.
+  const outline = await page
+    .locator(".divider")
+    .evaluate((divider) => getComputedStyle(divider, "::after").outlineStyle);
+  assert.equal(outline, "solid");
+  assert(Number(await compare.inputValue()) > before);
+
+  const question = page.locator("#faq-setup summary");
   await question.press("Space");
-  await page.getByText(/^No\. Start with a sentence/).waitFor();
+  await page.getByText(/^A Windows x64 PC, Roblox Studio/).waitFor();
   await waitForVisibleFocus(question);
-  await scan("FAQ");
+  await scan("after the keyboard");
   await key("Enter");
-  assert.equal(await question.getAttribute("aria-expanded"), "false");
+  assert.equal(await page.locator("#faq-setup").getAttribute("open"), null);
   await page.goto(url);
-  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 }

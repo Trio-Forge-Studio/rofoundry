@@ -10,7 +10,7 @@ import {
   PageHeader,
   Panel,
   RowsPending,
-  card,
+  row,
   textAction,
 } from "@/components/admin/parts";
 import { SignupsChart } from "@/components/admin/SignupsChart";
@@ -19,7 +19,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { day } from "@/day";
 import { useLocaleParams, useMessages } from "@/i18n";
 import { money } from "@/price";
-import { cn } from "@/lib/utils";
 import { adminOverviewQuery } from "@/queries";
 
 export const Route = createFileRoute("/{-$locale}/_auth/admin/")({
@@ -28,35 +27,34 @@ export const Route = createFileRoute("/{-$locale}/_auth/admin/")({
   pendingComponent: OverviewPending,
 });
 
+const stats =
+  "grid grid-cols-2 gap-x-6 gap-y-9 lg:grid-cols-[repeat(4,auto)] lg:justify-between lg:gap-x-7";
+
 function Stat({ label, value, detail }: { label: string; value: ReactNode; detail: ReactNode }) {
   return (
-    <div className={cn(card, "grid content-start gap-1 p-5")}>
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="font-display text-[2rem]/[1.15] font-semibold tracking-tight tabular-nums">
+    <div className="min-w-0">
+      <p className="font-display text-[length:clamp(2.2rem,4vw,3.5rem)]/none font-extrabold tracking-[-0.035em] whitespace-nowrap text-primary">
         {value}
       </p>
-      <p className="text-xs text-muted-foreground">{detail}</p>
+      <p className="mt-2 font-bold lowercase">{label}</p>
+      <p className="text-sm text-muted-foreground">{detail}</p>
     </div>
   );
 }
 
 function OverviewPending() {
   const t = useMessages().admin.overview;
-  const stat = (
-    <div className={cn(card, "grid content-start gap-2.5 p-5")}>
-      <Skeleton className="h-4 w-20" />
-      <Skeleton className="h-8 w-16" />
-      <Skeleton className="h-3 w-28" />
-    </div>
-  );
   return (
     <Loading>
       <PageHeader title={t.title} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stat}
-        {stat}
-        {stat}
-        {stat}
+      <div className={stats}>
+        {[0, 1, 2, 3].map((index) => (
+          <div key={index} className="grid content-start gap-2.5">
+            <Skeleton className="h-13 w-28 max-w-full" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-3.5 w-32 max-w-full" />
+          </div>
+        ))}
       </div>
       <Panel title={t.signups}>
         <div className="grid gap-3">
@@ -65,14 +63,12 @@ function OverviewPending() {
           <Skeleton className="h-4 w-full" />
         </div>
       </Panel>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title={t.recentUsers}>
-          <RowsPending rows={5} flush={false} />
-        </Panel>
-        <Panel title={t.recentSales}>
-          <RowsPending rows={5} flush={false} />
-        </Panel>
-      </div>
+      <Panel title={t.recentUsers}>
+        <RowsPending rows={5} />
+      </Panel>
+      <Panel title={t.recentSales}>
+        <RowsPending rows={5} />
+      </Panel>
     </Loading>
   );
 }
@@ -94,7 +90,7 @@ function Dashboard({ overview }: { overview: AdminOverview }) {
   const params = useLocaleParams();
   const { accounts, licenses, revenue, machines, invites } = overview;
   const [main, ...other] = revenue;
-  const sales = revenue.reduce((sum, row) => sum + row.count, 0);
+  const sales = revenue.reduce((sum, each) => sum + each.count, 0);
   const viewAll = (to: string) => (
     <Link className={textAction} to={to} params={params}>
       {t.viewAll}
@@ -102,7 +98,7 @@ function Dashboard({ overview }: { overview: AdminOverview }) {
   );
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={stats}>
         <Stat label={t.accounts} value={accounts.total} detail={t.newThisWeek(accounts.week)} />
         <Stat
           label={t.licenses}
@@ -122,7 +118,7 @@ function Dashboard({ overview }: { overview: AdminOverview }) {
             main
               ? [
                   t.sales(sales),
-                  ...other.map((row) => money(messages.tag, row.amount, row.currency)),
+                  ...other.map((each) => money(messages.tag, each.amount, each.currency)),
                 ].join(" · ")
               : t.noRevenue
           }
@@ -136,67 +132,59 @@ function Dashboard({ overview }: { overview: AdminOverview }) {
       <Panel title={t.signups}>
         <SignupsChart days={overview.signups} />
       </Panel>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title={t.recentUsers} actions={viewAll("/{-$locale}/admin/users")}>
-          {overview.recentUsers.length === 0 && <p className="text-muted-foreground">{t.empty}</p>}
-          <ul>
-            {overview.recentUsers.map((user) => (
-              <li
-                key={user.id}
-                className="flex items-center justify-between gap-3 border-t border-white/8 py-3 first:border-t-0 first:pt-0 last:pb-0"
-              >
-                <div className="min-w-0">
-                  <Link
-                    className="block truncate font-medium hover:text-primary"
-                    to="/{-$locale}/admin/users/$userId"
-                    params={{ ...params, userId: user.id }}
-                  >
-                    {user.name}
-                  </Link>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {user.email} · {day(messages.tag, user.joinedAt)}
-                  </p>
-                </div>
-                <LicenseBadge license={user.license} />
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel title={t.recentSales} actions={viewAll("/{-$locale}/admin/sales")}>
-          {overview.recentSales.length === 0 && <p className="text-muted-foreground">{t.empty}</p>}
-          <ul>
-            {overview.recentSales.map((sale) => (
-              <li
-                key={sale.id}
-                className="flex items-center justify-between gap-3 border-t border-white/8 py-3 first:border-t-0 first:pt-0 last:pb-0"
-              >
-                <div className="min-w-0">
-                  <Link
-                    className="block truncate font-medium hover:text-primary"
-                    to="/{-$locale}/admin/users/$userId"
-                    params={{ ...params, userId: sale.userId }}
-                  >
-                    {sale.name}
-                  </Link>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {sale.email} · {day(messages.tag, sale.at)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  {sale.status === "revoked" && (
-                    <Badge tone="danger">{messages.admin.sales.status.revoked}</Badge>
-                  )}
-                  <span className="font-medium tabular-nums">
-                    {sale.amount !== null && sale.currency
-                      ? money(messages.tag, sale.amount, sale.currency)
-                      : "–"}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </div>
+      <Panel title={t.recentUsers} actions={viewAll("/{-$locale}/admin/users")}>
+        {overview.recentUsers.length === 0 && <p className="text-muted-foreground">{t.empty}</p>}
+        <ul>
+          {overview.recentUsers.map((user) => (
+            <li key={user.id} className={row}>
+              <div className="min-w-0">
+                <Link
+                  className="block truncate font-bold hover:text-primary"
+                  to="/{-$locale}/admin/users/$userId"
+                  params={{ ...params, userId: user.id }}
+                >
+                  {user.name}
+                </Link>
+                <p className="truncate text-[0.92rem] text-muted-foreground">
+                  {user.email} · {day(messages.tag, user.joinedAt)}
+                </p>
+              </div>
+              <LicenseBadge license={user.license} />
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      <Panel title={t.recentSales} actions={viewAll("/{-$locale}/admin/sales")}>
+        {overview.recentSales.length === 0 && <p className="text-muted-foreground">{t.empty}</p>}
+        <ul>
+          {overview.recentSales.map((sale) => (
+            <li key={sale.id} className={row}>
+              <div className="min-w-0">
+                <Link
+                  className="block truncate font-bold hover:text-primary"
+                  to="/{-$locale}/admin/users/$userId"
+                  params={{ ...params, userId: sale.userId }}
+                >
+                  {sale.name}
+                </Link>
+                <p className="truncate text-[0.92rem] text-muted-foreground">
+                  {sale.email} · {day(messages.tag, sale.at)}
+                </p>
+              </div>
+              <div className="flex items-center gap-4">
+                {sale.status === "revoked" && (
+                  <Badge tone="danger">{messages.admin.sales.status.revoked}</Badge>
+                )}
+                <span className="font-medium tabular-nums">
+                  {sale.amount !== null && sale.currency
+                    ? money(messages.tag, sale.amount, sale.currency)
+                    : "–"}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Panel>
     </>
   );
 }

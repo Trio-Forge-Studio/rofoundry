@@ -1,13 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { Faq } from "@/components/Faq";
-import { Features } from "@/components/Features";
-import { License } from "@/components/License";
-import { Publish } from "@/components/Publish";
-import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
-import { Story } from "@/components/Story";
-import { monoFont } from "@/fonts";
+import { Home } from "@/components/home/Home";
 import { localeOfParam, locales, messagesFor } from "@/i18n";
 import { homeUrl, IMAGE, jsonLd } from "@/seo";
 
@@ -41,25 +34,8 @@ export const Route = createFileRoute("/{-$locale}/")({
         { name: "twitter:image", content: IMAGE },
         { name: "twitter:image:alt", content: imageAlt },
       ],
-      links: [monoFont],
       scripts: [{ type: "application/ld+json", children: jsonLd(locale, messages) }],
     };
   },
   component: Home,
 });
-
-function Home() {
-  return (
-    <>
-      <SiteHeader />
-      <main id="main">
-        <Story />
-        <Features />
-        <Publish />
-        <License />
-        <Faq />
-      </main>
-      <SiteFooter />
-    </>
-  );
-}

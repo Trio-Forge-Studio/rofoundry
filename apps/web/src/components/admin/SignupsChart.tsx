@@ -22,7 +22,7 @@ export function SignupsChart({ days }: { days: { day: string; count: number }[] 
   const move = (step: number) =>
     setActive((index) => Math.min(days.length - 1, Math.max(0, (index ?? days.length) + step)));
   return (
-    <figure className="grid gap-3">
+    <figure className="relative grid gap-3">
       <div className="flex h-5 items-center justify-between gap-3 text-sm">
         <span className="text-muted-foreground" aria-live="polite">
           {current ? t.signupsOn(current.count, shortDay(messages.tag, current.day)) : t.last30}
@@ -32,7 +32,7 @@ export function SignupsChart({ days }: { days: { day: string; count: number }[] 
         </span>
       </div>
       <div
-        className="relative flex h-40 items-end border-b border-white/15 outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
+        className="relative flex h-40 items-end border-b border-border outline-offset-4 focus-visible:outline-2 focus-visible:outline-primary"
         tabIndex={0}
         aria-label={t.signups}
         onKeyDown={(event) => {
@@ -46,21 +46,21 @@ export function SignupsChart({ days }: { days: { day: string; count: number }[] 
         onPointerLeave={() => setActive(undefined)}
       >
         <div
-          className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-white/8"
+          className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-border"
           aria-hidden="true"
         />
         {days.map((entry, index) => (
           <div
             key={entry.day}
-            className="flex h-full flex-1 items-end px-px"
+            className="flex h-full flex-1 items-end px-px sm:px-0.5"
             aria-hidden="true"
             onPointerEnter={() => setActive(index)}
           >
             <div
               className={cn(
-                "w-full rounded-t-[4px] motion-safe:transition-colors",
-                entry.count ? "bg-primary" : "bg-white/10",
-                index === active && (entry.count ? "bg-[#ffb48c]" : "bg-white/30"),
+                "w-full rounded-t-[3px] motion-safe:transition-colors",
+                entry.count ? "bg-primary" : "bg-muted",
+                index === active && (entry.count ? "bg-foreground" : "bg-border"),
               )}
               style={{ height: entry.count ? `${(entry.count / max) * 100}%` : "2px" }}
             />
@@ -71,23 +71,26 @@ export function SignupsChart({ days }: { days: { day: string; count: number }[] 
         <span>{days[0] ? shortDay(messages.tag, days[0].day) : ""}</span>
         <span>{days.at(-1) ? shortDay(messages.tag, days.at(-1)?.day ?? "") : ""}</span>
       </figcaption>
-      <table className="sr-only">
-        <caption>{t.signups}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t.day}</th>
-            <th scope="col">{t.count}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((entry) => (
-            <tr key={entry.day}>
-              <td>{shortDay(messages.tag, entry.day)}</td>
-              <td>{entry.count}</td>
+      {/* A table grows past the one pixel that hides it, so a box holds it. */}
+      <div className="sr-only">
+        <table>
+          <caption>{t.signups}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t.day}</th>
+              <th scope="col">{t.count}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {days.map((entry) => (
+              <tr key={entry.day}>
+                <td>{shortDay(messages.tag, entry.day)}</td>
+                <td>{entry.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

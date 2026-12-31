@@ -78,8 +78,8 @@ export const auth = {
   device: {
     heading: "Connect a device",
     checking: "Checking the code",
-    approved: "Device approved. Return to Rofoundry.",
-    denied: "Device denied. You can close this page.",
+    approved: { title: "Device approved.", lead: "Return to Rofoundry." },
+    denied: { title: "Device denied.", lead: "You can close this page." },
     invalid: "This code is invalid or has expired. Request a new code in Rofoundry.",
     accountChanged: "Your account changed. Sign in again and check the code.",
     code: "Device code",
