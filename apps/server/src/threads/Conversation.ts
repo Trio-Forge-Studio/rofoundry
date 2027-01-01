@@ -123,8 +123,10 @@ export function conversation(
   onActivity?: (activity: Activity | undefined) => void,
 ) {
   let sessionId = previousSession;
-  let state: Conversation = {
-    messages: history,
+  const transcript = [...history];
+  type State = Omit<Conversation, "messages">;
+  type Snapshot = { state: State; end: number; last: Message | undefined };
+  let state: State = {
     activeToolIds: [],
     running: false,
     permission: null,
@@ -135,21 +137,24 @@ export function conversation(
   };
   let active: Deferred.Deferred<void> | undefined;
   let decide: ((allow: boolean) => void) | undefined;
-  const listeners = new Set<(state: Conversation) => void>();
-  const update = (patch: Partial<Conversation>) => {
-    state = { ...state, ...patch };
-    for (const publish of listeners) publish(state);
+  // Only the last assistant message can change. Pin its value for queued readers and
+  // copy each watcher's new messages when it pulls, even if it skips several updates.
+  const snapshot = (): Snapshot => ({ state, end: transcript.length, last: transcript.at(-1) });
+  const listeners = new Set<(value: Snapshot) => void>();
+  const update = (patch?: Partial<State>) => {
+    if (patch) state = { ...state, ...patch };
+    if (!listeners.size) return;
+    const current = snapshot();
+    for (const publish of listeners) publish(current);
   };
   const publishMessage = (message: Omit<Message, "id">) => {
-    const last = state.messages.at(-1);
-    const messages =
-      last?.kind === "assistant" && message.kind === "assistant"
-        ? state.messages.with(state.messages.length - 1, {
-            ...last,
-            text: last.text + message.text,
-          })
-        : [...state.messages, { ...message, id: randomUUID() }];
-    update({ messages });
+    const last = transcript.at(-1);
+    if (last?.kind === "assistant" && message.kind === "assistant") {
+      transcript[transcript.length - 1] = { ...last, text: last.text + message.text };
+    } else {
+      transcript.push({ ...message, id: randomUUID() });
+    }
+    update();
   };
 
   let pendingText = "";
@@ -173,14 +178,14 @@ export function conversation(
   };
 
   const firstWatcher = Deferred.makeUnsafe<void>();
-  const watch = Stream.callback<Conversation>(
+  const watch = Stream.callback<Snapshot>(
     (queue) =>
       Effect.acquireRelease(
         Effect.sync(() => {
-          const publish = (value: Conversation) => Queue.offerUnsafe(queue, value);
+          const publish = (value: Snapshot) => Queue.offerUnsafe(queue, value);
           listeners.add(publish);
           Deferred.doneUnsafe(firstWatcher, Effect.void);
-          publish(state);
+          publish(snapshot());
           return publish;
         }),
         (publish) => Effect.sync(() => listeners.delete(publish)),
@@ -189,11 +194,13 @@ export function conversation(
   ).pipe(
     Stream.mapAccum(
       () => ({ count: 0, textLength: 0 }),
-      ({ count, textLength }, current) => {
-        const { messages } = current;
-        const append = count === 0 ? "" : messages[count - 1]!.text.slice(textLength);
-        const next = { count: messages.length, textLength: messages.at(-1)?.text.length ?? 0 };
-        return [next, [{ ...current, append, messages: count ? messages.slice(count) : messages }]];
+      ({ count, textLength }, { state: current, end, last }) => {
+        const previous = count === end ? last : count ? transcript[count - 1] : undefined;
+        const append = previous?.text.slice(textLength) ?? "";
+        const messages = transcript.slice(count, end);
+        if (messages.length) messages[messages.length - 1] = last!;
+        const next = { count: end, textLength: last?.text.length ?? 0 };
+        return [next, [{ ...current, append, messages }]];
       },
     ),
   );
@@ -317,18 +324,24 @@ export function conversation(
       const calls = new Map<string, string>();
       const unread = new Set<object>();
       let sender: typeof steering;
-      const offset = state.messages.length + 1;
-      const updateTurn = (patch: Partial<Conversation>, idle?: "done" | "failed") => {
+      const offset = transcript.length + 1;
+      const updateTurn = (patch: Partial<State>, idle?: "done" | "failed") => {
         update(patch);
         if (state.permission) {
           const { tool, description } = state.permission;
           onActivity?.({ thread, status: "waiting", tool: toolState(tool, description) });
         } else if (state.running) {
-          const last = state.messages.slice(offset).findLast(({ kind }) => kind === "tool");
-          const tool = last && toolState(last.text, last.detail);
+          let tool: ThreadState["tool"];
+          for (let i = transcript.length - 1; i >= offset; i--) {
+            const message = transcript[i]!;
+            if (message.kind === "tool") {
+              tool = toolState(message.text, message.detail);
+              break;
+            }
+          }
           onActivity?.({ thread, status: "working", ...(tool && { tool }) });
         } else {
-          const changed = state.messages.slice(offset).filter(({ kind }) => kind === "file");
+          const changed = transcript.slice(offset).filter(({ kind }) => kind === "file");
           const files = new Set(changed.map(({ text }) => text)).size;
           onActivity?.(idle && { thread, status: idle, ...(files && { files }) });
         }
@@ -342,12 +355,12 @@ export function conversation(
             })
           : undefined;
       prediction = pending;
+      transcript.push(promptMessage(promptId, input));
       updateTurn({
         suggestion: undefined,
         running: true,
         turn: { id: promptId, startedAt: Date.now() },
         startup: "agent",
-        messages: [...state.messages, promptMessage(promptId, input)],
       });
       let phase: "starting" | "running" | "settled" | "interrupted" = "starting";
       markInterrupted = () => {
@@ -409,10 +422,8 @@ export function conversation(
                   text: event.tool,
                   ...(event.detail && { detail: event.detail }),
                 };
-                updateTurn({
-                  messages: [...state.messages, message],
-                  activeToolIds: [...calls.values()],
-                });
+                transcript.push(message);
+                updateTurn({ activeToolIds: [...calls.values()] });
               },
               emit: (message) => {
                 if (receiving()) emit(message);
@@ -453,7 +464,7 @@ export function conversation(
               emit({ kind: "notice", text: "Turn stopped." });
             }
             if (calls.size) update({ activeToolIds: [] });
-            const messages = state.messages.slice(offset);
+            const messages = transcript.slice(offset);
             const idle = yield* save(
               messages,
               sessionId,

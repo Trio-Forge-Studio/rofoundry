@@ -92,6 +92,15 @@ it.effect(
       const [continued] = yield* slow;
       assert.strictEqual(continued.append, " 🚀");
       assert.deepStrictEqual(continued.messages, []);
+      // Earlier snapshots and deltas can still be in transit when more text arrives.
+      assert.strictEqual(history.length, 1_000);
+      assert.strictEqual(initial.messages.length, 1_000);
+      assert.strictEqual(first.messages.at(-1)?.text, "One");
+      assert.strictEqual(snapshot.messages.length, history.length + 2);
+      assert.strictEqual(snapshot.messages.at(-1)?.text, "One two");
+      assert.strictEqual(caughtUp.messages.at(-1)?.text, "Done");
+      const [alsoContinued] = yield* late;
+      assert.deepStrictEqual(alsoContinued, continued);
       yield* chat.interrupt;
     }),
 );
