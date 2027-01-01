@@ -7,9 +7,9 @@ import {
   type Provider,
   type TurnOptions,
 } from "@rofoundry/contracts";
-import { ChevronUp, Zap, Lock, Pencil, ShieldCheck, ShieldOff } from "./icons.tsx";
+import { Zap, Lock, Pencil, ShieldCheck, ShieldOff } from "./icons.tsx";
 import { useRef, useState, type RefObject } from "react";
-import { EffortMeter, EffortSlider, type Effort } from "./Effort.tsx";
+import { EffortMenu, EffortSlider, type Effort } from "./Effort.tsx";
 import { ModelPopover, type ModelCatalogs } from "./ModelPopover.tsx";
 
 import { ProviderMark } from "./ProviderControls.tsx";
@@ -31,13 +31,13 @@ function Permissions({
   autoMode,
   onChange,
   disabled = false,
-  size = "md",
+  size = "tray",
 }: {
   mode: PermissionMode;
   autoMode: boolean | undefined;
   onChange: (value: PermissionMode) => void;
   disabled?: boolean;
-  size?: "sm" | "md";
+  size?: "sm" | "tray";
 }) {
   const t = useMessages().models;
   const [preview, setPreview] = useState<PermissionMode>();
@@ -51,21 +51,17 @@ function Permissions({
   return (
     <Popover.Root onOpenChange={() => setPreview(undefined)}>
       <Popover.Trigger
-        className={cn(
-          buttonVariants({ variant: "ghost", size }),
-          "@max-[440px]:gap-1.5 @max-[440px]:px-1.5 @max-[440px]:text-xs",
-        )}
+        className={buttonVariants({ variant: size === "tray" ? "tray" : "ghost", size })}
         disabled={disabled}
         aria-label={t.permissionMode}
         title={selected.label}
         aria-description={describe(mode)}
       >
-        <SelectedIcon size={16} className="text-permission" />
-        <span className="@max-[390px]:hidden">{selected.label}</span>
-        <ChevronUp size={13} className="opacity-80 @max-[440px]:hidden" />
+        <SelectedIcon size={16} className={size === "tray" ? undefined : "text-permission"} />
+        <span className="@max-[460px]:hidden">{selected.label}</span>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" sideOffset={6} className="z-50">
+        <Popover.Positioner side="top" align="end" sideOffset={6} className="z-50">
           <Popover.Popup
             initialFocus={active}
             className={cn(
@@ -202,36 +198,19 @@ export function ModelPicker({
           ),
         }}
       >
-        <div
-          className={cn(
-            "relative flex h-8 min-w-0 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap @max-[440px]:gap-1.5 @max-[440px]:px-1.5 @max-[440px]:text-xs",
-            disabled ? "opacity-50" : "hover:bg-current/9 has-aria-expanded:bg-current/9",
-          )}
+        <Popover.Trigger
+          className={cn(buttonVariants({ variant: "tray", size: "tray" }), "min-w-0 shrink")}
+          disabled={disabled}
+          aria-label={label}
+          aria-description={description}
+          title={description}
         >
-          {/* The trigger covers the whole control. Only the effort bars lie above it. */}
-          <Popover.Trigger
-            className="flex max-w-[max(88px,100cqi-320px-3rem)] min-w-0 items-center gap-2 after:absolute after:inset-0 after:rounded-md disabled:opacity-100 @max-[440px]:gap-1.5 @max-[440px]:max-w-[max(88px,100cqi-288px)] @max-[390px]:max-w-[max(88px,100cqi-154px)]"
-            disabled={disabled}
-            aria-label={label}
-            aria-description={description}
-            title={description}
-          >
-            <ProviderMark id={provider} size={16} />
-            <span className="truncate">{name}</span>
-          </Popover.Trigger>
-          <EffortMeter
-            key={provider + ":" + model}
-            label={t.composerEffort}
-            model={selected}
-            value={effort}
-            onChange={setEffort}
-            compact
-            disabled={disabled}
-          />
-          {fast && <Zap size={15} filled className="text-warning @max-[390px]:hidden" />}
-          <ChevronUp size={13} className="opacity-80 @max-[390px]:hidden" />
-        </div>
+          <ProviderMark id={provider} size={14} />
+          <span className="truncate">{name}</span>
+          {fast && <Zap size={16} filled className="text-warning" />}
+        </Popover.Trigger>
       </ModelPopover>
+      <EffortMenu model={selected} value={effort} onChange={setEffort} disabled={disabled} />
       <Permissions {...permissions} />
     </>
   );

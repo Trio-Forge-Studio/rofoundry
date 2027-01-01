@@ -114,6 +114,8 @@ Unsent drafts come first in the list. The threads follow in three sections:
 
 Opening a thread that ended moves it to **Settled**. A turn that ends in the thread on screen settles at once if the app has the focus and no dialog covers it, else when you come back to it. The hub stores what you have not seen, so it survives a restart. If closing the app cuts off work that does not continue on its own, such as a turn that waited for a permission, its thread also stays in **Needs you**. An archived thread never waits there. Each section puts pinned threads first, then the latest activity. Press Ctrl+T for a new thread, and Alt+Up or Alt+Down to move through the list. The threads that needed you keep their order until you leave them.
 
+The composer is a card for the message on a tray for its settings. The card keeps the attach button, the text, the microphone and the send button on one row. Text that no longer fits there, or an attachment, moves the text to its own row above the buttons. The tray shows the thread's branch, the model, the effort and the permissions. A new thread shows no branch, because it has none yet. In a narrow window the branch shortens first, then the permissions keep only their icon.
+
 A pill above the composer says what the thread is doing, one thing at a time. The most pressing one shows first:
 
 1. A permission the agent asks for. It opens on its own with **Deny** and **Allow once**. A message sent meanwhile refuses the request and tells the agent what to do instead. A message sent before the request, such as one that waits for an image, leaves it open.
@@ -139,7 +141,7 @@ Arithmetic and RBX to USD work offline. For other currencies the server requests
 
 Each project tab counts agents that are running, waiting for permission, done or failed. Each thread counts once. Subagents count only while they run or wait. A turn that ended counts until you open its thread or its next turn starts. Stopped turns leave the counts.
 
-A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click or drag the bars beside the model name in the composer. The arrow keys also adjust a focused meter. Each model offers its own effort levels. The picker starts at the reported default, then Medium or the first available level if the provider supplies no default. Models without a choice of levels have no effort control.
+A new project and the **New thread** button open a composer. Click the model name to search models, browse providers, or open favorites. Hover over the bars in a model row to preview its reasoning effort. Click a bar to choose the model and effort together. To change only the effort, click its name beside the model in the composer and pick a level. Each model offers its own effort levels. The picker starts at the reported default, then Medium or the first available level if the provider supplies no default. Models without a choice of levels have no effort control.
 
 The first message creates the thread and its worktree. The thread keeps its starting model, effort, and permissions across restarts. The server shows a short title from the message while the text model generates a title from the project name and first prompt. This separate request uses model credits. If it fails, the original title stays in place. Later messages leave the title unchanged.
 
@@ -161,7 +163,7 @@ Agents make 3D models and animations themselves with the [art tools](art.md). Us
 
 The first turn starts on a temporary branch such as `rofoundry/thread`. When the provider returns a title, the server renames the branch to match it. For example, "Counter updates" becomes `rofoundry/counter-updates`. If that name is taken, the server tries `rofoundry/counter-updates-2`, then `rofoundry/counter-updates-3`. If title generation fails, the branch keeps its temporary name. Threads created with an explicit title use it immediately.
 
-Older threads keep their UUID branches. The conversation header shows a label such as **Worktree · test-thread** for these threads. Hover over the label to see the actual branch name and worktree folder.
+Older threads keep their UUID branches. The composer's tray shows a label such as **Worktree · test-thread** for these threads. Hover over the label to see the actual branch name and worktree folder.
 
 The server owns product operations. UI requests and agent tools use the same server services. The MCP gateway has its own credentials and permissions. An agent never receives the desktop credential.
 

@@ -70,8 +70,9 @@ import {
 import { useOpenThread } from "./openThread.ts";
 import { tokenSpeed, usageLabel } from "./threadUsage.ts";
 import { useAppearance } from "./appearance.ts";
-import { Button, IconButton } from "./ui/button.tsx";
+import { Button, buttonVariants, IconButton } from "./ui/button.tsx";
 import { cn } from "./ui/cn.ts";
+import { ComposerActions, ComposerCard, ComposerFrame, ComposerTray } from "./ui/composer.tsx";
 import { Hint, Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { availableTextModel, threadModel } from "./modelPreferences.ts";
@@ -101,6 +102,7 @@ import {
   useImageProblemFace,
   useFileIntake,
 } from "./ComposerImages.tsx";
+import { watchComposerRows } from "./composerRows.ts";
 import { draftFiles, unsentFiles } from "./draftFiles.ts";
 import {
   draftImages,
@@ -147,7 +149,7 @@ function ThreadChat(props: ComponentProps<"section">) {
   return (
     <section
       data-slot="thread-chat"
-      className="relative @container flex min-h-0 min-w-0 flex-1 flex-col [--gutter:0.875rem] chat-compact:[--gutter:0.5rem]"
+      className="relative @container flex min-h-0 min-w-0 flex-1 flex-col [--gutter:round(0.875rem,1px)] chat-compact:[--gutter:round(0.5rem,1px)]"
       {...props}
     />
   );
@@ -704,6 +706,7 @@ function Composer({
   delegated = false,
   asking,
   faces,
+  branch,
   onProviderChange,
   onSend,
   onStop,
@@ -726,6 +729,8 @@ function Composer({
   asking?: string | undefined;
   /** What the pill above the composer can say, besides what the composer itself reports. */
   faces: readonly (PillFace | undefined)[];
+  /** Where the agent works. A new thread has no branch yet. */
+  branch?: ReactNode;
   /** `refuses` is the permission that waited when the user sent the message. */
   onSend: (input: TurnInput, followUp: FollowUp, refuses?: string) => void;
   onStop?: (() => void) | undefined;
@@ -822,23 +827,63 @@ function Composer({
       }}
     >
       <StatusPill faces={[...ownFaces, ...faces, missingModel]} />
-      <div
-        ref={composer}
-        data-slot="thread-composer"
-        className="composer-glass grid min-w-0 gap-2 rounded-xl border-edge! bg-composer px-2 pt-2.5 pb-2 text-ink has-[.cm-focused]:border-ember! has-[.cm-focused]:outline-3 has-[.cm-focused]:outline-ember/12 data-dropping:outline-3 data-dropping:outline-ember/22 chat-compact:gap-1 chat-compact:rounded-lg [@media(prefers-reduced-transparency:reduce)]:bg-input"
-        {...intake}
-      >
-        <ComposerImages draftKey={draftKey} />
-        <ComposerFiles draftKey={draftKey} />
-        <PromptEditor
-          suggestion={idle && suggest ? suggestion : undefined}
-          hint={asking ? t.redirect : undefined}
-          projectId={projectId}
-          draftKey={draftKey}
-          name={name}
-          pending={pending}
-        />
-        <div className="@container flex items-center gap-1">
+      <ComposerFrame ref={composer} {...intake}>
+        <ComposerCard ref={watchComposerRows}>
+          <div className="col-start-2 row-start-1 min-w-0 group-data-tall/card:col-span-full">
+            <PromptEditor
+              suggestion={idle && suggest ? suggestion : undefined}
+              hint={asking ? t.redirect : undefined}
+              projectId={projectId}
+              draftKey={draftKey}
+              name={name}
+              pending={pending}
+            />
+          </div>
+          <div className="col-start-2 row-start-2 hidden gap-1.5 px-1.5 group-data-tall/card:grid">
+            <ComposerImages draftKey={draftKey} />
+            <ComposerFiles draftKey={draftKey} />
+          </div>
+          <AttachFiles draftKey={draftKey} disabled={pending} />
+          <ComposerActions>
+            <DictationButton draftKey={draftKey} disabled={pending} />
+            {onStop && (
+              <IconButton
+                type="button"
+                tone="stop"
+                size="composer"
+                title={t.stop}
+                aria-label={t.stop}
+                onClick={onStop}
+              >
+                <Square size={12} filled />
+              </IconButton>
+            )}
+            {(!onStop || hasDraft) && (
+              <IconButton
+                type="submit"
+                tone="send"
+                size="composer"
+                aria-label={onStop ? (usual === "queue" ? t.queue : t.sendNow) : t.send}
+                aria-keyshortcuts="Enter"
+                title={
+                  paused
+                    ? t.resume
+                    : onStop
+                      ? usual === "queue"
+                        ? t.queue
+                        : t.sendNow
+                      : t.sendHint
+                }
+                disabled={!canSend}
+              >
+                <ArrowUp size={16} />
+              </IconButton>
+            )}
+          </ComposerActions>
+        </ComposerCard>
+        <ComposerTray>
+          {/* It takes the room the settings leave, so the branch is the first to shorten. */}
+          <div className="flex min-w-0 flex-1">{branch}</div>
           {pref.enabled ? (
             <ModelPicker
               anchor={composer}
@@ -859,40 +904,8 @@ function Composer({
               {onProviderChange ? t.selectProvider : t.enable(name)}
             </Button>
           )}
-
-          <AttachFiles draftKey={draftKey} disabled={pending} />
-          <DictationButton draftKey={draftKey} disabled={pending} />
-          {onStop && (
-            <IconButton
-              type="button"
-              tone="stop"
-              size="lg"
-              className="chat-compact:size-7.5"
-              title={t.stop}
-              aria-label={t.stop}
-              onClick={onStop}
-            >
-              <Square size={14} filled />
-            </IconButton>
-          )}
-          {(!onStop || hasDraft) && (
-            <IconButton
-              type="submit"
-              tone="send"
-              size="lg"
-              className={cn("chat-compact:size-7.5", onStop && "ml-0.5")}
-              aria-label={onStop ? (usual === "queue" ? t.queue : t.sendNow) : t.send}
-              aria-keyshortcuts="Enter"
-              title={
-                paused ? t.resume : onStop ? (usual === "queue" ? t.queue : t.sendNow) : t.sendHint
-              }
-              disabled={!canSend}
-            >
-              <ArrowUp size={19} />
-            </IconButton>
-          )}
-        </div>
-      </div>
+        </ComposerTray>
+      </ComposerFrame>
     </form>
   );
 }
@@ -1143,7 +1156,7 @@ function Chat({
         {controls}
         <div className="min-w-0 flex-1">
           <ThreadTitle title={thread.title}>{thread.title}</ThreadTitle>
-          <div className="flex items-center gap-3 text-xs text-muted @max-[540px]:gap-1 @max-[540px]:text-2xs">
+          <div className="flex items-center gap-3 text-xs text-muted empty:hidden @max-[540px]:gap-1 @max-[540px]:text-2xs">
             {parent && (
               <Button
                 type="button"
@@ -1155,15 +1168,6 @@ function Chat({
               >
                 <span className="truncate">{t.subagent(parent.title)}</span>
               </Button>
-            )}
-            {showBranch && (
-              <div
-                className="mt-0.5 flex min-w-0 items-center gap-1.25 font-medium @max-[540px]:mt-0 @max-[540px]:gap-1"
-                title={thread.branch + "\n" + thread.folder}
-              >
-                <GitBranch size={13} />
-                <span className="truncate">{branchLabel(thread)}</span>
-              </div>
             )}
             <ThreadUsage threadId={threadId} />
           </div>
@@ -1268,6 +1272,17 @@ function Chat({
           delegated={!!thread.parentThreadId}
           asking={thread.paused ? undefined : permission?.id}
           faces={faces}
+          branch={
+            showBranch && (
+              <div
+                className={cn(buttonVariants({ variant: "tray", size: "tray" }), "min-w-0 shrink")}
+                title={thread.branch + "\n" + thread.folder}
+              >
+                <GitBranch size={16} />
+                <span className="truncate">{branchLabel(thread)}</span>
+              </div>
+            )
+          }
           suggestion={suggestion}
           onStop={running && !thread.paused ? () => void handle(stop(undefined)) : undefined}
           onSend={async (message, followUp, refuses) => {

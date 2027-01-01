@@ -2,7 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import { maxTurnFiles, maxTurnImages, type TurnFile } from "@rofoundry/contracts";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { File as FileIcon, Folder, ImageOff, LoaderCircle, Paperclip, X } from "./icons.tsx";
+import { File as FileIcon, Folder, ImageOff, LoaderCircle, Plus, X } from "./icons.tsx";
 import {
   useContext,
   useRef,
@@ -125,7 +125,10 @@ export function AttachFiles({
   const registry = useContext(RegistryContext);
   const input = useRef<HTMLInputElement>(null);
   return (
-    <>
+    <div
+      data-slot="composer-attach"
+      className="col-start-1 row-start-1 group-data-tall/card:row-start-2"
+    >
       <Input
         ref={input}
         type="file"
@@ -140,22 +143,15 @@ export function AttachFiles({
       <Menu.Root>
         <Hint side="top" label={t.attachFiles}>
           <Menu.Trigger
-            render={
-              <IconButton
-                tone="soft"
-                size="lg"
-                shape="round"
-                className="ml-auto chat-compact:size-7.5"
-              />
-            }
+            render={<IconButton tone="soft" size="composer" />}
             aria-label={t.attachFiles}
             disabled={disabled}
           >
-            <Paperclip size={17} />
+            <Plus size={18} />
           </Menu.Trigger>
         </Hint>
         <Menu.Portal>
-          <Menu.Positioner side="top" align="end" sideOffset={6} className="z-50">
+          <Menu.Positioner side="top" align="start" sideOffset={6} className="z-50">
             <Menu.Popup className={popupVariants()}>
               <Menu.Item className={menuItemVariants()} onClick={() => input.current?.click()}>
                 <FileIcon size={15} />
@@ -180,7 +176,7 @@ export function AttachFiles({
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
-    </>
+    </div>
   );
 }
 
@@ -221,7 +217,7 @@ export function ComposerFiles({ draftKey }: { readonly draftKey: DraftKey }) {
   const [files, setFiles] = useAtom(draftFiles(draftKey));
   if (!files?.length) return null;
   return (
-    <ul className="flex flex-wrap gap-1.5 px-1.5 pt-1 pb-0.5" aria-label={t.attachedFiles}>
+    <ul data-slot="composer-files" className="flex flex-wrap gap-1.5" aria-label={t.attachedFiles}>
       {files.map((file) => (
         <AttachedFile key={file.path} file={file}>
           <IconButton
@@ -282,7 +278,8 @@ export function ComposerImages({ draftKey }: { readonly draftKey: DraftKey }) {
   if (!images.length && !preparing) return null;
   return (
     <ul
-      className="flex flex-wrap gap-2 px-1.5 pt-1 pb-0.5"
+      data-slot="composer-images"
+      className="flex flex-wrap gap-2"
       aria-label={t.attachedImages}
       aria-busy={preparing > 0}
     >

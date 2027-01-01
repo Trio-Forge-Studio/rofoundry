@@ -183,7 +183,6 @@
 }
 /* A thread with little room, such as the one on the dashboard. */
 @custom-variant chat-compact (@container thread-view (width < 540px) or (height < 450px));
-@custom-variant chat-short (@container thread-view (height < 360px));
 
 @layer base {
   :root {
@@ -398,23 +397,29 @@
       max-height: min(96px, 23cqh);
     }
   }
+  /* The composer sets --button, --text-side and --tall-top. */
   & .cm-editor .cm-content {
-    min-height: 37px;
-    padding: 0;
+    --room: calc((var(--button) - 1.6em) / 2);
+    /* Letters sit low in their line, so a pixel less above centers them on the buttons. */
+    padding: calc(var(--room) - 1px) 0 calc(var(--room) + 1px);
     caret-color: currentColor;
-    @variant chat-compact {
-      min-height: 32px;
-    }
-    @variant chat-short {
-      min-height: 24px;
-    }
+  }
+  /* On its own row, the first letter is as far from the top of the card as from its side. */
+  [data-tall] & .cm-editor .cm-content {
+    padding-top: var(--tall-top);
   }
   & .cm-line {
-    /* The controls' inline padding, so the text starts where the model icon does. */
-    padding: 0 9px;
+    padding: 0 var(--text-side);
   }
   & .cm-placeholder {
     color: var(--color-panel-muted);
+  }
+  /* A suggested message shows in full. */
+  &:not([data-suggestion]) .cm-placeholder {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   &[data-dictation] .cm-placeholder {
     display: none;

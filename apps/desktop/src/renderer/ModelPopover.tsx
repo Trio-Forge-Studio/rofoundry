@@ -135,7 +135,7 @@ export function ModelPopover({
           <Popover.Positioner
             className="z-50"
             {...(controls.kind === "composer"
-              ? { anchor: controls.anchor, side: "top", align: "start", sideOffset: 11 }
+              ? { anchor: controls.anchor, side: "top", align: "end", sideOffset: 11 }
               : { side: "bottom", align: "end", sideOffset: 5 })}
             collisionPadding={{ top: 50, right: 10, bottom: 10, left: 10 }}
           >
