@@ -17,6 +17,7 @@ Run the cheapest check that proves the change, then name the command and what it
 | The game template                                           | `bun packages/game-template/verify.mjs` and the template's `game-verification` skill |
 
 - `vp run test` replays the last pass of each package whose files did not change, and says `cache hit`. `vp run --no-cache test` runs everything. A test that depends on something outside the repository, such as a new Git or WSL version, needs `--no-cache`.
+- `vp run build` puts the last bundles back when nothing that they read changed, in about 2 s. Run it before every smoke or headless start instead of working out whether you need it. `vp run --no-cache build` builds from scratch, and `vp run installer` always does.
 - `vp run smoke` starts on `apps/desktop/scripts/fixtures/smoke.sqlite`, a database left by an older build. The app must migrate it and open its seeded thread.
 - A `--wsl` run seeds the Linux database and removes its Linux profile on exit.
 - When several agents share a machine, run the affected files in each worktree. Have one agent run the full suite on the combined change. Each worktree has its own cache and worker pool.

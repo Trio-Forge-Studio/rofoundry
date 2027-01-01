@@ -1,10 +1,10 @@
 import { defineConfig } from "vite-plus";
 
-import { testTask } from "../../testTask.ts";
+import { bundleTask, testTask } from "../../testTask.ts";
 import pack from "./pack.config.ts";
 
 export default defineConfig({
-  run: { tasks: { test: testTask } },
+  run: { tasks: { test: testTask, build: bundleTask("vp pack") } },
   pack,
   test: {
     include: ["src/**/*.test.ts"],

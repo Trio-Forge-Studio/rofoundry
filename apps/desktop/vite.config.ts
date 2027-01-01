@@ -6,7 +6,7 @@ import { defineConfig, type Plugin } from "vite-plus";
 
 import { interfaceIcons } from "./scripts/interfaceIcons.ts";
 import { phosphorCatalog } from "./scripts/phosphorCatalog.ts";
-import { testTask } from "../../testTask.ts";
+import { bundleTask, testTask } from "../../testTask.ts";
 import pack from "./pack.config.ts";
 
 const CONTENT_SECURITY_POLICY = [
@@ -53,7 +53,15 @@ export default defineConfig({
     emptyOutDir: true,
   },
   pack,
-  run: { tasks: { test: testTask } },
+  run: {
+    tasks: {
+      test: testTask,
+      bundle: bundleTask("vp build", "vp pack"),
+      // The renderer of the UI stories is 120 MB, so it stays out of the cache. The script skips an
+      // archive that is already unpacked.
+      build: { command: "node scripts/stories.ts", dependsOn: ["bundle"], cache: false },
+    },
+  },
   test: {
     // Four workers already use over 1 GiB. Keep Vitest's lower limit on small machines.
     maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
