@@ -171,6 +171,28 @@ const packages = [
   ["roblox-ts", "rbxtsc"],
 ] as const;
 
+/** Checks an installed command and its version without the half second that starting it takes. */
+export const verifyInstalled = Effect.fnUntraced(function* (
+  folder: string,
+  name: keyof typeof versions,
+  command: string,
+) {
+  yield* io(() =>
+    access(
+      join(
+        folder,
+        "node_modules",
+        ".bin",
+        process.platform === "win32" ? command + ".exe" : command,
+      ),
+    ),
+  );
+  const installed = yield* io(() =>
+    readFile(join(folder, "node_modules", name, "package.json"), "utf8"),
+  ).pipe(Effect.flatMap(packageVersion), Effect.mapError(failure));
+  yield* verify(installed.version, versions[name], name);
+});
+
 export const prepare = Effect.fn("Toolchain.prepare")(function* (
   dataDirectory: string,
   folder: string,
@@ -188,26 +210,9 @@ export const prepare = Effect.fn("Toolchain.prepare")(function* (
   const tools = yield* provision(dataDirectory);
   const { bun, env } = tools;
   yield* run(bun, ["install", "--frozen-lockfile", "--ignore-scripts"], folder, env);
-  yield* Effect.forEach(
-    packages,
-    Effect.fnUntraced(function* ([name, command]) {
-      yield* io(() =>
-        access(
-          join(
-            folder,
-            "node_modules",
-            ".bin",
-            process.platform === "win32" ? command + ".exe" : command,
-          ),
-        ),
-      );
-      // Running each command to ask for its version loads the whole compiler, about half a second.
-      const installed = yield* io(() =>
-        readFile(join(folder, "node_modules", name, "package.json"), "utf8"),
-      ).pipe(Effect.flatMap(packageVersion), Effect.mapError(failure));
-      yield* verify(installed.version, versions[name], name);
-    }),
-    { concurrency: "unbounded", discard: true },
-  );
+  yield* Effect.forEach(packages, ([name, command]) => verifyInstalled(folder, name, command), {
+    concurrency: "unbounded",
+    discard: true,
+  });
   return tools;
 });

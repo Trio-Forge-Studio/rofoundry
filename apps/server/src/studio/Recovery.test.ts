@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rename,
   rm,
@@ -20,6 +21,17 @@ const execute = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", () => ({
   execFile: Object.assign(vi.fn(), { [Symbol.for("nodejs.util.promisify.custom")]: execute }),
 }));
+
+async function installForge(folder: string, version = "2.4.1") {
+  await mkdir(join(folder, "node_modules", ".bin"), { recursive: true });
+  await mkdir(join(folder, "node_modules", "rbx-forge"));
+  const command = process.platform === "win32" ? "forge.exe" : "forge";
+  await writeFile(join(folder, "node_modules", ".bin", command), "");
+  await writeFile(
+    join(folder, "node_modules", "rbx-forge", "package.json"),
+    JSON.stringify({ version }),
+  );
+}
 
 async function orphan(icon?: { version: string; hash: string }) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "studio recovery ")));
@@ -139,7 +151,7 @@ test("the launch is recoverable before Forge opens Studio", async () => {
   await recover();
   const threadId = randomUUID();
   const folder = join(home, "worktrees", threadId);
-  await mkdir(folder);
+  await installForge(folder);
   const sessionId = randomUUID();
   const pluginSource = join(worktree, "source.lua");
   await writeFile(pluginSource, "return");
@@ -152,7 +164,6 @@ test("the launch is recoverable before Forge opens Studio", async () => {
   let recorded: string | undefined;
   execute
     .mockReset()
-    .mockResolvedValueOnce({ stdout: "2.4.1" })
     .mockResolvedValueOnce({ stdout: "Rojo 7.7.1" })
     .mockResolvedValueOnce({
       stdout: JSON.stringify({ ok: false, error: { code: "not_running" } }),
@@ -178,6 +189,30 @@ test("the launch is recoverable before Forge opens Studio", async () => {
     await readFile(join(home, "AppData", "Local", "Roblox", "Plugins", "Rofoundry.lua"), "utf8"),
   ).toContain("return");
   expect(await readOwner(home)).toBeUndefined();
+});
+
+test.each([
+  ["another version of Forge", "2.5.0", true, "rbx-forge expected 2.4.1, received 2.5.0"],
+  ["no Forge command", "2.4.1", false, /ENOENT.*\.bin/],
+])("a launch with %s runs nothing and installs no plugin", async (_, version, command, reason) => {
+  const { home, worktree, plugins, recover } = await orphan();
+  await recover();
+  execute.mockReset();
+  const threadId = randomUUID();
+  const folder = join(home, "worktrees", threadId);
+  await installForge(folder, version);
+  if (!command) await rm(join(folder, "node_modules", ".bin"), { recursive: true });
+  await expect(
+    createStudio({
+      dataDirectory: home,
+      threadId,
+      worktree: folder,
+      env: { USERPROFILE: home },
+      pluginSource: join(worktree, "source.lua"),
+    }),
+  ).rejects.toThrow(reason);
+  expect(execute).not.toHaveBeenCalled();
+  expect(await readdir(plugins)).toEqual([]);
 });
 
 test("recovery leaves another thread's active session and record intact", async () => {
