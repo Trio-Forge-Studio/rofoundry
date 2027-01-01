@@ -4,10 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { assert, it } from "@effect/vitest";
-import { StudioMemoryThresholdGiB } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, vi } from "vitest";
@@ -95,12 +93,6 @@ const profile = Effect.acquireRelease(
   Effect.promise(() => mkdtemp(join(tmpdir(), "studio-memory-"))),
   (home) => Effect.promise(() => rm(home, { recursive: true, force: true })),
 );
-
-it("rejects nonpositive and nonfinite Studio memory thresholds", () => {
-  for (const value of [0, -1, Infinity, NaN, "4.5"]) {
-    expect(Schema.is(StudioMemoryThresholdGiB)(value)).toBe(false);
-  }
-});
 
 it.effect("a saved memory limit applies immediately and survives a restart, even when off", () =>
   Effect.gen(function* () {

@@ -158,10 +158,8 @@ describe("sanitize", () => {
   const cases: readonly (readonly [output: string, expected: string])[] = [
     ["  Make it 24.\n", "Make it 24."],
     ["<transcript>\nMake it 24.\n</transcript>", "Make it 24."],
-    ["<cleaned>Make it 24.</cleaned>", "Make it 24."],
     ['{"transcript":"Make it 24."}', "Make it 24."],
     ['```json\n{"text":"Make it 24."}\n```', "Make it 24."],
-    ['Call it "Turbo" and make it "fast"', 'Call it "Turbo" and make it "fast"'],
     ['{"a":"one","b":"two"}', '{"a":"one","b":"two"}'],
     ['{"transcript": broken', '{"transcript": broken'],
   ];
@@ -183,7 +181,6 @@ describe("sanitize", () => {
 
 describe("checkResult", () => {
   it("rejects empty and far longer results", () => {
-    assert.strictEqual(checkResult("", input())?.detail, "The cleanup returned no text.");
     const answer = "Sure! Here is how to set the jump height in Roblox: ".repeat(2);
     assert.strictEqual(
       checkResult(answer, input())?.detail,

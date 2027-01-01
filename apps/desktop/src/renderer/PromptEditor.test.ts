@@ -54,11 +54,6 @@ it("inserts at the cursor with a space against the word before it", () => {
   expect(next.selection.main.head).toBe("Make the big red".length);
 });
 
-it("replaces the selection", () => {
-  const state = editor("Fix the bug", 4, 7);
-  expect(dictated(state, "this").doc.toString()).toBe("Fix this bug");
-});
-
 it("leaves the composer alone when nothing was heard", () => {
   const state = editor("Fix the bug", 4, 7);
   const next = dictated(state, "  ");

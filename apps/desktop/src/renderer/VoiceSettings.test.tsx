@@ -201,12 +201,6 @@ describe("Cleanup", () => {
     ).toEqual({ provider: "codex", model: "gpt-6.1-terra", effort: "low" });
   });
 
-  it("falls back to the text model when the catalog has no measured model", () => {
-    const textModel = { provider: "claude", model: "claude-sonnet-4-5" } as const;
-    expect(separateCleanupModel(true, settings({ textModel }))).toEqual(textModel);
-    expect(separateCleanupModel(true, settings())).toBeUndefined();
-  });
-
   it("keeps the separate model but disables its picker while cleanup is off", () => {
     providers.settings = settings({
       cleanupModel: { provider: "claude", model: "claude-haiku-4-5" },

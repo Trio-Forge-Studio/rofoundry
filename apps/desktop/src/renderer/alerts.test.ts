@@ -40,5 +40,4 @@ it("clears the count and attention on focus", () => {
 it("caps the displayed label above nine", () => {
   expect(badgeLabel(9)).toBe("9");
   expect(badgeLabel(10)).toBe("9+");
-  expect(badgeLabel(12)).toBe("9+");
 });

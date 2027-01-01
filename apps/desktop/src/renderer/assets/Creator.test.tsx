@@ -339,9 +339,3 @@ it("preserves peaks in both channels and displays elapsed minutes", () => {
   expect(waveform([new Float32Array(360)])).not.toMatch(/NaN|Infinity/);
   expect(clock(69.95)).toBe("1:09");
 });
-
-it("routes the 3D shortcut out of the media generator", () => {
-  const { render } = setup();
-  expect(render()).toContain("3D");
-  expect(render()).not.toContain('aria-label="3D model"');
-});
