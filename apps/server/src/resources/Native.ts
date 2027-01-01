@@ -4,6 +4,7 @@ const systemProcessInformation = 5;
 const bufferTooSmall = 0xc0000004;
 const setQuota = 0x0100;
 const terminate = 0x0001;
+const queryLimitedInformation = 0x1000;
 const basicLimits = 2;
 const cpuRateControl = 15;
 const limitPriorityClass = 0x20;
@@ -31,6 +32,9 @@ async function load() {
   const assign = kernel.func("bool __stdcall AssignProcessToJobObject(void *, void *)");
   const open = kernel.func("void * __stdcall OpenProcess(uint32, bool, uint32)");
   const close = kernel.func("bool __stdcall CloseHandle(void *)");
+  const memoryInfo = kernel.func(
+    "int32 __stdcall K32GetProcessMemoryInfo(void *, _Out_ void *, uint32)",
+  );
 
   let buffer = Buffer.alloc(1024 * 1024);
   function processes(): Process[] {
@@ -65,6 +69,23 @@ async function load() {
   let capped = false;
   return {
     processes,
+    /** Studio reports its entire working set. The process list counts private pages only. */
+    workingSets(pids: number[]) {
+      const sizes = new Map<number, number>();
+      // PROCESS_MEMORY_COUNTERS on 64-bit Windows. WorkingSetSize follows PeakWorkingSetSize.
+      const counters = Buffer.alloc(72);
+      for (const pid of pids) {
+        const handle: unknown = open(queryLimitedInformation, false, pid);
+        if (!handle) continue;
+        try {
+          if (memoryInfo(handle, counters, counters.length))
+            sizes.set(pid, Number(counters.readBigUInt64LE(16)));
+        } finally {
+          close(handle);
+        }
+      }
+      return sizes;
+    },
     /** Applies to every process in the group at once, and to those they start later. */
     limit({ priority, cpuShare }: Limits) {
       const basic = Buffer.alloc(64);
