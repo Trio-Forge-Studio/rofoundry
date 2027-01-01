@@ -86,7 +86,7 @@ export async function writeRuntimeManifests(app: string, sdk: string, transcribe
   const source = join(desktopDirectory, folder);
   const sha256 = createHash("sha256");
   const sha512 = createHash("sha512");
-  hashStoryArchive(sha256, sha512);
+  hashStoryArchive(storyArchive.file, sha256, sha512);
   if (sha256.digest("hex") !== storyArchive.sha256)
     throw new Error("Update the story archive's key and checksum in scripts/downloads.ts.");
   const stories = Schema.decodeUnknownSync(Archive)({
