@@ -40,7 +40,10 @@ const proxy = createServer(async (request, response) => {
     reads.push(read);
     response.once("close", () => (read.end = performance.now()));
     if (url === sessionPath && gate.slowSession) await delay(200);
-    if (url === purchasePath && gate.failPurchase) return response.writeHead(500).end();
+    if (url === purchasePath && gate.failPurchase) {
+      response.writeHead(500).end();
+      return;
+    }
   }
   const call = forward(origin + url, { method, headers }, (answer) => {
     response.writeHead(answer.statusCode ?? 502, answer.headers);
@@ -53,13 +56,10 @@ cleanup.defer(() => {
   proxy.close();
   proxy.closeAllConnections();
 });
-// The session and purchase reads that the site makes during `load`.
-async function readsDuring(load: () => Promise<unknown>) {
-  reads.length = 0;
-  await load();
-  const of = (path: string) => reads.filter((read) => read.path === path);
-  return { sessions: of(sessionPath), purchases: of(purchasePath) };
-}
+// The reads that the site made with exactly these cookies. A check adds a cookie of its own, so the
+// other page loads do not count.
+const readsWith = (cookie: string, path: string) =>
+  reads.filter((read) => read.cookie === cookie && read.path === path);
 // The build only needs the Worker's address, so it runs while the Worker starts and the browser
 // downloads. A browser that is already there takes no time.
 const run = promisify(execFile);
@@ -155,7 +155,7 @@ signInTo(await redirected(numericDevice), numericDevice);
       signInTo(await redirected("/account", cookie), "/account");
     }),
   );
-  assert.deepEqual(reads, [], "The site asked the Worker without a session cookie");
+  assert.equal(reads.length, 0, "The site asked the Worker without a session cookie");
   const named = ["better-auth.session_token=x.x", "__Secure-better-auth.session_token=x.x"];
   const asked = named.flatMap((cookie) => [
     cookie,
@@ -424,19 +424,23 @@ await page.setViewportSize({ width: 360, height: 800 });
 {
   // The account page asks for the session and the purchase once each, and at the same time.
   gate.slowSession = true;
-  for (const path of ["/account", "/fr-FR/account"]) {
-    const { sessions, purchases } = await readsDuring(() => rendered(path, session.cookie));
-    assert.equal(sessions.length, 1, path);
-    assert.equal(purchases.length, 1, path);
-    assert((purchases[0]?.start ?? 0) < (sessions[0]?.end ?? 0), path + " waited for the session");
-  }
-  gate.slowSession = false;
-  const others = ["/", "/fr-FR", "/privacy-policy", "/device", "/sign-in"];
-  const { sessions, purchases } = await readsDuring(() =>
-    Promise.all(others.map(async (path) => (await get(path, session.cookie)).text())),
+  await Promise.all(
+    ["/account", "/fr-FR/account"].map(async (path) => {
+      const cookie = session.cookie + "; load=" + path;
+      await rendered(path, cookie);
+      const [asked, ...again] = readsWith(cookie, sessionPath);
+      const [bought, ...twice] = readsWith(cookie, purchasePath);
+      assert(asked && bought, path);
+      assert.equal(again.length + twice.length, 0, path);
+      assert(bought.start < asked.end, path + " waited for the session");
+    }),
   );
-  assert.equal(sessions.length, others.length);
-  assert.deepEqual(purchases, [], "Only the account page reads the purchase");
+  gate.slowSession = false;
+  const cookie = session.cookie + "; load=other";
+  const others = ["/", "/fr-FR", "/privacy-policy", "/device", "/sign-in"];
+  await Promise.all(others.map(async (path) => (await get(path, cookie)).text()));
+  assert.equal(readsWith(cookie, sessionPath).length, others.length);
+  assert.equal(readsWith(cookie, purchasePath).length, 0, "Only the account page reads a purchase");
   // The page still renders when the purchase read fails, and says so.
   const failure = /<p role="alert">Could not reach Rofoundry\./;
   assert.doesNotMatch(await rendered("/account", session.cookie), failure);
@@ -658,24 +662,21 @@ await shot("admin-invitations");
   assert.equal(await guest.getByRole("link", { name: "Admin", exact: true }).count(), 0);
 
   // Both accounts load the page many times at once. Each sees only its own address and license.
-  const accounts = [
-    { cookie: (await readSession()).cookie, own: email, other: friend, license: "purchased" },
-    { cookie: (await readSession(guest)).cookie, own: friend, other: email, license: "granted" },
-  ];
-  const each = 15;
-  const { purchases } = await readsDuring(() =>
-    Promise.all(
-      Array.from({ length: each }, () => accounts)
-        .flat()
-        .map(async ({ cookie, own, other, license }) => {
-          const html = await rendered("/account", cookie);
-          assert(html.includes(own) && !html.includes(other), "Another account on the page");
-          assert.equal(/Lifetime license, (\w+) on/.exec(html)?.[1], license);
-        }),
-    ),
+  const mine = (await readSession()).cookie + "; load=mine";
+  const theirs = (await readSession(guest)).cookie + "; load=theirs";
+  const loads = Array.from({ length: 15 }, () => [
+    { cookie: mine, own: email, other: friend, license: "purchased" },
+    { cookie: theirs, own: friend, other: email, license: "granted" },
+  ]).flat();
+  await Promise.all(
+    loads.map(async ({ cookie, own, other, license }) => {
+      const html = await rendered("/account", cookie);
+      assert(html.includes(own) && !html.includes(other), "Another account on the page");
+      assert.equal(/Lifetime license, (\w+) on/.exec(html)?.[1], license);
+    }),
   );
-  for (const { cookie } of accounts)
-    assert.equal(purchases.filter((read) => read.cookie === cookie).length, each);
+  assert.equal(readsWith(mine, purchasePath).length, 15);
+  assert.equal(readsWith(theirs, purchasePath).length, 15);
 }
 await page.reload();
 await page.getByRole("cell", { name: "Accepted", exact: true }).waitFor();
