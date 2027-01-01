@@ -145,6 +145,9 @@ const glyphs = {
 // Phosphor only draws the sidebar on the left.
 const mirrored = new Set(["PanelRight"]);
 
+// Phosphor draws these high in their frame, which shows beside a text. One pixel at 16 px.
+const lowered = new Set(["Gauge", "Lock"]);
+
 export function interfaceIcons() {
   const size = phosphor.width ?? 256;
   const sprite = [];
@@ -156,7 +159,7 @@ export function interfaceIcons() {
         ? `<g transform="matrix(-1 0 0 1 ${size} 0)">${glyph.body}</g>`
         : glyph.body;
       sprite.push(
-        `<symbol id="icon-${id}${suffix}" viewBox="0 0 ${size} ${size}">${body}</symbol>`,
+        `<symbol id="icon-${id}${suffix}" viewBox="0 ${lowered.has(id) ? -size / 16 : 0} ${size} ${size}">${body}</symbol>`,
       );
     }
   }

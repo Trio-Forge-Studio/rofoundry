@@ -493,6 +493,7 @@ export function PromptEditor({
   return (
     <div
       data-prompt-editor={draftKey}
+      data-suggestion={hint ? true : undefined}
       data-dictation={dictating ? composerPhase(dictating, draftKey) : undefined}
       className="flex min-w-0 items-start"
     >

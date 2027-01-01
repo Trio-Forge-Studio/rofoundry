@@ -27,6 +27,8 @@ export const buttonVariants = cva(
         "ghost-accent": "text-ember not-disabled:not-aria-pressed:hover:bg-current/10",
         /** A quiet filled button for a floating surface, such as the pill or the model picker. */
         soft: "bg-current/9 not-disabled:not-aria-pressed:hover:bg-current/15 aria-pressed:bg-selection aria-pressed:text-selection-ink",
+        /** A setting in the tray under the composer. A label there wears it too, without the hover. */
+        tray: "text-current/68 enabled:hover:bg-current/9 enabled:hover:text-current enabled:aria-expanded:bg-current/9 enabled:aria-expanded:text-current",
         outline:
           "border border-edge bg-panel text-panel-ink not-disabled:not-aria-pressed:hover:bg-raised not-disabled:not-aria-pressed:hover:text-raised-ink aria-expanded:bg-ember/14 aria-expanded:text-accent aria-pressed:bg-selection aria-pressed:text-selection-ink",
         /** Puts an item aside. It turns green once it is kept. */
@@ -42,6 +44,8 @@ export const buttonVariants = cva(
         xs: "min-h-6 gap-1 px-1.5 text-xs",
         sm: "min-h-7 gap-1.5 px-2 py-1 text-sm",
         md: "min-h-8 gap-2 px-3 py-1.5",
+        /** Whole pixels, and a label cut to its capitals, so they sit in the middle of the icons. */
+        tray: "h-[26px] gap-[6px] px-[7px] text-xs *:[span]:py-[5px] *:[span]:[text-box:trim-both_cap_alphabetic]",
         /** Takes the text size and the place of the words around it. */
         inline: "gap-1",
       },
@@ -84,10 +88,10 @@ export const iconButtonVariants = cva(
         keep: "border border-edge bg-panel text-panel-muted not-disabled:not-aria-pressed:hover:bg-raised not-disabled:not-aria-pressed:hover:text-raised-ink aria-pressed:border-success/30 aria-pressed:bg-success-panel aria-pressed:text-success-ink",
         /** For the tools of the composer. It shades any surface, and glows while pressed. */
         soft: "text-current/68 not-disabled:not-aria-pressed:hover:bg-current/9 not-disabled:not-aria-pressed:hover:text-current aria-pressed:bg-ember/14 aria-pressed:text-ember",
-        /** Sends what the user wrote. It has no color until there is something to send. */
-        send: "bg-ember text-on-ember shadow-xs inset-shadow-2xs inset-shadow-white/27 not-disabled:not-aria-pressed:hover:bg-ember not-disabled:not-aria-pressed:hover:text-on-ember not-disabled:hover:brightness-110 disabled:bg-current/9 disabled:text-current/68 disabled:opacity-100 disabled:shadow-none disabled:inset-shadow-none",
+        /** Sends what the user wrote. The clear border sets it in from the edge of its capsule. */
+        send: "border-2 border-transparent bg-ember bg-clip-padding text-on-ember not-disabled:not-aria-pressed:hover:bg-ember not-disabled:not-aria-pressed:hover:text-on-ember not-disabled:hover:brightness-110",
         /** Takes the place of `send` while the agent works. */
-        stop: "bg-danger text-canvas shadow-xs inset-shadow-2xs inset-shadow-white/27 not-disabled:not-aria-pressed:hover:bg-danger not-disabled:not-aria-pressed:hover:text-canvas not-disabled:hover:brightness-110",
+        stop: "border-2 border-transparent bg-danger bg-clip-padding text-canvas not-disabled:not-aria-pressed:hover:bg-danger not-disabled:not-aria-pressed:hover:text-canvas not-disabled:hover:brightness-110",
         /** For the tools over a 3D view. */
         tool: "text-panel-ink not-disabled:not-aria-pressed:hover:bg-raised not-disabled:not-aria-pressed:hover:text-panel-ink aria-pressed:bg-panel-ink aria-pressed:text-panel",
       },
@@ -97,6 +101,8 @@ export const iconButtonVariants = cva(
         md: "size-7 rounded-md",
         lg: "size-8.5 rounded-md",
         xl: "size-11 rounded-xl",
+        /** As large as the composer sets `--button`. */
+        composer: "size-(--button) rounded-xl chat-compact:rounded-lg",
       },
       shape: { square: "", round: "rounded-full" },
     },

@@ -1,8 +1,11 @@
+import { Menu } from "@base-ui/react/menu";
 import { useMessages, registry, messagesAtom } from "./i18n/runtime.ts";
 import { useState, type PointerEvent } from "react";
-import { Pressable } from "./ui/button.tsx";
+import { buttonVariants, Pressable } from "./ui/button.tsx";
 import { cn } from "./ui/cn.ts";
+import { menuItemVariants, popupVariants } from "./ui/menu.tsx";
 import { Slider } from "./ui/slider.tsx";
+import { Check, Gauge } from "./icons.tsx";
 import { modelEffort, type Model, type ReasoningEffort } from "@rofoundry/contracts";
 
 export type Effort = ReasoningEffort;
@@ -24,15 +27,10 @@ export function EffortMeter({
   value,
   onChange,
   label,
-  compact = false,
   className,
-  disabled = false,
 }: Control & {
   label: string;
-  /** For the composer, where the meter follows the model's name on one line. */
-  compact?: boolean;
   className?: string | undefined;
-  disabled?: boolean;
 }) {
   const [preview, setPreview] = useState<number>();
   const t = useMessages().models;
@@ -44,7 +42,7 @@ export function EffortMeter({
   const index = preview !== undefined && preview <= last ? preview : current;
 
   function point(event: PointerEvent<HTMLSpanElement>) {
-    if (disabled || !event.isPrimary) return;
+    if (!event.isPrimary) return;
     const target = event.currentTarget;
     const { left, width } = target.getBoundingClientRect();
     const next = Math.min(
@@ -57,36 +55,19 @@ export function EffortMeter({
   }
   return (
     // The bars have no text, so their bottom edge sits on the label's baseline.
-    <span
-      className={cn(
-        "flex flex-none items-baseline",
-        compact
-          ? "ml-0.5 flex-row-reverse gap-2 text-current/68 @max-[390px]:hidden"
-          : "h-full gap-1.5 text-xs",
-        className,
-      )}
-    >
-      <span aria-hidden="true" className={compact ? "@max-[470px]:hidden" : undefined}>
-        {efforts[index]?.label}
-      </span>
+    <span className={cn("flex h-full flex-none items-baseline gap-1.5 text-xs", className)}>
+      <span aria-hidden="true">{efforts[index]?.label}</span>
       <span
-        className={cn(
-          "relative flex cursor-pointer touch-none items-end select-none aria-disabled:cursor-default",
-          compact
-            ? // As easy to grab as the full-height control.
-              "gap-0.5 before:absolute before:inset-x-0 before:-inset-y-2.5"
-            : "h-full gap-1 px-0.5 pb-2.5",
-        )}
+        className="relative flex h-full cursor-pointer touch-none items-end gap-1 px-0.5 pb-2.5 select-none"
         role="slider"
         aria-label={label}
-        tabIndex={disabled ? -1 : 0}
-        aria-disabled={disabled}
+        tabIndex={0}
         aria-valuemin={0}
         aria-valuemax={last}
         aria-valuenow={current}
         aria-valuetext={efforts[current]?.label}
         onPointerDown={(event) => {
-          if (disabled || event.button !== 0 || !event.isPrimary) return;
+          if (event.button !== 0 || !event.isPrimary) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           point(event);
         }}
@@ -95,7 +76,6 @@ export function EffortMeter({
         onPointerLeave={() => setPreview(undefined)}
         onLostPointerCapture={() => setPreview(undefined)}
         onKeyDown={(event) => {
-          if (disabled) return;
           const steps: Record<string, number> = {
             ArrowRight: current + 1,
             ArrowUp: current + 1,
@@ -117,15 +97,58 @@ export function EffortMeter({
           <i
             key={item.value}
             className={cn(
-              "pointer-events-none h-(--height) rounded-full bg-current motion-safe:transition-opacity motion-safe:duration-100",
-              compact ? "w-[2.5px]" : "w-1",
+              "pointer-events-none h-(--height) w-1 rounded-full bg-current motion-safe:transition-opacity motion-safe:duration-100",
               i > index && "opacity-23",
             )}
-            style={{ "--height": (compact ? 3 + (6.5 * i) / last : 4 + (9 * i) / last) + "px" }}
+            style={{ "--height": 4 + (9 * i) / last + "px" }}
           />
         ))}
       </span>
     </span>
+  );
+}
+
+/** The effort of the composer's next message, by name. */
+export function EffortMenu({ model, value, onChange, disabled }: Control & { disabled: boolean }) {
+  const t = useMessages().models;
+  const efforts = effortItems(model, t);
+  const selected = modelEffort(model, value);
+  const label = efforts.find((item) => item.value === selected)?.label;
+  if (efforts.length < 2 || !label) return null;
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        className={buttonVariants({ variant: "tray", size: "tray" })}
+        disabled={disabled}
+        aria-label={t.composerEffort}
+        aria-description={label}
+        title={t.reasoning}
+      >
+        <Gauge size={16} />
+        <span className="@max-[300px]:hidden">{label}</span>
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="top" align="end" sideOffset={6} className="z-50">
+          <Menu.Popup className={popupVariants()}>
+            <Menu.RadioGroup value={selected} onValueChange={onChange}>
+              {efforts.map((item) => (
+                <Menu.RadioItem
+                  key={item.value}
+                  value={item.value}
+                  closeOnClick
+                  className={cn(menuItemVariants(), "justify-between")}
+                >
+                  {item.label}
+                  <Menu.RadioItemIndicator>
+                    <Check size={14} />
+                  </Menu.RadioItemIndicator>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 

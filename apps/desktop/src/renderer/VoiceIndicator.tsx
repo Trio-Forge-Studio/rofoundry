@@ -193,9 +193,7 @@ export function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; di
       <IconButton
         type="button"
         tone="soft"
-        size="lg"
-        shape="round"
-        className="chat-compact:size-7.5"
+        size="composer"
         data-phase={phase}
         aria-label={t.dictate}
         aria-pressed={active}
@@ -205,9 +203,9 @@ export function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; di
         onClick={() => dictation.toggle(draftKey)}
       >
         {processing ? (
-          <LoaderCircle size={17} className="motion-safe:animate-spin" />
+          <LoaderCircle size={16} className="motion-safe:animate-spin" />
         ) : (
-          <Mic size={17} />
+          <Mic size={16} />
         )}
       </IconButton>
     </Hint>
