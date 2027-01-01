@@ -88,6 +88,9 @@ const dialog = { ...project, dialogOpen: true };
 for (const [chord, context, expected] of [
   ["ctrl+k", {}, "commandPalette.toggle"],
   ["ctrl+k", { ...dialog, paletteOpen: true }, "commandPalette.toggle"],
+  ["ctrl+shift+m", project, "composer.pickModel"],
+  ["ctrl+shift+m", { ...project, ...dialog }, null],
+  ["ctrl+shift+m", { ...project, ...dialog, modelPickerOpen: true }, "composer.pickModel"],
   ["ctrl+,", {}, "settings.open"],
   ["ctrl+shift+u", {}, "usage.open"],
   ["ctrl+p", {}, "projects.switch"],

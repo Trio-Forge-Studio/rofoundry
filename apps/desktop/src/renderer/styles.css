@@ -53,8 +53,6 @@
   --color-success: #79d6ac;
   --color-warning: #efc471;
   --color-danger: #ff918a;
-  /* The icon of the permission mode. */
-  --color-permission: light-dark(#087f69, #10b797);
   --color-pill: light-dark(
     var(--color-panel),
     color-mix(in srgb, var(--color-panel-ink) 9%, var(--color-panel))

@@ -63,6 +63,10 @@ export const commands = {
     group: "composer",
     defaults: [{ key: "mod+enter", when: "composerFocus" }],
   },
+  "composer.pickModel": {
+    group: "composer",
+    defaults: [{ key: "mod+shift+m", when: "projectOpen && (modelPickerOpen || !dialogOpen)" }],
+  },
   "view.agents": { group: "views", defaults: [] },
   "view.assets": { group: "views", defaults: [] },
   "view.game": { group: "views", defaults: [] },
