@@ -1,4 +1,5 @@
-import { getRequestHeader } from "@tanstack/react-start/server";
+import { getRequestHeader, getRequestHeaders } from "@tanstack/react-start/server";
+import { getSessionCookie } from "better-auth/cookies";
 import { env } from "cloudflare:workers";
 
 import { record } from "@/parse";
@@ -6,6 +7,13 @@ import { record } from "@/parse";
 export function apiOrigin() {
   return env.API_ORIGIN;
 }
+
+/**
+ * The current request's cookies when one of them is Better Auth's session cookie. Without it nobody
+ * is signed in, so the site does not ask the cloud Worker.
+ */
+export const sessionCookie = () =>
+  getSessionCookie(getRequestHeaders()) ? getRequestHeader("cookie") : undefined;
 
 // The cloud Worker answers these paths. The site forwards them, so the session cookie that the
 // cloud Worker sets belongs to the site's own host.

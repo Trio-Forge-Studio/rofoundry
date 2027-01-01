@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
-import { appendResponseHeader, getRequestHeader } from "@tanstack/react-start/server";
+import { appendResponseHeader } from "@tanstack/react-start/server";
 
-import { apiOrigin } from "@/cloud.server";
+import { apiOrigin, sessionCookie } from "@/cloud.server";
 
 // The part of Better Auth's get-session answer that the site reads.
 export interface Session {
@@ -19,7 +19,7 @@ export const isAdmin = (session: Session | null) =>
 // Reads the visitor's session from the cloud Worker with the cookie of the current request.
 export const getSession = createServerFn({ method: "GET" }).handler(
   async (): Promise<Session | null> => {
-    const cookie = getRequestHeader("cookie");
+    const cookie = sessionCookie();
     if (!cookie) return null;
     // A page renders signed out rather than failing or hanging when the cloud Worker cannot answer.
     const response = await fetch(new URL("/api/auth/get-session", apiOrigin()), {
