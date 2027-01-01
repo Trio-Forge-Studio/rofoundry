@@ -122,6 +122,19 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
     setQuery({ ...query, offset: 0, ...change });
   }
   const refresh = () => setQuery({ ...query });
+  /** Replaces one item and keeps the query, so the page stays and nothing loads again. */
+  const update = (item: CommunityItem) =>
+    setResult((current) =>
+      current?.page
+        ? {
+            ...current,
+            page: {
+              ...current.page,
+              items: current.page.items.map((old) => (old.id === item.id ? item : old)),
+            },
+          }
+        : current,
+    );
   const { page, error } = result?.query === query ? result : {};
   const filtered = query.kind !== "all" || query.query.trim() !== "";
   const next = page?.nextOffset;
@@ -212,7 +225,9 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
                 worktreeTarget={worktreeTarget}
                 onImported={onImported}
                 review={page.canReview && query.collection === "review"}
+                favorites={query.collection === "favorites"}
                 refresh={refresh}
+                update={update}
               />
             ))}
           </Gallery>
@@ -248,7 +263,10 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
 interface CardProps extends CommunityProps {
   item: CommunityItem;
   review: boolean;
+  /** Shown in the favorites collection, which an item leaves when it loses its star. */
+  favorites: boolean;
   refresh: () => void;
+  update: (item: CommunityItem) => void;
 }
 
 function CommunityCard(props: CardProps) {
@@ -336,20 +354,21 @@ export function CommunityDetail({
   onImported,
   item,
   review,
+  favorites,
   refresh,
+  update,
   preview,
   close,
 }: CardProps & { preview: ReactNode; close: () => void }) {
   const { assets: t, tag, art } = useMessages();
   const c = t.community;
   const destination = item.kind === "animation" ? art : item.kind === "vfx" ? t.vfx : null;
-  const { id, mine, status, reported } = item;
+  const { id, mine, status, reported, favorite } = item;
   const approved = status === "approved";
   const moderate = review && !mine && (status === "pending" || (approved && reported));
   const [name, setName] = useState(item.name);
   const [tags, setTags] = useState(item.tags);
   const [verified, setVerified] = useState(false);
-  const [favorite, setFavorite] = useState(item.favorite);
   const [chosen, setChosen] = useState<ThreadId>();
   const target =
     worktreeTarget?.items.find((i) => i.value === chosen)?.value ?? worktreeTarget?.current;
@@ -376,7 +395,7 @@ export function CommunityDetail({
         } else onImported(existing?.id ?? (await add(id)).id);
       } else {
         await action(input);
-        if (input.action === "favorite") setFavorite(input.value);
+        if (input.action === "favorite") update({ ...item, favorite: input.value });
         else refresh();
       }
     } catch (cause) {
@@ -390,7 +409,7 @@ export function CommunityDetail({
       open
       busy={busy}
       wide
-      dismiss={favorite === item.favorite ? close : refresh}
+      dismiss={favorites && !favorite ? refresh : close}
       title={item.name}
       icon={<Icon size={17} />}
     >

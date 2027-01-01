@@ -302,6 +302,8 @@ async function checkWithoutPicture(plain: Browser, url: string) {
   process.stdout.write("Web smoke passed without WebGL\n");
 }
 
+const MODEL_HEADERS = "application/wasm public, max-age=31536000, immutable";
+
 await using browser = await chromium.launch();
 // Without WebGL. Also for the checks that are not about the game.
 await using plain = await chromium.launch({ args: ["--disable-gpu", "--disable-3d-apis"] });
@@ -323,6 +325,10 @@ try {
       watch(page, failures);
       page.on("response", (response) => {
         if (response.status() >= 400) failures.push(response.url());
+        // public/_headers gives the models a type that Cloudflare compresses.
+        const { "content-type": type, "cache-control": cache } = response.headers();
+        if (response.url().endsWith(".glb") && `${type} ${cache}` !== MODEL_HEADERS)
+          failures.push(`${response.url()} came with ${type} ${cache}`);
       });
       if (draws === "on demand") await drawOnDemand(page);
       await page.goto(url);

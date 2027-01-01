@@ -249,7 +249,7 @@ try {
       engineRepository +
       "\n" +
       engineCommit +
-      "\nModified for Rofoundry on 2026-12-21. See apps/desktop/scripts/prebuild-stories.ts for changes and build commands.\n",
+      "\nModified for Rofoundry on 2026-12-21. See apps/desktop/scripts/prebuild-stories.ts for changes and build commands, and apps/desktop/scripts/stories.ts for changes made when the archive is unpacked.\n",
   );
   execFileSync(tar, ["-czf", storyArchive.file, "-C", stage, "."], { stdio: "inherit" });
 } finally {

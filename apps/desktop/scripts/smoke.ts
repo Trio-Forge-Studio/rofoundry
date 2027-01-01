@@ -63,6 +63,8 @@ if (packaged) {
     if (!NodeFS.statSync(NodePath.join(rur, file)).size)
       throw new Error("Missing packaged story renderer file " + file);
   }
+  if (NodeFS.existsSync(NodePath.join(rur, "data/studio")))
+    throw new Error("Story renderer test recordings bundled in installer");
   for (const relative of artFiles) {
     if (!NodeFS.statSync(NodePath.join(app, relative)).isFile())
       throw new Error("Missing packaged Blender pipeline file " + relative);

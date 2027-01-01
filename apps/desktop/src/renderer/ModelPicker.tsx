@@ -9,12 +9,13 @@ import {
 } from "@rofoundry/contracts";
 import { Zap, Lock, Pencil, ShieldCheck, ShieldOff } from "./icons.tsx";
 import { useRef, useState, type RefObject } from "react";
-import { EffortMenu, EffortSlider, type Effort } from "./Effort.tsx";
+import { EffortColumn } from "./Effort.tsx";
 import { ModelPopover, type ModelCatalogs } from "./ModelPopover.tsx";
 
 import { ProviderMark } from "./ProviderControls.tsx";
 import { useProviderNames } from "./providers.ts";
-import { Button, buttonVariants } from "./ui/button.tsx";
+import { useShortcutLabels } from "./keybindings/store.ts";
+import { buttonVariants } from "./ui/button.tsx";
 import { cn } from "./ui/cn.ts";
 import { popupVariants } from "./ui/menu.tsx";
 import { Segment, SegmentItem } from "./ui/segment.tsx";
@@ -30,14 +31,12 @@ function Permissions({
   mode,
   autoMode,
   onChange,
-  disabled = false,
-  size = "tray",
+  disabled,
 }: {
   mode: PermissionMode;
   autoMode: boolean | undefined;
   onChange: (value: PermissionMode) => void;
-  disabled?: boolean;
-  size?: "sm" | "tray";
+  disabled: boolean;
 }) {
   const t = useMessages().models;
   const [preview, setPreview] = useState<PermissionMode>();
@@ -51,13 +50,13 @@ function Permissions({
   return (
     <Popover.Root onOpenChange={() => setPreview(undefined)}>
       <Popover.Trigger
-        className={buttonVariants({ variant: size === "tray" ? "tray" : "ghost", size })}
+        className={buttonVariants({ variant: "tray", size: "tray" })}
         disabled={disabled}
         aria-label={t.permissionMode}
         title={selected.label}
         aria-description={describe(mode)}
       >
-        <SelectedIcon size={16} className={size === "tray" ? undefined : "text-permission"} />
+        <SelectedIcon size={16} />
         <span className="@max-[460px]:hidden">{selected.label}</span>
       </Popover.Trigger>
       <Popover.Portal>
@@ -119,6 +118,7 @@ type Props = {
   configure: (id: Provider, settings: TurnOptions) => void;
 };
 
+/** The model of the next message with its effort and speed, then its permissions. */
 export function ModelPicker({
   anchor,
   label,
@@ -132,29 +132,23 @@ export function ModelPicker({
 }: Props) {
   const t = useMessages().models;
   const names = useProviderNames();
+  const shortcut = useShortcutLabels()("composer.pickModel");
   const { model, mode, fast, effort } = settings;
   const missing = !!model && catalogs[provider].missing(model);
   const name = missing ? t.unavailable(model) : (selected?.name ?? model) || names[provider];
-  const description = [names[provider], name, t.modes[mode].label].join(" · ");
-  function choose(id: Provider, key: string, next?: Effort) {
-    const level = modelEffort(
+  // A model its provider has not listed yet still shows its saved effort.
+  const level = !missing && selected?.efforts?.length !== 1 && effort && t.efforts[effort];
+  const description = [names[provider], name, level, fast && t.fastMode]
+    .filter(Boolean)
+    .join(" · ");
+  function choose(id: Provider, key: string) {
+    const same = id === provider && key === model;
+    const next = modelEffort(
       catalogs[id].models.find((item) => item.id === key),
-      next ?? (id === provider && key === model ? effort : undefined),
+      same ? effort : undefined,
     );
-    configure(id, {
-      mode,
-      model: key,
-      fast: fast && id === provider && key === model,
-      ...(level && { effort: level }),
-    });
+    configure(id, { mode, model: key, fast: fast && same, ...(next && { effort: next }) });
   }
-  const setEffort = (value: Effort) => choose(provider, model, value);
-  const permissions = {
-    mode,
-    autoMode: selected?.autoMode,
-    disabled,
-    onChange: (next: PermissionMode) => configure(provider, { ...settings, mode: next }),
-  };
   return (
     <>
       <ModelPopover
@@ -167,35 +161,14 @@ export function ModelPicker({
         controls={{
           kind: "composer",
           anchor,
-          effort,
-          footer: (
-            <>
-              {effort && (selected?.efforts?.length ?? 0) > 1 && (
-                <div className="mt-2 flex-none border-t border-current/10 px-3.5 pt-2 pb-2.5">
-                  <div className="mb-1.5 flex h-4 items-center gap-1.5 text-current/68">
-                    <ProviderMark id={provider} size={14} />
-                    <span className="truncate">{name}</span>
-                  </div>
-                  <EffortSlider model={selected} value={effort} onChange={setEffort} />
-                </div>
-              )}
-              <div className="flex flex-none items-center justify-between border-t border-current/10 px-2.5 py-1.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={!selected?.fast}
-                  aria-label={t.fastMode}
-                  title={selected?.fast ? t.fastMode : t.fastUnavailable}
-                  aria-pressed={fast}
-                  onClick={() => configure(provider, { ...settings, fast: !fast })}
-                >
-                  <Zap size={15} filled className={fast ? "text-warning" : undefined} />
-                  {t.fast}
-                </Button>
-                <Permissions {...permissions} size="sm" />
-              </div>
-            </>
+          options: (
+            <EffortColumn
+              model={selected}
+              value={effort}
+              onChange={(next) => configure(provider, { ...settings, effort: next })}
+              fast={fast}
+              onFastChange={(next) => configure(provider, { ...settings, fast: next })}
+            />
           ),
         }}
       >
@@ -204,15 +177,21 @@ export function ModelPicker({
           disabled={disabled}
           aria-label={label}
           aria-description={description}
-          title={description}
+          aria-keyshortcuts={shortcut.aria}
+          title={shortcut.title(description)}
         >
           <ProviderMark id={provider} size={14} />
           <span className="truncate">{name}</span>
-          {fast && <Zap size={16} filled className="text-warning" />}
+          {level && <span className="font-normal @max-[300px]:hidden">{level}</span>}
+          {fast && <Zap size={14} filled className="text-warning" />}
         </Popover.Trigger>
       </ModelPopover>
-      <EffortMenu model={selected} value={effort} onChange={setEffort} disabled={disabled} />
-      <Permissions {...permissions} />
+      <Permissions
+        mode={mode}
+        autoMode={selected?.autoMode}
+        disabled={disabled}
+        onChange={(next) => configure(provider, { ...settings, mode: next })}
+      />
     </>
   );
 }

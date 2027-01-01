@@ -113,9 +113,10 @@ export async function prepareLinux(
   const options = { windowsHide: true, signal, env: { ...process.env, WSL_UTF8: "1" } };
   const archive = await readFile(join(root, renderer, "archive.sha256"), "utf8").catch(() => "");
   // Keep the installed app's on-demand web renderer separate from the complete development build.
+  // The manifest names only the download, and archive.sha256 also covers the files that we ship.
   const manifest = await readFile(join(root, renderer, "download.json")).catch(() => undefined);
   const rur = manifest
-    ? createHash("sha256").update(manifest).digest("hex")
+    ? createHash("sha256").update(manifest).update(archive).digest("hex")
     : /^[a-f0-9]{64}$/.test(archive)
       ? archive
       : "";
