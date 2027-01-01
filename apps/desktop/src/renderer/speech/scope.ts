@@ -14,24 +14,14 @@ const TAIL_SHARE = 0.55;
 const CARRIER_REST = 0.14;
 const MAX_FRAME = 0.25;
 
-export interface Tuning {
-  readonly columns: number;
-  readonly rows: number;
-  /** The plate width the voice's history crosses, px. */
-  readonly width: number;
-  /** How fast the voice travels out from the centre, px/s. */
-  readonly historySpeed: number;
-  /** How long a lit dot keeps a trace of its light, s. */
-  readonly phosphor: number;
-}
-
-export const defaultTuning: Tuning = {
-  columns: 43,
-  rows: 9,
-  width: 112,
-  historySpeed: 150,
-  phosphor: 0.6,
-};
+const COLUMNS = 43;
+const ROWS = 9;
+/** The plate width the voice's history crosses, px. */
+const WIDTH = 112;
+/** How fast the voice travels out from the centre, px/s. */
+const HISTORY_SPEED = 150;
+/** How long a lit dot keeps a trace of its light, s. */
+const PHOSPHOR = 0.6;
 
 export type ScopeMode = "listening" | "processing";
 
@@ -95,7 +85,6 @@ class Voice {
   envelope = 0;
   amplitude = 0;
   velocity = 0;
-  glow = 0;
   carrier = 0;
   readonly phasesA = [0, 1.3, 2.1, 4];
   readonly phasesB = [Math.PI, 2.6, 5, 0.7];
@@ -108,7 +97,6 @@ class Voice {
     const w = TAU * 6.5;
     this.velocity += (-w * w * (this.amplitude - this.envelope) - 2 * 0.52 * w * this.velocity) * h;
     this.amplitude += this.velocity * h;
-    this.glow = follow(this.glow, this.level, 0.045, 0.3, h);
     const go = (0.6 + 1.1 * Math.min(this.envelope * 1.6, 1)) * speed;
     for (let c = 0; c < SPEEDS.length; c++) {
       const turn = h * TAU * SPEEDS[c]! * go;
@@ -137,50 +125,35 @@ class Voice {
 }
 
 /**
- * Hex's Dot scope as a field of `columns` × `rows` dots. Two braided traces
+ * Hex's Dot scope as a field of `COLUMNS` × `ROWS` dots. Two braided traces
  * follow the voice; what was heard travels out from the centre, so the
  * latest sound is in the middle. While processing, the braid turns grey and
  * bands of light flow through it left to right.
  */
 export class Scope {
-  readonly tuning: Tuning;
-  /** Each dot's brightness, 0 to 1, column by column: dot (i, r) is at `i * rows + r`. */
-  readonly dots: Float32Array;
+  /** Each dot's brightness, 0 to 1, column by column: dot (i, r) is at `i * ROWS + r`. */
+  readonly dots = new Float32Array(COLUMNS * ROWS);
   /** The fresh part of each dot's light, without the phosphor's long tail. */
-  readonly fresh: Float32Array;
-  readonly #tail: Float32Array;
+  readonly fresh = new Float32Array(COLUMNS * ROWS);
+  readonly #tail = new Float32Array(COLUMNS * ROWS);
   readonly #auto: AutoLevel;
-  #voice = new Voice();
+  readonly #voice = new Voice();
   #mode: ScopeMode = "listening";
   #still = false;
   #working = 0;
   #pending = 0;
   #steps = 0;
 
-  constructor(tuning: Partial<Tuning> = {}, auto = new AutoLevel()) {
-    this.tuning = { ...defaultTuning, ...tuning };
-    const size = this.tuning.columns * this.tuning.rows;
-    this.dots = new Float32Array(size);
-    this.fresh = new Float32Array(size);
-    this.#tail = new Float32Array(size);
+  constructor(auto = new AutoLevel()) {
     this.#auto = auto;
   }
 
   get columns() {
-    return this.tuning.columns;
+    return COLUMNS;
   }
 
   get rows() {
-    return this.tuning.rows;
-  }
-
-  get mode() {
-    return this.#mode;
-  }
-
-  /** The glow behind the voice, 0 to 1. None while processing. */
-  get glow() {
-    return this.#mode === "processing" ? 0 : Math.min(1, this.#voice.glow * 2);
+    return ROWS;
   }
 
   /** Processing restarts the flowing bands from the left edge. */
@@ -193,18 +166,6 @@ export class Scope {
   /** A still scope holds its braid in place and only its brightness follows the voice. */
   setStill(still: boolean) {
     this.#still = still;
-  }
-
-  /** Starts again from silence. The auto level keeps what it learnt about the speaker. */
-  reset() {
-    this.#voice = new Voice();
-    this.#mode = "listening";
-    this.#working = 0;
-    this.#pending = 0;
-    this.#steps = 0;
-    this.dots.fill(0);
-    this.fresh.fill(0);
-    this.#tail.fill(0);
   }
 
   /**
@@ -231,17 +192,16 @@ export class Scope {
 
   /** Draws both traces into the field and decays the phosphor. */
   #beam(hb: number) {
-    const { columns, rows, width, historySpeed, phosphor } = this.tuning;
     const voice = this.#voice;
     const headKeep = Math.exp(-hb / PHOSPHOR_HEAD);
-    const tailKeep = Math.exp(-hb / phosphor);
-    const middle = (columns - 1) / 2;
-    const centre = (rows - 1) / 2;
+    const tailKeep = Math.exp(-hb / PHOSPHOR);
+    const middle = (COLUMNS - 1) / 2;
+    const centre = (ROWS - 1) / 2;
     const processing = this.#mode === "processing";
     const still = this.#still;
     const t = this.#working;
     const offset = ((t * 1.6) % 1.4) - 0.7;
-    for (let i = 0; i < columns; i++) {
+    for (let i = 0; i < COLUMNS; i++) {
       const xn = middle === 0 ? 0 : (i - middle) / middle;
       let a: number;
       let b: number;
@@ -257,7 +217,7 @@ export class Scope {
         b = -a;
         light = 0.35 + 0.65 * Math.min(1, voice.envelope * 2.2);
       } else {
-        const delay = (Math.abs(xn) * width) / 2 / historySpeed;
+        const delay = (Math.abs(xn) * WIDTH) / 2 / HISTORY_SPEED;
         const taper = 1 - 0.55 * Math.abs(xn) ** 3;
         const rest = 0.1 * Math.sin(1.6 * Math.PI * xn + voice.carrier);
         let spreadA = 0;
@@ -274,12 +234,12 @@ export class Scope {
       }
       const low = Math.min(a, b);
       const high = Math.max(a, b);
-      for (let r = 0; r < rows; r++) {
+      for (let r = 0; r < ROWS; r++) {
         const y = centre === 0 ? 0 : (r - centre) / centre;
         const onTrace = Math.max(bump(y - a, 0.2), bump(y - b, 0.2));
         const between = y >= low && y <= high ? 0.55 : 0;
         const lit = Math.max(onTrace, between) * light;
-        const n = i * rows + r;
+        const n = i * ROWS + r;
         const head = Math.max(this.fresh[n]! * headKeep, lit);
         const tail = Math.max(this.#tail[n]! * tailKeep, lit);
         this.fresh[n] = head;

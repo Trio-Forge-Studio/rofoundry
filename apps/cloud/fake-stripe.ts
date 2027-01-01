@@ -70,7 +70,6 @@ export function fakeStripe(checkoutUrl = "https://checkout.stripe.com/c/pay/cs_l
       amount_received: state.intent.amount,
       metadata: { entitlement_id: entitlementId },
     });
-    return entitlementId;
   };
 
   const deliver = async (

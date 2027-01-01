@@ -1,7 +1,7 @@
 // Adapted from t3code, Copyright (c) 2026 T3 Tools Inc. (MIT). See THIRD_PARTY_NOTICES.md.
 import { useEffectEvent, useLayoutEffect } from "react";
 import { commands, type CommandId, type ShortcutContext } from "./commands.ts";
-import { chordId, matchCommand, shortcutFromEvent } from "./rules.ts";
+import { printShortcut, matchCommand, shortcutFromEvent } from "./rules.ts";
 import { getKeybindingRules, isMac } from "./store.ts";
 
 export type Handlers = Partial<Record<CommandId, (event: KeyboardEvent) => boolean | void>>;
@@ -43,7 +43,7 @@ export function boundCommand(event: KeyboardEvent): CommandId | null {
 function keydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) return;
   const shortcut = shortcutFromEvent(event, isMac);
-  if (shortcut && reserved.has(chordId(shortcut))) event.preventDefault();
+  if (shortcut && reserved.has(printShortcut(shortcut))) event.preventDefault();
   const command = boundCommand(event);
   if (!command) return;
   const definition = commands[command];

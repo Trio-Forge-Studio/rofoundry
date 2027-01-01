@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { auth } from "@/auth";
 import { postCloud } from "@/cloud";
 import { readCloud } from "@/cloud.server";
+import type { Messages } from "@/i18n";
 import { inviteStates } from "@/invites";
 import { count, countOrNull, list, oneOf, record, text, textOrNull } from "@/parse";
 
@@ -179,6 +180,13 @@ export const getAdminSales = createServerFn({ method: "GET" })
 export async function sendInvite(email: string) {
   const { status, body } = await postCloud("/v1/admin/invites", { email });
   return { status, kind: body.kind === "grant" ? ("grant" as const) : ("invite" as const) };
+}
+
+/** Says why an invitation was not sent. */
+export function inviteFailure(code: number, common: Messages["common"], owned: string) {
+  if (code === 0) return common.connectionError;
+  if (code === 409) return owned;
+  return code === 502 ? common.emailDeliveryFailed : common.unknownError;
 }
 
 const status = async (path: string, body?: object) => (await postCloud(path, body)).status;

@@ -1,4 +1,4 @@
-import type { PurchaseStatus } from "@rofoundry/contracts/cloud";
+import { hubProduct as product, type PurchaseStatus } from "@rofoundry/contracts/cloud";
 import { and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import Stripe from "stripe";
@@ -14,7 +14,6 @@ export interface BillingEnv {
 
 type OpenEnv = BillingEnv & Required<Omit<BillingEnv, "DB" | "SITE_URL">>;
 
-const product = "lifetime";
 // An inquiry (`warning_*`) takes no money, and a won dispute gives it back.
 const revokingDisputes = new Set<string>(["needs_response", "under_review", "lost"]);
 

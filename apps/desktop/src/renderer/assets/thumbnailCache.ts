@@ -1,4 +1,5 @@
 import type { AssetSample } from "@rofoundry/contracts";
+import { openDatabase } from "../indexedDb.ts";
 
 export const modelThumbnailKey = ({
   generator,
@@ -12,16 +13,10 @@ const storeName = "snapshots";
 const limit = 512;
 let opened: Promise<IDBDatabase> | undefined;
 
-function database() {
-  return (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("rofoundry-asset-thumbnails", 1);
-    request.addEventListener("upgradeneeded", () => {
-      request.result.createObjectStore(storeName).createIndex("saved", "saved");
-    });
-    request.addEventListener("success", () => resolve(request.result));
-    request.addEventListener("error", () => reject(request.error));
-  }));
-}
+const database = () =>
+  (opened ??= openDatabase("rofoundry-asset-thumbnails", (db) =>
+    db.createObjectStore(storeName).createIndex("saved", "saved"),
+  ));
 
 async function load(key: string) {
   const db = await database();

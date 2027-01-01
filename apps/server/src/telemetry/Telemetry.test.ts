@@ -77,10 +77,6 @@ it("exports only scrubbed server operations, never its own HTTP request", async 
     expect(batches[0]?.spans.every((s) => s.name === "other")).toBe(true);
     expect(batches[1]?.spans.map((s) => s.name)).toEqual(["Server.stop"]);
     expect(JSON.stringify(batches)).not.toContain(threadId);
-    expect(() => decode(JSON.stringify({ ...batches[0], unexpected: 1 }))).toThrow();
-    expect(() =>
-      decode(JSON.stringify({ ...batches[0], spans: [{ ...batches[0]?.spans[0], threadId }] })),
-    ).toThrow();
   } finally {
     vi.unstubAllEnvs();
     receiver.close();

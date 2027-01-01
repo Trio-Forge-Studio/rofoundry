@@ -72,13 +72,7 @@ export function PauseDialog({
   );
 }
 
-export function PauseButton({
-  project,
-  compact = false,
-}: {
-  readonly project: Project;
-  readonly compact?: boolean;
-}) {
+export function PauseButton({ project }: { readonly project: Project }) {
   const t = useMessages().performance;
   const [{ waiting }, setPaused] = useAtom(pauseProjectAtom(project.id));
   const { agents, studios } = useRunning(project.id);
@@ -98,17 +92,8 @@ export function PauseButton({
   } as const;
   return (
     <>
-      {compact ? (
-        <IconButton {...action}>{icon}</IconButton>
-      ) : (
-        <Button {...action} variant={paused ? "primary" : "secondary"}>
-          {icon}
-          <span>{paused ? t.resume : t.pause}</span>
-        </Button>
-      )}
-      {confirming && (
-        <PauseDialog project={project} nested={compact} dismiss={() => setConfirming(false)} />
-      )}
+      <IconButton {...action}>{icon}</IconButton>
+      {confirming && <PauseDialog project={project} nested dismiss={() => setConfirming(false)} />}
     </>
   );
 }

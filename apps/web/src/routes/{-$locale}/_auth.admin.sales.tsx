@@ -12,14 +12,7 @@ import {
   textAction,
 } from "@/components/admin/parts";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { day } from "@/day";
 import { useLocaleParams, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -70,7 +63,7 @@ function Sales() {
               <p className="text-muted-foreground">{t.empty}</p>
             ) : (
               <Table>
-                <TableHeader>
+                <thead>
                   <TableRow>
                     <TableHead>{t.columns.date}</TableHead>
                     <TableHead>{t.columns.account}</TableHead>
@@ -80,8 +73,8 @@ function Sales() {
                       <span className="sr-only">{t.receipt}</span>
                     </TableHead>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
+                </thead>
+                <tbody>
                   {result.sales.map((sale) => (
                     <TableRow key={sale.id}>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
@@ -121,7 +114,7 @@ function Sales() {
                       </TableCell>
                     </TableRow>
                   ))}
-                </TableBody>
+                </tbody>
               </Table>
             )}
             <Pagination

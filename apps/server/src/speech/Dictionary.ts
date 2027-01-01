@@ -129,7 +129,8 @@ const BASE_KEYS = new Set(BASE_WORDS.map(keyOf));
 const isShortUserWord = (entry: Entry) =>
   !BASE_KEYS.has(entry.key) && entry.key.length >= 4 && entry.key.length <= 6;
 
-const editDistance = (left: string, right: string) => {
+type Sequence = string | readonly string[];
+export const editDistance = (left: Sequence, right: Sequence) => {
   let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
   for (let row = 0; row < left.length; row += 1) {
     const current = [row + 1];

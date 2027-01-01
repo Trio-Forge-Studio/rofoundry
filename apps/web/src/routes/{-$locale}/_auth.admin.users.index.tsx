@@ -18,14 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { day } from "@/day";
 import { lastActive } from "@/devices";
 import { useLocaleParams, useMessages } from "@/i18n";
@@ -120,7 +113,7 @@ function Users() {
               <p className="text-muted-foreground">{t.empty}</p>
             ) : (
               <Table>
-                <TableHeader>
+                <thead>
                   <TableRow>
                     <TableHead>{t.columns.account}</TableHead>
                     <TableHead>{t.columns.license}</TableHead>
@@ -130,8 +123,8 @@ function Users() {
                     <TableHead className="hidden lg:table-cell">{t.columns.lastActive}</TableHead>
                     <TableHead className="hidden sm:table-cell">{t.columns.joined}</TableHead>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
+                </thead>
+                <tbody>
                   {result.users.map((user) => (
                     <TableRow key={user.id}>
                       <TableCell className="max-w-[12rem] sm:max-w-[18rem]">
@@ -168,7 +161,7 @@ function Users() {
                       </TableCell>
                     </TableRow>
                   ))}
-                </TableBody>
+                </tbody>
               </Table>
             )}
             <Pagination

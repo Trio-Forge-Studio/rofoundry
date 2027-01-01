@@ -15,7 +15,6 @@ export const account = {
     saveName: "Enregistrer le nom",
   },
   security: {
-    title: "Sécurité",
     password: "Mot de passe",
     change: "Modifier",
     changePassword: "Changer le mot de passe",
@@ -23,9 +22,6 @@ export const account = {
     newPassword: "Nouveau mot de passe",
     signOutOthers: "Déconnecter les autres appareils",
     passwordChanged: "Mot de passe modifié.",
-    signedInOn: "Session ouverte sur",
-    devices: (count: number) => (count < 2 ? `${count} appareil` : `${count} appareils`),
-    manage: "Gérer",
   },
   license: {
     thanks: "Merci !",

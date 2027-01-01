@@ -115,7 +115,13 @@ import { dictationAtom, dictationControlAtom, voiceSettingsAtom } from "./speech
 import { usePreferences, useProviderNames, ids } from "./providers.ts";
 import { DictationButton, useVoiceFace } from "./VoiceIndicator.tsx";
 import { type PillFace, PillSpinner, StatusPill } from "./StatusPill.tsx";
-import { describe, usePermissionFace, useSubagentFace, useWorkFace } from "./threadFaces.tsx";
+import {
+  describe,
+  problemFace,
+  usePermissionFace,
+  useSubagentFace,
+  useWorkFace,
+} from "./threadFaces.tsx";
 import { StartingThread, Timeline } from "./Timeline.tsx";
 import { QueuedMessages } from "./QueuedMessages.tsx";
 import { followUpFor, submitWay, unsentText } from "./followUp.ts";
@@ -124,7 +130,6 @@ import { ThreadTools, ToolButton } from "./ThreadTools.tsx";
 import { useProjectPaused } from "./ProjectPause.tsx";
 
 import {
-  branchLabel,
   listedAs,
   promptTarget,
   shownRows,
@@ -465,14 +470,8 @@ function NewThread({
               title: messages.threads.preparingWorkspace,
             }
           : undefined,
-        failure && {
-          kind: "problem",
-          key: "start",
-          icon: <CircleAlert size={15} />,
-          title: t.startFailed,
-          detail: <p>{describe(t, failure)}</p>,
-          dismiss: () => start(Atom.Reset),
-        },
+        failure &&
+          problemFace("start", t.startFailed, describe(t, failure), () => start(Atom.Reset)),
         pausedFace,
       ]}
       onSend={(message) => {
@@ -1071,34 +1070,12 @@ function Chat({
     }),
     useSubagentFace(subagents, onOpen),
     useWorkFace(thread, subagents, { open: onOpen, changes: () => setShowChanges(true) }),
-    error
-      ? {
-          kind: "problem",
-          key: "request:" + error,
-          icon: problem,
-          title: t.requestFailed,
-          detail: <p>{error}</p>,
-          dismiss: () => setError(""),
-        }
-      : undefined,
+    error ? problemFace("request:" + error, t.requestFailed, error, () => setError("")) : undefined,
     toolError
-      ? {
-          kind: "problem",
-          key: "tool:" + toolError,
-          icon: problem,
-          title: t.requestFailed,
-          detail: <p>{toolError}</p>,
-          dismiss: () => setToolError(""),
-        }
+      ? problemFace("tool:" + toolError, t.requestFailed, toolError, () => setToolError(""))
       : undefined,
     AsyncResult.isFailure(pauseRequest) && !pauseRequest.waiting
-      ? {
-          kind: "problem",
-          key: "cleanup",
-          icon: problem,
-          title: t.pauseError,
-          detail: <p>{describe(t, pauseRequest.cause)}</p>,
-        }
+      ? problemFace("cleanup", t.pauseError, describe(t, pauseRequest.cause))
       : undefined,
     useProjectPausedFace(thread.projectId, projectPaused),
     thread.paused
@@ -1279,7 +1256,7 @@ function Chat({
                 title={thread.branch + "\n" + thread.folder}
               >
                 <GitBranch size={16} />
-                <span className="truncate">{branchLabel(thread)}</span>
+                <span className="truncate">{thread.branch}</span>
               </div>
             )
           }

@@ -205,7 +205,6 @@ describe("scoreOutput", () => {
       wer: 0,
       answered: [],
       changedClean: false,
-      lengthRatio: 1,
     });
   });
 

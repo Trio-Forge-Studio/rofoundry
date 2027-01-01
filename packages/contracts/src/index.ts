@@ -270,7 +270,7 @@ export type TurnUsage = typeof TurnUsage.Type;
 export const Message = Schema.Struct({
   id: Schema.String,
   senderThreadId: Schema.optionalKey(ThreadId),
-  kind: Schema.Literals(["user", "assistant", "tool", "file", "cost", "usage", "error", "notice"]),
+  kind: Schema.Literals(["user", "assistant", "tool", "file", "usage", "error", "notice"]),
   text: Schema.String,
   detail: Schema.optionalKey(Schema.String),
   usage: Schema.optionalKey(TurnUsage),

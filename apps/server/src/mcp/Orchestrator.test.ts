@@ -18,6 +18,7 @@ import { agentCatalog } from "../providers/Providers.ts";
 import { eq } from "drizzle-orm";
 import { projects, threads as savedThreads, turns } from "../persistence/schema.ts";
 import * as Threads from "../threads/Threads.ts";
+import { callTool } from "../testToolCall.ts";
 import * as Gateway from "./Gateway.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
@@ -70,25 +71,15 @@ const setup = Effect.fnUntraced(function* (
   yield* orchestrator.bind(threads.agents);
   const gateway = yield* Gateway.make("", orchestrator.tools);
   function connect(source = caller) {
-    const { url, token } = gateway.issue({
+    const connection = gateway.issue({
       projectId,
       threadId: source.id,
       folder: source.folder,
     });
     return (name: string, args = {}) =>
-      Effect.promise(async () => {
-        const response = await fetch(url, {
-          method: "POST",
-          headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: { name, arguments: args },
-          }),
-        });
-        return (await response.json()) as unknown;
-      });
+      Effect.promise(
+        async () => (await (await callTool(connection, name, args)).json()) as unknown,
+      );
   }
   return {
     caller,

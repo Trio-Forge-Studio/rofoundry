@@ -524,8 +524,6 @@ const MessageRow = memo(function MessageRow({
               : text}
         </Note>
       ) : null;
-    case "cost":
-      return null;
     case "error": {
       const tool = failedTool(text);
       return (

@@ -1,16 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Review } from "@rofoundry/contracts";
-import { TargetId, type AssetCreator } from "@rofoundry/contracts/ipc";
-import * as Schema from "effect/Schema";
+import type { AssetCreator } from "@rofoundry/contracts/ipc";
 import { useMemo, useState } from "react";
 import { contributionsDisabled } from "./assets/contributions.ts";
 import { kindIcons } from "./assets/catalogModel.ts";
-import { useCreator } from "./assets/Review.tsx";
+import { useCreator, validCreatorId } from "./assets/Review.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 import { Checkbox, Input } from "./ui/input.tsx";
 import { Select } from "./ui/select.tsx";
-
-const validCreatorId = Schema.is(TargetId);
 
 /** The upload choices of a submitted review form, or undefined when it has no valid creator. */
 export function uploadChoices(fields: FormData) {

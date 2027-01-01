@@ -186,10 +186,9 @@ function rig({
       return true;
     },
   });
-  const otherText: string[] = [];
   dictation.attach(other, {
     pin: () => ({ before: "", after: "" }),
-    insert: (_id, _order, text) => otherText.push(text) > 0,
+    insert: () => true,
   });
   const latest = <A>(items: readonly A[]) => {
     const item = items.at(-1);
@@ -202,7 +201,6 @@ function rig({
     dictation,
     detach,
     inserted,
-    otherText,
     kept,
     composer,
     submit: () => composer.push("sent"),

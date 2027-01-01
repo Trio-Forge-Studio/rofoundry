@@ -109,8 +109,6 @@ const run = (
       distro,
       engineError,
       appVersion: app.version,
-      electronVersion: app.versions.electron,
-      chromeVersion: app.versions.chrome,
     }));
 
     const systemLanguages = (event: Electron.IpcMainEvent) => {
@@ -355,10 +353,7 @@ const run = (
         yield* Smoke.selectEngine(window, target);
         return yield* Deferred.await(next);
       }
-      return yield* Smoke.run(window, smoke.value, server, {
-        electronVersion: app.versions.electron,
-        chromeVersion: app.versions.chrome,
-      });
+      return yield* Smoke.run(window, smoke.value, server);
     }
     return yield* Deferred.await(next);
   });

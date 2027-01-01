@@ -70,7 +70,6 @@ export const models = {
   addTo: (name: string) => "Ajouter un modèle à " + name,
   effort: (name: string) => "Effort de raisonnement pour " + name,
   favorite: (name: string) => "Ajouter " + name + " aux favoris",
-  notSet: "Non défini",
   textModel: "Modèle de texte",
   automatic: "Automatique",
   cleanupModel: "Modèle de correction",
