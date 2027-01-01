@@ -187,7 +187,6 @@ export function MyGame({
     AsyncResult.getOrElse(list, () => []),
     options ?? {},
   );
-  const reviewThread = threads[0];
   const { assets, loading, error } = useAssets(project.id);
 
   const status = useRef<HTMLDListElement>(null);
@@ -196,6 +195,7 @@ export function MyGame({
     .filter((item) => !item.parentThreadId && !options?.[item.id]?.archived)
     .slice(-6)
     .toReversed();
+  const reviewThread = recent[0] ?? threads.at(-1);
   function library(id?: string) {
     setCatalog((state) => ({
       ...state,

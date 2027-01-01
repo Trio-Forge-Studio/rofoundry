@@ -30,6 +30,7 @@ import { day } from "@/day";
 import { lastActive } from "@/devices";
 import { useLocaleParams, useMessages } from "@/i18n";
 import { adminUsersQuery, loadInPlace } from "@/queries";
+import { pageNumber } from "@/parse";
 
 interface Search {
   q?: string | undefined;
@@ -41,7 +42,7 @@ export const Route = createFileRoute("/{-$locale}/_auth/admin/users/")({
   validateSearch: (search: Record<string, unknown>): Search => ({
     q: typeof search.q === "string" && search.q ? search.q : undefined,
     license: licenseFilters.find((filter) => filter !== "all" && filter === search.license),
-    page: typeof search.page === "number" && search.page > 1 ? Math.floor(search.page) : undefined,
+    page: pageNumber(search.page),
   }),
   loaderDeps: ({ search }) => ({
     q: search.q ?? "",

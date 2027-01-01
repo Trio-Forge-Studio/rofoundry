@@ -10,6 +10,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import {
   type Preference,
@@ -92,5 +93,10 @@ export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
     }),
   );
   yield* update;
-  yield* Queue.take(changes).pipe(Effect.andThen(update), Effect.forever, Effect.forkScoped);
+  // A change the server never takes waits for the next one, which sends all the settings again.
+  const send = update.pipe(
+    Effect.retry({ times: 5, schedule: Schedule.exponential("1 second") }),
+    Effect.ignore,
+  );
+  yield* Queue.take(changes).pipe(Effect.andThen(send), Effect.forever, Effect.forkScoped);
 });

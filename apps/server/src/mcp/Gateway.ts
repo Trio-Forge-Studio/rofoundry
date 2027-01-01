@@ -92,7 +92,12 @@ export const make = Effect.fn("Gateway.make")(function* (
     name: "build",
     description: "Lint and compile this thread's game.",
     parameters: {},
-    run: ({ folder }) => build(dataDirectory, folder),
+    run: ({ folder }) =>
+      build(dataDirectory, folder).pipe(
+        Effect.catchTag("ThreadError", ({ reason }) =>
+          Effect.succeed({ isError: true, structuredContent: { message: reason } }),
+        ),
+      ),
   };
   for (const tool of [builtin, ...extraTools]) {
     if (tools.has(tool.name)) return yield* Effect.die("Duplicate MCP tool");

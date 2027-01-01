@@ -95,7 +95,8 @@ export function environment(provider: Provider) {
   return {
     ...Object.fromEntries(
       Object.entries(env).filter(
-        ([key]) => !key.startsWith("ANTHROPIC_") && !key.startsWith("CLAUDE_"),
+        // Windows keeps the letter case of a name, and reads it in any case.
+        ([key]) => !/^(?:ANTHROPIC|CLAUDE)_/i.test(key),
       ),
     ),
     CODEX_HOME: process.env.CODEX_HOME,
