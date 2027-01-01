@@ -28,8 +28,15 @@ const effectEntry = Schema.Struct({
 });
 const genres = Schema.Struct({ genres: Schema.NonEmptyArray(Schema.Struct({ genre: text })) });
 
-function isPreview(value: string) {
+function parse(value: string) {
   const url = URL.parse(value, origin);
+  // The source now lists its files on this host. References keep the old one, which is part of their key.
+  if (url?.origin === "https://naagstudio.com") url.host = new URL(origin).host;
+  return url;
+}
+
+function isPreview(value: string) {
+  const url = parse(value);
   return (
     url?.protocol === "https:" &&
     !url.username &&
@@ -39,8 +46,9 @@ function isPreview(value: string) {
 }
 
 function preview(value: string) {
-  if (!isPreview(value)) throw new Error("Unexpected preview host");
-  return new URL(value, origin).href;
+  const url = parse(value);
+  if (!url || !isPreview(value)) throw new Error("Unexpected preview host");
+  return url.href;
 }
 
 async function page(kind: Kind, offset: number, get: (path: string) => Promise<Response>) {

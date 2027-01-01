@@ -346,23 +346,24 @@ test(
 );
 
 test(
-  "the community import gets past a bad entry, an empty page and a page it cannot read",
+  "the community import reads the source's new host and gets past a bad entry, an empty page and a page it cannot read",
   { timeout: 60000 },
   async ({ onTestFinished }) => {
     const cloud = await start(onTestFinished);
     const db = await cloud.worker.getD1Database("CATALOG");
     const bucket = await cloud.worker.getR2Bucket("CONTRIBUTIONS");
     const png = "89504e470d0a1a0a";
-    const image = (name: string) => "https://intelfy.co/library/images/" + name + ".png";
+    const image = (name: string, host = "intelfy.co") =>
+      "https://" + host + "/library/images/" + name + ".png";
     const pages: Record<string, unknown> = {
       Action: {
         images: [
           { title: "Elsewhere", url: "https://example.com/a.png" },
           { title: "", url: image("untitled") },
-          ...["one", "two", "three", "four", "five"].map((name) => ({
-            title: name,
-            url: image(name),
-          })),
+          { title: "Look-alike", url: image("fake", "naagstudio.com.evil.example") },
+          { title: "Credentials", url: image("fake", "user:password@naagstudio.com") },
+          ...["one", "two", "three", "four"].map((name) => ({ title: name, url: image(name) })),
+          ...["four", "five"].map((name) => ({ title: name, url: image(name, "naagstudio.com") })),
         ],
       },
       Empty: { images: [] },
@@ -385,7 +386,10 @@ test(
         .first("total");
 
     await refresh(db, bucket, 1000, request);
-    expect(await db.prepare("SELECT count(*) AS total FROM reference").first("total")).toBe(5);
+    const { results } = await db.prepare("SELECT url FROM reference ORDER BY url").all();
+    expect(results.map(({ url }) => url)).toEqual(
+      ["five", "four", "one", "three", "two"].map((name) => image(name)),
+    );
     expect(await position("thumbnail")).toBe(1);
     expect(await position("vfx")).toBe(0);
     await refresh(db, bucket, 2000, request);
