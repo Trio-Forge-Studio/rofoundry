@@ -24,6 +24,7 @@ type Request = (
   input?: CommunityAction | CommunityQuery,
 ) => Effect.Effect<Response, AccountError>;
 type Store = ReturnType<ReturnType<typeof make>["forProject"]>;
+const silenceTimeoutMs = 15_000;
 const invalid = () => problem("The community library returned an invalid response.");
 const decodeItem = Schema.decodeUnknownSync(Schema.fromJsonString(CommunityItem));
 const isArtSlug = Schema.is(ArtSlug);
@@ -74,7 +75,7 @@ export function communityLibrary(request: Request) {
       "/" + encodeURIComponent(id) + (intent === "import" ? "?intent=import" : ""),
     );
     return yield* Effect.tryPromise({
-      try: async () => {
+      try: async (signal) => {
         const item = decodeItem(decodeURIComponent(response.headers.get("x-community-item") ?? ""));
         if (
           item.id !== id ||
@@ -86,15 +87,27 @@ export function communityLibrary(request: Request) {
         if (item.kind === "vfx" && item.bytes > 128 * 1024) throw invalid();
         const data = Buffer.alloc(item.bytes);
         let offset = 0;
-        for await (const chunk of response.body) {
-          data.set(chunk, offset);
-          offset += chunk.byteLength;
-        }
+        // A large file can take minutes on a slow connection, so only a silent one is stopped.
+        const silence = new AbortController();
+        const timer = setTimeout(() => silence.abort(), silenceTimeoutMs);
+        const file = new WritableStream<Uint8Array>({
+          write(chunk) {
+            timer.refresh();
+            data.set(chunk, offset);
+            offset += chunk.byteLength;
+          },
+        });
+        await response.body
+          .pipeTo(file, { signal: AbortSignal.any([signal, silence.signal]) })
+          .finally(() => clearTimeout(timer));
         if (offset !== data.length) throw invalid();
         return { item, data };
       },
       catch: (cause) => (cause instanceof ThreadError ? cause : invalid()),
-    });
+    }).pipe(
+      // A rejected file is never read, and nothing else would close its response.
+      Effect.onError(() => Effect.sync(() => void response.body?.cancel().catch(() => undefined))),
+    );
   }, transfers.withPermits(1));
   const preview = <A>(id: string, read: (item: CommunityItem, data: Buffer) => A) =>
     download(id, "preview").pipe(
