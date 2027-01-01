@@ -30,6 +30,7 @@ The desktop app has one stylesheet, [`styles.css`](../apps/desktop/src/renderer/
 | A color                                                     | `ColorInput`                                                                                                |
 | A menu or a popover                                         | `popupVariants` and `menuItemVariants`                                                                      |
 | A number next to a title                                    | `Count`                                                                                                     |
+| An icon beside one line of text                             | `IconLine` with `IconLineText`. Never move the icon by hand                                                 |
 | A tooltip                                                   | A `title` attribute, or `Hint` for a richer one                                                             |
 
 `cn` joins classes, and a later class wins over an earlier one.

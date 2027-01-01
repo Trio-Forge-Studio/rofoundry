@@ -41,6 +41,7 @@ import { draftFiles } from "./draftFiles.ts";
 import { draftImages } from "./draftImages.ts";
 import { Button, buttonVariants, IconButton, Pressable } from "./ui/button.tsx";
 import { cn } from "./ui/cn.ts";
+import { IconLine, IconLineText } from "./ui/icon-line.tsx";
 import { Input } from "./ui/input.tsx";
 import { menuItemVariants, popupVariants } from "./ui/menu.tsx";
 import { Hint } from "./ui/tooltip.tsx";
@@ -229,7 +230,7 @@ function DraftRow({
   return (
     <LineRow onClick={onOpen} aria-current={current}>
       <SquarePen size={14} className="shrink-0" />
-      <span className="truncate">{useDraftLabel(id)}</span>
+      <IconLineText>{useDraftLabel(id)}</IconLineText>
     </LineRow>
   );
 }
@@ -351,25 +352,23 @@ function ThreadRow({
             className={cn(
               rowClass,
               "group/thread flex-col items-stretch *:not-first:mt-[3px] py-thread-row text-left leading-row group-data-popup-open/row:not-aria-current:bg-sidebar-hover",
-              // The font's letters sit below the middle of their line.
-              "[&_svg]:translate-y-px",
             )}
             title={thread.title}
             aria-current={current}
             onClick={onOpen}
           >
-            <span className="flex min-w-0 items-center gap-2">
+            <IconLine>
               {/* The open thread stands out, then the ones that need the user. */}
-              <span
+              <IconLineText
                 className={cn(
-                  "mr-auto truncate",
+                  "mr-auto",
                   !current &&
                     "in-data-[section=settled]:text-sidebar-settled in-data-[section=working]:text-sidebar-muted",
                 )}
               >
                 {thread.title}
-              </span>
-              {pinned && <Pin size={13} aria-label={w.pinned} />}
+              </IconLineText>
+              {pinned && <Pin size={14} aria-label={w.pinned} />}
               {phase && <StudioIndicator phase={phase} />}
               <ProviderMark id={thread.provider} size={14} />
               <time
@@ -377,9 +376,9 @@ function ThreadRow({
                 dateTime={active}
                 title={new Date(active).toLocaleString(messages.tag)}
               >
-                {threadAge(active, now, messages)}
+                <IconLineText className="block">{threadAge(active, now, messages)}</IconLineText>
               </time>
-            </span>
+            </IconLine>
             {snippet && <small className="truncate">{snippet}</small>}
             <ThreadActivity thread={thread} state={state} />
           </Pressable>
@@ -615,7 +614,7 @@ function ThreadList({
             onClick={() => setArchive(true)}
           >
             <Archive size={14} />
-            {w.archivedItems}
+            <IconLineText>{w.archivedItems}</IconLineText>
           </LineRow>
         )}
       </div>

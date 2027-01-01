@@ -99,8 +99,8 @@
   --text-2xs--line-height: calc(1 / 0.7333);
   --text-xs: 0.8rem;
   --text-xs--line-height: calc(1 / 0.75);
-  /* Whole pixels keep the icons and the text at the same distance in every row of a list. */
-  --leading-row: round(up, 1.35em, 1px);
+  /* An even number of pixels, so an icon with an even size is centered on whole pixels. */
+  --leading-row: round(1.35em, 2px);
 
   /* Makes a thread's row as tall as --thread-height while it has one line. */
   --spacing-thread-row: calc((var(--thread-height) - 18px) / 2);
