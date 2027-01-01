@@ -27,6 +27,7 @@ import { communityLibrary } from "../assets/Community.ts";
 
 export const clientId = "rofoundry-desktop";
 const fail = (reason: AccountFailure) => new AccountError({ reason });
+const timeoutMs = 15_000;
 // The Worker stores it with the session, so the account page can name this app in its device list.
 export const userAgent = `Rofoundry/${appVersion}`;
 
@@ -111,9 +112,13 @@ export function make({
   request?: typeof fetch;
   open?: (url: string) => Effect.Effect<boolean>;
 }) {
+  /** The time limit covers the answer and its body, unless `timed` is false. */
   const send = (
     path: string,
-    init: Omit<RequestInit, "headers"> & { headers?: Record<string, string> } = {},
+    {
+      timed = true,
+      ...init
+    }: Omit<RequestInit, "headers"> & { headers?: Record<string, string>; timed?: boolean } = {},
   ) =>
     Effect.tryPromise({
       try: (signal) =>
@@ -121,7 +126,7 @@ export function make({
           ...init,
           headers: { "user-agent": userAgent, ...init.headers },
           redirect: "error",
-          signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+          signal: timed ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : signal,
         }),
       catch: () => fail("offline"),
     });
@@ -187,12 +192,20 @@ export function make({
         if (!origin || !store) return yield* fail("unavailable");
         const token = yield* store.read;
         if (!token) return yield* fail("denied");
+        const authorization = "Bearer " + token;
+        // Without input it is a file. Only the headers have a limit here, because Community.ts
+        // stops a silent body.
+        if (!input)
+          return yield* send(path, { timed: false, headers: { authorization } }).pipe(
+            Effect.timeoutOrElse({
+              duration: timeoutMs,
+              orElse: () => Effect.fail(fail("offline")),
+            }),
+          );
         return yield* send(path, {
-          headers: {
-            authorization: "Bearer " + token,
-            ...(input && { "content-type": "application/json" }),
-          },
-          ...(input && { method: "POST", body: JSON.stringify(input) }),
+          method: "POST",
+          headers: { authorization, "content-type": "application/json" },
+          body: JSON.stringify(input),
         });
       }),
     ),
