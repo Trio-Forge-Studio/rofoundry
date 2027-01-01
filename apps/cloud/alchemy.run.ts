@@ -178,6 +178,8 @@ export default Alchemy.Stack(
       name: `rofoundry-cloud-${stage}`,
       main,
       compatibility,
+      // Both D1 databases are in California, and most routes query them several times in a row.
+      placement: { region: "aws:us-west-1" },
       ...(domain ? { domain } : {}),
       dev: { host: "127.0.0.1", port: 0 },
       observability: {

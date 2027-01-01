@@ -51,15 +51,16 @@ A maintainer creates the store once. Alchemy refuses to create a missing store f
 vp exec alchemy state bootstrap --backend cloudflare --no-input
 ```
 
-| Production        |                                      |
-| ----------------- | ------------------------------------ |
-| Alchemy stage     | `prod`                               |
-| Hostname          | `api.rofoundry.com`, a custom domain |
-| D1 restore window | 30 days                              |
-| Axiom traces      | `rofoundry-traces-prod`, 30 days     |
-| Axiom monitors    | Three, with optional notifications   |
-| Email             | Cloudflare Email Sending             |
-| Data              | Real accounts                        |
+| Production        |                                                                |
+| ----------------- | -------------------------------------------------------------- |
+| Alchemy stage     | `prod`                                                         |
+| Hostname          | `api.rofoundry.com`, a custom domain                           |
+| Worker placement  | Near `aws:us-west-1`, [next to D1](cloud.md#the-worker-sketch) |
+| D1 restore window | 30 days                                                        |
+| Axiom traces      | `rofoundry-traces-prod`, 30 days                               |
+| Axiom monitors    | Three, with optional notifications                             |
+| Email             | Cloudflare Email Sending                                       |
+| Data              | Real accounts                                                  |
 
 ### Axiom
 
