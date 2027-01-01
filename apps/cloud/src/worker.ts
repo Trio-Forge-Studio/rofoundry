@@ -162,7 +162,11 @@ function api(auth: ReturnType<typeof makeAuth>, turnstileSiteKey: string) {
 }
 
 async function purchase(request: Request, env: Env, auth: ReturnType<typeof makeAuth>) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  // This answer carries no cookie, so only the site's session read refreshes the session.
+  const session = await auth.api.getSession({
+    headers: request.headers,
+    query: { disableRefresh: true },
+  });
   if (!session) return Response.json({ message: "Sign in to continue." }, { status: 401 });
   if (request.method === "GET") return Response.json(await purchaseStatus(env, session.user.id));
   if (request.method !== "POST") return new Response(null, { status: 405 });
