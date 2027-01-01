@@ -252,59 +252,60 @@ try {
   assert(url);
   await checkSeo(browser, url);
   await checkWithoutPicture(url);
-  const viewports = [
-    { width: 1440, height: 900 },
-    { width: 390, height: 844 },
-  ];
-  const motion = ["no-preference", "reduce"] as const;
-  await Promise.all(
-    viewports.flatMap((viewport) =>
-      motion.map(async (reducedMotion) => {
-        await using page = await browser.newPage({ viewport, reducedMotion });
-        page.setDefaultTimeout(15_000);
-        const failures: string[] = [];
-        page.on("pageerror", (error) => failures.push(error.message));
-        page.on("console", (message) => {
-          if (message.type() === "error") failures.push(message.text());
-        });
-        page.on("response", (response) => {
-          if (response.status() >= 400) failures.push(response.url());
-        });
-        await page.goto(url);
-        await page.evaluate(() => document.fonts.ready.then(() => undefined));
-        await checkAccessibility(page);
-        const title = page.getByRole("heading", { level: 1 });
-        assert.equal(await title.innerText(), "Make a Roblox game by asking for it.");
-        const path = `../../.headless/site/${viewport.width}-${reducedMotion}`;
-        await page.screenshot({ path: `${path}.png` });
-        await checkGame(page, path);
-        if (reducedMotion === "reduce")
-          assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
-        await checkOffer(page, url, path);
-        const question = page.getByText("What does the license cover?");
-        const answer = page.getByText(/^One purchase, lifetime access/);
-        await question.click();
-        await answer.waitFor({ state: "visible" });
-        await question.click();
-        await answer.waitFor({ state: "hidden" });
+  const checkHome = async (
+    viewport: { width: number; height: number },
+    reducedMotion: "no-preference" | "reduce",
+  ) => {
+    await using page = await browser.newPage({ viewport, reducedMotion });
+    page.setDefaultTimeout(15_000);
+    const failures: string[] = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") failures.push(message.text());
+    });
+    page.on("response", (response) => {
+      if (response.status() >= 400) failures.push(response.url());
+    });
+    await page.goto(url);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await checkAccessibility(page);
+    const title = page.getByRole("heading", { level: 1 });
+    assert.equal(await title.innerText(), "Make a Roblox game by asking for it.");
+    const path = `../../.headless/site/${viewport.width}-${reducedMotion}`;
+    await page.screenshot({ path: `${path}.png` });
+    await checkGame(page, path);
+    if (reducedMotion === "reduce")
+      assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+    await checkOffer(page, url, path);
+    const question = page.getByText("What does the license cover?");
+    const answer = page.getByText(/^One purchase, lifetime access/);
+    await question.click();
+    await answer.waitFor({ state: "visible" });
+    await question.click();
+    await answer.waitFor({ state: "hidden" });
 
-        // The last section sends its request to the game at the top.
-        await page.getByRole("textbox", { name: "What will you ask for?" }).fill("Make it snow");
-        await page.keyboard.press("Enter");
-        await page.waitForFunction(() => scrollY === 0);
-        await chip(page, "Snow").waitFor();
-        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        if (reducedMotion === "reduce") {
-          await checkLegalPages(browser, viewport, url, path);
-          await checkFrench(browser, viewport, url, path);
-        }
-        assert.deepEqual(failures, []);
-        process.stdout.write(
-          `Web smoke passed at ${viewport.width}x${viewport.height}, motion ${reducedMotion}\n`,
-        );
-      }),
-    ),
-  );
+    // The last section sends its request to the game at the top.
+    await page.getByRole("textbox", { name: "What will you ask for?" }).fill("Make it snow");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => scrollY === 0);
+    await chip(page, "Snow").waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (reducedMotion === "reduce") {
+      await checkLegalPages(browser, viewport, url, path);
+      await checkFrench(browser, viewport, url, path);
+    }
+    assert.deepEqual(failures, []);
+    process.stdout.write(
+      `Web smoke passed at ${viewport.width}x${viewport.height}, motion ${reducedMotion}\n`,
+    );
+  };
+  const desktop = { width: 1440, height: 900 };
+  const phone = { width: 390, height: 844 };
+  // One page at a time: without a GPU, each one draws the 3D game on every core.
+  await checkHome(desktop, "no-preference");
+  await checkHome(desktop, "reduce");
+  await checkHome(phone, "no-preference");
+  await checkHome(phone, "reduce");
 } finally {
   await site.close();
 }
