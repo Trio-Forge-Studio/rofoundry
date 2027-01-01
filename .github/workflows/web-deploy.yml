@@ -23,6 +23,7 @@ jobs:
   production:
     if: github.repository == 'Trio-Forge-Studio/rofoundry' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment:
       name: production
       # The API guard reads this environment's deployment history to detect failed migrations.
