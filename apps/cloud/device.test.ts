@@ -1,6 +1,15 @@
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { emailLink, post, sessionCookie, signInFlow, testCaptcha, throughSite } from "./flow.ts";
+import {
+  deviceSession,
+  emailLink,
+  post,
+  sessionCookie,
+  signInFlow,
+  signUp,
+  testCaptcha,
+  throughSite,
+} from "./flow.ts";
 import { localSite, startLocal } from "./local.ts";
 
 test.for(["cloudflare", "resend"] as const)(
@@ -85,6 +94,36 @@ test("Turnstile protects sign-up and email requests but leaves sign-in open", as
   expect(messages).toEqual([user.email]);
   const signin = await post(origin, "sign-in/email", user);
   expect(await signin.json()).toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
+}, 60000);
+
+test("a browser signed in for days still lists and signs out its devices", async ({
+  onTestFinished,
+}) => {
+  const messages: string[] = [];
+  const worker = await startLocal(crypto.randomUUID(), "local@example.com", ({ text }) => {
+    messages.push(text);
+  });
+  onTestFinished(() => worker.dispose());
+  const { origin } = await worker.ready;
+  const email = "player@example.com";
+  const { cookie } = await signUp(origin, localSite, () => messages.at(-1), email, "Player");
+  const desktop = await deviceSession(origin, localSite, cookie);
+  const db = await worker.getD1Database("DB");
+  const signedIn = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  await db.prepare("UPDATE session SET createdAt = ?").bind(signedIn).run();
+
+  const devices = async () => {
+    const response = await fetch(origin + "/api/auth/list-sessions", { headers: { cookie } });
+    expect(response.status).toBe(200);
+    return Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ token: Schema.String })))(
+      await response.json(),
+    ).map(({ token }) => token);
+  };
+  const listed = await devices();
+  expect(listed).toHaveLength(2);
+  expect(listed).toContain(desktop);
+  expect((await post(origin, "revoke-session", { token: desktop }, { cookie })).status).toBe(200);
+  expect(await devices()).toEqual(listed.filter((token) => token !== desktop));
 }, 60000);
 
 test("browsers reach the API only through the site", async ({ onTestFinished }) => {
