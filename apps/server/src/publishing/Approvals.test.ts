@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -12,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import { gitIn, repositoryTemplate } from "../testRepository.ts";
 import * as Database from "../persistence/Database.ts";
 import { projects, threads, publications } from "../persistence/schema.ts";
 import { make } from "./Approvals.ts";
@@ -24,36 +24,26 @@ const services = Database.layer({
   migrationsFolder: Path.resolve(import.meta.dirname, "../../drizzle"),
 }).pipe(Layer.merge(NodeFileSystem.layer));
 
+function commitIn(folder: string, text: string) {
+  const git = gitIn(folder);
+  writeFileSync(Path.join(folder, "game.txt"), text);
+  git("add", "game.txt");
+  git("commit", "-m", text);
+  return git("rev-parse", "HEAD");
+}
+
+const createRepository = repositoryTemplate((folder) => {
+  gitIn(folder)("init", "--template=", "-b", "main");
+  return { baseCommit: commitIn(folder, "initial"), approved: commitIn(folder, "reviewed") };
+});
+
 const fixture = Effect.gen(function* () {
   const db = yield* Database.Database;
   const fs = yield* FileSystem.FileSystem;
   const folder = yield* fs.makeTempDirectoryScoped();
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: folder,
-      windowsHide: true,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
-  git("init", "-b", "main");
-  const commit = (text: string) =>
-    Effect.gen(function* () {
-      yield* fs.writeFileString(Path.join(folder, "game.txt"), text);
-      git("add", "game.txt");
-      git(
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "commit",
-        "--no-gpg-sign",
-        "-m",
-        text,
-      );
-      return git("rev-parse", "HEAD");
-    });
-  const baseCommit = yield* commit("initial");
-  const approved = yield* commit("reviewed");
+  const git = gitIn(folder);
+  const { baseCommit, approved } = createRepository(folder);
+  const commit = (text: string) => Effect.sync(() => commitIn(folder, text));
   const projectId = ProjectId.make(randomUUID());
   const threadId = ThreadId.make(randomUUID());
   const createdAt = new Date().toISOString();

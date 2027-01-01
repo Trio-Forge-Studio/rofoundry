@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -9,25 +9,14 @@ import { type MapAction, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { assert, expect, it, onTestFinished } from "vitest";
 import type { StudioQuery } from "../studio/Companion.ts";
-import { repositoryTemplate } from "../testRepository.ts";
+import { gitIn, repositoryTemplate } from "../testRepository.ts";
 import { provision } from "../toolchain/Toolchain.ts";
 import { make } from "./MapEdits.ts";
 
 const execute = promisify(execFile);
 const begin = { type: "begin", name: "Pier" } as const;
-const identity = [
-  "-c",
-  "user.name=Test",
-  "-c",
-  "user.email=test@example.invalid",
-  "-c",
-  "core.hooksPath=",
-  "-c",
-  "commit.gpgsign=false",
-];
 const createRepository = repositoryTemplate((folder) => {
-  const git = (...args: string[]) =>
-    execFileSync("git", [...identity, ...args], { cwd: folder, windowsHide: true, stdio: "pipe" });
+  const git = gitIn(folder);
   mkdirSync(join(folder, "map"));
   writeFileSync(join(folder, "map", "init.meta.json"), '{"ignoreUnknownInstances":true}');
   writeFileSync(
@@ -40,7 +29,7 @@ const createRepository = repositoryTemplate((folder) => {
       },
     }),
   );
-  git("init", "-q");
+  git("init", "--template=", "-q");
   git("add", ".");
   git("commit", "-qm", "Initial");
 });
@@ -50,8 +39,7 @@ async function setup() {
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const folder = join(home, "worktree");
   const owner = { id: ThreadId.make(randomUUID()), folder };
-  const git = (...args: string[]) =>
-    execute("git", [...identity, ...args], { cwd: folder, windowsHide: true });
+  const git = gitIn(folder);
   const map = join(folder, "map");
   const target = join(map, "Pier.model.json");
   const metadata = join(map, "init.meta.json");
@@ -205,7 +193,7 @@ it.each(["file", "revision", "missing", "config"])(
     if (reason === "file") await writeFile(target, "my newer file");
     if (reason === "config") await writeFile(join(folder, "default.project.json"), "{}");
     if (reason === "missing") await rm(metadata);
-    if (reason === "revision") await git("commit", "--allow-empty", "-qm", "Next");
+    if (reason === "revision") git("commit", "--allow-empty", "-qm", "Next");
     await expect(run({ type: "apply", id: review.id })).rejects.toThrow(/Conflict/);
     if (reason === "file") expect(await readFile(target, "utf8")).toBe("my newer file");
     else await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
