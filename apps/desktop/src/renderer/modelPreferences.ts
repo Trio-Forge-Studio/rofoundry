@@ -7,6 +7,7 @@ import {
   Model,
   ModelAccess,
   ModelId,
+  type ProviderInfo,
   ReasoningEffort,
   TextModel,
   type TurnOptions,
@@ -60,6 +61,22 @@ export function allModels(pref: Preference): Model[] {
 
 export function visibleModels(pref: Preference) {
   return ordered(pref, availableModels(pref, pref.models));
+}
+
+/** The provider's models, from its answer once it gave one, else from the list it gave last. */
+export function modelCatalog(pref: Preference, info: ProviderInfo | undefined) {
+  const away = info?.status === "signedOut" || info?.status === "notInstalled";
+  const preference = info?.models.length || away ? { ...pref, models: info.models } : pref;
+  const models = visibleModels(preference);
+  return {
+    preference,
+    models,
+    status: info?.status,
+    /** Whether the model is known to be unusable. Without a list, only hiding it proves that. */
+    missing: (id: string) =>
+      !models.some((model) => model.id === id) &&
+      (away || preference.models.length > 0 || pref.hidden.includes(id)),
+  };
 }
 
 export function availableTextModel(settings: ProviderSettings) {
@@ -123,15 +140,14 @@ export function threadModel(
   const preferred = options.find((m) => m.id === pref.preferred);
   const fallback = options.find((m) => m.default) ?? options[0];
   const model = chosen.model ?? project?.id ?? preferred?.id ?? fallback?.id ?? "";
+  const listed = options.find((m) => m.id === model);
   const requested =
     chosen.effort ??
     (chosen.model !== undefined ? undefined : project ? initial?.effort : pref.preferredEffort);
   return {
     model,
-    effort: modelEffort(
-      options.find((m) => m.id === model),
-      requested,
-    ),
+    // Until the provider lists the chosen model, its saved effort stands.
+    effort: !listed && chosen.model ? chosen.effort : modelEffort(listed, requested),
   };
 }
 

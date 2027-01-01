@@ -50,6 +50,12 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   };
   const gateway = yield* Gateway.make(dataDirectory, tools);
   const images = TurnImages.make(dataDirectory);
+  const readImages = (threadId: ThreadId, sent: ReadonlyArray<TurnImage>) =>
+    Effect.forEach(sent, ({ id, mimeType }) =>
+      images
+        .read(threadId, id)
+        .pipe(Effect.map((data) => ({ mimeType, data, path: images.path(threadId, id)! }))),
+    );
   /**
    * A message's stored images as an agent takes them, and its text with the path of each image and
    * of each file and folder it points to.
@@ -60,14 +66,12 @@ export const makeServices = Effect.fn("Threads.services")(function* (
     sent: ReadonlyArray<TurnImage>,
     files: ReadonlyArray<TurnFile> = [],
   ) =>
-    Effect.forEach(sent, ({ id, mimeType }) =>
-      images.read(threadId, id).pipe(Effect.map((data) => ({ mimeType, data }))),
-    ).pipe(
+    readImages(threadId, sent).pipe(
       Effect.map((attached) => ({
         attached,
         // The path lets the agent copy or reopen the file with its own tools.
         text: [
-          text,
+          ...(text.trim() ? [text] : []),
           ...sent.map(
             ({ id, name }) =>
               `[Attached image ${JSON.stringify(name)} is saved at: ${images.path(threadId, id)}]`,
@@ -79,8 +83,22 @@ export const makeServices = Effect.fn("Threads.services")(function* (
   return {
     ...worktrees,
     images,
-    generateTitle: (provider, project, prompt, model?: string, effort?: ReasoningEffort) =>
-      providers[provider].generateText(dataDirectory, titleRequest(project, prompt, model, effort)),
+    generateTitle: (
+      provider,
+      project,
+      prompt,
+      model?: string,
+      effort?: ReasoningEffort,
+      attached?: { readonly threadId: ThreadId; readonly images: ReadonlyArray<TurnImage> },
+    ) =>
+      (attached ? readImages(attached.threadId, attached.images) : Effect.succeed([])).pipe(
+        Effect.flatMap((pictures) =>
+          providers[provider].generateText(
+            dataDirectory,
+            titleRequest(project, prompt, model, effort, pictures),
+          ),
+        ),
+      ),
     run: ({
       thread,
       prompt,

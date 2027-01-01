@@ -4,7 +4,9 @@ import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { verifyInstalled } from "../toolchain/Toolchain.ts";
 import { captureClient, foregroundProcess } from "./ClientWindows.ts";
 import {
   companionVersion,
@@ -237,11 +239,10 @@ async function beginForge(options: StudioOptions, compiler: boolean) {
   const { dataDirectory, worktree, env, threadId } = options;
   const record = await prepareOwner(dataDirectory, threadId, worktree);
   const { run, forge } = commands(worktree, env);
-  if (
-    (await run("bun", ["x", "forge", "--version"])).stdout.trim() !== "2.4.1" ||
-    (await run("rojo", ["--version"])).stdout.trim() !== "Rojo 7.7.1"
-  )
-    throw new StudioError({ message: "Expected Forge 2.4.1 and Rojo 7.7.1" });
+  // `bun x` downloads an unrelated npm package when the worktree has no `forge` command.
+  await Effect.runPromise(verifyInstalled(worktree, "rbx-forge", "forge"));
+  if ((await run("rojo", ["--version"])).stdout.trim() !== "Rojo 7.7.1")
+    throw new StudioError({ message: "Expected Rojo 7.7.1" });
   const plugins = pluginFolder(env);
   await installRojoPlugin(options.pluginSource, env);
   await checkPlugins(plugins);

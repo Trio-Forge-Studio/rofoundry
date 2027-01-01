@@ -125,6 +125,52 @@ test(
   },
 );
 
+test(
+  "a purchase request leaves a due session refresh to the session read",
+  { timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const stripe = fakeStripe();
+    const mail: string[] = [];
+    const worker = await startLocal(
+      crypto.randomUUID(),
+      "accounts@example.com",
+      ({ text }) => void mail.push(text),
+      "cloudflare",
+      {},
+      localSite,
+      stripe.local,
+    );
+    onTestFinished(() => worker.dispose());
+    const { origin } = await worker.ready;
+    const email = "buyer@example.com";
+    const { cookie } = await signUp(origin, localSite, () => mail.at(-1), email, "Buyer");
+    const db = await worker.getD1Database("DB");
+    const row = () =>
+      db.prepare("SELECT expiresAt, updatedAt FROM session").first<{ expiresAt: number }>();
+    // A session lasts seven days, and Better Auth refreshes it once it is a day old.
+    const day = 24 * 60 * 60 * 1000;
+    await db
+      .prepare("UPDATE session SET expiresAt = ?, updatedAt = ?")
+      .bind(Date.now() + 5 * day, Date.now() - 2 * day)
+      .run();
+    const due = await row();
+    assert(due);
+
+    const purchase = (method: string) =>
+      fetch(origin + purchasePath, { method, headers: { cookie, origin: localSite } });
+    expect((await purchase("GET")).status).toBe(200);
+    expect(await row()).toEqual(due);
+    expect((await purchase("POST")).status).toBe(201);
+    expect(await row()).toEqual(due);
+
+    const read = await fetch(origin + "/api/auth/get-session", { headers: { cookie } });
+    expect(read.headers.getSetCookie()).toContainEqual(
+      expect.stringMatching(/session_token=[^;]+;.*Max-Age=604800/),
+    );
+    expect((await row())?.expiresAt).toBeGreaterThan(due.expiresAt);
+  },
+);
+
 test("a stage without Stripe sells nothing", { timeout: 60000 }, async ({ onTestFinished }) => {
   const worker = await startLocal(crypto.randomUUID(), "accounts@example.com", () => {});
   onTestFinished(() => worker.dispose());

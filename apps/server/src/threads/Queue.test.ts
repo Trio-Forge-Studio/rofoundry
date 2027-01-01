@@ -387,6 +387,36 @@ it.effect("a message that asks for other options than the running turn waits for
   }).pipe(Effect.provide(database)),
 );
 
+it.effect(
+  "a message with only an image joins the turn or waits, and one with nothing is refused",
+  () =>
+    Effect.gen(function* () {
+      const { threadId, service, until, idle, prompts, pictures, agent } = yield* setup;
+      yield* service.sendMessage({ threadId, prompt: "work" });
+      yield* Deferred.await(agent.started);
+      const image = { threadId, prompt: "", images: [picture] };
+      yield* service.sendMessage({ ...image, followUp: "steer" });
+      yield* service.sendMessage({ ...image, followUp: "queue" });
+      const blank = yield* Effect.flip(
+        service.sendMessage({ threadId, prompt: " ", images: [], files: [], followUp: "queue" }),
+      );
+      assert.strictEqual(blank.reason, "Enter a message.");
+      assert.lengthOf((yield* until(() => true)).queued, 1);
+      yield* Deferred.succeed(agent.finish, undefined);
+      const sent = (yield* idle).messages.filter(({ kind }) => kind === "user");
+      assert.deepStrictEqual(
+        sent.map(({ text, images }) => [text, images?.map(({ name }) => name)]),
+        [
+          ["work", undefined],
+          ["", ["bug.png"]],
+          ["", ["bug.png"]],
+        ],
+      );
+      assert.deepStrictEqual(prompts, ["work", ""]);
+      assert.deepStrictEqual(pictures, [[], ["bug.png"], ["bug.png"]]);
+    }).pipe(Effect.provide(database)),
+);
+
 it.effect("a message with images joins the turn or waits, and keeps its images either way", () =>
   Effect.gen(function* () {
     const { threadId, service, until, idle, steered, pictures, agent, texts } = yield* setup;

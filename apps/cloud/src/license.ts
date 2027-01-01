@@ -39,6 +39,15 @@ export async function issueLicense(
 
   const now = Date.now();
   const seen = new Date(now);
+  const evicted = db
+    .select({ sessionId: environment.sessionId })
+    .from(environment)
+    .where(and(eq(environment.userId, current.userId), ne(environment.sessionId, current.id)))
+    .orderBy(desc(environment.lastSeenAt))
+    // SQLite takes an offset only after a limit, and -1 means no limit.
+    .limit(-1)
+    .offset(machineLimit - 1);
+  // One batch is one transaction, so machines that ask at once never sign out too many.
   await db.batch([
     db
       .insert(environment)
@@ -48,15 +57,9 @@ export async function issueLicense(
       .update(session)
       .set({ expiresAt: new Date(now + sessionLifetime), updatedAt: seen })
       .where(eq(session.id, current.id)),
+    // One more machine than the limit signs out the machine used least recently.
+    db.delete(session).where(inArray(session.id, evicted)),
   ]);
-  // One more machine than the limit signs out the machine used least recently.
-  const others = await db
-    .select({ sessionId: environment.sessionId })
-    .from(environment)
-    .where(and(eq(environment.userId, current.userId), ne(environment.sessionId, current.id)))
-    .orderBy(desc(environment.lastSeenAt));
-  const evicted = others.slice(machineLimit - 1).map((row) => row.sessionId);
-  if (evicted.length) await db.delete(session).where(inArray(session.id, evicted));
 
   const claims: LicenseClaims = {
     sub: current.userId,

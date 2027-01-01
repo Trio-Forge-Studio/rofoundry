@@ -91,6 +91,7 @@ export const commands = {
     "thread.next": "Thread: Next in the list",
     "thread.previous": "Thread: Previous in the list",
     "composer.sendAlternate": "Composer: Send with the other mode",
+    "composer.pickModel": "Composer: Choose a model",
     "view.agents": "View: Threads",
     "view.assets": "View: Assets",
     "view.game": "View: My Game",
@@ -98,6 +99,7 @@ export const commands = {
   context: {
     dialogOpen: "A dialog is open",
     paletteOpen: "The command palette is open",
+    modelPickerOpen: "The model picker is open",
     projectOpen: "A project tab is active",
     editableFocus: "A text field has focus",
     composerFocus: "The prompt editor has focus",
