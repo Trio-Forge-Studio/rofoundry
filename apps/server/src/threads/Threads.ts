@@ -97,6 +97,8 @@ export interface Services {
     prompt: string,
     model?: string,
     effort?: TurnOptions["effort"],
+    /** The stored images of a first message without text. */
+    attached?: { readonly threadId: ThreadId; readonly images: ReadonlyArray<TurnImage> },
   ) => Effect.Effect<string, Error>;
 }
 
@@ -109,6 +111,16 @@ const decodeTurn = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array
 const decodeImages = Schema.decodeUnknownEffect(Schema.Array(TurnImage));
 const decodeFiles = Schema.decodeUnknownEffect(Schema.Array(TurnFile));
 const decodeInput = Schema.decodeUnknownEffect(TurnInput);
+type Content = Pick<TurnInput, "prompt" | "images" | "files">;
+/** A message needs text, an image or a file. */
+const isBlank = ({ prompt, images, files }: Content) =>
+  !prompt.trim() && !images?.length && !files?.length;
+/** What names a thread until its title is generated: its first message's text, else an attachment. */
+const firstTitle = ({ prompt, images, files }: Content) =>
+  shortTitle(prompt) ||
+  shortTitle(images?.[0]?.name ?? "") ||
+  (files?.[0] ? shortTitle(TurnFiles.fileName(files[0].path)) : "") ||
+  "New thread";
 const sentError = () => problem("This message was already sent.");
 /** A message joins a running turn only when it asks for the turn's own options. */
 const sameOptions = (turn: TurnOptions | undefined, message: TurnOptions) =>
@@ -1044,7 +1056,7 @@ export const make = Effect.fn("Threads.make")(function* (
     followUp,
     ...input
   }: TurnInput & { threadId: ThreadId; followUp?: FollowUp }) {
-    if (!input.prompt.trim()) return yield* problem("Enter a message.");
+    if (isBlank(input)) return yield* problem("Enter a message.");
     const thread = yield* verified(threadId);
     const { prompt, images: uploads, files: pointed, ...options } = input;
     // A message that waits or joins a turn stores its images first, so they stay with it.
@@ -1223,9 +1235,16 @@ export const make = Effect.fn("Threads.make")(function* (
   const generateTitle = Effect.fn("Threads.generateTitle")(function* (
     thread: Thread,
     project: Project,
-    prompt: string,
+    { prompt, images: uploads }: Content,
     textModel?: TextModel,
   ) {
+    let images: ReadonlyArray<TurnImage> | undefined;
+    if (!prompt.trim()) {
+      // A file's name is already the title. Its path says nothing more to a model.
+      if (!uploads?.length) return;
+      // The first turn stored these images, so this only finds them again.
+      images = yield* services.images.save(thread.id, uploads);
+    }
     const result = yield* services
       .generateTitle(
         textModel?.provider ?? thread.provider,
@@ -1233,6 +1252,7 @@ export const make = Effect.fn("Threads.make")(function* (
         prompt,
         textModel?.model,
         textModel?.effort,
+        images && { threadId: thread.id, images },
       )
       .pipe(Effect.timeout("30 seconds"));
     const title = shortTitle(result);
@@ -1268,8 +1288,9 @@ export const make = Effect.fn("Threads.make")(function* (
       launch?: Launch,
     ) {
       const first = "prompt" in input;
-      const title = first ? shortTitle(input.prompt) : input.title.trim();
-      if (!title) return yield* problem(first ? "Enter a message." : "Give this thread a name.");
+      if (first && isBlank(input)) return yield* problem("Enter a message.");
+      const title = first ? firstTitle(input) : input.title.trim();
+      if (!title) return yield* problem("Give this thread a name.");
       const project = yield* getProject(projectId);
       if (project.paused) return yield* projectPausedError();
       const choice = projectModel(project);
@@ -1319,7 +1340,7 @@ export const make = Effect.fn("Threads.make")(function* (
           );
           yield* PubSub.publish(changes, projectId);
           if (first)
-            yield* generateTitle(thread, project, input.prompt, textModel).pipe(
+            yield* generateTitle(thread, project, input, textModel).pipe(
               Effect.ignore,
               Effect.forkIn(lifetime),
             );

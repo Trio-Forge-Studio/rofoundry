@@ -222,3 +222,12 @@ it("an edit that fails to save stays open while its message still waits", async 
   assert.deepStrictEqual(restored, []);
   assert.deepStrictEqual(rows(), ["second"]);
 });
+
+it("names a queued message without text by its images and files", () => {
+  const image = { id: "0".repeat(64) + ".png", name: "bug.png", mimeType: "image/png" } as const;
+  const file = { kind: "file", path: "C:\\Game\\notes.md" } as const;
+  act(() => publish([{ id: "3", prompt: "", images: [image], files: [file] }]));
+  const row = document.querySelector("li")!;
+  assert.strictEqual(row.querySelector("p")?.textContent, "bug.png, notes.md");
+  assert.match(button(0, "send").getAttribute("aria-label") ?? "", /: bug\.png, notes\.md$/);
+});

@@ -410,6 +410,8 @@ function MentionText({ projectId, text }: { projectId: ProjectId; text: string }
 
 function UserMessage({ projectId, text }: { projectId: ProjectId; text: string }) {
   const t = useMessages().threads;
+  // A message can hold only images or files, which show above this bubble.
+  if (!text.trim()) return null;
   return (
     <div
       data-message

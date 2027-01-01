@@ -5,7 +5,13 @@ import { redactor, type TextProblem, type TextRequest } from "./Agent.ts";
 import { binary, environment } from "./Binaries.ts";
 import { CodexError } from "./Codex.ts";
 
-const args = ({ instructions, model = "gpt-5.6-luna", effort, title }: TextRequest) => [
+const args = ({
+  instructions,
+  images = [],
+  model = "gpt-5.6-luna",
+  effort,
+  title,
+}: TextRequest) => [
   "exec",
   "--ephemeral",
   ...(title ? ["--thread-source", "thread_title"] : []),
@@ -14,6 +20,8 @@ const args = ({ instructions, model = "gpt-5.6-luna", effort, title }: TextReque
   "--skip-git-repo-check",
   "--sandbox",
   "read-only",
+  // The option takes every value up to the next option, so it cannot come right before the "-".
+  ...images.flatMap(({ path }) => ["--image", path]),
   "--model",
   model,
   ...(effort ? ["-c", "model_reasoning_effort=" + JSON.stringify(effort)] : []),

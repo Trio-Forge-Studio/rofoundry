@@ -690,6 +690,15 @@ function useDictationFailureFace(draftKey: DraftKey): PillFace | undefined {
     : undefined;
 }
 
+/** Whether a draft holds something to send. An image on its way counts: a send waits for it. */
+function useHasDraft(key: DraftKey) {
+  const text = useAtomValue(draftMessage(key), (value) => !!value?.trim());
+  const images = useAtomValue(draftImages(key)).length;
+  const preparing = useAtomValue(preparingImages(key));
+  const files = useAtomValue(draftFiles(key))?.length;
+  return text || !!images || !!preparing || !!files;
+}
+
 function Composer({
   providersSettings,
   projectId,
@@ -742,7 +751,7 @@ function Composer({
   const name = names[provider];
   const running = !!onStop;
   const mode = settings.mode ?? "ask";
-  const hasDraft = useAtomValue(draftMessage(draftKey), (value) => !!value?.trim());
+  const hasDraft = useHasDraft(draftKey);
   const registry = useContext(RegistryContext);
   const dictation = useAtomValue(dictationControlAtom);
   const catalogs = {
@@ -793,10 +802,10 @@ function Composer({
     const { other, later } = submitWay(otherWay, () => latest.current(refuses));
     if (dictation.submit(draftKey, later)) return;
     if (sendAfterImages(registry, draftKey, later)) return;
-    const prompt = registry.get(draftMessage(draftKey));
+    const prompt = registry.get(draftMessage(draftKey)) ?? "";
     const images = imageUploads(registry.get(draftImages(draftKey)));
     const files = registry.get(draftFiles(draftKey)) ?? [];
-    if (ready && prompt?.trim())
+    if (ready && (prompt.trim() || images.length || files.length))
       onSend(
         {
           prompt,
@@ -1053,11 +1062,7 @@ function Chat({
       ? last.text
       : undefined;
   });
-  const hasText = useAtomValue(draft, (text) => !!text);
-  const images = useAtomValue(draftImages(threadId)).length;
-  const preparing = useAtomValue(preparingImages(threadId));
-  const files = useAtomValue(draftFiles(threadId))?.length;
-  const hasDraft = hasText || !!images || !!preparing || !!files;
+  const hasDraft = useHasDraft(threadId);
   const composer = useRef<HTMLDivElement>(null);
   /** Sends the failed turn's message again, with what the composer is set to now. */
   const again = (prompt: string) => {
