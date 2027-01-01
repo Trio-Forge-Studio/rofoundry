@@ -290,7 +290,7 @@ export const layer = (
         watchLicense: () => license.watch,
         checkLicense: () => license.refresh,
         openLicensePage: () => license.openPage,
-        providerUsage: makeUsage(),
+        providerUsage: makeUsage(dataDirectory),
         exchangeRates: makeExchangeRates(),
         declineReview: approvals.decline,
         watchReview: ({ threadId }) =>
