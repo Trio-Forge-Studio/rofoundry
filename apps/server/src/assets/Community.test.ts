@@ -1,10 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { setTimeout } from "node:timers/promises";
-import { type CommunityItem, communityPath } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { communityLibrary } from "./Community.ts";
+import { make } from "../account/Account.ts";
 import { encodePng } from "./ImagePng.ts";
 
 const data = encodePng({ width: 1, height: 1, pixels: new Uint8Array(4) });
@@ -21,132 +18,208 @@ const item = {
   favorite: false,
   reported: false,
   uses: 0,
-} satisfies Omit<CommunityItem, "id">;
+};
+const unreachable = "The community library is unavailable. Try again when online.";
+const invalid = "The community library returned an invalid response.";
 
-/** The library on a cloud where every download stays open after its first bytes until the test ends it. */
+/** Previews and imports from a Worker that answers when the test says so, on a fake clock. */
 function fixture() {
-  const requests: {
-    path: string;
-    closed: () => boolean;
-    finish: () => void;
-    fail: () => void;
-  }[] = [];
-  let status = 200;
-  const library = communityLibrary((path) =>
-    Effect.sync(() => {
-      const id = new URL(path, "https://cloud.example").pathname.slice(communityPath.length + 1);
-      const close = vi.fn();
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(data.subarray(0, 8));
-          requests.push({
-            path,
-            closed: () => close.mock.calls.length > 0,
-            finish: () => {
-              controller.enqueue(data.subarray(8));
-              controller.close();
-            },
-            fail: () => controller.error(new Error("The connection dropped.")),
-          });
-        },
-        cancel: close,
-      });
-      return new Response(body, {
-        status,
-        headers: {
-          "content-type": item.mime,
-          "content-length": String(item.bytes),
-          "x-community-item": encodeURIComponent(JSON.stringify({ ...item, id })),
-        },
-      });
-    }),
-  );
-  function start<A, E>(download: (id: string) => Effect.Effect<A, E>) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
+  // The fake clock does not drive the real signal.
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
     const controller = new AbortController();
-    const cancel = () => controller.abort();
-    onTestFinished(cancel);
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+  onTestFinished(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const requests: {
+    url: string;
+    closed: () => boolean;
+    answer: (change?: { mime?: string; status?: number }) => void;
+    send: (start: number, end: number) => void;
+    finish: () => void;
+    drop: () => void;
+  }[] = [];
+  const { community } = make({
+    origin: "https://cloud.example",
+    store: { read: Effect.succeed("session"), write: () => Effect.void, remove: Effect.void },
+    request: (input, init) =>
+      new Promise((resolve, reject) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const id = url.pathname.split("/").at(-1);
+        let closed = false;
+        let body!: ReadableStreamDefaultController<Uint8Array>;
+        const stream = new ReadableStream<Uint8Array>({
+          start: (controller) => void (body = controller),
+          cancel: () => void (closed = true),
+        });
+        init?.signal?.addEventListener("abort", () => {
+          closed = true;
+          body.error(init.signal?.reason);
+          reject(init.signal?.reason);
+        });
+        requests.push({
+          url: url.href,
+          closed: () => closed,
+          answer: ({ mime = item.mime, status = 200 } = {}) =>
+            resolve(
+              new Response(stream, {
+                status,
+                headers: {
+                  "content-type": mime,
+                  "content-length": String(item.bytes),
+                  "x-community-item": encodeURIComponent(JSON.stringify({ ...item, id })),
+                },
+              }),
+            ),
+          send: (start, end) => body.enqueue(data.subarray(start, end)),
+          finish: () => body.close(),
+          drop: () => body.error(new Error("The connection dropped.")),
+        });
+      }),
+  });
+  const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
+  async function begin<A, E extends Error>(download: (id: string) => Effect.Effect<A, E>) {
+    const controller = new AbortController();
     const id = randomUUID();
-    return {
-      id,
-      cancel,
-      exit: Effect.runPromiseExit(download(id), { signal: controller.signal }),
-    };
+    const result = Effect.runPromise(
+      download(id).pipe(
+        Effect.match({ onSuccess: () => "loaded", onFailure: ({ message }) => message }),
+      ),
+      { signal: controller.signal },
+    ).catch(() => "cancelled");
+    await wait(0);
+    return { id, result, cancel: () => controller.abort(), request: requests.at(-1)! };
   }
-  const settled = async (kind: "preview" | "import") => {
-    // Long enough for a request that should not start to start.
-    await setTimeout(20);
-    return requests.filter(({ path }) => path.endsWith("?intent=import") === (kind === "import"));
-  };
+  const preview = () => begin(community.preview);
   return {
-    settled,
-    respondWith: (next: number) => (status = next),
-    preview: () => start(library.preview),
-    importEffect: () => start((id) => library.importWorktree("unused", id, "vfx")),
+    requests,
+    wait,
+    preview,
+    /** Starts previews in order, like the cards of a grid. */
+    grid: (size: number) => Promise.all(Array.from({ length: size }, preview)),
+    startImport: () => begin((id) => community.importWorktree("unused", id, "vfx")),
   };
 }
 
+it("completes a slow download while its bytes keep arriving", async () => {
+  const { preview, wait } = fixture();
+  const { request, result } = await preview();
+  await wait(14);
+  request.answer();
+  await wait(14);
+  request.send(0, 20);
+  await wait(14);
+  request.send(20, 40);
+  await wait(14);
+  request.send(40, data.length);
+  request.finish();
+  expect(await result).toBe("loaded");
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("gives up when the headers take 15 seconds", async () => {
+  const { preview, wait } = fixture();
+  const { request, result } = await preview();
+  await wait(14);
+  expect(request.closed()).toBe(false);
+  await wait(1);
+  expect(await result).toBe(unreachable);
+  expect(request.closed()).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("stops a download that is silent for 15 seconds", async () => {
+  const { preview, wait } = fixture();
+  const { request, result } = await preview();
+  request.answer();
+  request.send(0, 20);
+  await wait(15);
+  expect(await result).toBe(invalid);
+  expect(request.closed()).toBe(true);
+});
+
+it("closes a download that is cancelled or has the wrong type", async () => {
+  const { preview, wait } = fixture();
+  const cancelled = await preview();
+  cancelled.request.answer();
+  cancelled.request.send(0, 20);
+  await wait(1);
+  cancelled.cancel();
+  expect(await cancelled.result).toBe("cancelled");
+  const wrong = await preview();
+  wrong.request.answer({ mime: "audio/mpeg" });
+  expect(await wrong.result).toBe(invalid);
+  await wait(0);
+  expect(cancelled.request.closed()).toBe(true);
+  expect(wrong.request.closed()).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it("downloads four previews at a time until the grid is complete", async () => {
-  const { preview, settled } = fixture();
-  const grid = Array.from({ length: 12 }, preview);
-  const first = await settled("preview");
-  expect(first).toHaveLength(4);
-  first[0]!.finish();
-  const second = await settled("preview");
-  expect(second).toHaveLength(5);
-  for (const request of second.slice(1)) request.finish();
-  for (const request of (await settled("preview")).slice(5)) request.finish();
-  for (const request of (await settled("preview")).slice(9)) request.finish();
-  expect((await Promise.all(grid.map(({ exit }) => exit))).every(Exit.isSuccess)).toBe(true);
+  const { grid, requests } = fixture();
+  const cards = await grid(12);
+  const finish = (from: number, to: number) => {
+    for (const request of requests.slice(from, to)) {
+      request.answer();
+      request.send(0, data.length);
+      request.finish();
+    }
+  };
+  expect(requests).toHaveLength(4);
+  finish(0, 1);
+  await vi.waitFor(() => expect(requests).toHaveLength(5));
+  finish(1, 5);
+  await vi.waitFor(() => expect(requests).toHaveLength(9));
+  finish(5, 9);
+  await vi.waitFor(() => expect(requests).toHaveLength(12));
+  finish(9, 12);
+  expect(await Promise.all(cards.map(({ result }) => result))).toEqual(Array(12).fill("loaded"));
 });
 
 it("starts an import while previews wait, and runs two imports at a time", async () => {
-  const { preview, importEffect, settled } = fixture();
-  Array.from({ length: 12 }, preview);
-  await settled("preview");
-  Array.from({ length: 3 }, importEffect);
-  const imports = await settled("import");
-  expect(imports).toHaveLength(2);
-  imports[0]!.fail();
-  expect(await settled("import")).toHaveLength(3);
-  expect(await settled("preview")).toHaveLength(4);
-});
-
-it("closes a cancelled download and gives its place to the next preview", async () => {
-  const { preview, settled } = fixture();
-  const grid = Array.from({ length: 5 }, preview);
-  const [request] = await settled("preview");
-  grid[0]!.cancel();
-  const requests = await settled("preview");
-  expect(requests).toHaveLength(5);
-  expect(request!.closed()).toBe(true);
-  expect(requests.slice(1).some(({ closed }) => closed())).toBe(false);
-});
-
-it("sends no request for a preview cancelled while it waits", async () => {
-  const { preview, settled } = fixture();
-  const grid = Array.from({ length: 6 }, preview);
-  const [request] = await settled("preview");
-  grid[4]!.cancel();
-  request!.finish();
-  const requests = await settled("preview");
-  expect(requests).toHaveLength(5);
-  expect(requests[4]!.path).toBe(`${communityPath}/${grid[5]!.id}`);
-});
-
-it("frees the place of a preview that fails or is refused", async () => {
-  const { preview, respondWith, settled } = fixture();
-  const grid = Array.from({ length: 5 }, preview);
-  const [request] = await settled("preview");
-  respondWith(429);
-  request!.fail();
-  // The fifth starts in the freed place, and its 429 frees it again for the sixth.
-  await grid[4]!.exit;
-  respondWith(200);
-  const next = preview();
-  const requests = await settled("preview");
+  const { grid, requests, startImport } = fixture();
+  await grid(12);
+  await startImport();
+  const { request, result } = await startImport();
+  await startImport();
   expect(requests).toHaveLength(6);
-  requests[5]!.finish();
-  expect(Exit.isFailure(await grid[0]!.exit)).toBe(true);
-  expect(Exit.isFailure(await grid[4]!.exit)).toBe(true);
-  expect(Exit.isSuccess(await next.exit)).toBe(true);
+  request.answer({ status: 404 });
+  await result;
+  await vi.waitFor(() => expect(requests).toHaveLength(7));
+  expect(requests.filter(({ url }) => url.endsWith("?intent=import"))).toHaveLength(3);
+});
+
+it("sends no request for a preview that is cancelled while it waits", async () => {
+  const { grid, requests } = fixture();
+  const cards = await grid(6);
+  cards[4]!.cancel();
+  requests[0]!.answer({ status: 404 });
+  await vi.waitFor(() => expect(requests).toHaveLength(5));
+  expect(requests[4]!.url).toMatch(cards[5]!.id);
+});
+
+it("gives the place of a preview that ends early to the next one", async () => {
+  const { grid, requests, wait } = fixture();
+  const cards = await grid(8);
+  for (const request of requests.slice(0, 3)) {
+    request.answer();
+    request.send(0, 20);
+  }
+  await wait(1);
+  cards[0]!.cancel();
+  await vi.waitFor(() => expect(requests).toHaveLength(5));
+  requests[1]!.drop();
+  expect(await cards[1]!.result).toBe(invalid);
+  await vi.waitFor(() => expect(requests).toHaveLength(6));
+  requests[3]!.answer({ status: 429 });
+  expect(await cards[3]!.result).toMatch("Too many community requests.");
+  await vi.waitFor(() => expect(requests).toHaveLength(7));
+  // The third one has been silent since its first bytes.
+  await wait(14);
+  expect(await cards[2]!.result).toBe(invalid);
+  await vi.waitFor(() => expect(requests).toHaveLength(8));
 });

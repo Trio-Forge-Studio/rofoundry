@@ -24,6 +24,7 @@ type Request = (
   input?: CommunityAction | CommunityQuery,
 ) => Effect.Effect<Response, AccountError>;
 type Store = ReturnType<ReturnType<typeof make>["forProject"]>;
+const silenceTimeoutMs = 15_000;
 const invalid = () => problem("The community library returned an invalid response.");
 const decodeItem = Schema.decodeUnknownSync(Schema.fromJsonString(CommunityItem));
 const isArtSlug = Schema.is(ArtSlug);
@@ -40,8 +41,8 @@ function animationSlug(item: CommunityItem) {
 }
 
 export function communityLibrary(request: Request) {
-  // An import has its own places, so it never waits behind a grid of previews. More than four
-  // previews at once make large images miss the 15 s limit of a request on a slow connection.
+  // An import has its own places, so it never waits behind a grid of previews. Six previews at once
+  // would finish a grid little sooner and show its first card later.
   const transfers = { preview: Semaphore.makeUnsafe(4), import: Semaphore.makeUnsafe(2) };
   const send = Effect.fnUntraced(function* (
     path: string,
@@ -88,19 +89,27 @@ export function communityLibrary(request: Request) {
         if (item.kind === "vfx" && item.bytes > 128 * 1024) throw invalid();
         const data = Buffer.alloc(item.bytes);
         let offset = 0;
+        // A large file can take minutes on a slow connection, so only a silent one is stopped.
+        const silence = new AbortController();
+        const timer = setTimeout(() => silence.abort(), silenceTimeoutMs);
         const file = new WritableStream<Uint8Array>({
           write(chunk) {
+            timer.refresh();
             data.set(chunk, offset);
             offset += chunk.byteLength;
           },
         });
-        // A cancelled call closes the response at once, even between two chunks.
-        await response.body.pipeTo(file, { signal });
+        await response.body
+          .pipeTo(file, { signal: AbortSignal.any([signal, silence.signal]) })
+          .finally(() => clearTimeout(timer));
         if (offset !== data.length) throw invalid();
         return { item, data };
       },
       catch: (cause) => (cause instanceof ThreadError ? cause : invalid()),
-    });
+    }).pipe(
+      // A rejected file is never read, and nothing else would close its response.
+      Effect.onError(() => Effect.sync(() => void response.body?.cancel().catch(() => undefined))),
+    );
   });
   const download = (id: string, intent: keyof typeof transfers) =>
     transfers[intent].withPermits(1)(transfer(id, intent));
