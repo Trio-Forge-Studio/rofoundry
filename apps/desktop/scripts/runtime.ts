@@ -9,6 +9,7 @@ import { parseAllDocuments } from "yaml";
 import { Archive, WindowsPackages } from "../../server/src/toolchain/Runtime.ts";
 import { downloadUrl, storyArchive } from "./downloads.ts";
 import { desktopDirectory, repositoryRoot, serverBundle } from "./electron.ts";
+import { hashStoryArchive } from "./stories.ts";
 
 const manifest = Schema.decodeSync(
   Schema.fromJsonString(
@@ -83,12 +84,14 @@ export async function writeRuntimeManifests(app: string, sdk: string, transcribe
 
   const folder = "dist-electron/rur";
   const source = join(desktopDirectory, folder);
-  const archive = readFileSync(storyArchive.file);
-  if (createHash("sha256").update(archive).digest("hex") !== storyArchive.sha256)
+  const sha256 = createHash("sha256");
+  const sha512 = createHash("sha512");
+  hashStoryArchive(sha256, sha512);
+  if (sha256.digest("hex") !== storyArchive.sha256)
     throw new Error("Update the story archive's key and checksum in scripts/downloads.ts.");
   const stories = Schema.decodeUnknownSync(Archive)({
     url: downloadUrl(storyArchive.key),
-    sha512: createHash("sha512").update(archive).digest("base64"),
+    sha512: sha512.digest("base64"),
     root: ".",
     files: await Promise.all(
       [
