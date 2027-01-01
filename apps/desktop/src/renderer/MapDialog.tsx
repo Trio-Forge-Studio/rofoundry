@@ -7,6 +7,8 @@ import { MapPinned } from "./icons.tsx";
 import { useState } from "react";
 import { Modal } from "./Dialogs.tsx";
 import { changesAtom, mapReviewAtom } from "./atoms.ts";
+import { Button } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
 
 export default function MapDialog({
   threadId,
@@ -80,7 +82,7 @@ export default function MapDialog({
               </span>
             </div>
             {review.diff ? (
-              <pre className="max-h-[45vh] overflow-auto rounded-lg border border-line bg-canvas p-3 text-xs text-success select-text">
+              <pre className="max-h-[45vh] overflow-auto rounded-md border border-line bg-canvas p-3 text-xs text-success select-text">
                 {review.diff}
               </pre>
             ) : (
@@ -91,31 +93,29 @@ export default function MapDialog({
             )}
             {review.diff && ready && <p className="text-xs text-muted">{t.projects.sync}</p>}
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                className="secondary"
+              <Button
                 disabled={busy}
                 onClick={() => void submit({ type: "discard", id: review.id })}
               >
                 {t.projects.discard}
-              </button>
+              </Button>
               {review.diff && ready && (
-                <button
-                  className="secondary"
+                <Button
                   disabled={busy}
                   onClick={() => void submit({ type: "capture", id: review.id })}
                 >
                   {t.projects.recapture}
-                </button>
+                </Button>
               )}
-              <button
-                className="primary"
+              <Button
+                variant="primary"
                 disabled={busy || (!ready && !review.diff)}
                 onClick={() =>
                   void submit({ type: review.diff ? "apply" : "capture", id: review.id })
                 }
               >
                 {busy ? t.projects.working : review.diff ? t.projects.apply : t.projects.capture}
-              </button>
+              </Button>
             </div>
           </>
         ) : (
@@ -131,7 +131,8 @@ export default function MapDialog({
             </p>
             <label className="grid gap-2">
               {t.projects.partName}
-              <input
+              <Input
+                className="mt-2 block w-full"
                 name="partName"
                 placeholder={t.projects.pier}
                 value={name}
@@ -141,9 +142,9 @@ export default function MapDialog({
               />
             </label>
             <div className="flex justify-end">
-              <button type="submit" className="primary" disabled={busy || !ready || !name.trim()}>
+              <Button type="submit" variant="primary" disabled={busy || !ready || !name.trim()}>
                 {t.projects.startCapture}
-              </button>
+              </Button>
             </div>
           </form>
         )}

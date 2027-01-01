@@ -1,9 +1,18 @@
 import { createFileTreeIconResolver, getBuiltInSpriteSheet } from "@pierre/trees";
-import { createContext, use, type ReactNode } from "react";
+import { type ComponentProps, createContext, use, type ReactNode } from "react";
 
 import { maxPreviewFolders } from "@rofoundry/contracts";
 import charmedSprite from "./assets/charmed-icons.svg?raw";
+import { Pressable } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
 import { WebLink, webLinkMatches } from "./WebLink.tsx";
+
+/** Also for the prompt editor, which marks the same things in its text. */
+export const chipClass =
+  "inline-block max-w-full rounded-xs bg-current/6 py-px pr-1.25 pl-1 leading-tight font-medium break-all inset-ring inset-ring-current/10";
+export const chipIconClass =
+  "mr-1 inline h-lh w-4 align-top text-(--file-color,color-mix(in_srgb,currentColor_70%,transparent))";
+export const mentionClass = "rounded-xs bg-ember/10 font-medium text-ember";
 
 const icons = createFileTreeIconResolver("complete");
 const sprite = { __html: getBuiltInSpriteSheet("complete") + charmedSprite };
@@ -20,6 +29,11 @@ const charmedIcons = new Map([
   ["toml", "toml"],
 ]);
 
+/** The name of another thread in a message. It opens the thread. */
+export function ThreadMention(props: ComponentProps<"button">) {
+  return <Pressable type="button" className={cn(mentionClass, "hover:underline")} {...props} />;
+}
+
 export function FileIconSprite() {
   return <div hidden dangerouslySetInnerHTML={sprite} />;
 }
@@ -32,10 +46,10 @@ export function fileIcon(path: string) {
     : icon;
 }
 
-export function FileTypeIcon({ path }: { path: string }) {
+export function FileTypeIcon({ path, className }: { path: string; className: string }) {
   const icon = fileIcon(path);
   return (
-    <svg aria-hidden="true" className="file-icon" data-file-type={icon.token}>
+    <svg aria-hidden="true" className={className} data-file-type={icon.token}>
       <use href={"#" + icon.name} />
     </svg>
   );
@@ -53,21 +67,21 @@ export function FileChip({ path, children }: { path?: string; children: string }
   const file = path ?? children;
   const content = (
     <>
-      <FileTypeIcon path={file} />
+      <FileTypeIcon path={file} className={chipIconClass} />
       {children}
     </>
   );
-  if (!open || opaque.test(file)) return <span className="file-chip">{content}</span>;
+  if (!open || opaque.test(file)) return <span className={chipClass}>{content}</span>;
   return (
-    <button
+    <Pressable
       type="button"
-      className="file-chip"
+      className={cn(chipClass, "text-start select-text hover:bg-current/14")}
       data-file={file}
       title={file === children ? undefined : file}
       onClick={() => open(file)}
     >
       {content}
-    </button>
+    </Pressable>
   );
 }
 

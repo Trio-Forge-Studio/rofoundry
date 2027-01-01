@@ -26,7 +26,15 @@ import {
   Search,
   Terminal,
 } from "./icons.tsx";
-import { memo, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { conversationAtom, readHistoryAtom, threadsAtom } from "./atoms.ts";
 import { draftFiles } from "./draftFiles.ts";
@@ -34,7 +42,7 @@ import { draftImages } from "./draftImages.ts";
 import { type DraftId, draftMessage } from "./drafts.ts";
 import { useOpenThread } from "./openThread.ts";
 import { CopyButton, MarkdownMessage, MarkdownReply } from "./MarkdownReply.tsx";
-import { MessageText } from "./FileChip.tsx";
+import { MessageText, ThreadMention } from "./FileChip.tsx";
 import { ReplyFiles } from "./ReplyFiles.tsx";
 import { TurnFiles } from "./ComposerImages.tsx";
 import { SendingImages, TurnImages } from "./TurnImages.tsx";
@@ -50,6 +58,8 @@ import {
 } from "./threadRows.ts";
 import { usageLabel } from "./threadUsage.ts";
 import { useAppearance } from "./appearance.ts";
+import { Button, Pressable } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
 
 const icons = {
   command: Terminal,
@@ -64,13 +74,42 @@ const icons = {
   unclear: CircleHelp,
 };
 
-function ToolLabel({ kind, text, running }: ActionLabel & { running: boolean }) {
+const iconColor = (kind: ActionLabel["kind"]) =>
+  kind === "passed" ? "text-success" : kind === "failed" ? "text-danger" : undefined;
+
+function ToolLabel({
+  kind,
+  text,
+  running,
+  className,
+}: ActionLabel & { running: boolean; className?: string | undefined }) {
   const Icon = icons[kind];
   return (
     <>
-      <Icon size={15} data-kind={kind} />
-      <span className={running ? "tool-label running" : "tool-label"}>{text}</span>
+      <Icon size={15} className={iconColor(kind)} />
+      <span
+        className={cn(
+          "truncate",
+          running &&
+            "bg-linear-105 from-muted from-40% via-ink to-muted to-60% bg-clip-text motion-safe:animate-shimmer motion-safe:not-forced-colors:text-transparent",
+          className,
+        )}
+      >
+        {text}
+      </span>
     </>
+  );
+}
+
+const lineClass = "flex min-h-6 items-center gap-1.75";
+
+/** The line that opens the `<details>` around it. */
+function ActivitySummary({ children }: { readonly children: ReactNode }) {
+  return (
+    <summary className={cn(lineClass, "cursor-pointer hover:text-ink")}>
+      {children}
+      <ChevronRight size={13} className="-ml-1 opacity-70 in-[[open]>summary]:rotate-90" />
+    </summary>
   );
 }
 
@@ -84,7 +123,14 @@ function toolName(event: Message, t: Messages["threads"]) {
 
 function ToolDetail({ event }: { readonly event: Message }) {
   const name = toolName(event, useMessages().threads);
-  return <pre title={name}>{event.detail || name}</pre>;
+  return (
+    <pre
+      className="mt-0.75 mb-1.5 ml-1.75 max-h-44 overflow-auto border-l border-edge px-3.5 py-1 font-mono leading-normal whitespace-pre-wrap text-ink"
+      title={name}
+    >
+      {event.detail || name}
+    </pre>
+  );
 }
 
 const ActivityItem = memo(function ActivityItem({
@@ -97,14 +143,13 @@ const ActivityItem = memo(function ActivityItem({
     <li data-message>
       {event.detail || event.kind === "file" ? (
         <details>
-          <summary>
-            {label}
-            <ChevronRight size={13} />
-          </summary>
+          <ActivitySummary>{label}</ActivitySummary>
           <ToolDetail event={event} />
         </details>
       ) : (
-        <div title={toolName(event, t)}>{label}</div>
+        <div className={lineClass} title={toolName(event, t)}>
+          {label}
+        </div>
       )}
     </li>
   );
@@ -120,34 +165,41 @@ function Activity({
   const messages = useMessages();
   const { items, title, count, verdicts } = describeActivity(events, activeToolIds, messages);
   const single = events.length === 1 ? events[0] : undefined;
+  // The open list shows the running action itself, so its count takes the place of the title.
+  const counted = title.running && !single;
   return (
-    <details className="thread-activity" data-message={single ? "" : undefined}>
-      <summary>
-        <ToolLabel {...title} />
-        {title.running && !single && (
-          <span className="tool-count">{messages.threads.actionCount(count)}</span>
+    <details
+      data-slot="thread-activity"
+      className="group/activity px-1 text-sm text-muted has-[+[data-slot^=thread-]]:mb-2"
+      data-message={single ? "" : undefined}
+    >
+      <ActivitySummary>
+        <ToolLabel {...title} className={counted ? "group-open/activity:hidden" : undefined} />
+        {counted && (
+          <span className="hidden group-open/activity:inline">
+            {messages.threads.actionCount(count)}
+          </span>
         )}
         {verdicts.length > 0 && (
-          <span className="tool-verdicts">
+          <span className="flex flex-none items-center gap-2 px-1.5 tabular-nums">
             {messages.threads.playtests}
             {verdicts.map(({ kind, verdict, count: n }) => {
               const Icon = icons[kind];
               const label = messages.threads.verdict[verdict];
               return (
-                <span key={kind} title={label}>
-                  <Icon size={13} data-kind={kind} aria-label={label} />
+                <span key={kind} className="flex flex-none items-center gap-1" title={label}>
+                  <Icon size={13} className={iconColor(kind)} aria-label={label} />
                   {n}
                 </span>
               );
             })}
           </span>
         )}
-        <ChevronRight size={13} />
-      </summary>
+      </ActivitySummary>
       {single ? (
         <ToolDetail event={single} />
       ) : (
-        <ul>
+        <ul className="max-h-[30vh] overflow-y-auto pl-5.5">
           {items.map((item) => (
             <ActivityItem key={item.event.id} {...item} />
           ))}
@@ -180,7 +232,12 @@ function Reply({
   readonly animate?: boolean;
 }) {
   return (
-    <div data-message data-streaming={animate ? "" : undefined} className="thread-reply">
+    <div
+      data-message
+      data-slot="thread-reply"
+      data-streaming={animate ? "" : undefined}
+      className="group/reply relative px-1 leading-relaxed has-[+[data-slot^=thread-]]:mb-2"
+    >
       <ReplyFiles threadId={threadId} text={text}>
         <MarkdownReply text={text} streaming={streaming} />
       </ReplyFiles>
@@ -189,6 +246,7 @@ function Reply({
 }
 
 const taskIcons = { completed: CircleCheck, failed: CircleX, interrupted: CircleStop };
+const taskColors = { completed: "text-success", failed: "text-danger", interrupted: undefined };
 
 /** A message from another thread. It folds to one line, so the user's own messages stand out. */
 function AgentMessage({
@@ -209,39 +267,53 @@ function AgentMessage({
   const { status, text } = agentReport(message);
   const Icon = status ? taskIcons[status] : MessagesSquare;
   return (
-    <div data-message className="agent-message" data-open={expanded ? "" : undefined}>
-      <div className="agent-message-bubble">
-        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+    <div data-message className="flex flex-col items-end gap-1">
+      <div
+        className={cn(
+          "max-w-4/5 rounded-2xl bg-bubble text-bubble-ink @max-[490px]:max-w-[94%]",
+          expanded && "w-full",
+        )}
+      >
+        <Pressable
+          type="button"
+          className="flex w-full items-center gap-1.5 rounded-2xl px-3 py-2 text-left text-sm"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
           <Icon
             size={16}
-            data-status={status}
+            className={status ? taskColors[status] : "opacity-65"}
             aria-label={status ? t.taskStatus[status] : undefined}
           />
-          <span className="agent-message-sender">{sender?.title ?? t.agent}</span>
+          <span className="max-w-1/2 shrink-0 truncate opacity-65">{sender?.title ?? t.agent}</span>
           <span className="min-w-0 flex-1 truncate">
             {firstLine(text) || (status && t.taskStatus[status])}
           </span>
-          <ChevronDown size={14} />
-        </button>
+          <ChevronDown
+            size={14}
+            className={cn("opacity-65 transition-transform", expanded && "rotate-180")}
+          />
+        </Pressable>
         {expanded && text && (
-          <div className="agent-message-body">
+          <div className="max-h-96 overflow-auto px-3 pt-1 pb-3">
             <SentMessage projectId={projectId} text={text} />
           </div>
         )}
       </div>
       {expanded && (
-        <div className="agent-message-actions">
+        <div className="flex items-center gap-2 pr-1 text-xs text-muted">
           {sender && (
-            <button
+            <Button
               type="button"
-              className="hover:underline"
+              variant="link-muted"
+              size="inline"
               title={t.openSender(id)}
               onClick={() => openThread(sender.id)}
             >
               {t.viewThread}
-            </button>
+            </Button>
           )}
-          {text && <CopyButton value={text} className="icon size-6" />}
+          {text && <CopyButton value={text} />}
         </div>
       )}
     </div>
@@ -268,18 +340,26 @@ function FoldedMessage({ children }: { readonly children: ReactNode }) {
   const t = useMessages().threads;
   const [expanded, setExpanded] = useState(false);
   return (
-    <div className="message-fold" data-open={expanded ? "" : undefined}>
-      <div className="message-fold-view">
+    <div className="group/fold">
+      <div
+        className={
+          expanded
+            ? undefined
+            : "group-data-tall/fold:max-h-44 group-data-tall/fold:overflow-hidden group-data-tall/fold:fade-end-7 [--fade-inset:0px]"
+        }
+      >
         <div ref={markTall}>{children}</div>
       </div>
-      <button
+      <Button
         type="button"
-        className="toolbar"
+        variant="ghost"
+        size="xs"
+        className="mt-1.5 -mr-1 -mb-1 ml-auto hidden group-data-tall/fold:flex"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
         {expanded ? t.showLess : t.showFullMessage}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -315,15 +395,13 @@ function MentionText({ projectId, text }: { projectId: ProjectId; text: string }
     if (!thread) continue;
     parts.push(
       <MessageText key={start} text={text.slice(start, index)} />,
-      <button
+      <ThreadMention
         key={index}
-        type="button"
-        className="thread-mention hover:underline"
         title={t.openThread(thread.id)}
         onClick={() => openThread(thread.id)}
       >
         {text.slice(index, index + length)}
-      </button>,
+      </ThreadMention>,
     );
     start = index + length;
   }
@@ -335,14 +413,52 @@ function UserMessage({ projectId, text }: { projectId: ProjectId; text: string }
   return (
     <div
       data-message
-      className="thread-user relative ml-auto w-fit max-w-4/5 rounded-2xl bg-bubble p-3 leading-relaxed text-bubble-ink"
+      className="group/message relative ml-auto w-fit max-w-4/5 rounded-xl rounded-br-xs bg-bubble px-3 py-2 text-bubble-ink @max-[490px]:max-w-[94%]"
     >
       <span className="sr-only">{t.you} </span>
       <FoldedMessage>
         <SentMessage projectId={projectId} text={text} />
       </FoldedMessage>
-      <CopyButton value={text} className="thread-user-copy icon size-6" />
+      <CopyButton
+        value={text}
+        className="absolute right-full bottom-1 mr-1 opacity-0 group-focus-within/message:opacity-100 group-hover/message:opacity-100"
+      />
     </div>
+  );
+}
+
+/** The scrolled part of a thread. Its end fades out behind the composer, whose height it leaves free. */
+function Log(props: ComponentProps<"div">) {
+  return (
+    <div
+      role="log"
+      className="min-h-0 flex-1 scroll-pb-(--dock-height) overflow-y-auto overscroll-contain scrollbar-gutter-both fade-end-8 [--fade-inset:var(--gutter)]"
+      {...props}
+    />
+  );
+}
+
+/** Its last line keeps the room of the pill, so nothing moves when the pill comes and goes. */
+function Transcript(props: ComponentProps<"div">) {
+  return (
+    <div
+      className="mx-auto w-[calc(100%-2*var(--gutter))] max-w-(--chat-width) space-y-4 pt-5 dock-room wrap-anywhere chat-compact:space-y-2.75 chat-compact:pt-3"
+      {...props}
+    />
+  );
+}
+
+const noteClass =
+  "flex items-baseline gap-1.75 text-sm text-pretty whitespace-pre-wrap *:[svg]:mt-0.5 *:[svg]:self-start";
+
+/** A line about the turn, close to what it comes after. */
+function Note({ className, ...props }: ComponentProps<"p">) {
+  return (
+    <p
+      data-message
+      className={cn(noteClass, "-mt-1.25 text-muted chat-compact:mt-0", className)}
+      {...props}
+    />
   );
 }
 
@@ -358,13 +474,13 @@ export function StartingThread({
   const images = useAtomValue(draftImages(id));
   const files = useAtomValue(draftFiles(id));
   return (
-    <div role="log" className="thread-log min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div className="thread-transcript">
+    <Log>
+      <Transcript>
         {images.length > 0 && <SendingImages images={images} />}
         {files?.length ? <TurnFiles files={files} /> : null}
         <UserMessage projectId={projectId} text={text} />
-      </div>
-    </div>
+      </Transcript>
+    </Log>
   );
 }
 
@@ -400,40 +516,40 @@ const MessageRow = memo(function MessageRow({
       return <Reply threadId={threadId} text={text} />;
     case "usage":
       return stats ? (
-        <p data-message className="thread-note">
+        <Note>
           {message.usage
             ? t.turn + " · " + usageLabel(message.usage, messages)
             : text === "Turn usage"
               ? t.usage
               : text}
-        </p>
+        </Note>
       ) : null;
     case "cost":
       return null;
     case "error": {
       const tool = failedTool(text);
       return (
-        <details data-message className="thread-error">
-          <summary className="thread-note">
+        <details data-message className="text-muted">
+          <summary className={cn(noteClass, "w-fit cursor-pointer")}>
             <CircleAlert size={15} />
             {tool ? t.toolFailed(tool) : messages.workspace.turnFailed}
-            <ChevronRight size={13} />
+            <ChevronRight size={13} className="in-[[open]>summary]:rotate-90" />
           </summary>
-          <p>{text}</p>
+          <p className="mt-1 ml-6 text-sm whitespace-pre-wrap">{text}</p>
         </details>
       );
     }
     default:
       return text === "Build passed." ? (
-        <p data-message className="thread-note text-success">
+        <Note className="text-success">
           <CircleCheck size={15} />
           {t.buildPassed}
-        </p>
+        </Note>
       ) : (
-        <p data-message className="thread-note">
+        <Note>
           <Info size={15} aria-label={t.hub} />
           {noticeLabel(text, t)}
-        </p>
+        </Note>
       );
   }
 });
@@ -568,7 +684,11 @@ export function Timeline({
       } else if (pinnedRef.current) view.scrollTop = view.scrollHeight;
     });
     const onToggle = ({ target }: Event) => {
-      if (!(target instanceof HTMLDetailsElement) || !target.closest(".thread-activity")) return;
+      if (
+        !(target instanceof HTMLDetailsElement) ||
+        !target.closest('[data-slot="thread-activity"]')
+      )
+        return;
       if (target.open) target.scrollIntoView({ block: "nearest" });
       pinnedRef.current = nearBottom(view);
     };
@@ -583,10 +703,8 @@ export function Timeline({
     };
   }, [place, pinnedRef]);
   return (
-    <div
-      role="log"
+    <Log
       ref={viewport}
-      className="thread-log min-h-0 flex-1 overflow-y-auto overscroll-contain"
       onScroll={(event) => {
         const view = event.currentTarget;
         pinnedRef.current = nearBottom(view);
@@ -602,20 +720,19 @@ export function Timeline({
         }
       }}
     >
-      <div ref={content} className="thread-transcript">
+      <Transcript ref={content}>
         {messages && latest ? (
           <>
             {(start > 0 || before) && (
-              <button
+              <Button
                 type="button"
                 disabled={loading}
-                className="secondary"
                 onClick={() => {
                   if (viewport.current) void reveal(viewport.current, !failed);
                 }}
               >
                 {loading ? t.loadingMessages : failed ? t.retryMessages : t.showMessages}
-              </button>
+              </Button>
             )}
             <History
               projectId={projectId}
@@ -637,14 +754,14 @@ export function Timeline({
             )}
           </>
         ) : (
-          <div className="thread-reply">
+          <div className="px-1 leading-relaxed">
             <p>{t.empty}</p>
             <p className="text-xs text-muted">
               {modes[mode].label} · {modes[mode].description}
             </p>
           </div>
         )}
-      </div>
-    </div>
+      </Transcript>
+    </Log>
   );
 }

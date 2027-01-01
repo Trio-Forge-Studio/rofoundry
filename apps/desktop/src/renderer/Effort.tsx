@@ -1,5 +1,8 @@
 import { useMessages, registry, messagesAtom } from "./i18n/runtime.ts";
 import { useState, type PointerEvent } from "react";
+import { Pressable } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Slider } from "./ui/slider.tsx";
 import { modelEffort, type Model, type ReasoningEffort } from "@rofoundry/contracts";
 
 export type Effort = ReasoningEffort;
@@ -22,10 +25,13 @@ export function EffortMeter({
   onChange,
   label,
   compact = false,
+  className,
   disabled = false,
 }: Control & {
   label: string;
+  /** For the composer, where the meter follows the model's name on one line. */
   compact?: boolean;
+  className?: string | undefined;
   disabled?: boolean;
 }) {
   const [preview, setPreview] = useState<number>();
@@ -50,10 +56,27 @@ export function EffortMeter({
     if (item && target.hasPointerCapture(event.pointerId)) onChange(item.value);
   }
   return (
-    <span className={compact ? "effort-meter compact" : "effort-meter"}>
-      <span aria-hidden="true">{efforts[index]?.label}</span>
+    // The bars have no text, so their bottom edge sits on the label's baseline.
+    <span
+      className={cn(
+        "flex flex-none items-baseline",
+        compact
+          ? "ml-0.5 flex-row-reverse gap-2 text-current/68 @max-[390px]:hidden"
+          : "h-full gap-1.5 text-xs",
+        className,
+      )}
+    >
+      <span aria-hidden="true" className={compact ? "@max-[470px]:hidden" : undefined}>
+        {efforts[index]?.label}
+      </span>
       <span
-        className="effort-bars"
+        className={cn(
+          "relative flex cursor-pointer touch-none items-end select-none aria-disabled:cursor-default",
+          compact
+            ? // As easy to grab as the full-height control.
+              "gap-0.5 before:absolute before:inset-x-0 before:-inset-y-2.5"
+            : "h-full gap-1 px-0.5 pb-2.5",
+        )}
         role="slider"
         aria-label={label}
         tabIndex={disabled ? -1 : 0}
@@ -93,10 +116,12 @@ export function EffortMeter({
         {efforts.map((item, i) => (
           <i
             key={item.value}
-            style={{
-              height: compact ? 3 + (6.5 * i) / last : 4 + (9 * i) / last,
-              opacity: i <= index ? 1 : 0.23,
-            }}
+            className={cn(
+              "pointer-events-none h-(--height) rounded-full bg-current motion-safe:transition-opacity motion-safe:duration-100",
+              compact ? "w-[2.5px]" : "w-1",
+              i > index && "opacity-23",
+            )}
+            style={{ "--height": (compact ? 3 + (6.5 * i) / last : 4 + (9 * i) / last) + "px" }}
           />
         ))}
       </span>
@@ -110,42 +135,50 @@ export function EffortSlider({ model, value, onChange }: Control) {
   const last = efforts.length - 1;
   if (last < 1) return null;
   const index = efforts.findIndex((item) => item.value === value);
+  const long = last >= 4;
   return (
-    <div className="effort-slider" data-long={last >= 4}>
-      <div className="effort-track">
+    <div className={long ? "mx-3.5" : undefined}>
+      <div className="group/track relative h-6 rounded-full bg-current/5 px-2.5 inset-ring inset-ring-current/10 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ember">
         <div
-          className="effort-progress"
-          style={{ width: "calc((100% - var(--track-height)) * " + index / last + ")" }}
+          className="pointer-events-none absolute inset-y-0 left-3 w-[calc((100%-1.5rem)*var(--progress))] duration-120 group-active/track:transition-none before:absolute before:-inset-x-3 before:inset-y-0 before:rounded-full before:bg-linear-to-r before:from-ember/10 before:to-ember/37 after:absolute after:top-0.5 after:right-0 after:size-5 after:translate-x-1/2 after:rounded-md after:bg-current after:shadow-sm after:shadow-black/40 motion-safe:transition-all"
+          style={{ "--progress": index / last }}
         />
         <div className="flex h-full items-center justify-between">
           {efforts.map((item) => (
             <i key={item.value} className="size-1 rounded-full bg-current opacity-30" />
           ))}
         </div>
-        <input
-          type="range"
-          min={0}
-          max={last}
-          value={index}
-          aria-label={t.reasoning}
-          aria-valuetext={efforts[index]?.label}
-          onChange={(e) => {
-            const item = efforts[e.target.valueAsNumber];
-            if (item) onChange(item.value);
-          }}
-        />
+        <div className="absolute inset-0 opacity-0">
+          <Slider
+            variant="overlay"
+            className="touch-none [&::-webkit-slider-thumb]:w-6"
+            min={0}
+            max={last}
+            value={index}
+            aria-label={t.reasoning}
+            aria-valuetext={efforts[index]?.label}
+            onChange={(e) => {
+              const item = efforts[e.target.valueAsNumber];
+              if (item) onChange(item.value);
+            }}
+          />
+        </div>
       </div>
-      <div className="effort-labels">
+      <div className="relative mx-3 mt-1 h-5.5">
         {efforts.map((item, i) => (
-          <button
+          <Pressable
             type="button"
             key={item.value}
+            className={cn(
+              "absolute left-(--left) flex h-5.5 -translate-x-1/2 items-center rounded-md whitespace-nowrap text-current/68 hover:bg-current/9 hover:text-current aria-pressed:font-semibold aria-pressed:text-current",
+              long ? "text-2xs" : "px-0.75 text-xs",
+            )}
             aria-pressed={item.value === value}
-            style={{ left: (i / last) * 100 + "%" }}
+            style={{ "--left": (i / last) * 100 + "%" }}
             onClick={() => onChange(item.value)}
           >
             {item.label}
-          </button>
+          </Pressable>
         ))}
       </div>
     </div>

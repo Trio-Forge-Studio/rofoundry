@@ -1,9 +1,37 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronLeft, ChevronRight, X } from "./icons.tsx";
-import { useRef, type ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 
 import { useMessages } from "./i18n/runtime.ts";
-import { Backdrop } from "./ui/backdrop.tsx";
+import { IconButton, iconButtonVariants } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Backdrop } from "./ui/dialog.tsx";
+
+/** The image that the viewer shows. */
+export function ViewedImage(props: ComponentProps<"img">) {
+  return (
+    <img
+      className="max-h-full min-h-0 max-w-full rounded-lg object-contain shadow-2xl shadow-black/65"
+      {...props}
+    />
+  );
+}
+
+/** Takes the place of an image that loads or that is gone. `className` sets its size. */
+export function MissingImage({ className, ...props }: ComponentProps<"span">) {
+  return (
+    <span
+      className={cn(
+        "grid place-content-center place-items-center gap-1 p-2 text-center text-xs text-muted",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+/** For a `MissingImage` in the viewer. */
+export const viewedMissing =
+  "h-48 max-h-full min-h-0 w-64 max-w-full rounded-lg bg-panel shadow-2xl shadow-black/65";
 
 /** Shows one image of a set at full size. The arrow keys move through the set. */
 export function ImageViewer({
@@ -29,7 +57,7 @@ export function ImageViewer({
       <Dialog.Portal>
         <Backdrop />
         <Dialog.Popup
-          className="image-viewer"
+          className="fixed inset-0 z-50 grid grid-rows-[minmax(0,1fr)_auto] place-items-center gap-3 px-12 pt-15 pb-5 outline-none"
           aria-label={name}
           initialFocus={close}
           onClick={(event) => event.target === event.currentTarget && dismiss()}
@@ -40,31 +68,21 @@ export function ImageViewer({
           }}
         >
           {children}
-          <div className="image-viewer-bar surface-glass">
+          <div className="surface-glass flex max-w-full items-center gap-1.5 rounded-xl border border-ink/10 py-1 pr-1.5 pl-3">
             {count > 1 && (
-              <button
-                type="button"
-                className="icon"
-                aria-label={t.previousImage}
-                onClick={() => move(-1)}
-              >
+              <IconButton type="button" aria-label={t.previousImage} onClick={() => move(-1)}>
                 <ChevronLeft size={16} />
-              </button>
+              </IconButton>
             )}
             <Dialog.Title className="min-w-0 truncate text-sm">
               {count > 1 ? t.imagePosition(name, index + 1, count) : name}
             </Dialog.Title>
             {count > 1 && (
-              <button
-                type="button"
-                className="icon"
-                aria-label={t.nextImage}
-                onClick={() => move(1)}
-              >
+              <IconButton type="button" aria-label={t.nextImage} onClick={() => move(1)}>
                 <ChevronRight size={16} />
-              </button>
+              </IconButton>
             )}
-            <Dialog.Close ref={close} className="icon" aria-label={t.close}>
+            <Dialog.Close ref={close} className={iconButtonVariants()} aria-label={t.close}>
               <X size={16} />
             </Dialog.Close>
           </div>

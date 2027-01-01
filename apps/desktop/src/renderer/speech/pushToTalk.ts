@@ -85,7 +85,7 @@ function activeComposer(dictation: Dictation) {
     focused?.closest<HTMLElement>("[data-prompt-editor]") ??
     (focused?.closest(editable)
       ? undefined
-      : document.querySelector<HTMLElement>(".thread-view [data-prompt-editor]"));
+      : document.querySelector<HTMLElement>('[data-slot="thread-view"] [data-prompt-editor]'));
   const target = dictation.attached(editor?.dataset.promptEditor);
   const field = editor?.querySelector<HTMLElement>('.cm-content[contenteditable="true"]');
   return target && field ? { target, field } : undefined;

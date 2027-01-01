@@ -429,14 +429,15 @@ const start = async () => {
   if (community) {
     const page = await connect(port);
     try {
-      await page.waitFor('document.querySelector(".m5-project-tabs")', 20_000);
+      await page.waitFor('document.querySelector("[data-slot=project-tabs]")', 20_000);
       await page.evaluate(
         'window.dispatchEvent(new KeyboardEvent("keydown", { key: ",", ctrlKey: true }))',
       );
       const account = 'document.querySelector("[data-page=Account]")';
       await page.waitFor(account, 10_000);
       await page.evaluate(account + ".click()");
-      const signIn = 'document.querySelector(".pref-content .pref-line button.primary")';
+      const signIn =
+        'document.querySelector("[data-slot=settings-row] button[data-variant=primary]")';
       await page.waitFor(signIn, 10_000);
       await page.evaluate(signIn + ".click()");
       await page.waitFor(

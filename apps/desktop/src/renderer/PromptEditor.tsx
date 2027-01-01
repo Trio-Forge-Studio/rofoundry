@@ -28,7 +28,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useEffectEvent, useLayoutEffect, useMemo, useRef } from "react";
 import { threadsAtom } from "./atoms.ts";
-import { fileIcon, fileMatches } from "./FileChip.tsx";
+import { chipClass, chipIconClass, fileIcon, fileMatches, mentionClass } from "./FileChip.tsx";
 import { draftMessage, isDraft, type DraftKey } from "./drafts.ts";
 import { enterKey } from "./followUp.ts";
 import { boundCommand } from "./keybindings/dispatcher.ts";
@@ -42,6 +42,7 @@ import {
   type Dictating,
 } from "./speech/dictation.ts";
 import { speechStatusAtom } from "./speech/status.ts";
+import { Pressable } from "./ui/button.tsx";
 
 class FileIcon extends WidgetType {
   readonly name: string;
@@ -58,7 +59,7 @@ class FileIcon extends WidgetType {
   toDOM() {
     const wrapper = document.createElement("span");
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "file-icon");
+    svg.setAttribute("class", chipIconClass);
     svg.setAttribute("aria-hidden", "true");
     const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
     use.setAttribute("href", "#" + this.name);
@@ -106,26 +107,25 @@ export class DictationText extends WidgetType {
 
   toDOM() {
     const root = document.createElement("span");
-    root.className = "dictation-preview";
     const { committed, tentative } = this.spoken.preview;
     const lead = this.lead ? " " : "";
     if (this.spoken.phase === "cleaning") {
       const label = document.createElement("span");
-      label.className = "dictation-label";
+      label.className = "italic";
       label.textContent = " " + registry.get(messagesAtom).workspace.cleaning;
-      root.dataset.cleaning = "";
+      root.className = "text-panel-muted";
       root.append(lead + committed.trimStart(), label);
       return root;
     }
     if (!(committed + tentative).trim()) {
-      root.dataset.empty = "";
+      root.className = "text-panel-muted";
       root.textContent =
         lead +
         (this.spoken.phase === "finishing" ? "…" : registry.get(messagesAtom).workspace.listening);
       return root;
     }
     const guess = document.createElement("span");
-    guess.className = "dictation-tentative";
+    guess.className = "text-panel-muted";
     guess.textContent = committed ? tentative : tentative.trimStart();
     root.append(lead + committed.trimStart(), guess);
     return root;
@@ -265,7 +265,7 @@ const files = EditorView.decorations.compute(["doc"], (state) =>
       const icon = fileIcon(match[0]);
       return [
         Decoration.mark({
-          class: "file-chip",
+          class: chipClass,
           attributes: { "data-file-type": icon.token ?? "default" },
           inclusiveStart: true,
         }).range(match.index, match.index + match[0].length),
@@ -280,7 +280,7 @@ function mentions(threads: readonly Thread[]) {
     EditorView.decorations.compute(["doc"], (state) =>
       Decoration.set(
         threadMentions(state.doc.toString(), threads).map(({ index, length }) =>
-          Decoration.mark({ class: "thread-mention" }).range(index, index + length),
+          Decoration.mark({ class: mentionClass }).range(index, index + length),
         ),
       ),
     ),
@@ -448,7 +448,7 @@ export function PromptEditor({
     const view = new EditorView({ parent, state: initialState() });
     editor.current = view;
     if (
-      parent.closest(".thread-view") &&
+      parent.closest('[data-slot="thread-view"]') &&
       (isDraft(draftKey) || document.activeElement === document.body)
     )
       view.focus();
@@ -499,7 +499,7 @@ export function PromptEditor({
       <div className="min-w-0 flex-1" ref={host} />
       <DictationStatus target={draftKey} />
       {hint && (
-        <button
+        <Pressable
           type="button"
           tabIndex={-1}
           aria-label={t.useSuggestion}
@@ -508,7 +508,7 @@ export function PromptEditor({
           onClick={accept}
         >
           <kbd>{t.tab}</kbd>
-        </button>
+        </Pressable>
       )}
     </div>
   );

@@ -7,6 +7,8 @@ import { projectAvailableAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip.tsx";
+import { Button } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
 
 export function DeleteDialog({
   project,
@@ -90,7 +92,7 @@ export function DeleteDialog({
           >
             {copied && threads[copied]}
           </span>
-          <input
+          <Input
             ref={input}
             name="projectName"
             className="mt-3 block w-full"
@@ -116,13 +118,13 @@ export function DeleteDialog({
           )}
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-          <button type="button" className="secondary" disabled={busy} onClick={dismiss}>
+          <Button type="button" disabled={busy} onClick={dismiss}>
             {t.cancel}
-          </button>
-          <button type="submit" className="destructive" disabled={!ready}>
+          </Button>
+          <Button type="submit" variant="destructive" disabled={!ready}>
             {busy && <LoaderCircle size={15} className="motion-safe:animate-spin" />}
             {busy ? t.deletion.running : t.deletion.action}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

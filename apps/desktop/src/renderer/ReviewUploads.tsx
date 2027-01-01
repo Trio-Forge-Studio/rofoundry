@@ -7,6 +7,7 @@ import { contributionsDisabled } from "./assets/contributions.ts";
 import { kindIcons } from "./assets/catalogModel.ts";
 import { useCreator } from "./assets/Review.tsx";
 import { useMessages } from "./i18n/runtime.ts";
+import { Checkbox, Input } from "./ui/input.tsx";
 import { Select } from "./ui/select.tsx";
 
 const validCreatorId = Schema.is(TargetId);
@@ -70,11 +71,12 @@ export function ReviewUploads({
             disabled={disabled}
             onValueChange={(type) => setEdited({ ...creator, type })}
           />
-          <input type="hidden" name="creatorType" value={creator.type} />
+          <Input type="hidden" name="creatorType" value={creator.type} />
         </div>
         <label className="min-w-0 flex-1">
           {creator.type === "user" ? a.userId : a.groupId}
-          <input
+          <Input
+            className="mt-2 block w-full"
             name="creatorId"
             inputMode="numeric"
             pattern="[1-9][0-9]{0,18}"
@@ -86,7 +88,7 @@ export function ReviewUploads({
       </div>
       {canShare && (
         <label className="flex items-center gap-2 text-xs">
-          <input type="checkbox" name="contribute" disabled={disabled} /> {t.shareUploads}
+          <Checkbox name="contribute" disabled={disabled} /> {t.shareUploads}
         </label>
       )}
     </section>

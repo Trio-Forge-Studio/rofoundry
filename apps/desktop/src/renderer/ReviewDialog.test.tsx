@@ -53,7 +53,7 @@ it("offers promotion only in the thread with the latest unpromoted build", () =>
   expect(html).toContain("Staging v18");
   expect(html).toContain("Accepted by tester");
   expect(html).toContain("Universe 1000 · Place 1111");
-  const disabled = /<button[^>]*disabled[^>]*>Promote to live/;
+  const disabled = /<button[^>]* disabled=""[^>]*>Promote to live/;
   expect(html).toContain("Promote to live");
   expect(html).not.toMatch(disabled);
   expect(render({ ...staged, threadId: crypto.randomUUID() })).toMatch(disabled);

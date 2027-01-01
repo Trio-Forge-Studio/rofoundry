@@ -35,7 +35,14 @@ function PerformanceOverlay() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  return <div ref={ref} className="performance-overlay" aria-hidden="true" />;
+  return (
+    <div
+      ref={ref}
+      data-performance-overlay=""
+      className="pointer-events-none fixed right-2 bottom-2 z-60 rounded-sm border border-line bg-panel px-1.5 py-0.5 font-mono text-2xs leading-4 whitespace-nowrap text-panel-ink tabular-nums"
+      aria-hidden="true"
+    />
+  );
 }
 
 export function PerformanceOverlayGate() {

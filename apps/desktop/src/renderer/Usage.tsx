@@ -3,11 +3,11 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Provider, ProviderInfo } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Clock3, Info, LoaderCircle, RefreshCw } from "./icons.tsx";
-import { useMemo, useState } from "react";
+import { type ComponentProps, useMemo, useState } from "react";
 import { Select } from "./ui/select.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { curve } from "./curve.ts";
-import { Close, ProviderMark } from "./ProviderControls.tsx";
+import { ProviderMark } from "./ProviderControls.tsx";
 import { summarize, type Total, type Data, type SummaryData } from "./usageSummary.ts";
 import {
   ids,
@@ -19,8 +19,13 @@ import {
   type Days,
   type Metric,
 } from "./providers.ts";
+import { IconButton } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { DialogClose } from "./ui/dialog.tsx";
+import { Segment, SegmentItem } from "./ui/segment.tsx";
+import { SettingsHeader } from "./ui/settings.tsx";
 
-function Segment<T extends number | string>({
+function Choices<T extends number | string>({
   items,
   current,
   choose,
@@ -34,14 +39,18 @@ function Segment<T extends number | string>({
   label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="segment">
+    <Segment aria-label={label}>
       {items.map((item) => (
-        <button key={item} aria-pressed={item === current} onClick={() => choose(item)}>
+        <SegmentItem key={item} aria-pressed={item === current} onClick={() => choose(item)}>
           {format(item)}
-        </button>
+        </SegmentItem>
       ))}
-    </div>
+    </Segment>
   );
+}
+
+function CloseUsage() {
+  return <DialogClose label={useMessages().settings.close} />;
 }
 
 export function Usage() {
@@ -57,10 +66,10 @@ export function Usage() {
   if (!allowed.length)
     return (
       <section className="flex flex-1 flex-col">
-        <div className="pref-head">
-          <strong className="mr-auto">{t.usage}</strong>
-          <Close />
-        </div>
+        <SettingsHeader>
+          <strong className="mr-auto font-semibold">{t.usage}</strong>
+          <CloseUsage />
+        </SettingsHeader>
         <div className="m-auto grid justify-items-center gap-4">
           <p>{t.enableUsage}</p>
         </div>
@@ -74,7 +83,7 @@ export function Usage() {
           /
         </span>
         {single ? (
-          <strong>{names[single]}</strong>
+          <strong className="font-semibold">{names[single]}</strong>
         ) : (
           <Select<Filter>
             label={t.filterProvider}
@@ -89,7 +98,7 @@ export function Usage() {
         )}
         <div className="ml-auto" />
         {metric !== "Limits" && (
-          <Segment
+          <Choices
             label={t.period}
             items={[1, 7, 30, 90] as const}
             current={days}
@@ -97,7 +106,7 @@ export function Usage() {
             format={t.days}
           />
         )}
-        <Segment
+        <Choices
           label={t.metric}
           items={["Cost", "Tokens", "Limits"] as const}
           current={metric}
@@ -147,21 +156,20 @@ function Report({
   );
   return (
     <>
-      <div className="pref-head">
+      <SettingsHeader>
         {children}
-        <button
-          className="icon"
+        <IconButton
           aria-label={t.refreshUsage}
           title={t.refreshUsage}
           disabled={loading}
           onClick={refresh}
         >
           <RefreshCw className={loading ? "animate-spin" : ""} size={15} />
-        </button>
-        <Close />
-      </div>
+        </IconButton>
+        <CloseUsage />
+      </SettingsHeader>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="usage-body">
+        <div className="mx-auto max-w-[1060px] px-10 py-7 tabular-nums max-lg:px-6">
           {data ? (
             metric === "Limits" ? (
               <div className="space-y-7">
@@ -197,11 +205,11 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
     <section className="space-y-3">
       <div className="flex items-center gap-2">
         <ProviderMark id={provider} size={17} />
-        <h3>{names[provider]}</h3>
+        <h3 className="font-semibold">{names[provider]}</h3>
         <span className="text-xs text-muted">{info.plan}</span>
       </div>
       {!info.limits.length && (
-        <p className="rounded-lg border border-line p-4 text-[13px] text-muted">
+        <p className="rounded-lg border border-line p-4 text-sm text-muted">
           {info.status === "signedOut"
             ? t.loginLimits
             : info.status === "notInstalled"
@@ -226,32 +234,26 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
             className="grid grid-cols-[170px_minmax(0,1fr)] items-center gap-6 rounded-lg border border-line p-4"
           >
             <div>
-              <strong>{label}</strong>
+              <strong className="font-semibold">{label}</strong>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-3xl font-semibold tracking-tight">
                   {t.percent(left.toLocaleString(tag))}
                 </span>
-                <span className="text-[13px] text-muted">{t.left(left)}</span>
+                <span className="text-sm text-muted">{t.left(left)}</span>
               </div>
             </div>
-            <div
-              className="relative flex h-8 items-center justify-end overflow-hidden rounded-md bg-panel"
-              style={{
-                backgroundImage:
-                  "repeating-linear-gradient(135deg, transparent 0 5px, var(--color-line) 5px 6px)",
-              }}
-            >
+            <div className="relative flex h-8 items-center justify-end overflow-hidden rounded-md bg-panel stripes-line">
               <div
-                className="absolute inset-y-0 left-0 rounded-r-md bg-canvas"
-                style={{ width: left + "%" }}
+                className="absolute inset-y-0 left-0 w-(--left) rounded-r-md bg-canvas"
+                style={{ "--left": left + "%" }}
               >
                 <div
-                  className="size-full rounded-r-md opacity-40"
-                  style={{ backgroundColor: color }}
+                  className="size-full rounded-r-md bg-(--color) opacity-40"
+                  style={{ "--color": color }}
                 />
               </div>
               {reset !== null && (
-                <span className="relative mr-2 flex items-center gap-1.5 rounded bg-canvas/85 px-2 py-0.5 text-[11px] font-medium">
+                <span className="relative mr-2 flex items-center gap-1.5 rounded-xs bg-canvas/85 px-2 py-0.5 text-2xs font-medium">
                   <Clock3 size={12} />
                   {t.resets(
                     new Date(reset).toLocaleString(tag, {
@@ -269,6 +271,14 @@ function Limits({ provider, info }: { provider: Provider; info: ProviderInfo }) 
       })}
     </section>
   );
+}
+
+const cell = "truncate border-b border-line px-2 py-2.5 first:w-[48%] first:text-left";
+function HeadCell(props: ComponentProps<"th">) {
+  return <th className={cn(cell, "font-normal text-muted")} {...props} />;
+}
+function Cell(props: ComponentProps<"td">) {
+  return <td className={cell} {...props} />;
 }
 
 const partKeys = ["Input", "Cache read", "Cache write", "Output"] as const;
@@ -349,13 +359,13 @@ function Summary({
                   <div key={provider} className="mt-5">
                     <div className="flex items-center gap-1.5">
                       <span
-                        className="size-2 rounded-full"
-                        style={{ backgroundColor: colors[provider] }}
+                        className="size-2 rounded-full bg-(--color)"
+                        style={{ "--color": colors[provider] }}
                       />
                       <ProviderMark id={provider} size={16} />
                       <span className="truncate font-medium">{names[provider]}</span>
-                      <span className="text-[11px] text-muted">{t.sessions(n)}</span>
-                      <strong className="ml-auto">{format(counts)}</strong>
+                      <span className="text-2xs text-muted">{t.sessions(n)}</span>
+                      <strong className="ml-auto font-semibold">{format(counts)}</strong>
                     </div>
                     <div className="mt-1 text-xs text-muted">
                       {t.shareOf(formatPercent(share(counts)), metric === "Cost")} ·{" "}
@@ -369,11 +379,11 @@ function Summary({
                 ))}
             </div>
             <div>
-              <h3 className="mb-5">{t.chartTitle(days === 1, metric === "Cost")}</h3>
+              <h3 className="mb-5 font-semibold">{t.chartTitle(days === 1, metric === "Cost")}</h3>
               <Chart summary={summary} metric={metric} formatValue={formatValue} />
             </div>
           </div>
-          <h3 className="mb-3">{t.totals}</h3>
+          <h3 className="mb-3 font-semibold">{t.totals}</h3>
           <div className="grid grid-cols-5 gap-4">
             {[
               [t.processed, all.tokens] as const,
@@ -389,15 +399,18 @@ function Summary({
           </div>
           {value(metric, all) > 0 && (
             <section className="mt-7 max-w-[500px]">
-              <h3>{t.byType(metric === "Cost")}</h3>
+              <h3 className="font-semibold">{t.byType(metric === "Cost")}</h3>
               <div aria-hidden className="my-2 flex h-2 gap-0.5 overflow-hidden rounded-sm">
                 {byType.map(
                   ({ name, amount, opacity }) =>
                     amount > 0 && (
                       <span
                         key={name}
-                        className="rounded-xs bg-ink"
-                        style={{ width: (amount / value(metric, all)) * 100 + "%", opacity }}
+                        className="w-(--share) rounded-xs bg-ink opacity-(--opacity)"
+                        style={{
+                          "--share": (amount / value(metric, all)) * 100 + "%",
+                          "--opacity": opacity,
+                        }}
                       />
                     ),
                 )}
@@ -405,7 +418,10 @@ function Summary({
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                 {byType.map(({ name, amount, opacity }) => (
                   <span key={name} className="flex items-center gap-1">
-                    <span className="size-2 rounded-xs bg-ink" style={{ opacity }} />
+                    <span
+                      className="size-2 rounded-xs bg-ink opacity-(--opacity)"
+                      style={{ "--opacity": opacity }}
+                    />
                     <span className="text-muted">{name}</span>
                     {formatValue(amount)}
                   </span>
@@ -414,8 +430,8 @@ function Summary({
             </section>
           )}
           <div className="mt-8 mb-2 flex items-center justify-between">
-            <h3>{t.breakdown}</h3>
-            <Segment
+            <h3 className="font-semibold">{t.breakdown}</h3>
+            <Choices
               items={["Model", "Day"] as const}
               current={group}
               choose={groupBy}
@@ -423,13 +439,13 @@ function Summary({
               label={t.groupBy}
             />
           </div>
-          <table className="usage-table">
+          <table className="w-full table-fixed text-right text-sm">
             <thead>
               <tr>
-                <th>{group === "Day" && days === 1 ? t.hour : t.groups[group]}</th>
-                <th>{t.metrics.Cost}</th>
-                <th>{t.share}</th>
-                <th>{t.metrics.Tokens}</th>
+                <HeadCell>{group === "Day" && days === 1 ? t.hour : t.groups[group]}</HeadCell>
+                <HeadCell>{t.metrics.Cost}</HeadCell>
+                <HeadCell>{t.share}</HeadCell>
+                <HeadCell>{t.metrics.Tokens}</HeadCell>
               </tr>
             </thead>
             <tbody>
@@ -437,7 +453,7 @@ function Summary({
                 const provider = group === "Model" ? summary.modelProviders.get(label) : null;
                 return (
                   <tr key={label}>
-                    <td>
+                    <Cell>
                       <div className="flex items-center gap-2">
                         <span className="w-5 shrink-0 text-xs text-muted">
                           {(index + 1).toLocaleString(tag)}
@@ -450,22 +466,24 @@ function Summary({
                             </span>
                           </div>
                           <div
-                            className="mt-1 h-0.5"
+                            className="mt-1 h-0.5 w-(--share) bg-(--color)"
                             style={{
-                              width: share(total) + "%",
-                              backgroundColor: provider ? colors[provider] : "var(--color-ember)",
+                              "--share": share(total) + "%",
+                              "--color": provider ? colors[provider] : "var(--color-ember)",
                             }}
                           />
                         </div>
                       </div>
-                    </td>
-                    <td>
+                    </Cell>
+                    <Cell>
                       {total.missing > 0 && total.tokens === total.missing
                         ? "—"
                         : money.format(total.cost)}
-                    </td>
-                    <td>{formatPercent(share(total))}</td>
-                    <td title={total.tokens.toLocaleString(tag)}>{compact.format(total.tokens)}</td>
+                    </Cell>
+                    <Cell>{formatPercent(share(total))}</Cell>
+                    <Cell title={total.tokens.toLocaleString(tag)}>
+                      {compact.format(total.tokens)}
+                    </Cell>
                   </tr>
                 );
               })}
@@ -500,8 +518,12 @@ function Chart({
   return (
     <div className="relative mb-6 ml-16 h-48">
       {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} style={{ top: i * 25 + "%" }} className="absolute w-full border-t border-line">
-          <span className="absolute right-full mr-3 -translate-y-1/2 text-[11px] text-muted">
+        <div
+          key={i}
+          style={{ "--top": i * 25 + "%" }}
+          className="absolute top-(--top) w-full border-t border-line"
+        >
+          <span className="absolute right-full mr-3 -translate-y-1/2 text-2xs text-muted">
             {formatValue((max * (4 - i)) / 4)}
           </span>
         </div>
@@ -547,22 +569,26 @@ function Chart({
       </svg>
       {chosen && (
         <div
-          className={
-            "surface-glass pointer-events-none absolute top-0 rounded-lg border border-edge p-3 text-xs shadow-lg " +
-            ((hover ?? 0) > buckets.length / 2 ? "left-0" : "right-0")
-          }
+          className={cn(
+            "surface-glass pointer-events-none absolute top-0 rounded-lg border border-edge p-3 text-xs shadow-lg",
+            (hover ?? 0) > buckets.length / 2 ? "left-0" : "right-0",
+          )}
         >
-          <strong>
+          <strong className="font-semibold">
             {chosen.label} · {formatValue(value(metric, chosen.all))}
           </strong>
           {providers.map(({ provider }) => (
-            <div className="mt-1" key={provider} style={{ color: colors[provider] }}>
+            <div
+              className="mt-1 text-(--color)"
+              key={provider}
+              style={{ "--color": colors[provider] }}
+            >
               {names[provider]} · {formatValue(value(metric, chosen[provider]))}
             </div>
           ))}
         </div>
       )}
-      <div className="absolute top-full mt-1 flex w-full justify-between text-[11px] text-muted uppercase">
+      <div className="absolute top-full mt-1 flex w-full justify-between text-2xs text-muted uppercase">
         <span>{buckets[0]?.label}</span>
         <span>{buckets[Math.floor(buckets.length / 2)]?.label}</span>
         <span>{buckets.at(-1)?.label}</span>

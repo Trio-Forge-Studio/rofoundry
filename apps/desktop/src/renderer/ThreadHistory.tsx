@@ -39,14 +39,19 @@ import { PauseButton } from "./ProjectPause.tsx";
 import { type DraftId, type DraftKey, draftMessage } from "./drafts.ts";
 import { draftFiles } from "./draftFiles.ts";
 import { draftImages } from "./draftImages.ts";
+import { Button, buttonVariants, IconButton, Pressable } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { Input } from "./ui/input.tsx";
+import { menuItemVariants, popupVariants } from "./ui/menu.tsx";
 import { Hint } from "./ui/tooltip.tsx";
 import { lastActive, shownRows, threadAge, threadSections } from "./threadRows.ts";
-import "./thread-history.css";
 
 function subscribeWidth(notify: () => void) {
   window.addEventListener("resize", notify);
   return () => window.removeEventListener("resize", notify);
 }
+
+const surface = "flex-col overflow-hidden border border-sidebar-line bg-sidebar text-sidebar-ink";
 
 /** The list stays beside the thread in a wide window. In a narrow one it opens over it. */
 function useSidebar(project: Project) {
@@ -97,7 +102,14 @@ export function ThreadSidebar(props: SidebarProps) {
   }, [open, setOpen, setCollapsed, shown]);
   return (
     shown && (
-      <aside ref={sidebar} className="thread-history pinned-history">
+      <aside
+        ref={sidebar}
+        data-slot="pinned-history"
+        className={cn(
+          surface,
+          "absolute inset-y-(--gap) left-(--gap) flex w-(--history-width) rounded-2xl shadow-lift",
+        )}
+      >
         <ThreadList {...props} />
       </aside>
     )
@@ -115,7 +127,6 @@ export function SidebarControls(props: SidebarProps) {
     ({ id }) => id === "needsYou",
   )?.rows.length;
   const toggle = {
-    className: waiting && !shown ? "toolbar shrink-0" : "icon shrink-0",
     "aria-label": t.history,
     "aria-description": waiting ? t.needYou(waiting) : undefined,
     children: (
@@ -134,8 +145,10 @@ export function SidebarControls(props: SidebarProps) {
     <>
       {wide ? (
         <Hint label={t.history}>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             {...toggle}
             aria-expanded={shown}
             onClick={() => setCollapsed(shown)}
@@ -144,7 +157,10 @@ export function SidebarControls(props: SidebarProps) {
       ) : (
         <Popover.Root open={open} onOpenChange={(next) => setOpen(next)}>
           <Hint label={t.history}>
-            <Popover.Trigger {...toggle} />
+            <Popover.Trigger
+              className={buttonVariants({ variant: "ghost", size: "sm" })}
+              {...toggle}
+            />
           </Hint>
           <Popover.Portal>
             <Popover.Positioner
@@ -154,7 +170,13 @@ export function SidebarControls(props: SidebarProps) {
               // The list scrolls in the room that is left instead of moving over the header.
               collisionAvoidance={{ side: "none", fallbackAxisSide: "none" }}
             >
-              <Popover.Popup className="thread-history" aria-label={t.history}>
+              <Popover.Popup
+                className={cn(
+                  surface,
+                  "flex max-h-[min(580px,var(--available-height))] w-[min(340px,var(--available-width))] rounded-xl text-sm shadow-xl shadow-black/35 outline-none",
+                )}
+                aria-label={t.history}
+              >
                 <ThreadList {...props} close={() => setOpen(false)} />
               </Popover.Popup>
             </Popover.Positioner>
@@ -163,14 +185,9 @@ export function SidebarControls(props: SidebarProps) {
       )}
       {!shown && (
         <Hint label={messages.projects.newThread}>
-          <button
-            type="button"
-            className="icon shrink-0"
-            aria-label={messages.projects.newThread}
-            onClick={props.create}
-          >
+          <IconButton type="button" aria-label={messages.projects.newThread} onClick={props.create}>
             <Plus size={16} />
-          </button>
+          </IconButton>
         </Hint>
       )}
     </>
@@ -187,6 +204,19 @@ export function useDraftLabel(id: DraftId) {
   return images ? t.imageCount(images) : files ? t.fileCount(files) : t.newThread;
 }
 
+const rowClass =
+  "flex w-full rounded-md px-2.5 font-medium not-aria-current:hover:bg-sidebar-hover aria-current:bg-selection aria-current:font-bold aria-current:text-selection-ink";
+
+/** An entry of the list with one line. */
+function LineRow({ className, ...props }: React.ComponentProps<"button">) {
+  return (
+    <Pressable
+      className={cn(rowClass, "mb-[2px] h-(--thread-height) items-center gap-2", className)}
+      {...props}
+    />
+  );
+}
+
 function DraftRow({
   id,
   current,
@@ -197,10 +227,10 @@ function DraftRow({
   readonly onOpen: () => void;
 }) {
   return (
-    <button onClick={onOpen} aria-current={current}>
+    <LineRow onClick={onOpen} aria-current={current}>
       <SquarePen size={14} className="shrink-0" />
       <span className="truncate">{useDraftLabel(id)}</span>
-    </button>
+    </LineRow>
   );
 }
 
@@ -220,11 +250,13 @@ function StudioIndicator({ phase }: { readonly phase: StudioSession["phase"] }) 
   if (phase === "queued") return <Clock className="shrink-0" size={14} aria-label={t.queued} />;
   if (phase === "starting")
     return <LoaderCircle size={14} className="motion-safe:animate-spin" aria-label={t.opening} />;
-  return <span className="studio-ready shrink-0" title={t.active} />;
+  return (
+    <span
+      className="size-1.5 shrink-0 rounded-full bg-success ring-3 ring-success/11"
+      title={t.active}
+    />
+  );
 }
-
-const itemClass =
-  "row cursor-pointer gap-2 text-sm outline-none data-highlighted:bg-raised data-highlighted:text-raised-ink";
 
 /** The new title that the user types. Its row can change section meanwhile, so the list holds it. */
 type Renaming = { readonly id: ThreadId; readonly text?: string };
@@ -262,21 +294,22 @@ function ThreadRow({
   const w = messages.workspace;
   const active = lastActive(thread);
   const field = useRef<HTMLInputElement>(null);
-  const row = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   // The keyboard goes back to the row. Leaving the field keeps the focus where it went.
   const leave = () => {
     flushSync(() => setRenaming(undefined));
-    row.current?.focus();
+    opener.current?.focus();
   };
   const rename = (title: string) => {
     if (title.trim() && title.trim() !== thread.title) update({ title: title.trim() });
   };
   return (
     <ContextMenu.Root>
-      <ContextMenu.Trigger className="thread-row">
+      <ContextMenu.Trigger className="group/row mb-[2px]">
         {renaming ? (
           <form
-            className="thread-rename"
+            // As tall as the row it replaces.
+            className="flex h-(--thread-height) items-center px-0.5"
             onContextMenu={(event) => event.stopPropagation()}
             onSubmit={(event) => {
               event.preventDefault();
@@ -285,7 +318,9 @@ function ThreadRow({
               rename(title);
             }}
           >
-            <input
+            <Input
+              size="sm"
+              className="h-8.5"
               ref={field}
               aria-label={w.renameItem}
               maxLength={120}
@@ -311,44 +346,71 @@ function ThreadRow({
             />
           </form>
         ) : (
-          <button
-            ref={row}
-            className="thread-open"
+          <Pressable
+            ref={opener}
+            className={cn(
+              rowClass,
+              "group/thread flex-col items-stretch *:not-first:mt-[3px] py-thread-row text-left leading-row group-data-popup-open/row:not-aria-current:bg-sidebar-hover",
+              // The font's letters sit below the middle of their line.
+              "[&_svg]:translate-y-px",
+            )}
             title={thread.title}
             aria-current={current}
             onClick={onOpen}
           >
-            <span className="thread-line">
-              <span className="thread-title">{thread.title}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              {/* The open thread stands out, then the ones that need the user. */}
+              <span
+                className={cn(
+                  "mr-auto truncate",
+                  !current &&
+                    "in-data-[section=settled]:text-sidebar-settled in-data-[section=working]:text-sidebar-muted",
+                )}
+              >
+                {thread.title}
+              </span>
               {pinned && <Pin size={13} aria-label={w.pinned} />}
               {phase && <StudioIndicator phase={phase} />}
               <ProviderMark id={thread.provider} size={14} />
-              <time dateTime={active} title={new Date(active).toLocaleString(messages.tag)}>
+              <time
+                className="shrink-0 text-xs font-normal text-sidebar-muted group-aria-current/thread:text-current/75"
+                dateTime={active}
+                title={new Date(active).toLocaleString(messages.tag)}
+              >
                 {threadAge(active, now, messages)}
               </time>
             </span>
             {snippet && <small className="truncate">{snippet}</small>}
             <ThreadActivity thread={thread} state={state} />
-          </button>
+          </Pressable>
         )}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Positioner className="isolate z-50">
           <ContextMenu.Popup
-            className="dropdown-glass min-w-36 rounded-lg p-1 outline-none"
-            finalFocus={() => field.current ?? row.current}
+            className={popupVariants()}
+            finalFocus={() => field.current ?? opener.current}
           >
-            <ContextMenu.Item className={itemClass} onClick={() => setRenaming({ id: thread.id })}>
+            <ContextMenu.Item
+              className={menuItemVariants()}
+              onClick={() => setRenaming({ id: thread.id })}
+            >
               <Pencil size={15} />
               {w.renameItem}
             </ContextMenu.Item>
             {!archived && (
-              <ContextMenu.Item className={itemClass} onClick={() => update({ pinned: !pinned })}>
+              <ContextMenu.Item
+                className={menuItemVariants()}
+                onClick={() => update({ pinned: !pinned })}
+              >
                 <Pin size={15} />
                 {pinned ? w.unpinItem : w.pinItem}
               </ContextMenu.Item>
             )}
-            <ContextMenu.Item className={itemClass} onClick={() => update({ archived: !archived })}>
+            <ContextMenu.Item
+              className={menuItemVariants()}
+              onClick={() => update({ archived: !archived })}
+            >
               <Archive size={15} />
               {archived ? w.showAgain : w.archiveItem}
             </ContextMenu.Item>
@@ -358,6 +420,9 @@ function ThreadRow({
     </ContextMenu.Root>
   );
 }
+
+const note = "mt-2.5 mb-1.25 ml-2.5 text-xs font-medium text-sidebar-muted";
+const sectionTitle = "mx-1 mt-[11px] mb-[5px] text-xs leading-row font-bold text-sidebar-muted";
 
 function ThreadList({
   threads,
@@ -432,12 +497,14 @@ function ThreadList({
     close?.();
   };
   return (
-    <nav aria-label={t.discussions}>
-      <div className="history-title">
-        <h2>{t.discussions}</h2>
+    <nav aria-label={t.discussions} className="flex min-h-0 flex-1 flex-col pt-2">
+      <div className="mx-2.5 mt-0.5 mb-3 flex items-center gap-2">
+        <h2 className="mr-auto text-base font-bold tracking-tight">{t.discussions}</h2>
         <PauseButton project={project} compact />
-        <button
-          className="primary"
+        <Button
+          variant="primary"
+          size="sm"
+          className="w-8"
           aria-label={messages.projects.newThread}
           title={messages.projects.newThread}
           onClick={() => {
@@ -446,11 +513,13 @@ function ThreadList({
           }}
         >
           <Plus size={16} />
-        </button>
+        </Button>
       </div>
-      <div className="thread-search">
+      <div className="mx-2.5 mb-1.5 flex h-9.5 flex-none items-center gap-2 rounded-lg bg-sidebar-control pr-1 pl-2.5 text-xs font-medium inset-ring inset-ring-sidebar-line focus-within:inset-ring-sidebar-muted [&_input]:placeholder:text-sidebar-muted">
         <Search size={15} />
-        <input
+        <Input
+          variant="bare"
+          className="[&::-webkit-search-cancel-button]:hidden"
           ref={search}
           aria-label={t.searchThreads}
           placeholder={t.findThread}
@@ -466,13 +535,13 @@ function ThreadList({
           }}
         />
         {query && (
-          <button aria-label={t.clearSearch} onClick={closeSearch}>
+          <IconButton aria-label={t.clearSearch} onClick={closeSearch}>
             <X size={15} />
-          </button>
+          </IconButton>
         )}
       </div>
-      <div className="thread-list">
-        {archive && <button onClick={() => setArchive(false)}>{t.discussions}</button>}
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto px-2 pb-2.5 *:flex-none">
+        {archive && <LineRow onClick={() => setArchive(false)}>{t.discussions}</LineRow>}
         {!archive && !term && drafts.length > 0 && (
           <div role="group" aria-label={w.drafts}>
             {drafts.map((id) => (
@@ -480,29 +549,43 @@ function ThreadList({
             ))}
           </div>
         )}
-        {term && !hits && <p role="status">{w.searching}</p>}
-        {hits?.error && <p role="alert">{w.searchFailure}</p>}
+        {term && !hits && (
+          <p role="status" className={note}>
+            {w.searching}
+          </p>
+        )}
+        {hits?.error && (
+          <p role="alert" className={note}>
+            {w.searchFailure}
+          </p>
+        )}
         {sections.map((section) => (
           <section
             key={section.id}
             data-section={section.id}
+            // The threads that need nothing stay at the bottom, away from the others.
+            className="data-[section=settled]:mt-auto"
             aria-labelledby={heading + section.id}
           >
             {foldable && section.id === "settled" ? (
-              <h3>
-                <button
+              <h3 className={sectionTitle}>
+                <Pressable
                   id={heading + section.id}
-                  className="thread-fold"
+                  className="flex h-6.5 w-full items-center gap-2 rounded-md hover:bg-sidebar-hover"
                   aria-expanded={!folded}
                   onClick={() => setFolded(!folded)}
                 >
                   {t.sections.settled}
-                  <span aria-hidden>{section.rows.length.toLocaleString(messages.tag)}</span>
+                  <span aria-hidden className="ml-auto tabular-nums">
+                    {section.rows.length.toLocaleString(messages.tag)}
+                  </span>
                   {folded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                </button>
+                </Pressable>
               </h3>
             ) : (
-              <h3 id={heading + section.id}>{t.sections[section.id]}</h3>
+              <h3 id={heading + section.id} className={sectionTitle}>
+                {t.sections[section.id]}
+              </h3>
             )}
             {shownRows(section, foldable && folded, current).map(({ thread, state }) => (
               <ThreadRow
@@ -524,13 +607,16 @@ function ThreadList({
           </section>
         ))}
         {!sections.length && (term ? !!hits : archive || !drafts.length) && (
-          <p>{threads.length ? t.noMatches : t.noThreads}</p>
+          <p className={note}>{threads.length ? t.noMatches : t.noThreads}</p>
         )}
         {!archive && threads.some((thread) => options[thread.id]?.archived) && (
-          <button className="thread-archive" onClick={() => setArchive(true)}>
+          <LineRow
+            className={sections.at(-1)?.id === "settled" ? undefined : "mt-auto"}
+            onClick={() => setArchive(true)}
+          >
             <Archive size={14} />
             {w.archivedItems}
-          </button>
+          </LineRow>
         )}
       </div>
     </nav>

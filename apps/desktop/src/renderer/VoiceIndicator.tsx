@@ -14,6 +14,7 @@ import { pushToTalkKey, voicePreferencesAtom } from "./speech/preferences.ts";
 import { pushToTalkKeyName } from "./speech/pushToTalkKey.ts";
 import { AutoLevel, Ink, Scope, type ScopeMode } from "./speech/scope.ts";
 import { Elapsed, type PillFace } from "./StatusPill.tsx";
+import { IconButton } from "./ui/button.tsx";
 import { Hint } from "./ui/tooltip.tsx";
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -138,8 +139,12 @@ function VoiceScope({ mode }: { mode: ScopeMode }) {
   }, [dictation]);
 
   return (
-    <span className="voice-scope" data-mode={mode} aria-hidden="true">
-      <canvas ref={canvas} />
+    <span
+      className="relative -mx-1 block h-6 w-[118px] text-ember duration-200 data-[mode=processing]:text-panel-ink/70 motion-safe:transition-colors"
+      data-mode={mode}
+      aria-hidden="true"
+    >
+      <canvas ref={canvas} className="absolute inset-0 size-full" />
     </span>
   );
 }
@@ -185,9 +190,12 @@ export function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; di
   const processing = phase === "finishing" || phase === "cleaning";
   return (
     <Hint side="top" label={action ?? t.dictateHint(pushToTalkKeyName(key, t))}>
-      <button
+      <IconButton
         type="button"
-        className="thread-mic"
+        tone="soft"
+        size="lg"
+        shape="round"
+        className="chat-compact:size-7.5"
         data-phase={phase}
         aria-label={t.dictate}
         aria-pressed={active}
@@ -201,7 +209,7 @@ export function DictationButton({ draftKey, disabled }: { draftKey: DraftKey; di
         ) : (
           <Mic size={17} />
         )}
-      </button>
+      </IconButton>
     </Hint>
   );
 }

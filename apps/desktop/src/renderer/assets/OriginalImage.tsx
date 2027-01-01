@@ -1,6 +1,7 @@
 import { useMessages } from "../i18n/runtime.ts";
 import type { AssetSample } from "@rofoundry/contracts";
 import { useEffect, useState } from "react";
+import { CoverImage } from "./CatalogParts.tsx";
 import type { AssetsApi } from "./useAssets.ts";
 
 export function OriginalImage({ sample, file }: { sample: AssetSample; file: AssetsApi["file"] }) {
@@ -31,7 +32,7 @@ export function OriginalImage({ sample, file }: { sample: AssetSample; file: Ass
       </p>
     );
   return (
-    <img
+    <CoverImage
       alt={sample.name}
       src={source}
       draggable={false}

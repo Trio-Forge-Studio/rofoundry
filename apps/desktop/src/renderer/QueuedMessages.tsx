@@ -4,7 +4,7 @@ import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowUp, Check, Image, Paperclip, Pencil, X } from "./icons.tsx";
-import { useContext, useRef } from "react";
+import { type ReactNode, useContext, useRef } from "react";
 
 import {
   conversationAtom,
@@ -14,6 +14,8 @@ import {
   takeQueuedAtom,
 } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
+import { IconButton } from "./ui/button.tsx";
+import { Textarea } from "./ui/input.tsx";
 import { Hint } from "./ui/tooltip.tsx";
 
 /** The edit of a queued message that is not saved yet. It stays while another thread is on screen. */
@@ -22,6 +24,28 @@ const queuedEdit = Atom.family((_id: ThreadId) =>
     Atom.keepAlive,
   ),
 );
+
+/** How many images or files a queued message has. */
+function Attachments({
+  icon,
+  names,
+  label,
+}: {
+  readonly icon: ReactNode;
+  readonly names: readonly string[];
+  readonly label: string;
+}) {
+  return (
+    <span
+      className="mt-0.75 mr-1.5 inline-flex items-center gap-0.75 rounded-sm border border-line px-1.25 py-px text-xs text-muted"
+      title={names.join("\n")}
+    >
+      {icon}
+      <span className="sr-only">{label}</span>
+      <span aria-hidden>{names.length}</span>
+    </span>
+  );
+}
 
 /** The messages waiting for the running turn to end, above the composer. */
 export function QueuedMessages({
@@ -97,10 +121,10 @@ export function QueuedMessages({
         void save();
       }}
     >
-      <textarea
+      <Textarea
+        size="sm"
         autoFocus
         aria-label={t.queuedMessage}
-        className="thread-queue-edit"
         rows={Math.min(6, editing.prompt.split("\n").length)}
         value={editing.prompt}
         onFocus={({ currentTarget }) =>
@@ -120,64 +144,65 @@ export function QueuedMessages({
         }}
       />
       <Hint label={t.saveQueued}>
-        <button type="submit" className="icon" aria-label={t.saveQueued} disabled={disabled}>
+        <IconButton type="submit" aria-label={t.saveQueued} disabled={disabled}>
           <Check size={14} />
-        </button>
+        </IconButton>
       </Hint>
       <Hint label={t.cancelEdit}>
-        <button type="button" className="icon" aria-label={t.cancelEdit} onClick={close}>
+        <IconButton type="button" aria-label={t.cancelEdit} onClick={close}>
           <X size={14} />
-        </button>
+        </IconButton>
       </Hint>
     </form>
   );
   const title = queue?.queueHeld ? t.queuePaused : t.queued;
   return (
-    <section ref={section} className="thread-queue surface-glass" aria-label={title}>
+    <section
+      ref={section}
+      className="surface-glass max-h-[30vh] overflow-y-auto rounded-xl py-2 pr-2 pl-3"
+      aria-label={title}
+    >
       <h3 className="mb-0.5 text-xs font-medium text-muted">{title}</h3>
       <ol>
         {queued.map((message) => (
-          <li key={message.id}>
+          <li key={message.id} className="flex min-w-0 items-start gap-0.5">
             {editing?.id === message.id ? (
               editor
             ) : (
               <>
                 {!!message.images?.length && (
-                  <span
-                    className="thread-queue-images"
-                    title={message.images.map((image) => image.name).join("\n")}
-                  >
-                    <Image size={13} aria-hidden />
-                    <span className="sr-only">{t.imageCount(message.images.length)}</span>
-                    <span aria-hidden>{message.images.length}</span>
-                  </span>
+                  <Attachments
+                    icon={<Image size={13} aria-hidden />}
+                    names={message.images.map((image) => image.name)}
+                    label={t.imageCount(message.images.length)}
+                  />
                 )}
                 {!!message.files?.length && (
-                  <span
-                    className="thread-queue-images"
-                    title={message.files.map((file) => file.path).join("\n")}
-                  >
-                    <Paperclip size={13} aria-hidden />
-                    <span className="sr-only">{t.fileCount(message.files.length)}</span>
-                    <span aria-hidden>{message.files.length}</span>
-                  </span>
+                  <Attachments
+                    icon={<Paperclip size={13} aria-hidden />}
+                    names={message.files.map((file) => file.path)}
+                    label={t.fileCount(message.files.length)}
+                  />
                 )}
-                <p title={message.prompt}>{message.prompt}</p>
+                <p
+                  className="line-clamp-2 min-w-0 flex-1 py-1 text-sm whitespace-pre-wrap"
+                  title={message.prompt}
+                >
+                  {message.prompt}
+                </p>
                 <Hint label={t.sendNow}>
-                  <button
+                  <IconButton
                     type="button"
-                    className="icon"
                     aria-label={label(t.sendNow, message.prompt)}
                     disabled={disabled}
                     onClick={() => void leave(send(message.id))}
                   >
                     <ArrowUp size={14} />
-                  </button>
+                  </IconButton>
                 </Hint>
                 <Hint label={t.editQueued}>
-                  <button
+                  <IconButton
                     type="button"
-                    className="icon"
                     ref={(button) => {
                       if (!button || edited.current !== message.id) return;
                       // The button is disabled while the edit is saved, and takes the focus after.
@@ -193,24 +218,23 @@ export function QueuedMessages({
                     }
                   >
                     <Pencil size={14} />
-                  </button>
+                  </IconButton>
                 </Hint>
                 <Hint label={t.removeQueued}>
-                  <button
+                  <IconButton
                     type="button"
-                    className="icon"
                     aria-label={label(t.removeQueued, message.prompt)}
                     disabled={disabled}
                     onClick={() => void leave(remove(message.id))}
                   >
                     <X size={14} />
-                  </button>
+                  </IconButton>
                 </Hint>
               </>
             )}
           </li>
         ))}
-        {sent && <li>{editor}</li>}
+        {sent && <li className="flex min-w-0">{editor}</li>}
       </ol>
     </section>
   );

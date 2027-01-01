@@ -13,7 +13,6 @@ import {
   Globe,
   LoaderCircle,
   Plus,
-  Search,
   ShieldCheck,
   Star,
   UserRound,
@@ -21,8 +20,27 @@ import {
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
 import { useMessages } from "../i18n/runtime.ts";
+import { Button, IconButton } from "../ui/button.tsx";
+import { Checkbox, Input, SearchField } from "../ui/input.tsx";
 import { Select } from "../ui/select.tsx";
 import { AudioPlayer } from "./AudioPlayer.tsx";
+import {
+  Card,
+  CardButton,
+  CardFormat,
+  CardMeta,
+  CardTitle,
+  CatalogBar,
+  CatalogScroll,
+  Cover,
+  CoverImage,
+  DialogActions,
+  EmptyState,
+  Field,
+  Gallery,
+  Notice,
+  RevisionFrame,
+} from "./CatalogParts.tsx";
 import { formats, kindIcons } from "./catalogModel.ts";
 import { ModelPreview } from "./ModelPreview.tsx";
 import { AssetThumbnail } from "./AssetThumbnail.tsx";
@@ -105,35 +123,37 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
   const next = page?.nextOffset;
   return (
     <>
-      <div className="m5-catalog-bar">
-        <div className="m5-catalog-types" role="group" aria-label={c.collections.community}>
+      <CatalogBar>
+        <div
+          className="flex min-w-0 flex-wrap items-center gap-1"
+          role="group"
+          aria-label={c.collections.community}
+        >
           {collections.map(
             ({ value, Icon }) =>
               (value !== "review" || canReview) && (
-                <button
+                <Button
                   type="button"
-                  className="m5-catalog-button"
+                  variant="ghost"
+                  size="sm"
                   key={value}
                   aria-pressed={query.collection === value}
                   onClick={() => filter({ collection: value })}
                 >
                   <Icon size={15} /> {c.collections[value]}
-                </button>
+                </Button>
               ),
           )}
         </div>
-        <div className="m5-catalog-controls">
-          <label className="m5-catalog-search">
-            <Search size={14} />
-            <input
-              type="search"
-              aria-label={c.search}
-              placeholder={c.search}
-              maxLength={120}
-              value={query.query}
-              onChange={(event) => filter({ query: event.target.value })}
-            />
-          </label>
+        <div className="flex items-center gap-1 max-[720px]:ml-auto">
+          <SearchField
+            className="w-[clamp(120px,17vw,208px)]"
+            aria-label={c.search}
+            placeholder={c.search}
+            maxLength={120}
+            value={query.query}
+            onChange={(event) => filter({ query: event.target.value })}
+          />
           <Select<CommunityQuery["kind"]>
             label={t.assetType}
             variant="ghost"
@@ -157,34 +177,28 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
             onValueChange={(sort) => filter({ sort })}
           />
         </div>
-      </div>
-      <div className="m5-catalog-scroll" aria-busy={!page && !error}>
+      </CatalogBar>
+      <CatalogScroll aria-busy={!page && !error}>
         {error ? (
-          <div className="m5-catalog-error">
+          <Notice>
             <p role="alert">{error}</p>
-            <button type="button" className="secondary" onClick={refresh}>
+            <Button type="button" onClick={refresh}>
               {t.retry}
-            </button>
-          </div>
+            </Button>
+          </Notice>
         ) : !page ? (
-          <p role="status" className="m5-catalog-empty">
-            {t.loading}
-          </p>
+          <EmptyState role="status">{t.loading}</EmptyState>
         ) : !page.items.length ? (
-          <div className="m5-catalog-empty">
+          <EmptyState>
             <p role="status">{filtered || query.offset ? t.noAssets : c.empty[query.collection]}</p>
             {filtered && (
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => filter({ query: "", kind: "all" })}
-              >
+              <Button type="button" onClick={() => filter({ query: "", kind: "all" })}>
                 {t.clearFilters}
-              </button>
+              </Button>
             )}
-          </div>
+          </EmptyState>
         ) : (
-          <ul className="m5-catalog-gallery" data-layout="grid" data-filter={query.kind}>
+          <Gallery layout="grid" filter={query.kind}>
             {page.items.map((item) => (
               <CommunityCard
                 key={item.id}
@@ -197,24 +211,22 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
                 refresh={refresh}
               />
             ))}
-          </ul>
+          </Gallery>
         )}
-      </div>
+      </CatalogScroll>
       {(query.offset > 0 || next != null) && (
-        <div className="community-pages">
-          <button
+        <div className="flex items-center justify-center gap-3 border-t border-line bg-panel p-2 text-xs text-panel-muted">
+          <IconButton
             type="button"
-            className="m5-catalog-button"
             aria-label={c.previous}
             disabled={!query.offset}
             onClick={() => filter({ offset: Math.max(0, query.offset - pageSize) })}
           >
             <ChevronLeft size={16} />
-          </button>
+          </IconButton>
           <span role="status">{c.page(1 + Math.floor(query.offset / pageSize))}</span>
-          <button
+          <IconButton
             type="button"
-            className="m5-catalog-button"
             aria-label={c.next}
             disabled={next == null}
             onClick={() => {
@@ -222,7 +234,7 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
             }}
           >
             <ChevronRight size={16} />
-          </button>
+          </IconButton>
         </div>
       )}
     </>
@@ -265,46 +277,39 @@ function CommunityCard(props: CardProps) {
       controller.abort();
     };
   }, [item.id, item.mime, file]);
-  const fallback = <Icon className="m5-preview-placeholder" aria-hidden="true" />;
+  const fallback = <Icon className="size-7.5" aria-hidden="true" />;
   const preview =
     item.mime === vfxMime || item.mime === "model/fbx" || item.mime === "model/gltf-binary" ? (
-      <AssetThumbnail key={item.sha256} asset={item} file={file} fallback={fallback} />
+      <AssetThumbnail
+        key={item.sha256}
+        asset={item}
+        file={file}
+        fallback={fallback}
+        className="absolute inset-0"
+      />
     ) : item.mime !== "image/png" ? (
       fallback
     ) : image === undefined ? (
       <LoaderCircle size={16} className="animate-spin" aria-label={t.loading} />
     ) : image ? (
-      <img
-        alt={item.name}
-        src={image}
-        decoding="async"
-        draggable={false}
-        onError={() => setImage("")}
-      />
+      <CoverImage alt={item.name} src={image} draggable={false} onError={() => setImage("")} />
     ) : (
       <span className="p-3 text-xs text-danger">{t.imageLoad}</span>
     );
   return (
-    <li className="m5-catalog-card">
-      <button
-        className="m5-catalog-card-main"
-        type="button"
-        aria-label={t.open(item.name)}
-        onClick={() => setOpen(true)}
-      >
-        <span ref={cover} className="m5-catalog-cover" data-kind={item.kind}>
+    <Card>
+      <CardButton aria-label={t.open(item.name)} onClick={() => setOpen(true)}>
+        <Cover ref={cover} kind={item.kind}>
           {preview}
-        </span>
-        <span className="m5-catalog-card-title">
+        </Cover>
+        <CardTitle>
           <Icon size={13} />
-          <span className="m5-catalog-truncate" title={item.name}>
+          <span className="truncate" title={item.name}>
             {item.name}
           </span>
-          {item.favorite && (
-            <Star size={13} filled className="text-warning" aria-label={t.statuses.favorites} />
-          )}
-        </span>
-        <span className="m5-catalog-card-meta">
+          {item.favorite && <Star size={13} filled aria-label={t.statuses.favorites} />}
+        </CardTitle>
+        <CardMeta>
           {item.reported ? (
             <span className="text-warning">{t.community.reported}</span>
           ) : item.mine || item.status !== "approved" ? (
@@ -312,11 +317,11 @@ function CommunityCard(props: CardProps) {
           ) : (
             t.community.uses(item.uses, tag)
           )}
-          <span className="m5-catalog-format">{formats[item.mime]}</span>
-        </span>
-      </button>
+          <CardFormat>{formats[item.mime]}</CardFormat>
+        </CardMeta>
+      </CardButton>
       {open && <CommunityDetail {...props} preview={preview} close={() => setOpen(false)} />}
-    </li>
+    </Card>
   );
 }
 
@@ -385,7 +390,7 @@ export function CommunityDetail({
       title={item.name}
       icon={<Icon size={17} />}
     >
-      <div className="community-detail m5-upload-form">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4 text-sm wrap-anywhere">
         {item.kind === "animation" ? (
           <Suspense fallback={<p role="status">{t.loading}</p>}>
             <CatalogGlb id={id} name={item.name} file={file} animated />
@@ -401,9 +406,15 @@ export function CommunityDetail({
             file={file}
           />
         ) : item.kind === "model" ? (
-          <ModelPreview sample={{ ...item, generator: "community", preview: "" }} file={file} />
+          <ModelPreview
+            className="h-[clamp(200px,38vh,360px)]"
+            sample={{ ...item, generator: "community", preview: "" }}
+            file={file}
+          />
         ) : (
-          <div className="m5-revision-preview">{preview}</div>
+          <RevisionFrame className="aspect-auto h-[clamp(200px,38vh,360px)]">
+            {preview}
+          </RevisionFrame>
         )}
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span>
@@ -412,8 +423,10 @@ export function CommunityDetail({
           </span>
           {reported && <span className="text-warning">{c.reported}</span>}
           {approved && !review && (
-            <button
-              className="m5-catalog-button m5-catalog-star ml-auto"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ml-auto"
               type="button"
               aria-pressed={favorite}
               disabled={busy}
@@ -421,64 +434,52 @@ export function CommunityDetail({
               onClick={() => void run({ action: "favorite", id, value: !favorite })}
             >
               <Star size={15} filled={favorite} /> {t.statuses.favorites}
-            </button>
+            </Button>
           )}
         </div>
         {item.tags && !moderate && <p>{item.tags}</p>}
         {item.sourceUrl && (
           <p className="text-xs text-muted break-all">Intelfy · {item.sourceUrl}</p>
         )}
-        {error && (
-          <p role="alert" className="m5-catalog-error">
-            {error}
-          </p>
-        )}
+        {error && <Notice role="alert">{error}</Notice>}
         {confirm ? (
           <>
             <p role="alert">{c.confirm[confirm]}</p>
-            <div className="m5-upload-actions">
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => setConfirm(undefined)}
-              >
+            <DialogActions>
+              <Button type="button" disabled={busy} onClick={() => setConfirm(undefined)}>
                 {t.cancel}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="primary"
+                variant="primary"
                 disabled={busy}
                 onClick={() => void run({ action: confirm, id })}
               >
                 {c[confirm]}
-              </button>
-            </div>
+              </Button>
+            </DialogActions>
           </>
         ) : (
           <>
             {moderate && (
-              <fieldset disabled={busy}>
-                <label>
-                  {c.publicName}
-                  <input
+              <fieldset disabled={busy} className="grid gap-3">
+                <Field label={c.publicName}>
+                  <Input
                     maxLength={96}
                     required
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                   />
-                </label>
-                <label>
-                  {c.tags}
-                  <input
+                </Field>
+                <Field label={c.tags}>
+                  <Input
                     maxLength={240}
                     value={tags}
                     onChange={(event) => setTags(event.target.value)}
                   />
-                </label>
-                <label className="community-rights">
-                  <input
-                    type="checkbox"
+                </Field>
+                <label className="flex items-center gap-2">
+                  <Checkbox
                     checked={verified}
                     onChange={(event) => setVerified(event.target.checked)}
                   />
@@ -506,31 +507,33 @@ export function CommunityDetail({
             {approved && !review && !existing && !destination && (
               <p className="text-xs text-muted">{c.destination(projectName)}</p>
             )}
-            <div className="m5-upload-actions">
+            <DialogActions>
               {mine && (approved || status === "pending") && (
-                <button
+                <Button
                   type="button"
-                  className="secondary mr-auto"
+                  className="mr-auto"
                   disabled={busy}
                   onClick={() => setConfirm("withdraw")}
                 >
                   {c.withdraw}
-                </button>
+                </Button>
               )}
               {!mine && approved && !reported && !review && (
-                <button
+                <Button
                   type="button"
-                  className="m5-catalog-button mr-auto"
+                  variant="ghost"
+                  size="sm"
+                  className="mr-auto"
                   disabled={busy}
                   onClick={() => setConfirm("report")}
                 >
                   <Flag size={14} /> {c.report}
-                </button>
+                </Button>
               )}
               {approved && !review && (
-                <button
+                <Button
                   type="button"
-                  className="primary"
+                  variant="primary"
                   disabled={busy || (destination !== null && !target)}
                   onClick={() => void run("add")}
                 >
@@ -541,31 +544,26 @@ export function CommunityDetail({
                       <Plus size={15} /> {destination ? c.addDocument : c.add}
                     </>
                   )}
-                </button>
+                </Button>
               )}
               {moderate && (
                 <>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => setConfirm("reject")}
-                  >
+                  <Button type="button" disabled={busy} onClick={() => setConfirm("reject")}>
                     {c.reject}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="primary"
+                    variant="primary"
                     disabled={busy || !verified || !name.trim()}
                     onClick={() =>
                       void run({ action: "approve", id, name: name.trim(), tags: tags.trim() })
                     }
                   >
                     {approved ? c.resolve : c.approve}
-                  </button>
+                  </Button>
                 </>
               )}
-            </div>
+            </DialogActions>
           </>
         )}
       </div>

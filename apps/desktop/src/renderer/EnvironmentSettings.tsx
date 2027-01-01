@@ -14,7 +14,16 @@ import {
   studioAtom,
   threadActivityAtom,
 } from "./atoms.ts";
-import { Toggle } from "./ProviderControls.tsx";
+import { Button } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
+import {
+  SettingsDescription,
+  SettingsGroup,
+  SettingsPage,
+  SettingsRow,
+  SettingsTitle,
+} from "./ui/settings.tsx";
+import { Switch } from "./ui/switch.tsx";
 
 const distributions = Atom.make(Effect.promise(() => window.rofoundry.listWsl().catch(() => [])));
 
@@ -32,61 +41,65 @@ function StudioMemorySetting({ saved }: { saved: number | null }) {
   };
   return (
     <form
-      className="setting-group mt-6"
+      className="mt-6"
       onSubmit={(event) => {
         event.preventDefault();
         if (!disabled) void store(value);
       }}
     >
-      <div className="pref-line">
-        <strong>{t.limitStudio}</strong>
-        <Toggle
-          label={t.limitStudio}
-          checked={saved !== null}
-          disabled={status === "saving"}
-          set={(on) => void store(on ? defaultStudioMemoryThresholdGiB : null)}
-        />
-      </div>
-      {saved !== null && (
-        <div className="pref-line flex-wrap gap-y-2">
-          <div className="min-w-0 flex-1 basis-60">
-            <strong>{t.threshold}</strong>
-            <p id="studio-memory-help">
-              {t.memoryHelp(defaultStudioMemoryThresholdGiB.toLocaleString(tag))}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              aria-label={t.threshold}
-              aria-describedby="studio-memory-help"
-              aria-invalid={!valid}
-              className="w-24 flex-none py-1"
-              type="number"
-              step="any"
-              value={draft}
-              disabled={status === "saving"}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                setStatus("idle");
-              }}
-            />
-            {t.gib}
-            <button type="submit" className="secondary" disabled={disabled}>
-              {t.save}
-            </button>
-          </div>
-        </div>
-      )}
-      {!valid && (
-        <p className="px-4 py-2 text-danger" role="alert">
-          {t.positiveNumber}
-        </p>
-      )}
-      {status === "failed" && (
-        <p className="px-4 py-2 text-danger" role="alert">
-          {t.thresholdError}
-        </p>
-      )}
+      <SettingsGroup>
+        <SettingsRow title={t.limitStudio}>
+          <Switch
+            label={t.limitStudio}
+            checked={saved !== null}
+            disabled={status === "saving"}
+            onCheckedChange={(on) => void store(on ? defaultStudioMemoryThresholdGiB : null)}
+          />
+        </SettingsRow>
+        {saved !== null && (
+          <SettingsRow
+            wrap
+            title={t.threshold}
+            description={
+              <SettingsDescription id="studio-memory-help">
+                {t.memoryHelp(defaultStudioMemoryThresholdGiB.toLocaleString(tag))}
+              </SettingsDescription>
+            }
+          >
+            <div className="flex items-center gap-2">
+              <Input
+                aria-label={t.threshold}
+                aria-describedby="studio-memory-help"
+                aria-invalid={!valid}
+                size="sm"
+                className="h-8 w-24 flex-none"
+                type="number"
+                step="any"
+                value={draft}
+                disabled={status === "saving"}
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                  setStatus("idle");
+                }}
+              />
+              {t.gib}
+              <Button type="submit" disabled={disabled}>
+                {t.save}
+              </Button>
+            </div>
+          </SettingsRow>
+        )}
+        {!valid && (
+          <p className="px-4 py-2 text-danger" role="alert">
+            {t.positiveNumber}
+          </p>
+        )}
+        {status === "failed" && (
+          <p className="px-4 py-2 text-danger" role="alert">
+            {t.thresholdError}
+          </p>
+        )}
+      </SettingsGroup>
     </form>
   );
 }
@@ -119,33 +132,31 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
     }
   };
   return (
-    <div className="pref-content">
-      <div className="appearance-heading">
-        <h2>{t.environment}</h2>
-        <button className="secondary" disabled={!distros || !!pending} onClick={refresh}>
+    <SettingsPage>
+      <SettingsTitle title={t.environment}>
+        <Button disabled={!distros || !!pending} onClick={refresh}>
           <RefreshCw size={14} className={!distros ? "animate-spin" : ""} />
           {t.refresh}
-        </button>
-      </div>
-      <p className="mb-3 text-[0.8125rem] text-muted">{t.switchHint}</p>
-      <div className="setting-group">
+        </Button>
+      </SettingsTitle>
+      <p className="mb-3 text-sm text-muted">{t.switchHint}</p>
+      <SettingsGroup>
         {[null, ...new Set([...(distro ? [distro] : []), ...(distros ?? [])])].map((target) => (
-          <div key={target ?? "native:windows"} className="pref-line">
+          <SettingsRow key={target ?? "native:windows"}>
             <span className="truncate font-medium">{target ? "WSL2 · " + target : "Windows"}</span>
             {target === distro && <span className="ml-auto text-muted">{t.current}</span>}
             {/* After a failed WSL start, Windows runs without being the saved choice. */}
             {(target !== distro || engineError) && (
-              <button
-                className="secondary"
+              <Button
                 disabled={!loaded || busy || creating || !!pending}
                 onClick={() => void select(target)}
               >
                 {t.switchTo(target ?? "Windows")}
-              </button>
+              </Button>
             )}
-          </div>
+          </SettingsRow>
         ))}
-      </div>
+      </SettingsGroup>
       {creating && (
         <p className="mt-4" role="status">
           {t.waitProject}
@@ -172,7 +183,7 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
           saved={studio.value.memoryThresholdGiB}
         />
       )}
-      <details className="mt-6 text-[0.8125rem] leading-5 text-muted">
+      <details className="mt-6 text-sm text-muted">
         <summary className="cursor-pointer font-medium text-ink">{t.linux}</summary>
         <p className="mt-2">{t.distribution}</p>
         {distros?.length === 0 && (
@@ -186,6 +197,6 @@ export function EnvironmentSettings({ creating }: { creating: boolean }) {
           sudo apt install git curl ca-certificates tar xz-utils unzip openssl
         </code>
       </details>
-    </div>
+    </SettingsPage>
   );
 }

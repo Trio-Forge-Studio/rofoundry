@@ -7,8 +7,11 @@
     <link rel="stylesheet" href="/src/renderer/styles.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <div class="splash" role="status">
+    <div id="root" class="peer"></div>
+    <div
+      class="drag fixed inset-0 grid place-content-center justify-items-center gap-1 bg-[radial-gradient(ellipse_220px_170px_at_50%_calc(50%-40px),#ff702316,transparent)] select-none peer-not-empty:hidden"
+      role="status"
+    >
       <svg class="mb-3" width="192" height="160" viewBox="-40 -6 192 160" aria-hidden="true">
         <defs>
           <radialGradient id="splash-heat">
@@ -33,7 +36,7 @@
         <path d="M12 98 56 76 100 98 56 120Z" fill="none" stroke="#f98546" />
         <ellipse cx="56" cy="96" rx="72" ry="36" fill="url(#splash-heat)" />
         <path d="M12 59v39M100 59v39M56 80v40" stroke="#ffa66b" stroke-dasharray="3 4" />
-        <g class="splash-brick" stroke-linejoin="round">
+        <g class="motion-safe:animate-hover-brick" stroke-linejoin="round">
           <path d="M12 36 56 14 100 36 56 58Z" fill="url(#splash-cap)" stroke="#ffcb86" />
           <path d="M12 36v30l44 22V58Z" fill="#ff762e" stroke="#ff9243" />
           <path d="M56 58v30l44-22V36Z" fill="#c94b1c" stroke="#f77529" />
@@ -44,7 +47,7 @@
           <use href="#splash-stud" x="56" y="47" />
         </g>
       </svg>
-      <span class="text-[28px] font-semibold tracking-tight">Rofoundry</span>
+      <span class="text-3xl leading-normal font-semibold tracking-tight">Rofoundry</span>
       <span id="opening" class="min-h-5 text-sm text-muted"></span>
     </div>
     <script type="module" src="/src/renderer/main.tsx"></script>

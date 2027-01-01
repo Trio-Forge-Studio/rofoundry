@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { Download, LoaderCircle } from "./icons.tsx";
 import { installProviderAtom, names } from "./providers.ts";
+import { Button } from "./ui/button.tsx";
 
 export function InstallProvider({ provider }: { provider: Provider }) {
   const t = useMessages().models;
@@ -20,15 +21,15 @@ export function InstallProvider({ provider }: { provider: Provider }) {
         <div className="flex items-center gap-2 text-sm text-muted">
           <LoaderCircle className="animate-spin" size={14} />
           <span role="status">{t.installing}</span>
-          <button type="button" className="toolbar" onClick={() => install(Atom.Interrupt)}>
+          <Button type="button" variant="ghost" onClick={() => install(Atom.Interrupt)}>
             {t.cancel}
-          </button>
+          </Button>
         </div>
       ) : (
-        <button type="button" className="secondary" onClick={() => install(undefined)}>
+        <Button type="button" onClick={() => install(undefined)}>
           <Download size={14} />
           {t.install(names[provider])}
-        </button>
+        </Button>
       )}
       {!result.waiting && error !== undefined && (
         <p role="alert" className="text-xs text-danger">

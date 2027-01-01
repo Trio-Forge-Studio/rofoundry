@@ -9,6 +9,8 @@ import { Modal } from "./Dialogs.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { PauseButton, PauseError } from "./ProjectPause.tsx";
+import { cn } from "./ui/cn.ts";
+import { Segment, SegmentItem } from "./ui/segment.tsx";
 
 const presets = [
   { id: "automatic", Icon: SlidersHorizontal },
@@ -42,18 +44,18 @@ function Presets() {
   const current = AsyncResult.isSuccess(saved) ? saved.value : undefined;
   return (
     <>
-      <div role="group" aria-label={t.preset} className="segment flex w-full">
+      <Segment size="md" aria-label={t.preset} className="flex">
         {presets.map(({ id, Icon }) => (
-          <button
+          <SegmentItem
             key={id}
-            className="flex flex-1 items-center justify-center gap-2 py-1.5 text-[13px]"
+            className="flex-1"
             aria-pressed={id === current}
             onClick={() => choose(id)}
           >
             <Icon size={15} /> {t.presets[id]}
-          </button>
+          </SegmentItem>
         ))}
-      </div>
+      </Segment>
       {AsyncResult.isFailure(request) && !request.waiting && (
         <p role="alert" className="text-danger">
           {t.presetFailed}
@@ -86,8 +88,11 @@ function Meter({ label, share, text }: { label: string; share: number; text: str
       <div className="h-1.5 overflow-hidden rounded-full bg-raised">
         {/* Moves instead of changing width, so the compositor animates it without layout or paint. */}
         <div
-          className={`h-full rounded-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${high ? "bg-danger" : "bg-ember"}`}
-          style={{ transform: `translateX(${percent - 100}%)` }}
+          className={cn(
+            "h-full translate-x-(--shift) rounded-full motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out",
+            high ? "bg-danger" : "bg-ember",
+          )}
+          style={{ "--shift": percent - 100 + "%" }}
         />
       </div>
     </div>
@@ -158,7 +163,7 @@ function Activity({ projects }: { projects: readonly Project[] }) {
         />
       </div>
       {/* The last row reaches the dialog's edge, so its padding centers it below the line. */}
-      <table className="-mb-5 w-full table-fixed text-[13px] tabular-nums [&_:is(td,th):not(:first-child)]:text-right [&>tbody:last-child_td]:py-3.5">
+      <table className="-mb-5 w-full table-fixed text-sm tabular-nums [&_:is(td,th):not(:first-child)]:text-right [&>tbody:last-child_td]:py-3.5">
         <thead className="text-xs text-muted [&_th]:pb-2 [&_th]:font-normal">
           <tr>
             <th className="text-left">

@@ -7,8 +7,9 @@ import { conversationAtom, respondAtom, threadActivityAtom } from "./atoms.ts";
 import { useMessages, type Messages } from "./i18n/runtime.ts";
 import { Bot, CircleCheck, FileDiff, ShieldQuestionMark, Terminal } from "./icons.tsx";
 import { useProviderNames } from "./providers.ts";
-import { Elapsed, type PillFace, PillSpinner } from "./StatusPill.tsx";
+import { Elapsed, type PillFace, PillLink, PillRow, PillSpinner } from "./StatusPill.tsx";
 import { describeActivity, toolName, turnEnd } from "./threadRows.ts";
+import { Button } from "./ui/button.tsx";
 
 export function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) {
   const reason = Cause.squash(cause);
@@ -46,13 +47,15 @@ function Answers({
   const t = useMessages().workspace;
   return (
     <>
-      <pre>{permission.description}</pre>
-      <div className="pill-answers">
+      <pre className="max-h-[26cqh] overflow-auto leading-normal whitespace-code">
+        {permission.description}
+      </pre>
+      <div className="grid grid-cols-2 gap-2">
         {[false, true].map((allow) => (
-          <button
+          <Button
             key={String(allow)}
             type="button"
-            className={allow ? "primary" : "secondary"}
+            variant={allow ? "primary" : "secondary"}
             disabled={disabled}
             onClick={({ currentTarget }) => {
               respond(allow);
@@ -62,7 +65,7 @@ function Answers({
             }}
           >
             {allow ? t.allow : t.deny}
-          </button>
+          </Button>
         ))}
       </div>
       {error && <p role="alert">{error}</p>}
@@ -105,15 +108,10 @@ function SubagentRequest({
   const [answer, respond] = useAtom(respondAtom(thread.id));
   return (
     <>
-      <button
-        type="button"
-        className="pill-row"
-        title={messages.threads.viewThread}
-        onClick={onOpen}
-      >
+      <PillLink title={messages.threads.viewThread} onClick={onOpen}>
         <Bot size={15} />
         <span>{thread.title}</span>
-      </button>
+      </PillLink>
       {permission && (
         <Answers
           permission={permission}
@@ -212,10 +210,10 @@ export function useWorkFace(
   const step = useSettled(tools.at(-1)?.text, 1_500);
   const files = new Set(turn.filter(({ kind }) => kind === "file").map(({ text }) => text)).size;
   const changed = files > 0 && (
-    <button type="button" className="pill-row" onClick={actions.changes}>
+    <PillLink onClick={actions.changes}>
       <FileDiff size={15} />
       <span>{t.filesChanged(files)}</span>
-    </button>
+    </PillLink>
   );
   if (!conversation || thread.paused) return undefined;
   if (active)
@@ -235,21 +233,16 @@ export function useWorkFace(
         tools.length || busy.length || changed ? (
           <>
             {tools.map(({ event, text }) => (
-              <div key={event.id} className="pill-row" title={event.detail}>
+              <PillRow key={event.id} title={event.detail}>
                 <Terminal size={15} />
                 <span>{event.detail?.trim().split("\n")[0] || text}</span>
-              </div>
+              </PillRow>
             ))}
             {busy.map((agent) => (
-              <button
-                key={agent.id}
-                type="button"
-                className="pill-row"
-                onClick={() => actions.open(agent.id)}
-              >
+              <PillLink key={agent.id} onClick={() => actions.open(agent.id)}>
                 <Bot size={15} />
                 <span>{agent.title}</span>
-              </button>
+              </PillLink>
             ))}
             {changed}
           </>

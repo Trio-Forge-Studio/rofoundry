@@ -4,6 +4,8 @@ import * as Schema from "effect/Schema";
 import { useState } from "react";
 import { allModels, visibility, type Preference } from "./modelPreferences.ts";
 import { change } from "./providers.ts";
+import { Button } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
 
 function focusModelInput(node: HTMLInputElement | null) {
   node?.focus();
@@ -42,9 +44,10 @@ export function CustomModelForm({
         onAdd(key);
       }}
     >
-      <input
+      <Input
         ref={focusModelInput}
-        className="h-8 min-w-32 px-2 text-[13px]"
+        size="sm"
+        className="h-8 min-w-32"
         placeholder={t.modelId}
         aria-label={t.modelId}
         value={custom}
@@ -53,12 +56,12 @@ export function CustomModelForm({
           setError("");
         }}
       />
-      <button className="secondary" aria-label={t.addModel} disabled={!custom.trim()}>
+      <Button aria-label={t.addModel} disabled={!custom.trim()}>
         {t.add}
-      </button>
-      <button type="button" className="toolbar" onClick={onCancel}>
+      </Button>
+      <Button type="button" variant="ghost" onClick={onCancel}>
         {t.cancel}
-      </button>
+      </Button>
       {error && (
         <p role="alert" className="w-full text-xs text-danger">
           {error}

@@ -1,4 +1,3 @@
-import "./dashboard.css";
 import { useRef } from "react";
 import { useMessages } from "../i18n/runtime.ts";
 import { useAtomRefresh, useAtomValue, useAtomSet } from "@effect/atom-react";
@@ -18,9 +17,12 @@ import {
   MessagesSquare,
   ArrowUpRight,
 } from "../icons.tsx";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { reviewAtom, threadsAtom } from "../atoms.ts";
 import { ProjectMark } from "../ProjectMark.tsx";
+import { Button, Pressable } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
+import gameActionScenes from "./game-actions.webp";
 import { useAssets } from "./useAssets.ts";
 
 function StatusRow({
@@ -35,7 +37,7 @@ function StatusRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-4 py-3 first:border-t-0">
       <span className="shrink-0 text-muted" aria-hidden>
         {icon}
       </span>
@@ -82,9 +84,9 @@ function ReviewStatus({ thread }: { thread: Thread }) {
               <summary>{t.workspace.errorDetails}</summary>
               {String(Cause.squash(result.cause))}
             </details>
-            <button className="underline" onClick={retry}>
+            <Button variant="link" size="inline" onClick={retry}>
               {t.workspace.retry}
-            </button>
+            </Button>
           </div>
         )}
       </StatusRow>
@@ -100,6 +102,68 @@ function ReviewStatus({ thread }: { thread: Thread }) {
           : unavailable}
       </StatusRow>
     </>
+  );
+}
+
+function SectionTitle(props: ComponentProps<"h2">) {
+  return (
+    <h2
+      className="mt-4.5 mb-2 flex items-center justify-between text-base font-bold tracking-tight"
+      {...props}
+    />
+  );
+}
+
+/** The picture is a sprite with three columns and four rows. Each action shows one scene of it. */
+function GameAction({
+  action,
+  icon,
+  label,
+  onClick,
+}: {
+  action: "thread" | "asset" | "check";
+  icon: ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <Pressable
+      className={cn(
+        "rounded-2xl border p-1 text-left text-panel-ink shadow-key hover:-translate-y-px hover:brightness-105 active:translate-y-0.5",
+        action === "thread" && "border-tint-rose/45 bg-tint-rose/19 shadow-tint-rose/42",
+        action === "asset" && "border-tint-gold/45 bg-tint-gold/19 shadow-tint-gold/42",
+        action === "check" && "border-tint-sky/45 bg-tint-sky/19 shadow-tint-sky/42",
+      )}
+      onClick={onClick}
+    >
+      <span className="relative block aspect-[2.14] overflow-hidden rounded-lg">
+        <img
+          alt=""
+          src={gameActionScenes}
+          draggable={false}
+          className={cn(
+            "absolute h-[432%] w-[300%] max-w-none",
+            action === "check" ? "-top-[112%]" : "-top-[4%]",
+            action === "asset" ? "-left-full" : "left-0",
+          )}
+        />
+      </span>
+      <strong className="flex items-center gap-1.5 px-1 pt-2 pb-1.5 text-sm tracking-tight">
+        {icon}
+        {label}
+      </strong>
+    </Pressable>
+  );
+}
+
+function ThreadCard({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <Pressable
+      className="flex items-center gap-3 rounded-xl bg-raised px-3.5 py-2 text-left text-raised-ink hover:bg-selection hover:text-selection-ink"
+      onClick={onClick}
+    >
+      {children}
+    </Pressable>
   );
 }
 
@@ -154,92 +218,102 @@ export function MyGame({
     onView("assets");
   }
   return (
-    <section aria-label={t.projects.views.game.label} className="dashboard">
-      <div className="dashboard-content">
-        <h1>
+    <section
+      aria-label={t.projects.views.game.label}
+      className="m-(--gap) ml-3.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(304px,23vw,370px)] gap-3.5 max-[870px]:flex max-[870px]:flex-col max-[870px]:overflow-auto"
+    >
+      <div className="overflow-auto px-1 pt-0.5 pb-5 scrollbar-gutter-stable max-[870px]:overflow-visible">
+        <h1 className="mb-4 flex items-center gap-2.5 pr-16 text-2xl font-bold tracking-tight wrap-anywhere">
           <ProjectMark project={project} size={24} active />
           {project.name}
         </h1>
-        <div className="game-actions">
-          <button onClick={onCreate}>
-            <span />
-            <strong>
-              <Plus size={16} />
-              {t.projects.newThread}
-            </strong>
-          </button>
-          <button onClick={createAsset}>
-            <span />
-            <strong>
-              <Plus size={16} />
-              {t.projects.createAsset}
-            </strong>
-          </button>
-          <button onClick={() => status.current?.focus()}>
-            <span />
-            <strong>
-              <CircleCheck size={16} />
-              {t.projects.verification}
-            </strong>
-          </button>
+        <div className="grid grid-cols-3 gap-2.5">
+          <GameAction
+            action="thread"
+            icon={<Plus size={16} />}
+            label={t.projects.newThread}
+            onClick={onCreate}
+          />
+          <GameAction
+            action="asset"
+            icon={<Plus size={16} />}
+            label={t.projects.createAsset}
+            onClick={createAsset}
+          />
+          <GameAction
+            action="check"
+            icon={<CircleCheck size={16} />}
+            label={t.projects.verification}
+            onClick={() => status.current?.focus()}
+          />
         </div>
         {!!assets.length && (
           <>
-            <h2>
+            <SectionTitle>
               {t.projects.recentAssets}
-              <button className="toolbar" onClick={() => library()}>
+              <Button variant="ghost" size="sm" onClick={() => library()}>
                 {t.projects.catalog}
                 <ArrowUpRight size={14} />
-              </button>
-            </h2>
-            <div className="game-assets">
+              </Button>
+            </SectionTitle>
+            <div className="grid grid-cols-6 gap-2.5 max-[1180px]:grid-cols-3">
               {assets.slice(0, 6).map((asset) => {
                 const revision = asset.revisions[0];
                 const Icon = kindIcons[asset.kind];
                 return (
-                  <button key={asset.id} onClick={() => library(asset.id)}>
-                    <span>
+                  <Pressable
+                    key={asset.id}
+                    className="group/asset text-left"
+                    onClick={() => library(asset.id)}
+                  >
+                    <span className="mb-1.5 grid aspect-[1.8] place-items-center overflow-hidden rounded-lg bg-raised text-mark">
                       {revision.preview.startsWith("data:image/png;base64,") ? (
-                        <img alt="" src={revision.preview} />
+                        <img alt="" src={revision.preview} className="size-full object-cover" />
                       ) : (
                         <Icon size={28} />
                       )}
                     </span>
-                    <strong className="block truncate">{asset.name}</strong>
-                    <small>{t.assets.kinds[asset.kind]}</small>
-                  </button>
+                    <strong className="block truncate group-hover/asset:text-mark">
+                      {asset.name}
+                    </strong>
+                    <small className="text-muted">{t.assets.kinds[asset.kind]}</small>
+                  </Pressable>
                 );
               })}
             </div>
           </>
         )}
-        <h2>
+        <SectionTitle>
           {t.projects.recentThreads}
-          <button className="toolbar" onClick={() => onView("agents")}>
+          <Button variant="ghost" size="sm" onClick={() => onView("agents")}>
             {t.threads.discussions}
             <ArrowUpRight size={14} />
-          </button>
-        </h2>
-        <div className="game-threads">
+          </Button>
+        </SectionTitle>
+        <div data-slot="recent-threads" className="grid gap-1.5">
           {recent.map((item) => (
-            <button key={item.id} onClick={() => onSelect(item)}>
+            <ThreadCard key={item.id} onClick={() => onSelect(item)}>
               <MessagesSquare size={19} />
               <span className="min-w-0 flex-1">
                 <strong className="block truncate">{item.title}</strong>
-                <small className="block truncate">{item.branch}</small>
+                <small className="block truncate opacity-80">{item.branch}</small>
               </span>
               <ArrowUpRight size={16} />
-            </button>
+            </ThreadCard>
           ))}
           {!recent.length && (
-            <button onClick={onCreate}>
+            <ThreadCard onClick={onCreate}>
               <Plus size={18} />
               {t.projects.newThread}
-            </button>
+            </ThreadCard>
           )}
         </div>
-        <h2>{t.projects.projectStatus}</h2>
-        <dl ref={status} tabIndex={-1}>
+        <SectionTitle>{t.projects.projectStatus}</SectionTitle>
+        <dl
+          ref={status}
+          tabIndex={-1}
+          className="overflow-hidden rounded-2xl bg-panel text-panel-ink shadow-lift focus:outline-2 focus:outline-mark"
+        >
           {reviewThread ? (
             <ReviewStatus thread={reviewThread} />
           ) : (
@@ -275,7 +349,12 @@ export function MyGame({
           </StatusRow>
         </dl>
       </div>
-      <aside className="dashboard-composer">{composer}</aside>
+      <aside
+        data-slot="dashboard-composer"
+        className="@container-size/thread-view flex min-w-0 overflow-hidden rounded-2xl border border-line bg-panel text-panel-ink shadow-lift max-[870px]:min-h-[390px]"
+      >
+        {composer}
+      </aside>
     </section>
   );
 }

@@ -16,6 +16,11 @@ import {
   type SavedTheme,
   type Theme,
 } from "./themes.ts";
+import { Button, IconButton } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { ColorInput, Input } from "./ui/input.tsx";
+import { Segment, SegmentItem } from "./ui/segment.tsx";
+import { SettingsPage } from "./ui/settings.tsx";
 
 const fields = [
   "canvas",
@@ -43,11 +48,13 @@ function ThemeSample({ palette }: { palette: Palette }) {
   const t = useMessages().appearance;
   const prefs = useAppearance();
   const colors = paletteColors(palette, prefs.contrast, prefs.opacity);
-  const vars = Object.fromEntries(
-    Object.entries(colors).map(([role, value]) => ["--color-" + role, value]),
-  );
+  const paint = (sample: HTMLDivElement | null) => {
+    for (const [role, value] of Object.entries(colors)) {
+      sample?.style.setProperty("--color-" + role, value);
+    }
+  };
   return (
-    <div className="theme-sample" style={vars}>
+    <div ref={paint} className="flex overflow-hidden rounded-2xl border border-line text-sm">
       <div className="flex flex-col gap-1 bg-sidebar p-3 text-sidebar-ink">
         <div className="flex items-center gap-2 rounded-md bg-selection px-3 py-2 text-selection-ink">
           <MessageSquare size={14} />
@@ -94,45 +101,43 @@ export function ThemeEditor({
   const sample = { ...colors };
   for (const key of fields) if (!valid(colors[key])) sample[key] = initial[mode][key];
   return (
-    <div className="pref-content">
+    <SettingsPage>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <label className="flex-1 font-semibold">
-          {t.themeName}
-          <input
+        <label className="flex-1">
+          <span className="font-semibold">{t.themeName}</span>
+          <Input
             maxLength={32}
             autoComplete="off"
-            className="font-normal"
+            className="mt-2 block w-full"
             value={draft.name}
             onChange={(event) => setDraft({ ...draft, name: event.target.value })}
           />
         </label>
-        <div className="segment">
+        <Segment>
           {modes.map((m) => (
-            <button
-              key={t[m]}
-              className="flex items-center gap-2 capitalize"
-              aria-pressed={mode === m}
-              onClick={() => setMode(m)}
-            >
+            <SegmentItem key={t[m]} aria-pressed={mode === m} onClick={() => setMode(m)}>
               {m === "dark" ? <Moon size={14} /> : <Sun size={14} />}
               {t[m]}
-            </button>
+            </SegmentItem>
           ))}
-        </div>
+        </Segment>
       </div>
       <ThemeSample palette={sample} />
-      <div className="theme-fields">
+      <div className="my-4 grid grid-cols-2 gap-x-6">
         {fields.map((key) => (
-          <div key={key}>
-            <label htmlFor={"color-" + key}>{t[key]}</label>
-            <input
+          <div key={key} className="flex items-center gap-2 border-b border-line py-2">
+            <label htmlFor={"color-" + key} className="mr-auto text-sm font-medium">
+              {t[key]}
+            </label>
+            <ColorInput
               aria-label={t.pick(t[key].toLowerCase())}
-              type="color"
               value={sample[key]}
               onChange={(event) => setColor(key, event.target.value)}
             />
-            <input
-              className="font-mono"
+            <Input
+              mono
+              size="sm"
+              className="h-8 w-24 flex-none"
               id={"color-" + key}
               aria-label={t.hex(t[key])}
               spellCheck={false}
@@ -144,47 +149,43 @@ export function ThemeEditor({
           </div>
         ))}
       </div>
-      <p role="status" className={"mt-3 text-[13px] " + (ready ? "text-muted" : "text-danger")}>
+      <p role="status" className={cn("mt-3 text-sm", ready ? "text-muted" : "text-danger")}>
         {ready ? t.legibility : !theme.name ? t.nameRequired : t.hexRequired}
       </p>
       <div className="mt-5 flex flex-wrap items-center gap-2">
         {existing && deleting ? (
           <>
-            <strong className="mr-auto">{t.confirmDelete}</strong>
-            <button className="secondary" onClick={() => confirm(false)}>
-              {t.cancel}
-            </button>
-            <button
-              className="secondary"
+            <strong className="mr-auto font-semibold">{t.confirmDelete}</strong>
+            <Button onClick={() => confirm(false)}>{t.cancel}</Button>
+            <Button
               onClick={() => {
                 updateAppearance(removeTheme(prefs, initial.id));
                 close();
               }}
             >
               {t.deleteTheme}
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button className="secondary" disabled={!ready} onClick={() => download(theme)}>
+            <Button disabled={!ready} onClick={() => download(theme)}>
               <Download size={14} />
               {t.exportJson}
-            </button>
+            </Button>
             {existing && (
-              <button
-                className="icon"
+              <IconButton
                 aria-label={t.deleteTheme}
                 title={t.deleteTheme}
                 onClick={() => confirm(true)}
               >
                 <Trash2 size={15} />
-              </button>
+              </IconButton>
             )}
-            <button className="toolbar ml-auto" onClick={close}>
+            <Button variant="ghost" className="ml-auto" onClick={close}>
               {t.cancel}
-            </button>
-            <button
-              className="primary"
+            </Button>
+            <Button
+              variant="primary"
               disabled={!ready}
               onClick={() => {
                 updateAppearance(
@@ -194,10 +195,10 @@ export function ThemeEditor({
               }}
             >
               {t.save}
-            </button>
+            </Button>
           </>
         )}
       </div>
-    </div>
+    </SettingsPage>
   );
 }

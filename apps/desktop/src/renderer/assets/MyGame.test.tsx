@@ -91,6 +91,6 @@ it("lists the six newest threads, newest first", () => {
   }));
   state.threads.mockReturnValue(AsyncResult.success(threads));
   const html = renderToStaticMarkup(<MyGame project={project} {...actions} />);
-  const recent = html.slice(html.indexOf("game-threads"), html.indexOf("<dl"));
+  const recent = html.slice(html.indexOf('data-slot="recent-threads"'), html.indexOf("<dl"));
   expect(recent.match(/Task \d/g)).toEqual([7, 6, 5, 4, 3, 2].map((index) => "Task " + index));
 });

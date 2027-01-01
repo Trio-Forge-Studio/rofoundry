@@ -118,14 +118,14 @@ const readPage = `(async () => {
     if (reducedTransparency ? alpha !== 255 : !(alpha > 0 && alpha < 255 && style.backdropFilter.includes("blur(")))
       throw new Error("Unexpected glass on " + element.className + ": " + style.backgroundColor + " " + style.backdropFilter);
   };
-  const inPanel = selector => find(".thread-view")?.querySelector(selector);
-  const prompt = () => inPanel('.thread-composer [role="textbox"]');
+  const inPanel = selector => find('[data-slot="thread-view"]')?.querySelector(selector);
+  const prompt = () => inPanel('[data-slot="thread-composer"] [role="textbox"]');
   const game = "Seeded Game";
   await waitFor(() => projectName() === game &&
-    inPanel(".thread-head h2")?.textContent === "Release launch check" &&
+    inPanel('[data-slot="thread-head"] h2')?.textContent === "Release launch check" &&
     inPanel('[role="log"]')?.textContent.includes("The release opens and shows this thread.") &&
     prompt()?.checkVisibility());
-  checkGlass(inPanel(".thread-composer"));
+  checkGlass(inPanel('[data-slot="thread-composer"]'));
   await afterPaint();
   const readyAt = Date.now();
   if (${splashVisible}) throw new Error("The splash stayed visible after the workspace opened");
@@ -143,7 +143,7 @@ const readPage = `(async () => {
       throw new Error("Dialog overlaps Windows caption");
   };
   checkCaption(false);
-  if (find("header.titlebar")?.innerText.includes("WSL2 ·"))
+  if (find("[data-slot=titlebar]")?.innerText.includes("WSL2 ·"))
     throw new Error("The agent environment should only appear in Settings.");
   const openSettings = () => window.dispatchEvent(new KeyboardEvent("keydown",{key:",",ctrlKey:true}));
   const settingsStart = performance.now();
@@ -219,8 +219,8 @@ const readPage = `(async () => {
   await record("F9", false);
   await checkShortcut("F9", true);
   buttonWithText("Voice").click();
-  const holdRow = () => [...document.querySelectorAll(modal + " .pref-line")].find(row => row.querySelector("strong")?.textContent === "Hold to talk");
-  const holdKey = () => holdRow().querySelector("button:not(.icon)");
+  const holdRow = () => [...document.querySelectorAll(modal + " [data-slot=settings-row]")].find(row => row.querySelector("strong")?.textContent === "Hold to talk");
+  const holdKey = () => holdRow().querySelector("[data-slot=key-recorder]");
   const holdRecording = () => holdKey().hasAttribute("data-keybinding-capture");
   const holdShows = key => !holdRecording() && holdRow().querySelector("kbd")?.textContent === key && holdRow().querySelector('[role="status"]').textContent === "";
   const holdPress = (type, code) => holdKey().dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
@@ -241,7 +241,7 @@ const readPage = `(async () => {
     throw new Error("The hold key recorder should wait past a letter and warn about a key that a command uses alone");
   holdPress("keydown", "Escape");
   await waitFor(() => holdShows("Right Ctrl"));
-  if (holdRow().querySelector(".text-warning") || !holdRow().querySelector('[aria-label="Reset to default"]').disabled)
+  if (holdRow().querySelector('[aria-label^="Also bound to"]') || !holdRow().querySelector('[aria-label="Reset to default"]').disabled)
     throw new Error("Esc should keep Right Ctrl and take the warning with it");
   await holdRecord();
   // Windows sends AltGr as Left Ctrl then Right Alt.
@@ -372,7 +372,7 @@ const readPage = `(async () => {
     if (find('[aria-label="Model picker"] [aria-label="Permission mode"]'))
       throw new Error("Settings should not change thread permissions");
     fill(search(), model);
-    const choice = () => [...document.querySelectorAll(".model-choice")].find(b => b.textContent === model);
+    const choice = () => [...document.querySelectorAll('[data-slot="model-choice"]')].find(b => b.textContent === model);
     await waitFor(choice);
     choice().click();
     await waitFor(() => !search() && trigger()?.textContent.includes(model));
@@ -457,9 +457,9 @@ const readPage = `(async () => {
     find(option).click();
     await waitFor(() => !find(modal));
     if (action === "Show") {
-      await waitFor(() => /^\\d+ fps · \\d+\\.\\d ms · max \\d+\\.\\d ms$/.test(find(".performance-overlay")?.textContent));
+      await waitFor(() => /^\\d+ fps · \\d+\\.\\d ms · max \\d+\\.\\d ms$/.test(find("[data-performance-overlay]")?.textContent));
     } else {
-      await waitFor(() => !find(".performance-overlay"));
+      await waitFor(() => !find("[data-performance-overlay]"));
     }
   }
   find('button[aria-label="Usage"]').click();
@@ -504,7 +504,7 @@ const readPage = `(async () => {
     !find('button[aria-label="Usage"]')) throw new Error("Assets must keep the title bar utilities accessible");
   projectView("Threads").click();
   await waitFor(() => prompt()?.checkVisibility() &&
-    inPanel(".thread-head h2")?.textContent === "Release launch check");
+    inPanel('[data-slot="thread-head"] h2')?.textContent === "Release launch check");
   await afterPaint();
   return { readyAt, settingsMs, projectsMs, title: document.title, appVersion, projectCount, text: document.body.innerText };
 })()`;
@@ -512,7 +512,7 @@ const readPage = `(async () => {
 const smokeLink = "https://example.com/smoke-link";
 
 const findLink = `(() => {
-  const link = document.querySelector('.thread-reply a[href="${smokeLink}"]');
+  const link = document.querySelector('[data-slot="thread-reply"] a[href="${smokeLink}"]');
   if (!link) throw new Error("The reply shows no link to ${smokeLink}");
   link.scrollIntoView({ block: "center" });
   const { x, y, width, height } = link.getBoundingClientRect();

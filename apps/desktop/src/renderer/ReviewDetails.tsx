@@ -6,6 +6,7 @@ import { Download, Film, Image, Users } from "./icons.tsx";
 import { useMemo, useState } from "react";
 import { reviewCaptureAtom, reviewFilmAtom } from "./atoms.ts";
 import { Diff } from "./Diff.tsx";
+import { Button } from "./ui/button.tsx";
 
 function screenshotLabel(t: Messages["threads"], name: string, players: number | undefined) {
   return players === 2
@@ -185,9 +186,10 @@ export function ReviewDetails({ review }: { readonly review: Review | BranchRevi
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {film && (
-                    <button
+                    <Button
                       type="button"
-                      className="toolbar aria-pressed:bg-raised aria-pressed:text-ink"
+                      variant="ghost"
+                      size="sm"
                       aria-pressed={capture?.round === round && !capture.name}
                       onClick={() =>
                         setCapture(
@@ -199,21 +201,23 @@ export function ReviewDetails({ review }: { readonly review: Review | BranchRevi
                       {t.film}
                       {players === 2 ? " · " + t.player(String(film.player)) : ""} ·{" "}
                       {(film.durationMs / 1000).toLocaleString(messages.tag)} s
-                    </button>
+                    </Button>
                   )}
                   {screenshots.map((name) => {
                     const selected = capture?.round === round && capture.name === name;
                     return (
-                      <button
+                      <Button
                         key={name}
                         type="button"
-                        className="toolbar max-w-full aria-pressed:bg-raised aria-pressed:text-ink"
+                        variant="ghost"
+                        size="sm"
+                        className="max-w-full"
                         aria-pressed={selected}
                         onClick={() => setCapture(selected ? undefined : { round, name })}
                       >
                         <Image size={14} />
                         <span className="truncate">{screenshotLabel(t, name, players)}</span>
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>

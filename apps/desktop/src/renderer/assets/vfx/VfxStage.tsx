@@ -3,11 +3,17 @@ import type { Vfx } from "@rofoundry/contracts";
 import { AlertTriangle, Moon, Pause, Play, RotateCcw, Scan, Sun } from "../../icons.tsx";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMessages } from "../../i18n/runtime.ts";
+import { Button, IconButton } from "../../ui/button.tsx";
+import { cn } from "../../ui/cn.ts";
 import { Select } from "../../ui/select.tsx";
+import { Slider } from "../../ui/slider.tsx";
 import { mountVfx } from "./scene.ts";
 
 const speeds = ["0.25", "0.5", "1", "2"] as const;
 type Speed = (typeof speeds)[number];
+
+const notice =
+  "pointer-events-none absolute top-2.5 left-3 max-w-[calc(100%-24px)] items-center gap-1.5 rounded-sm bg-warning-panel px-2 py-1 text-2xs leading-normal text-warning";
 
 export function VfxStage({
   effect,
@@ -16,6 +22,7 @@ export function VfxStage({
   hidden,
   light,
   onLight,
+  viewport,
 }: {
   effect: Vfx;
   source: string;
@@ -23,6 +30,8 @@ export function VfxStage({
   hidden: ReadonlySet<string>;
   light: boolean;
   onLight: (light: boolean) => void;
+  /** Classes that set the height of the 3D view. */
+  viewport: string;
 }) {
   const t = useMessages();
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -124,38 +133,48 @@ export function VfxStage({
   const duration = timeFormat.format(effect.duration);
 
   return (
-    <section className="vfx-stage" aria-label={t.assets.vfx.preview}>
-      <header className="vfx-stage-header">
-        <div className="vfx-stage-title">
-          <h2 title={effect.name}>{effect.name}</h2>
-          <p title={source}>
+    <section
+      className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-edge bg-panel text-panel-ink shadow-lift"
+      aria-label={t.assets.vfx.preview}
+    >
+      <header className="flex flex-none items-center gap-2 px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-base leading-snug font-bold" title={effect.name}>
+            {effect.name}
+          </h2>
+          <p className="mt-0.5 truncate text-2xs leading-normal text-panel-muted" title={source}>
             {t.assets.vfx.simulation} · {source}
           </p>
         </div>
-        <div className="vfx-stage-tools" role="group" aria-label={t.assets.camera}>
-          <button
+        <div className="flex gap-1" role="group" aria-label={t.assets.camera}>
+          <IconButton
             type="button"
-            className="m5-catalog-button m5-catalog-icon"
             title={lightLabel}
             aria-label={lightLabel}
             onClick={() => onLight(!light)}
           >
             {light ? <Moon size={16} /> : <Sun size={16} />}
-          </button>
-          <button
+          </IconButton>
+          <IconButton
             type="button"
-            className="m5-catalog-button m5-catalog-icon"
             title={t.assets.vfx.camera}
             aria-label={t.assets.vfx.camera}
             disabled={failed}
             onClick={() => mounted.current?.scene.reset()}
           >
             <Scan size={16} />
-          </button>
+          </IconButton>
         </div>
       </header>
-      <div className="vfx-viewport" data-light={light}>
+      <div
+        className={cn(
+          "stage-backdrop relative flex-1 border-y border-edge text-stage-ink",
+          viewport,
+        )}
+        data-light={light}
+      >
         <canvas
+          className="peer absolute inset-0 size-full cursor-grab touch-none -outline-offset-2 active:cursor-grabbing"
           key={retry}
           ref={setCanvas}
           aria-label={t.assets.vfx.preview}
@@ -172,50 +191,52 @@ export function VfxStage({
         />
         {!failed && <StudioAxes />}
         {!failed && !stale && (
-          <p className="vfx-stale vfx-limit" role="status">
+          <p className={cn(notice, "hidden peer-data-limited:flex")} role="status">
             {t.assets.vfx.limited}
           </p>
         )}
         {stale && (
-          <p className="vfx-stale" role="status">
+          <p className={cn(notice, "flex")} role="status">
             <AlertTriangle size={14} /> {t.assets.vfx.stale}
           </p>
         )}
         {failed && (
-          <div className="vfx-viewport-status">
+          <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 p-6 text-center text-sm">
             <p role="alert">{t.assets.vfx.webgl}</p>
-            <button
+            <Button
               type="button"
-              className="secondary"
               onClick={() => {
                 setFailed(false);
                 setRetry(retry + 1);
               }}
             >
               {t.assets.retry}
-            </button>
+            </Button>
           </div>
         )}
         {!failed && (
-          <p className="vfx-guide" aria-hidden>
+          <p
+            className="pointer-events-none absolute bottom-2.5 left-3 max-w-[calc(100%-24px)] rounded-sm bg-stage/90 px-2 py-1 text-2xs leading-normal"
+            aria-hidden
+          >
             {t.assets.vfx.guide}
           </p>
         )}
       </div>
-      <div className="vfx-playback">
-        <button
+      <div className="flex flex-none flex-wrap items-center gap-2 px-3 py-2.5">
+        <IconButton
           type="button"
-          className="vfx-play"
+          tone="primary"
+          size="lg"
           title={playLabel}
           aria-label={playLabel}
           disabled={failed}
           onClick={() => setPlaying(!playing)}
         >
           {playing ? <Pause size={15} filled /> : <Play size={15} filled />}
-        </button>
-        <button
+        </IconButton>
+        <IconButton
           type="button"
-          className="m5-catalog-button m5-catalog-icon"
           title={t.assets.vfx.replay}
           aria-label={t.assets.vfx.replay}
           disabled={failed}
@@ -225,11 +246,9 @@ export function VfxStage({
           }}
         >
           <RotateCcw size={15} />
-        </button>
-        <input
-          className="vfx-scrubber"
-          type="range"
-          min={0}
+        </IconButton>
+        <Slider
+          className="w-0 min-w-16.5 flex-1"
           max={effect.duration}
           step={0.001}
           value={time}
@@ -244,8 +263,8 @@ export function VfxStage({
             draw(event.currentTarget.valueAsNumber);
           }}
         />
-        <span className="vfx-time" aria-hidden>
-          {position} <span>/</span> {t.assets.vfx.seconds(duration)}
+        <span className="text-2xs whitespace-nowrap text-panel-muted tabular-nums" aria-hidden>
+          {position} <span className="mx-0.5">/</span> {t.assets.vfx.seconds(duration)}
         </span>
         <Select<Speed>
           label={t.assets.vfx.speed}

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { pauseProjectAtom, studioAtom, threadActivityAtom, threadsAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { useMessages } from "./i18n/runtime.ts";
+import { Button, IconButton } from "./ui/button.tsx";
 
 /** The project counts as paused while its agents are still stopping or starting again. */
 export const useProjectPaused = ({ id, paused }: Project) =>
@@ -55,18 +56,16 @@ export function PauseDialog({
         {facts.length > 0 && <p>{facts.join(" · ")}</p>}
         {studios > 0 && <p className="text-warning">{threads.saveEdits}</p>}
         <div className="flex justify-end gap-2">
-          <button className="secondary" onClick={dismiss}>
-            {threads.cancel}
-          </button>
-          <button
-            className="primary"
+          <Button onClick={dismiss}>{threads.cancel}</Button>
+          <Button
+            variant="primary"
             onClick={() => {
               setPaused(true);
               dismiss();
             }}
           >
             {t.pause}
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>
@@ -88,20 +87,25 @@ export function PauseButton({
   const label = (paused ? t.resumeProject : t.pauseProject)(project.name);
   const ask = !paused && agents + studios > 0;
   const Icon = waiting ? LoaderCircle : paused ? Play : Pause;
+  const icon = <Icon size={15} className={waiting ? "motion-safe:animate-spin" : undefined} />;
+  const action = {
+    type: "button",
+    "aria-label": label,
+    title: label,
+    "aria-haspopup": ask ? "dialog" : undefined,
+    disabled: waiting,
+    onClick: () => (ask ? setConfirming(true) : setPaused(!paused)),
+  } as const;
   return (
     <>
-      <button
-        type="button"
-        className={compact ? "icon" : paused ? "primary" : "secondary"}
-        aria-label={label}
-        title={label}
-        aria-haspopup={ask ? "dialog" : undefined}
-        disabled={waiting}
-        onClick={() => (ask ? setConfirming(true) : setPaused(!paused))}
-      >
-        <Icon size={15} className={waiting ? "motion-safe:animate-spin" : undefined} />
-        {!compact && <span>{paused ? t.resume : t.pause}</span>}
-      </button>
+      {compact ? (
+        <IconButton {...action}>{icon}</IconButton>
+      ) : (
+        <Button {...action} variant={paused ? "primary" : "secondary"}>
+          {icon}
+          <span>{paused ? t.resume : t.pause}</span>
+        </Button>
+      )}
       {confirming && (
         <PauseDialog project={project} nested={compact} dismiss={() => setConfirming(false)} />
       )}
@@ -123,9 +127,7 @@ export function PauseError({ project }: { readonly project: Project }) {
       <span className="min-w-0 flex-1 wrap-anywhere">
         {project.name} · {error instanceof Error ? error.message : t.serverError}
       </span>
-      <button className="secondary" onClick={() => setPaused(project.paused)}>
-        {t.retry}
-      </button>
+      <Button onClick={() => setPaused(project.paused)}>{t.retry}</Button>
     </div>
   );
 }

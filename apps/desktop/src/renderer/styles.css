@@ -18,7 +18,10 @@
   --color-input: light-dark(#fff, #1e1e1e);
   --color-ink: light-dark(#181818, #f5f5f5);
   --color-muted: light-dark(#555, #818181);
-  --color-brand: var(--action);
+  --color-action: light-dark(#ff6186, #ff789b);
+  --color-action-edge: light-dark(#c6315b, #953657);
+  --color-on-action: #330d26;
+  --color-brand: var(--color-action);
   --color-ember: var(--color-brand);
   --color-on-ember: #131313;
   --color-mark: var(--color-brand);
@@ -26,6 +29,14 @@
   --color-sidebar-ink: var(--color-ink);
   --color-sidebar-muted: var(--color-muted);
   --color-sidebar-line: var(--color-line);
+  --color-sidebar-control: color-mix(in srgb, var(--color-sidebar-ink) 6%, var(--color-sidebar));
+  --color-sidebar-hover: color-mix(in srgb, var(--color-sidebar-ink) 10%, var(--color-sidebar));
+  /* The title of a settled thread. It recedes less than muted text. */
+  --color-sidebar-settled: color-mix(
+    in srgb,
+    var(--color-sidebar-ink) 45%,
+    var(--color-sidebar-muted)
+  );
   --color-selection: var(--color-raised);
   --color-selection-ink: var(--color-ink);
   --color-chrome: var(--color-panel);
@@ -42,7 +53,137 @@
   --color-success: #79d6ac;
   --color-warning: #efc471;
   --color-danger: #ff918a;
+  /* The icon of the permission mode. */
+  --color-permission: light-dark(#087f69, #10b797);
+  --color-pill: light-dark(
+    var(--color-panel),
+    color-mix(in srgb, var(--color-panel-ink) 9%, var(--color-panel))
+  );
+  /* Readable as text on a canvas or a panel, in both modes. */
+  --color-accent: color-mix(in srgb, var(--color-ember) 76%, var(--color-ink));
+  --color-success-ink: color-mix(in srgb, var(--color-success) 48%, var(--color-ink));
+  --color-danger-ink: color-mix(in srgb, var(--color-danger) 62%, var(--color-ink));
+  /* Secondary text that is more legible than panel-muted. */
+  --color-panel-soft: color-mix(in srgb, var(--color-panel-muted) 80%, var(--color-panel-ink));
+  /* Opaque, for a mark over a picture. */
+  --color-success-panel: color-mix(in srgb, var(--color-success) 15%, var(--color-panel));
+  --color-warning-panel: #422910;
+  /* The 3D stage. `stage-backdrop` sets both again when the stage is light. */
+  --color-stage: #111827;
+  --color-stage-ink: #f7f5ff;
+  /* Behind the picture of a model. */
+  --color-thumbnail: #6f64a6;
+  --color-thumbnail-deep: #463e70;
+  /* The kinds of motion. */
+  --color-calm: #8fbcff;
+  --color-moving: #55d6a2;
+  --color-acting: #ffa378;
+  /* The axes of a 3D view. */
+  --color-axis-x: #ff718d;
+  --color-axis-y: #52dfab;
+  --color-axis-z: #7da4ff;
+  /* The project rail. It stays dark in both modes, except in a custom theme. */
+  --color-rail: light-dark(#2c2342, #171627);
+  --color-rail-ink: #e1dbf2;
+  /* The actions of the game view. They match the scenes of game-actions.webp. */
+  --color-tint-rose: #ff7094;
+  --color-tint-gold: #ffcc54;
+  --color-tint-sky: #83c2ff;
+  /* The mark of a development build. */
+  --color-dev: #3061d9;
+  /* The box where the user writes to the agent. */
+  --color-composer: color-mix(in srgb, var(--color-input) 70%, var(--color-glass));
+  /* Under a raised control, so it looks like a key. */
+  --color-depth: light-dark(#39245f20, #03030d73);
+
+  /* Sizes follow the font size setting: the default root is 15px, so these are 11px and 12px. */
+  --text-2xs: 0.7333rem;
+  --text-2xs--line-height: calc(1 / 0.7333);
+  --text-xs: 0.8rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  /* Whole pixels keep the icons and the text at the same distance in every row of a list. */
+  --leading-row: round(up, 1.35em, 1px);
+
+  /* Makes a thread's row as tall as --thread-height while it has one line. */
+  --spacing-thread-row: calc((var(--thread-height) - 18px) / 2);
+
+  /* Controls use md, cards and groups 2xl, dialogs 3xl. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+  --radius-3xl: 18px;
+
+  --shadow-lift: 0 2px 0 var(--color-depth), inset 0 1px 0 #ffffff17;
+  --shadow-control:
+    0 2px 0 var(--color-depth), inset 0 1px 0 #ffffff17, inset 0 0 0 1px var(--color-line);
+  --shadow-action: 0 3px 0 var(--color-action-edge), inset 0 1px 0 #ffffff30;
+  /* The edge of a colored card. Give it the color of the card. */
+  --shadow-key: 0 3px 0 var(--color-depth);
+  --shadow-pill: 0 4px 16px rgb(0 0 0 / 12%);
+
+  --drop-shadow-lift: 0 4px var(--color-depth);
+
+  /* Stands for any color, in a color picker. */
+  --background-image-hues: conic-gradient(
+    #f43f5e,
+    #facc15,
+    #4ade80,
+    #22d3ee,
+    #3b82f6,
+    #d946ef,
+    #f43f5e
+  );
+
+  --animate-pill-reveal: pill-reveal 180ms ease-out;
+  @keyframes pill-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(2px);
+    }
+  }
+  --animate-pill-spin: pill-spin 1.2s steps(10) infinite;
+  @keyframes pill-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  --animate-shimmer: shimmer 2s linear infinite;
+  @keyframes shimmer {
+    from {
+      background-size: 250% 100%;
+      background-position: 100% 0;
+    }
+    to {
+      background-size: 250% 100%;
+      background-position: 0 0;
+    }
+  }
+  --animate-hover-brick: hover-brick 1.6s ease-in-out infinite alternate;
+  @keyframes hover-brick {
+    to {
+      transform: translateY(-6px);
+    }
+  }
 }
+
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
+/* A window with little height. A later variant wins over an earlier one. */
+@custom-variant short (@media (max-height: 740px));
+@custom-variant squat (@media (max-height: 675px));
+/* A small window. The project rail shows only its icons. */
+@custom-variant compact {
+  @media (max-width: 950px), (max-height: 605px) {
+    @slot;
+  }
+}
+/* A thread with little room, such as the one on the dashboard. */
+@custom-variant chat-compact (@container thread-view (width < 540px) or (height < 450px));
+@custom-variant chat-short (@container thread-view (height < 360px));
 
 @layer base {
   :root {
@@ -104,42 +245,6 @@
       @starting-style {
         opacity: 0;
       }
-    }
-  }
-
-  .thread-mention {
-    border-radius: 4px;
-    font-weight: 500;
-    color: var(--color-ember);
-    background: color-mix(in srgb, var(--color-ember) 10%, transparent);
-  }
-
-  .file-chip {
-    display: inline-block;
-    max-width: 100%;
-    padding: 1px 5px 1px 4px;
-    border-radius: 5px;
-    font-weight: 500;
-    line-height: 1.28;
-    word-break: break-all;
-    background: color-mix(in srgb, currentColor 6%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
-
-    & .file-icon {
-      display: inline;
-      width: 15px;
-      height: 1lh;
-      margin-right: 4px;
-      vertical-align: top;
-      color: var(--file-color, color-mix(in srgb, currentColor 70%, transparent));
-    }
-  }
-
-  button.file-chip {
-    text-align: start;
-    user-select: text;
-    &:hover {
-      background: color-mix(in srgb, currentColor 14%, transparent);
     }
   }
 
@@ -262,285 +367,206 @@
       @apply bg-raised font-semibold;
     }
   }
-
-  .splash {
-    @apply fixed inset-0 grid place-content-center justify-items-center gap-1 select-none;
-    background: radial-gradient(
-      ellipse 220px 170px at 50% calc(50% - 40px),
-      #ff702316,
-      transparent
-    );
-    -webkit-app-region: drag;
+  /* What the user wrote, with its own line breaks. */
+  .sent-markdown {
+    text-wrap: pretty;
+    & :is(p, li, h1, h2, h3, h4, h5, h6) {
+      white-space: pre-wrap;
+    }
+    /* The line break after a hard break already shows. */
+    & br {
+      display: none;
+    }
+    & :not(pre) > code {
+      background: color-mix(in srgb, currentColor 10%, transparent);
+      color: inherit;
+    }
   }
-  #root:not(:empty) + .splash {
+}
+
+/* The prompt editor. CodeMirror's own rules are outside any layer, so these are too. */
+[data-prompt-editor] {
+  & .cm-editor {
+    font-size: 0.875rem;
+    outline: none;
+  }
+  & .cm-scroller {
+    max-height: 20vh;
+    font-family: inherit;
+    line-height: 1.6;
+    @variant chat-compact {
+      max-height: min(96px, 23cqh);
+    }
+  }
+  & .cm-editor .cm-content {
+    min-height: 37px;
+    padding: 0;
+    caret-color: currentColor;
+    @variant chat-compact {
+      min-height: 32px;
+    }
+    @variant chat-short {
+      min-height: 24px;
+    }
+  }
+  & .cm-line {
+    /* The controls' inline padding, so the text starts where the model icon does. */
+    padding: 0 9px;
+  }
+  & .cm-placeholder {
+    color: var(--color-panel-muted);
+  }
+  &[data-dictation] .cm-placeholder {
     display: none;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .splash-brick {
-      animation: hover-brick 1.6s ease-in-out infinite alternate;
-    }
-  }
-  @keyframes hover-brick {
-    to {
-      transform: translateY(-6px);
-    }
-  }
-
-  .primary,
-  .secondary,
-  .destructive,
-  .toolbar {
-    @apply inline-flex shrink-0 items-center justify-center gap-2 rounded-md px-3 py-2 font-medium whitespace-nowrap;
-  }
-  .primary {
-    @apply bg-ember px-4 font-semibold text-on-ember shadow-xs inset-ring inset-ring-white/15 enabled:hover:brightness-110 enabled:active:brightness-95;
-  }
-  .secondary {
-    @apply bg-panel text-panel-ink inset-ring inset-ring-edge enabled:hover:bg-raised enabled:hover:text-raised-ink;
-  }
-  .destructive {
-    @apply bg-danger px-4 font-semibold text-canvas shadow-xs enabled:hover:brightness-110 enabled:active:brightness-95;
-  }
-  .toolbar {
-    @apply px-2.5 py-1.5 text-[13px] text-muted enabled:hover:bg-raised enabled:hover:text-ink;
-  }
-  .row {
-    @apply flex w-full items-center gap-2 rounded-md p-2 text-muted hover:bg-raised hover:text-ink aria-current:bg-raised aria-current:text-ink;
-  }
-  .icon {
-    @apply grid size-7 shrink-0 place-items-center rounded text-muted enabled:hover:bg-line enabled:hover:text-ink;
-  }
-  .titlebar {
-    @apply flex shrink-0 items-center gap-1.5 bg-chrome text-chrome-ink select-none;
-    box-shadow: inset 0 -1px var(--color-line);
-    -webkit-app-region: drag;
-    padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 32px);
-  }
-  .brand {
-    @apply flex h-full shrink-0 items-center gap-2 px-4 text-sm font-semibold tracking-tight;
-  }
-  body:has([role="dialog"], dialog[open]) .titlebar,
-  .titlebar button,
-  .titlebar .tabs {
-    -webkit-app-region: no-drag;
-  }
-  .tabs {
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
-  }
-  .project-tab {
-    @apply relative flex h-7 w-full min-w-0 items-center gap-2 rounded-md text-[0.8125rem] font-medium text-chrome-ink/75 outline-offset-[-3px] group-hover:bg-raised group-hover:text-raised-ink;
-    &:not([data-active]) {
-      @apply px-2;
-    }
-    &[data-active] {
-      @apply bg-raised pr-9 pl-2.5 text-raised-ink inset-ring inset-ring-edge/50;
-    }
-  }
-  .surface-glass,
-  .composer-glass,
-  .dropdown-glass,
-  .modal,
-  .preferences {
-    background-color: var(--color-glass-canvas);
-    backdrop-filter: var(--glass-blur) var(--glass-saturation);
-  }
-  .composer-glass,
-  .dropdown-glass {
-    background-color: var(--color-glass);
-    color: var(--color-glass-ink);
+  & .cm-tooltip.cm-tooltip-autocomplete {
+    overflow: hidden;
+    padding: 4px;
+    border-radius: var(--radius-lg);
+    background-color: var(--color-panel);
+    color: var(--color-panel-ink);
     border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
-  }
-  .composer-glass {
-    box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
-    [data-mode="dark"] & {
-      border-color: color-mix(in srgb, currentColor 6%, transparent);
-      box-shadow: inset 0 1px rgb(255 255 255 / 3%);
-    }
-  }
-  .dropdown-glass {
-    background-color: color-mix(in srgb, var(--color-panel) 18%, var(--color-glass));
-    backdrop-filter: var(--glass-blur);
     box-shadow: 0 16px 40px -18px rgb(0 0 0 / 55%);
-    [data-mode="dark"] & {
-      box-shadow: 0 18px 44px -18px rgb(0 0 0 / 80%);
+    & > ul {
+      max-height: 14rem;
+      font-family: inherit;
+    }
+    & > ul > li {
+      padding: 4px 8px;
+      border-radius: var(--radius-sm);
+    }
+    & > ul > li[aria-selected] {
+      background: color-mix(in srgb, var(--color-ember) 16%, transparent);
+      color: inherit;
     }
   }
-  .dialog-backdrop {
-    @apply fixed inset-0 bg-canvas/60 backdrop-blur-xs;
-    [data-mode="dark"] & {
-      @apply bg-canvas/64;
-    }
-  }
-  .modal,
-  .preferences {
-    border: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
-    box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
-    [data-mode="dark"] & {
-      border-color: rgb(255 255 255 / 8%);
-      box-shadow:
-        inset 0 1px rgb(255 255 255 / 4%),
-        0 24px 72px -20px rgb(0 0 0 / 90%);
-    }
-  }
-  [data-opaque-glass] :is(.surface-glass, .composer-glass, .dropdown-glass, .modal, .preferences) {
+}
+
+/* Materials. They follow the opacity setting and the system's reduced transparency. */
+@utility surface-glass {
+  background-color: var(--color-glass-canvas);
+  backdrop-filter: var(--glass-blur) var(--glass-saturation);
+  [data-opaque-glass] & {
     backdrop-filter: none;
   }
   @media (prefers-reduced-transparency: reduce) {
-    .surface-glass,
-    .modal,
-    .preferences {
-      background-color: var(--color-canvas);
-      backdrop-filter: none;
-    }
-    .composer-glass,
-    .dropdown-glass {
-      background-color: var(--color-panel);
-      color: var(--color-panel-ink);
-      backdrop-filter: none;
-    }
-  }
-  .modal {
-    @apply fixed top-1/2 left-1/2 max-h-[90vh] max-w-[94vw] -translate-1/2 overflow-y-auto rounded-xl text-sm outline-none;
-  }
-  input,
-  textarea {
-    @apply min-w-0 flex-1 rounded-md border border-edge bg-input px-3 py-2 text-ink placeholder:text-muted;
-  }
-  label input {
-    @apply mt-2 block w-full;
-  }
-}
-
-@layer components {
-  .preferences {
-    @apply fixed top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl text-sm text-ink outline-none;
-    width: min(1180px, calc(100vw - 64px));
-    height: min(800px, calc(100vh - 88px));
-  }
-
-  .preferences.settings {
-    width: min(1320px, calc(100vw - clamp(32px, 5vw, 80px)));
-    height: min(960px, calc(100vh - 60px));
-    top: 44px;
-    bottom: 16px;
-    margin-block: auto;
-    translate: -50% 0;
     background-color: var(--color-canvas);
     backdrop-filter: none;
   }
-  .settings-sidebar {
-    @apply flex shrink-0 flex-col border-r border-sidebar-line bg-sidebar text-sidebar-ink;
-    width: clamp(12.5rem, 21vw, 14.75rem);
+}
+@utility composer-glass {
+  background-color: var(--color-glass);
+  color: var(--color-glass-ink);
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+  backdrop-filter: var(--glass-blur) var(--glass-saturation);
+  [data-mode="dark"] & {
+    border-color: color-mix(in srgb, currentColor 6%, transparent);
+    box-shadow: inset 0 1px rgb(255 255 255 / 3%);
   }
-  .settings-sidebar nav {
-    scrollbar-width: none;
+  [data-opaque-glass] & {
+    backdrop-filter: none;
   }
-  .settings-sidebar .row {
-    @apply rounded-lg px-2.5 py-1.5 text-left font-medium text-sidebar-muted hover:bg-sidebar-ink/5 hover:text-sidebar-ink;
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--color-panel);
+    color: var(--color-panel-ink);
+    backdrop-filter: none;
   }
-  .settings-sidebar .row[aria-current="page"] {
-    @apply bg-selection text-selection-ink;
+}
+@utility dropdown-glass {
+  background-color: color-mix(in srgb, var(--color-panel) 18%, var(--color-glass));
+  color: var(--color-glass-ink);
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  box-shadow: 0 16px 40px -18px rgb(0 0 0 / 55%);
+  backdrop-filter: var(--glass-blur);
+  [data-mode="dark"] & {
+    box-shadow: 0 18px 44px -18px rgb(0 0 0 / 80%);
   }
-
-  .preferences strong,
-  .preferences h3 {
-    @apply font-semibold;
+  [data-opaque-glass] & {
+    backdrop-filter: none;
   }
-  .preferences h2 {
-    @apply text-base font-semibold tracking-tight;
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--color-panel);
+    color: var(--color-panel-ink);
+    backdrop-filter: none;
   }
-  .preferences .secondary {
-    @apply gap-1.5 px-2 py-1 text-[13px];
+}
+@utility dialog-glass {
+  background-color: var(--color-glass-canvas);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+  box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+  backdrop-filter: var(--glass-blur) var(--glass-saturation);
+  [data-mode="dark"] & {
+    border-color: rgb(255 255 255 / 8%);
+    box-shadow:
+      inset 0 1px rgb(255 255 255 / 4%),
+      0 24px 72px -20px rgb(0 0 0 / 90%);
   }
-  .preferences [data-slot="select-trigger"] {
-    @apply h-7;
+  [data-opaque-glass] & {
+    backdrop-filter: none;
   }
-  .pref-head {
-    @apply flex h-12 shrink-0 items-center gap-2 border-b border-line px-4 text-[13px];
-  }
-  .pref-content {
-    @apply mx-auto max-w-[920px] px-8 py-8 max-lg:px-5;
-  }
-  .provider-tab {
-    @apply flex items-center gap-2 border-b border-line pr-4 hover:bg-panel;
-  }
-  .provider-tab.chosen {
-    @apply bg-raised;
-  }
-  .pref-line {
-    @apply flex items-center justify-between gap-4 px-4 py-3;
-  }
-  .pref-line p {
-    @apply mt-0.5 text-[0.8125rem] leading-5 text-muted;
-  }
-  .provider-detail .pref-line {
-    @apply gap-2 border-b border-line px-4 py-3;
-  }
-  .provider-detail .pref-line p {
-    @apply leading-[18px];
-  }
-  .switch {
-    @apply flex h-4.5 w-7.5 shrink-0 items-center rounded-full bg-muted p-0.5 data-checked:bg-ember;
-  }
-  .switch-thumb {
-    @apply block size-3.5 rounded-full bg-canvas motion-safe:transition-[translate,background-color] data-checked:translate-x-3;
-  }
-  .model-group + .model-group {
-    @apply mt-3.5;
-  }
-  .model-row {
-    @apply -mx-2 grid h-7 items-center gap-2 rounded-md px-2 text-ink/90 hover:bg-raised/60 motion-safe:transition-[background-color,opacity] motion-safe:duration-150;
-    grid-template-columns: 24px minmax(0, 1fr) 54px 88px 26px;
-  }
-  .model-row[data-hidden="true"] {
-    @apply opacity-45 has-[:focus-visible]:opacity-80;
-  }
-  .model-row .icon {
-    @apply text-muted/80 enabled:hover:bg-line enabled:hover:text-ink disabled:opacity-40;
-  }
-  .model-row .switch {
-    @apply h-4 w-[26px] bg-line data-checked:bg-ember;
-  }
-  .model-row .switch-thumb {
-    @apply size-3 bg-muted data-checked:translate-x-2.5 data-checked:bg-canvas;
-  }
-
-  .usage-body {
-    @apply mx-auto max-w-[1060px] px-10 py-7 tabular-nums max-lg:px-6;
-  }
-  .segment {
-    @apply inline-flex shrink-0 items-center rounded-lg border border-line bg-panel p-0.5 text-xs;
-  }
-  .segment button {
-    @apply rounded-md px-3 py-1 font-medium text-muted hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink;
-  }
-  .usage-table {
-    @apply w-full table-fixed text-right text-[13px];
-  }
-  .usage-table th {
-    @apply font-normal text-muted;
-  }
-  .usage-table th,
-  .usage-table td {
-    @apply truncate border-b border-line px-2 py-2.5 first:w-[48%] first:text-left;
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--color-canvas);
+    backdrop-filter: none;
   }
 }
 
-.performance-overlay {
-  position: fixed;
-  right: 8px;
-  bottom: 8px;
-  z-index: 60;
-  pointer-events: none;
-  padding: 3px 6px;
-  border: 1px solid var(--color-line);
-  border-radius: 6px;
-  background: var(--color-panel);
-  color: var(--color-panel-ink);
-  font: 11px/16px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+/*
+ * The status pill grows slower than it fades, and a Tailwind transition has one duration. The motion
+ * follows Refurnish's composer pill (MIT, github.com/maria-rcks/refurnish).
+ */
+@utility transition-pill {
+  transition:
+    width 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 140ms,
+    translate 140ms,
+    scale 140ms;
+}
+
+/* Gradients that Tailwind cannot write with theme values. */
+@utility stripes-line {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, var(--color-line) 5px 6px);
+}
+
+/* A theme as a sphere, lit from the top left. It reads the colors of the theme from its element. */
+@utility theme-sphere {
+  background-image: radial-gradient(
+    circle at 34% 25%,
+    var(--accent),
+    var(--sidebar) 53%,
+    var(--canvas)
+  );
+}
+@utility ember-glow {
+  background-image: radial-gradient(
+    ellipse at bottom,
+    color-mix(in srgb, var(--color-ember) 25%, transparent),
+    transparent 72%
+  );
+}
+
+/* Wraps code or not, as the user set it. */
+@utility whitespace-code {
+  white-space: var(--code-wrap);
+}
+/* Fades the end of a box that hides more, over that length and `--fade-inset` before the edge. */
+@utility fade-end-* {
+  mask-image: linear-gradient(
+    black calc(100% - var(--fade-inset, 0px) - --spacing(--value(integer))),
+    transparent calc(100% - var(--fade-inset, 0px))
+  );
+}
+/* Room after a conversation for the composer and the pill, whose heights are set at run time. */
+@utility dock-room {
+  padding-bottom: calc(1rem + max(34px, var(--pill-room, 0px)) + var(--dock-height, 0px));
+}
+
+@utility drag {
+  -webkit-app-region: drag;
+}
+@utility no-drag {
+  -webkit-app-region: no-drag;
 }
 
 @font-face {
@@ -553,125 +579,67 @@
 
 :root {
   --rail-width: 78px;
-  --rail: light-dark(#2c2342, #171627);
-  --action: light-dark(#ff6186, #ff789b);
-  --depth: light-dark(#39245f20, #03030d73);
-  --lift: 0 2px 0 var(--depth), inset 0 1px 0 #ffffff17;
+  --history-width: clamp(264px, 22vw, 340px);
   --gap: 9px;
-  --radius: 14px;
+  /* The room that a pinned thread history takes from the workspace. */
+  --history-inset: calc(var(--history-width) + var(--gap));
+  /* The room of the window buttons that Windows draws over the title bar. */
+  --caption-inset: calc(100vw - env(titlebar-area-width, 100vw) + 32px);
 }
 :root[data-custom-theme] {
-  --rail: var(--color-sidebar);
-  --rail-ink: var(--color-sidebar-ink);
+  --color-rail: var(--color-sidebar);
+  --color-rail-ink: var(--color-sidebar-ink);
 }
 :root[data-theme="prune"] {
-  --rail: light-dark(#38203f, #24172f);
+  --color-rail: light-dark(#38203f, #24172f);
 }
 :root[data-theme="graphite"] {
-  --rail: light-dark(#25232f, #151619);
+  --color-rail: light-dark(#25232f, #151619);
 }
 
-@layer components {
-  .primary,
-  .secondary,
-  .destructive,
-  .toolbar,
-  .icon,
-  .row {
-    border-radius: 9px;
-  }
-  .primary,
-  .secondary,
-  .destructive {
-    font-weight: 680;
-    min-height: 30px;
-    padding: 6px 12px;
-    box-shadow: var(--lift);
-  }
-  .primary {
-    background: var(--action);
-    color: #330d26;
-    box-shadow:
-      0 3px 0 light-dark(#c6315b, #953657),
-      inset 0 1px 0 #ffffff30;
-  }
-  .secondary {
-    background: var(--color-raised);
-    color: var(--color-raised-ink);
-    box-shadow:
-      var(--lift),
-      inset 0 0 0 1px var(--color-line);
-  }
-  :is(.primary, .secondary, .destructive):enabled:active {
-    translate: 0 2px;
-    box-shadow: none;
-  }
-  .titlebar {
-    height: max(44px, env(titlebar-area-height, 0px));
-  }
-  .project-tab {
-    border-radius: 10px;
-    height: 31px;
-    font-weight: 650;
-  }
-  .project-tab[data-active] {
-    box-shadow: var(--lift);
-  }
-  .app-shell:has(.project-rail) {
-    padding-left: var(--rail-width);
-    & .titlebar {
-      padding-left: 6px;
-    }
-    & .titlebar :is(.brand, [data-settings], [data-update]) {
-      display: none;
-    }
-  }
-  .app-shell > main {
-    position: relative;
-    --history-width: clamp(264px, 22vw, 340px);
-  }
-  .preferences,
-  .modal {
-    border-radius: 18px;
-  }
-  .setting-group {
-    border-radius: 14px;
-  }
-}
 @media (max-width: 950px), (max-height: 605px) {
   :root {
     --rail-width: 54px;
   }
 }
 
-:root :is(.vfx-viewport, .animation-viewport, .model-view) {
-  --studio-bg:
+/* Behind a 3D view. A view without `data-light` follows the mode of the app. */
+@utility stage-backdrop {
+  background:
     radial-gradient(ellipse at 50% 87%, #5b527c 0%, transparent 65%),
     linear-gradient(130deg, #29283f, #161625 66%, #222035);
-  background: var(--studio-bg);
+  &[data-light="true"],
+  :where([data-mode="light"]) &:not([data-light]) {
+    --color-stage: #e8ebee;
+    --color-stage-ink: #241f3a;
+    background:
+      radial-gradient(ellipse at 50% 78%, #ffffff 0%, transparent 67%),
+      linear-gradient(145deg, #e1dff5, #ddd9ef 62%, #c7c1e1);
+  }
+  [data-stage="neutral"] & {
+    background: #28292d;
+  }
+  [data-stage="neutral"] &[data-light="true"],
+  [data-stage="neutral"]:where([data-mode="light"]) &:not([data-light]) {
+    background: #e2e2e5;
+  }
+  [data-stage="customColor"] & {
+    background: var(--stage-color);
+  }
 }
-:root :is(.animation-viewport, .vfx-viewport)[data-light="true"],
-:root[data-mode="light"] .model-view {
-  --studio-bg:
-    radial-gradient(ellipse at 50% 78%, #ffffff 0%, transparent 67%),
-    linear-gradient(145deg, #e1dff5, #ddd9ef 62%, #c7c1e1);
+
+/* The empty space around a story. */
+@utility bg-dots {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--color-ink) 13%, transparent) 0.8px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
 }
-:root[data-stage="neutral"] :is(.vfx-viewport, .animation-viewport, .model-view) {
-  background: light-dark(#e2e2e5, #28292d);
-}
-:root[data-stage="neutral"] :is(.vfx-viewport, .animation-viewport)[data-light="true"] {
-  background: #e2e2e5;
-}
-:root[data-stage="neutral"] :is(.vfx-viewport, .animation-viewport)[data-light="false"] {
-  background: #28292d;
-}
-:root[data-stage="customColor"] :is(.vfx-viewport, .animation-viewport, .model-view) {
-  background: var(--stage-color);
-}
-.studio-axes {
-  position: absolute;
-  inset: 10px 10px auto auto;
-  pointer-events: none;
-  width: 74px;
-  height: 74px;
+
+/* The part of a waveform that did not play yet, over a small ruler. */
+@utility waveform {
+  color: color-mix(in srgb, var(--color-accent) 35%, var(--color-panel-muted));
+  background: repeating-linear-gradient(to right, var(--color-edge) 0 1px, transparent 1px 2.5%)
+    left bottom / 100% 4px no-repeat;
 }

@@ -14,6 +14,10 @@ import { ModelPopover, type ModelCatalogs } from "./ModelPopover.tsx";
 
 import { ProviderMark } from "./ProviderControls.tsx";
 import { useProviderNames } from "./providers.ts";
+import { Button, buttonVariants } from "./ui/button.tsx";
+import { cn } from "./ui/cn.ts";
+import { popupVariants } from "./ui/menu.tsx";
+import { Segment, SegmentItem } from "./ui/segment.tsx";
 
 const modeIcons = {
   ask: Lock,
@@ -27,11 +31,13 @@ function Permissions({
   autoMode,
   onChange,
   disabled = false,
+  size = "md",
 }: {
   mode: PermissionMode;
   autoMode: boolean | undefined;
   onChange: (value: PermissionMode) => void;
   disabled?: boolean;
+  size?: "sm" | "md";
 }) {
   const t = useMessages().models;
   const [preview, setPreview] = useState<PermissionMode>();
@@ -45,31 +51,37 @@ function Permissions({
   return (
     <Popover.Root onOpenChange={() => setPreview(undefined)}>
       <Popover.Trigger
-        className="permission-trigger"
+        className={cn(
+          buttonVariants({ variant: "ghost", size }),
+          "@max-[440px]:gap-1.5 @max-[440px]:px-1.5 @max-[440px]:text-xs",
+        )}
         disabled={disabled}
         aria-label={t.permissionMode}
         title={selected.label}
         aria-description={describe(mode)}
       >
-        <SelectedIcon size={16} />
-        <span>{selected.label}</span>
-        <ChevronUp size={13} />
+        <SelectedIcon size={16} className="text-permission" />
+        <span className="@max-[390px]:hidden">{selected.label}</span>
+        <ChevronUp size={13} className="opacity-80 @max-[440px]:hidden" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" sideOffset={6} className="z-50">
           <Popover.Popup
             initialFocus={active}
-            className="model-bubble dropdown-glass"
+            className={cn(
+              popupVariants({ padding: "panel" }),
+              "max-h-(--available-height) w-[min(308px,var(--available-width))] overflow-auto",
+            )}
             aria-label={t.permissions}
           >
-            <strong className="text-panel-muted">{t.permissions}</strong>
-            <div className="permission-switch" onPointerLeave={() => setPreview(undefined)}>
+            <strong className="font-semibold text-panel-muted">{t.permissions}</strong>
+            <Segment className="mt-2.5 flex" onPointerLeave={() => setPreview(undefined)}>
               {PermissionMode.literals.map((value) => {
                 const Icon = modeIcons[value];
                 const { label } = modes[value];
                 return (
-                  <button
-                    type="button"
+                  <SegmentItem
+                    className="h-7.5 flex-1"
                     key={value}
                     ref={mode === value ? active : undefined}
                     aria-label={label}
@@ -84,12 +96,12 @@ function Permissions({
                     }}
                   >
                     <Icon size={16} />
-                  </button>
+                  </SegmentItem>
                 );
               })}
-            </div>
-            <div className="permission-preview mt-2 min-h-14" aria-live="polite">
-              <strong>{shown.label}</strong>
+            </Segment>
+            <div className="mt-2 min-h-14" aria-live="polite">
+              <strong className="font-semibold">{shown.label}</strong>
               <p className="mt-0.5 text-xs text-panel-muted">{describe(preview ?? mode)}</p>
             </div>
           </Popover.Popup>
@@ -140,14 +152,12 @@ export function ModelPicker({
     });
   }
   const setEffort = (value: Effort) => choose(provider, model, value);
-  const permissions = (
-    <Permissions
-      mode={mode}
-      autoMode={selected?.autoMode}
-      disabled={disabled}
-      onChange={(next) => configure(provider, { ...settings, mode: next })}
-    />
-  );
+  const permissions = {
+    mode,
+    autoMode: selected?.autoMode,
+    disabled,
+    onChange: (next: PermissionMode) => configure(provider, { ...settings, mode: next }),
+  };
   return (
     <>
       <ModelPopover
@@ -164,34 +174,43 @@ export function ModelPicker({
           footer: (
             <>
               {effort && (selected?.efforts?.length ?? 0) > 1 && (
-                <div className="model-effort">
-                  <div className="mb-1.5 flex h-4 items-center gap-1.5">
+                <div className="mt-2 flex-none border-t border-current/10 px-3.5 pt-2 pb-2.5">
+                  <div className="mb-1.5 flex h-4 items-center gap-1.5 text-current/68">
                     <ProviderMark id={provider} size={14} />
                     <span className="truncate">{name}</span>
                   </div>
                   <EffortSlider model={selected} value={effort} onChange={setEffort} />
                 </div>
               )}
-              <div className="model-tools">
-                <button
+              <div className="flex flex-none items-center justify-between border-t border-current/10 px-2.5 py-1.5">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   disabled={!selected?.fast}
                   aria-label={t.fastMode}
                   title={selected?.fast ? t.fastMode : t.fastUnavailable}
                   aria-pressed={fast}
                   onClick={() => configure(provider, { ...settings, fast: !fast })}
                 >
-                  <Zap size={15} filled />
+                  <Zap size={15} filled className={fast ? "text-warning" : undefined} />
                   {t.fast}
-                </button>
-                {permissions}
+                </Button>
+                <Permissions {...permissions} size="sm" />
               </div>
             </>
           ),
         }}
       >
-        <div className="model-control">
+        <div
+          className={cn(
+            "relative flex h-8 min-w-0 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap @max-[440px]:gap-1.5 @max-[440px]:px-1.5 @max-[440px]:text-xs",
+            disabled ? "opacity-50" : "hover:bg-current/9 has-aria-expanded:bg-current/9",
+          )}
+        >
+          {/* The trigger covers the whole control. Only the effort bars lie above it. */}
           <Popover.Trigger
+            className="flex max-w-[max(88px,100cqi-320px-3rem)] min-w-0 items-center gap-2 after:absolute after:inset-0 after:rounded-md disabled:opacity-100 @max-[440px]:gap-1.5 @max-[440px]:max-w-[max(88px,100cqi-288px)] @max-[390px]:max-w-[max(88px,100cqi-154px)]"
             disabled={disabled}
             aria-label={label}
             aria-description={description}
@@ -209,11 +228,11 @@ export function ModelPicker({
             compact
             disabled={disabled}
           />
-          {fast && <Zap size={15} filled className="text-warning" />}
-          <ChevronUp size={13} className="opacity-80" />
+          {fast && <Zap size={15} filled className="text-warning @max-[390px]:hidden" />}
+          <ChevronUp size={13} className="opacity-80 @max-[390px]:hidden" />
         </div>
       </ModelPopover>
-      {permissions}
+      <Permissions {...permissions} />
     </>
   );
 }

@@ -9,12 +9,13 @@ import { CircleCheck, PanelRight } from "../../icons.tsx";
 import { useMessages } from "../../i18n/runtime.ts";
 import { message } from "../Review.tsx";
 import type { AssetsApi } from "../useAssets.ts";
+import { cn } from "../../ui/cn.ts";
 import { openGlb } from "./glb.ts";
 import { Parts, Request } from "./Inspector.tsx";
 import { ModelList } from "./ModelList.tsx";
 import { Motions } from "./Motions.tsx";
 import type { Stage } from "./stage.ts";
-import { StageNotice, StageView } from "./StageView.tsx";
+import { StageNotice, StageView, Tool, ToolGroup } from "./StageView.tsx";
 import { isMannequin, listSubjects, motionKind, shortName, type Subject } from "./subjects.ts";
 import { Transport } from "./Transport.tsx";
 import { usePlayback, useStage } from "./useStage.ts";
@@ -176,6 +177,7 @@ export default function ArtLibrary({
   }
 
   const root = useRef<HTMLDivElement>(null);
+  const inspector = useRef<HTMLElement>(null);
   const [panel, setPanel] = useState<boolean>();
   const pressed = useEffectEvent((event: KeyboardEvent) => {
     const at = event.target instanceof Element ? event.target : undefined;
@@ -186,7 +188,7 @@ export default function ArtLibrary({
     if (document.querySelector('[role="dialog"], [data-slot="select-content"]')) return;
     if (event.key === " ") {
       // The space bar still presses a button, except the motion that is already on stage.
-      if (at?.closest('button:not(.art-motion[aria-pressed="true"]), a, summary')) return;
+      if (at?.closest('button:not([data-motion][aria-pressed="true"]), a, summary')) return;
       stage?.toggle();
     } else {
       const next = /^[1-9]$/.test(event.key) ? subject?.clips[Number(event.key) - 1] : undefined;
@@ -208,8 +210,16 @@ export default function ArtLibrary({
     .map((value) => value.toLocaleString(t.tag, { maximumFractionDigits: 1 }))
     .join(" × ");
   return (
-    <div className="art-library" ref={root} data-panel={panel}>
+    <div
+      className="relative grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] gap-(--gap) text-sm leading-normal @container/library"
+      ref={root}
+    >
       <ModelList
+        // A narrow window has no room for the names next to the panel.
+        className={cn(
+          "w-[232px] @max-[780px]/library:w-[90px]",
+          panel && "@max-[1010px]/library:w-[90px]",
+        )}
         own={own}
         presets={presets}
         selected={subject?.id}
@@ -221,7 +231,7 @@ export default function ArtLibrary({
         }}
         onCreate={() => ask(a.createModel)}
       />
-      <div className="art-center">
+      <div className="flex min-h-0 min-w-0 flex-col gap-(--gap)">
         <StageView
           control={control}
           name={subject?.name ?? a.preview}
@@ -247,30 +257,32 @@ export default function ArtLibrary({
             ) : undefined
           }
           tools={
-            <div role="group" aria-label={a.panel}>
-              <button
-                type="button"
-                title={a.panel}
-                aria-label={a.panel}
-                onClick={() => {
-                  // Narrow windows hide the panel until someone asks for it.
-                  const inspector = root.current?.querySelector<HTMLElement>(".art-inspector");
-                  setPanel(!inspector?.offsetParent);
-                }}
-              >
-                <PanelRight size={17} />
-              </button>
-            </div>
+            <ToolGroup label={a.panel}>
+              <Tool
+                Icon={PanelRight}
+                label={a.panel}
+                // Narrow windows hide the panel until someone asks for it.
+                onClick={() => setPanel(!inspector.current?.offsetParent)}
+              />
+            </ToolGroup>
           }
         >
           {subject && (
-            <header className="art-title">
-              <h2 title={subject.name}>{subject.name}</h2>
+            <header className="pointer-events-none absolute top-3.5 left-4.5 max-w-[calc(100%-90px)] text-xs leading-normal tabular-nums">
+              <h2 className="truncate text-xl font-bold" title={subject.name}>
+                {subject.name}
+              </h2>
               {current && measured && (
-                <p>{a.facts(current.triangles.toLocaleString(t.tag), measured)}</p>
+                <p className="opacity-78">
+                  {a.facts(current.triangles.toLocaleString(t.tag), measured)}
+                </p>
               )}
               {target && (
-                <p className="art-status" title={roblox?.id}>
+                <p
+                  data-slot="status"
+                  className="pointer-events-auto mt-2 inline-flex items-center gap-1.5 rounded-full bg-current/13 px-2.5 py-0.5 font-semibold opacity-90"
+                  title={roblox?.id}
+                >
                   {roblox?.current && <CircleCheck size={13} />}
                   {roblox ? (roblox.current ? a.status.current : a.status.changed) : a.status.new}
                 </p>
@@ -279,7 +291,7 @@ export default function ArtLibrary({
           )}
         </StageView>
         {subject && subject.rig !== "Static" && (
-          <div className="art-dock">
+          <div className="grid gap-3 rounded-2xl border border-line bg-panel px-3.5 pt-3 pb-3.5 text-panel-ink shadow-lift">
             <Motions
               subject={subject}
               clip={clip}
@@ -294,7 +306,15 @@ export default function ArtLibrary({
           </div>
         )}
       </div>
-      <aside className="art-inspector" aria-label={a.panel}>
+      <aside
+        className={cn(
+          "flex min-h-0 w-[286px] flex-col gap-4 rounded-2xl border border-line bg-panel pt-3.5 pl-3.5 text-panel-ink shadow-lift empty:hidden @max-[780px]/library:absolute @max-[780px]/library:top-2.5 @max-[780px]/library:right-[62px] @max-[780px]/library:bottom-2.5 @max-[780px]/library:z-2 @max-[780px]/library:shadow-2xl",
+          panel === false && "hidden",
+          panel === undefined && "@max-[1010px]/library:hidden",
+        )}
+        ref={inspector}
+        aria-label={a.panel}
+      >
         {subject && target && threadId && (
           <Request
             key={on}

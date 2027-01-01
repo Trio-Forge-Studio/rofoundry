@@ -1,6 +1,6 @@
 import type { Camera } from "three";
 export function axisIndicator(canvas: HTMLCanvasElement) {
-  const axes = canvas.parentElement?.querySelector(".studio-axes")?.children;
+  const axes = canvas.parentElement?.querySelector("[data-slot=studio-axes]")?.children;
   if (!axes) return undefined;
   let lastRotation: Camera["quaternion"] | undefined;
   return (camera: Camera) => {

@@ -21,9 +21,23 @@ import {
   Scan,
   Sparkles,
 } from "../icons.tsx";
-import { type KeyboardEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { formats, kindIcons } from "./catalogModel.ts";
 import { useApiKeyStatus } from "../ApiKeys.tsx";
+import { Button, IconButton, Pressable } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
+import { Count } from "../ui/count.tsx";
+import { Textarea } from "../ui/input.tsx";
+import { Segment, SegmentItem } from "../ui/segment.tsx";
 import { Select } from "../ui/select.tsx";
 import {
   type CreationSession,
@@ -45,7 +59,6 @@ import {
 import type { AssetsApi } from "./useAssets.ts";
 import { AudioPlayer } from "./AudioPlayer.tsx";
 import { OriginalImage } from "./OriginalImage.tsx";
-import "./creator.css";
 
 type Props = {
   project: Project;
@@ -91,15 +104,61 @@ function message(error: unknown) {
 function Art({ sample }: { sample: AssetSample }) {
   const Icon = kindIcons[sample.kind];
   return sample.preview.startsWith("data:image/png;base64,") ? (
-    <img src={sample.preview} alt="" draggable={false} />
+    <img
+      src={sample.preview}
+      alt=""
+      draggable={false}
+      className="absolute size-full object-contain"
+    />
   ) : (
     <Icon aria-hidden="true" size={20} />
   );
 }
 
+/** A small picture that opens its variation. */
+function ArtTile({
+  sample,
+  className,
+  children,
+  ...props
+}: ComponentProps<"button"> & { sample: AssetSample }) {
+  return (
+    <Pressable
+      type="button"
+      className={cn(
+        "relative grid w-full place-items-center overflow-hidden rounded-md border border-edge bg-panel text-panel-muted outline-offset-1 hover:border-accent aria-pressed:outline-2 aria-pressed:outline-accent",
+        sample.kind === "thumbnail" ? "aspect-video" : "aspect-square",
+        className,
+      )}
+      {...props}
+    >
+      <Art sample={sample} />
+      {children}
+    </Pressable>
+  );
+}
+
+/** The line above the takes and above the prompt. */
+function Heading({ children }: { children: ReactNode }) {
+  return (
+    <div className="mb-2 flex flex-wrap items-center justify-between px-0.5 text-xs text-panel-soft">
+      {children}
+    </div>
+  );
+}
+
+const headingTitle = "flex items-center gap-2 text-sm font-medium text-ink";
+
 function FocusMedia({ sample, file }: { sample: AssetSample; file: AssetsApi["file"] }) {
   return (
-    <div className="creator-media" data-kind={sample.kind}>
+    <div
+      className={cn(
+        "relative grid place-items-center overflow-hidden rounded-lg border border-edge bg-panel text-panel-muted shadow-lg *:[img]:absolute *:[img]:size-full *:[img]:object-contain",
+        sample.kind === "thumbnail"
+          ? "aspect-video w-[min(calc(100%-86px),177.777cqh)]"
+          : "aspect-square w-[min(calc(100%-86px),100cqh)]",
+      )}
+    >
       <OriginalImage sample={sample} file={file} />
     </div>
   );
@@ -109,31 +168,44 @@ function KeepButton({
   sample,
   kept,
   toggle,
-  compact = false,
+  size = "md",
   disabled,
   saved,
 }: {
   sample: AssetSample;
   kept: boolean;
   toggle: (sample: AssetSample) => void;
-  compact?: boolean;
+  /** `icon` has no label, and lies over the picture. */
+  size?: "md" | "sm" | "icon";
   disabled: boolean;
   saved: boolean;
 }) {
   const t = useMessages();
+  const props = {
+    type: "button",
+    "aria-pressed": kept || saved,
+    "aria-label": saved ? t.assets.isSaved(sample.name) : t.assets.keepNamed(sample.name),
+    title: saved ? t.assets.savedCatalog : kept ? t.assets.removeKeptKey : t.assets.keepKey,
+    onClick: () => toggle(sample),
+    disabled: disabled || saved,
+  } as const;
+  const icon = saved ? <Check size={14} /> : <Bookmark size={14} filled={kept} />;
+  if (size === "icon")
+    return (
+      <IconButton tone="keep" className="absolute top-1.5 right-1.5" {...props}>
+        {icon}
+      </IconButton>
+    );
   return (
-    <button
-      type="button"
-      className="creator-button creator-keep"
-      aria-pressed={kept || saved}
-      aria-label={saved ? t.assets.isSaved(sample.name) : t.assets.keepNamed(sample.name)}
-      title={saved ? t.assets.savedCatalog : kept ? t.assets.removeKeptKey : t.assets.keepKey}
-      onClick={() => toggle(sample)}
-      disabled={disabled || saved}
+    <Button
+      variant="keep"
+      size={size === "sm" ? "xs" : "md"}
+      className={size === "sm" ? "min-w-20" : undefined}
+      {...props}
     >
-      {saved ? <Check size={14} /> : <Bookmark size={14} filled={kept} />}
-      {!compact && (saved ? t.assets.saved : kept ? t.assets.selected : t.assets.keep)}
-    </button>
+      {icon}
+      {saved ? t.assets.saved : kept ? t.assets.selected : t.assets.keep}
+    </Button>
   );
 }
 
@@ -194,9 +266,7 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
 
   useLayoutEffect(() => {
     if (active && audio) {
-      stage.current
-        ?.querySelector('.audio-row[data-current="true"]')
-        ?.scrollIntoView({ block: "nearest" });
+      stage.current?.querySelector('[data-current="true"]')?.scrollIntoView({ block: "nearest" });
     }
     const current = strip.current;
     const tile = current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
@@ -344,7 +414,8 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (audio && event.key === " " && event.target === stage.current) {
       event.preventDefault();
-      if (!event.repeat) stage.current.querySelector<HTMLButtonElement>(".audio-play")?.click();
+      if (!event.repeat)
+        stage.current.querySelector<HTMLButtonElement>('[data-action="play"]')?.click();
     } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       step(event.key === "ArrowLeft" ? -1 : 1);
@@ -360,10 +431,11 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
     }
   }
 
-  const saveButton = (
-    <button
+  const saveButton = (props?: Pick<ComponentProps<typeof Button>, "variant" | "className">) => (
+    <Button
       type="button"
-      className="creator-primary"
+      variant="primary"
+      {...props}
       disabled={!!pending || !kept.length}
       onClick={save}
       title={revision ? t.assets.saveRevisionHint : t.assets.saveDraftsHint}
@@ -378,13 +450,22 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
         : revision
           ? t.assets.saveRevision
           : t.assets.saveCatalog}
-    </button>
+    </Button>
   );
 
   const empty = (
-    <div className="creator-start">
-      {audio ? <AudioLines size={32} /> : <TypeIcon size={32} />}
-      <h2>
+    <div
+      className={cn(
+        "grid justify-items-center gap-1.5 text-center text-muted",
+        !audio && "flex-1 content-center py-7.5",
+      )}
+    >
+      {audio ? (
+        <AudioLines size={32} className="mb-2.5 text-accent" />
+      ) : (
+        <TypeIcon size={32} className="mb-2.5 text-accent" />
+      )}
+      <h2 className="text-xl font-semibold text-ink">
         {pending === "generate"
           ? kind === "music"
             ? t.assets.composing
@@ -400,36 +481,31 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                 ? t.assets.soundHint
                 : t.assets.firstBatch}
           </p>
-          <div>
+          <div className="mt-3.5 flex flex-wrap justify-center gap-2">
             {suggestions[kind].map(([title, text]) => (
-              <button
+              <Button
                 type="button"
                 key={title}
-                className="creator-button"
+                variant="outline"
                 onClick={() => {
                   if (prompt.trim()) setExample({ key, text });
                   else insertExample(text);
                 }}
               >
                 {t.assets.suggestions[title]}
-              </button>
+              </Button>
             ))}
           </div>
           {example?.key === key && (
-            <div>
-              <button className="secondary" onClick={() => insertExample(example.text)}>
-                {t.workspace.replaceText}
-              </button>
-              <button
-                className="secondary"
+            <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+              <Button onClick={() => insertExample(example.text)}>{t.workspace.replaceText}</Button>
+              <Button
                 disabled={prompt.length + example.text.length >= 2000}
                 onClick={() => insertExample(prompt + "\n" + example.text)}
               >
                 {t.workspace.appendText}
-              </button>
-              <button className="secondary" onClick={() => setExample(undefined)}>
-                {t.workspace.cancel}
-              </button>
+              </Button>
+              <Button onClick={() => setExample(undefined)}>{t.workspace.cancel}</Button>
             </div>
           )}
         </>
@@ -437,23 +513,30 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
     </div>
   );
 
+  const alone = expanded && !audio && !board && !!selected;
   return (
     <div
-      className="creator"
-      data-kind={kind}
-      data-audio={audio}
-      data-expanded={expanded && !audio && !board && !!selected}
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas text-sm leading-normal text-ink"
       onKeyDown={handleKeys}
     >
-      <div className="creator-typebar">
-        <div className="creator-types" role="group" aria-label={t.assets.assetType}>
+      <div
+        className={cn(
+          "flex flex-none items-center justify-center gap-3 border-b border-line bg-panel px-5 py-2",
+          alone && "hidden",
+        )}
+      >
+        <div
+          className="flex min-w-0 flex-1 scrollbar-none items-center justify-center-safe gap-1 overflow-auto p-0.75"
+          role="group"
+          aria-label={t.assets.assetType}
+        >
           {AssetKind.literals.map((value) => {
             const Icon = kindIcons[value];
             return (
-              <button
+              <Button
                 type="button"
                 key={value}
-                className="creator-button"
+                variant="tab"
                 aria-pressed={value === kind}
                 onClick={() => {
                   if (value === "model") return onModel();
@@ -466,21 +549,29 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
               >
                 <Icon size={15} />
                 {value === "model" ? "3D" : t.assets.kinds[value]}
-              </button>
+              </Button>
             );
           })}
         </div>
       </div>
-      <div className="creator-body">
+      <div className="flex min-h-0 flex-1">
         <div
-          className="creator-stage"
+          className={cn(
+            "flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-5 pb-5 outline-none max-lg:px-4 max-lg:pb-4 2xl:px-6.5 2xl:pb-6",
+            audio && "gap-5 pt-6 short:gap-3 short:pt-5 squat:gap-2 squat:py-2.5",
+          )}
           ref={stage}
           tabIndex={-1}
           aria-label={t.assets.assetVariations}
         >
           {((!audio && selected) || revision) && (
-            <div className="creator-stagebar">
-              <h2 className="creator-clip">
+            <div
+              className={cn(
+                "mx-auto flex w-full flex-none items-center gap-2",
+                audio ? "min-h-8 max-w-[795px]" : "min-h-15 max-w-[1120px] squat:min-h-12",
+              )}
+            >
+              <h2 className="truncate font-semibold">
                 {revision
                   ? t.assets.reviseVersion(revision.name, revision.previous.version)
                   : board
@@ -490,50 +581,48 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                       : t.assets.createKind(t.assets.kinds[kind])}
               </h2>
               {!!results.length && !revision && (
-                <span className="creator-subtle">
+                <span className="flex-none text-xs text-muted tabular-nums">
                   · {t.assets.variations(results.length, t.tag)}
                 </span>
               )}
               {revision && (
-                <button
+                <Button
                   type="button"
-                  className="creator-button"
+                  variant="ghost"
                   onClick={() => {
                     setExpandedFor(null);
                     registry.set(atom, { ...registry.get(atom), revision: null });
                   }}
                 >
                   {t.assets.exitRevision}
-                </button>
+                </Button>
               )}
-              <div className="creator-grow" />
+              <div className="min-w-0 flex-1" />
               {!audio && (
                 <>
                   {!board && (
-                    <button
-                      className="creator-button creator-expand"
+                    <IconButton
+                      size="lg"
                       type="button"
                       aria-label={expanded ? t.assets.exitExpanded : t.assets.expand}
                       title={expanded ? t.assets.exitExpandedKey : t.assets.expand}
                       onClick={() => setExpandedFor(expanded ? null : start)}
                     >
                       {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                    </button>
+                    </IconButton>
                   )}
-                  <div className="creator-views" role="group" aria-label={t.assets.variationView}>
-                    <button
-                      type="button"
-                      className="creator-button"
+                  <Segment aria-label={t.assets.variationView}>
+                    <SegmentItem
+                      tone="accent"
                       aria-label={t.assets.focusView}
                       title={t.assets.focusView}
                       aria-pressed={!board}
                       onClick={() => edit({ board: false })}
                     >
                       <Scan size={15} /> {t.assets.focus}
-                    </button>
-                    <button
-                      type="button"
-                      className="creator-button"
+                    </SegmentItem>
+                    <SegmentItem
+                      tone="accent"
                       aria-label={t.assets.allVariations}
                       title={t.assets.allVariations}
                       aria-pressed={board}
@@ -544,30 +633,31 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                       }}
                     >
                       <LayoutGrid size={15} /> {t.assets.board}
-                    </button>
-                  </div>
-                  <button
+                    </SegmentItem>
+                  </Segment>
+                  <Button
                     type="button"
-                    className="creator-button creator-kept-toggle"
+                    variant="outline"
                     ref={trayToggle}
                     aria-expanded={tray}
                     aria-controls={trayId}
                     onClick={() => setTray(!tray)}
                   >
                     <PanelRight size={15} /> {kept.length ? t.assets.keptVariations : t.assets.kept}{" "}
-                    <span className="creator-count">{kept.length}</span>
-                  </button>
-                  {board && !tray && kept.length > 0 && saveButton}
+                    <Count>{kept.length}</Count>
+                  </Button>
+                  {board && !tray && kept.length > 0 && saveButton({ variant: "secondary" })}
                 </>
               )}
             </div>
           )}
           {audio ? (
-            <div className="creator-listen">
+            <div className="mx-auto flex w-full max-w-[795px] shrink-0 grow flex-col justify-center-safe gap-5 short:gap-3 squat:gap-2.5">
               {selected ? (
                 <>
                   {active && (
                     <AudioPlayer
+                      fit={variations.length > 1 ? "takes" : "window"}
                       sample={selected}
                       file={api.file}
                       label={
@@ -577,19 +667,19 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                       }
                       actions={
                         <>
-                          <button
+                          <IconButton
                             type="button"
-                            className="creator-button"
+                            size="lg"
                             title={t.assets.download}
                             aria-label={t.assets.downloadNamed(selected.name)}
                             onClick={() => download(selected)}
                           >
                             <Download size={16} />
-                          </button>
+                          </IconButton>
                           {!base && (
-                            <button
+                            <Button
                               type="button"
-                              className="creator-button audio-save"
+                              variant="outline"
                               disabled={
                                 !!pending ||
                                 (shortlist ? !kept.length : session.saved.includes(selected.id))
@@ -610,20 +700,17 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                                     : session.saved.includes(selected.id)
                                       ? t.assets.saved
                                       : t.assets.saveCatalog}
-                            </button>
+                            </Button>
                           )}
                         </>
                       }
                     />
                   )}
                   {variations.length > 1 && (
-                    <div className="audio-takes">
-                      <div className="audio-takes-title">
-                        <h3>
-                          {t.assets.takes}{" "}
-                          <span className="creator-count">
-                            {results.length.toLocaleString(t.tag)}
-                          </span>
+                    <div className="flex min-h-21 flex-1 flex-col">
+                      <Heading>
+                        <h3 className={headingTitle}>
+                          {t.assets.takes} <Count>{results.length.toLocaleString(t.tag)}</Count>
                         </h3>
                         <span>
                           {revision
@@ -632,35 +719,52 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                               ? t.assets.saveTakes
                               : t.assets.keepTakes}
                         </span>
-                      </div>
-                      <div className="audio-rows" role="group" aria-label={t.assets.audioTakes}>
+                      </Heading>
+                      <div
+                        className="-mr-2.5 flex-1 scrollbar-gutter-stable overflow-auto p-0.5 contain-size"
+                        role="group"
+                        aria-label={t.assets.audioTakes}
+                      >
                         {variations.map((sample, position) => {
                           const number = position + (revision ? 0 : 1);
                           const current = sample.id === selected.id;
                           return (
-                            <div key={sample.id} className="audio-row" data-current={current}>
-                              <button
+                            <div
+                              key={sample.id}
+                              className={cn(
+                                "flex items-center gap-3 rounded-md border pr-2 text-muted",
+                                current
+                                  ? "border-ember/34 bg-ember/11"
+                                  : "border-transparent hover:bg-panel",
+                              )}
+                              data-current={current}
+                            >
+                              <Pressable
                                 type="button"
+                                className="flex h-10 min-w-0 flex-1 items-center gap-3 rounded-md pl-3 text-left -outline-offset-2"
                                 aria-pressed={current}
                                 onClick={() => show(sample)}
                                 title={t.assets.selectTakeHint(sample.prompt)}
                               >
-                                <span>
+                                <span className={current ? "text-accent" : undefined}>
                                   {current ? <AudioLines size={16} /> : <TypeIcon size={15} />}
                                 </span>
-                                <strong>
+                                <strong className="min-w-14 flex-none font-medium text-ink">
                                   {number
                                     ? t.assets.take(number.toLocaleString(t.tag))
                                     : t.assets.original}
                                 </strong>
-                                <span className="creator-clip">{sample.prompt}</span>
-                                <small>{labels[sample.generator]}</small>
-                              </button>
+                                <span className="truncate">{sample.prompt}</span>
+                                <small className="ml-auto text-xs whitespace-nowrap">
+                                  {labels[sample.generator]}
+                                </small>
+                              </Pressable>
                               {shortlist && (
                                 <KeepButton
                                   sample={sample}
                                   kept={isKept(sample)}
                                   toggle={keep}
+                                  size="sm"
                                   disabled={keepDisabled(sample)}
                                   saved={session.saved.includes(sample.id)}
                                 />
@@ -677,35 +781,45 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
               )}
             </div>
           ) : board ? (
-            <div className="creator-board">
+            <div className="mx-auto mb-2.5 min-h-37 w-full max-w-[1120px] flex-1 overflow-auto p-1">
               {batches.toReversed().map((group, offset) => (
-                <section key={group.results[0]?.id}>
-                  <h3 title={group.prompt}>
+                <section
+                  key={group.results[0]?.id}
+                  className="mb-4 not-first:border-t not-first:border-line not-first:pt-3.5"
+                >
+                  <h3
+                    className="mb-2.5 flex items-center gap-2 text-sm font-semibold whitespace-nowrap"
+                    title={group.prompt}
+                  >
                     <Layers size={14} />
                     {t.assets.batch((batches.length - offset).toLocaleString(t.tag))}
-                    <span className="creator-clip">{group.prompt}</span>
+                    <span className="truncate text-xs font-normal text-muted">{group.prompt}</span>
                   </h3>
-                  <div className="creator-grid">
+                  <div
+                    className={cn(
+                      "grid gap-3.5",
+                      kind === "thumbnail"
+                        ? "grid-cols-[repeat(auto-fill,minmax(min(100%,176px),1fr))]"
+                        : "grid-cols-[repeat(auto-fill,minmax(min(100%,144px),1fr))]",
+                    )}
+                  >
                     {group.results.map((sample) => (
-                      <div className="creator-tile" key={sample.id}>
-                        <button
-                          type="button"
-                          className="creator-art"
+                      <div className="relative min-w-0" key={sample.id}>
+                        <ArtTile
+                          sample={sample}
                           aria-label={t.assets.view(sample.name)}
                           aria-pressed={selected?.id === sample.id}
                           onClick={() => show(sample)}
-                        >
-                          <Art sample={sample} />
-                        </button>
+                        />
                         <KeepButton
                           sample={sample}
                           kept={isKept(sample)}
                           toggle={keep}
                           disabled={keepDisabled(sample)}
                           saved={session.saved.includes(sample.id)}
-                          compact
+                          size="icon"
                         />
-                        <p className="creator-clip" title={sample.name}>
+                        <p className="mt-1.5 truncate text-xs" title={sample.name}>
                           {sample.name}
                         </p>
                       </div>
@@ -716,48 +830,56 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
             </div>
           ) : selected ? (
             <>
-              <div className="creator-frame" data-single={variations.length === 1}>
-                <button
+              <div className="flex min-h-[170px] flex-1 items-center justify-center gap-3 @container-size">
+                <IconButton
                   type="button"
-                  className="creator-button creator-pager"
+                  tone="outline"
+                  size="lg"
+                  shape="round"
+                  className={variations.length === 1 ? "hidden" : undefined}
                   aria-label={t.assets.previous}
                   title={t.assets.previousKey}
                   disabled={variations.length < 2}
                   onClick={() => step(-1)}
                 >
                   <ChevronLeft size={17} />
-                </button>
+                </IconButton>
                 {active && <FocusMedia key={selected.id} sample={selected} file={api.file} />}
-                <button
+                <IconButton
                   type="button"
-                  className="creator-button creator-pager"
+                  tone="outline"
+                  size="lg"
+                  shape="round"
+                  className={variations.length === 1 ? "hidden" : undefined}
                   aria-label={t.assets.next}
                   title={t.assets.nextKey}
                   disabled={variations.length < 2}
                   onClick={() => step(1)}
                 >
                   <ChevronRight size={17} />
-                </button>
+                </IconButton>
               </div>
-              <div className="creator-caption">
-                <span className="creator-subtle" aria-live="polite">
+              <div className="flex min-h-12 flex-none items-center justify-center gap-2 squat:min-h-9">
+                <span className="flex-none text-xs text-muted tabular-nums" aria-live="polite">
                   {base
                     ? t.assets.baseRevision
                     : `${(index + (revision ? 0 : 1)).toLocaleString(t.tag)} / ${results.length.toLocaleString(t.tag)}`}
                 </span>
-                <strong className="creator-clip" title={selected.name}>
+                <strong className="truncate font-medium" title={selected.name}>
                   {selected.name}
                 </strong>
-                <span className="creator-subtle">{formats[selected.mime]}</span>
-                <button
+                <span className="flex-none text-xs text-muted tabular-nums">
+                  {formats[selected.mime]}
+                </span>
+                <IconButton
                   type="button"
-                  className="creator-button"
+                  size="lg"
                   title={t.assets.downloadVariation}
                   aria-label={t.assets.downloadNamed(selected.name)}
                   onClick={() => download(selected)}
                 >
                   <Download size={15} />
-                </button>
+                </IconButton>
                 {!base && (
                   <KeepButton
                     sample={selected}
@@ -767,20 +889,28 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                     saved={session.saved.includes(selected.id)}
                   />
                 )}
-                {!tray && kept.length > 0 && saveButton}
+                {!tray && kept.length > 0 && saveButton()}
               </div>
               {variations.length > 1 && (
                 <div
-                  className="creator-strip"
+                  className={cn(
+                    "relative mx-auto mb-2 flex max-w-full flex-none gap-2 overflow-x-auto px-1 py-1.5 squat:mb-1",
+                    alone && "hidden",
+                  )}
                   ref={strip}
                   role="group"
                   aria-label={t.assets.filmstrip}
                 >
                   {variations.map((sample, position) => (
-                    <button
-                      type="button"
+                    <ArtTile
                       key={sample.id}
-                      className="creator-art"
+                      sample={sample}
+                      className={cn(
+                        "flex-none rounded-sm",
+                        kind === "thumbnail"
+                          ? "w-[clamp(60px,7vw,90px)] squat:w-[64px]"
+                          : "w-[clamp(42px,6.5vh,60px)]",
+                      )}
                       title={revision && position === 0 ? t.assets.original : sample.name}
                       aria-label={t.assets.viewVariation(
                         (position + 1).toLocaleString(t.tag),
@@ -789,16 +919,17 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                       aria-pressed={sample.id === selected.id}
                       onClick={() => show(sample)}
                     >
-                      <Art sample={sample} />
                       {revision && position === 0 && (
-                        <span className="creator-original">v{revision.previous.version}</span>
+                        <span className="absolute bottom-0.5 left-0.5 rounded-xs bg-panel px-1 text-2xs font-medium text-panel-ink">
+                          v{revision.previous.version}
+                        </span>
                       )}
                       {isKept(sample) && (
-                        <span className="creator-pin">
+                        <span className="absolute top-0.75 right-0.75 rounded-full bg-success-panel p-0.75 text-success-ink">
                           <Check size={10} />
                         </span>
                       )}
-                    </button>
+                    </ArtTile>
                   ))}
                 </div>
               )}
@@ -807,23 +938,26 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
             empty
           )}
           {expanded && session.error && (
-            <p className="creator-error" role="alert">
+            <p className="mt-1.5 text-xs leading-normal wrap-anywhere text-danger-ink" role="alert">
               {session.error}
             </p>
           )}
           <form
-            className="creator-prompt"
+            className={cn(
+              "mx-auto w-full max-w-[795px] flex-none rounded-xl border border-edge bg-panel p-3.5 text-panel-ink shadow-sm focus-within:border-accent squat:py-2",
+              alone && "hidden",
+            )}
             onSubmit={(event) => {
               event.preventDefault();
               void generate();
             }}
           >
-            <div className="creator-prompt-label">
-              <strong>{t.assets.promptFor(t.assets.kinds[kind])}</strong>
+            <Heading>
+              <strong className={headingTitle}>{t.assets.promptFor(t.assets.kinds[kind])}</strong>
               {undo?.key === key && undo.after === prompt && (
-                <button
+                <Button
                   type="button"
-                  className="creator-button"
+                  variant="ghost"
                   onClick={() => {
                     edit({ prompt: undo.before });
                     setUndo(undefined);
@@ -831,12 +965,14 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                   }}
                 >
                   {t.workspace.undoAction}
-                </button>
+                </Button>
               )}
               {!audio && <span>{kind === "thumbnail" ? "16:9 · PNG" : t.assets.square}</span>}
               {kind === "music" && <span>{t.assets.loopLength}</span>}
-            </div>
-            <textarea
+            </Heading>
+            <Textarea
+              variant="bare"
+              className="mb-2 block field-sizing-content max-h-[22vh] min-h-12 w-full squat:min-h-6.5"
               ref={field}
               aria-label={t.assets.generationPrompt}
               placeholder={t.assets.placeholders[kind]}
@@ -867,11 +1003,12 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                 }
               }}
             />
-            <div className="creator-prompttools">
+            <div className="flex flex-wrap items-center gap-1.5">
               {canReference(kind, session.generator) && (selected || reference) && (
-                <button
+                <Button
                   type="button"
-                  className="creator-button creator-reference"
+                  variant="outline"
+                  className="max-w-[min(185px,100%)]"
                   aria-pressed={!!reference}
                   title={
                     reference ? t.assets.removeReference(reference.name) : t.assets.referenceHint
@@ -885,12 +1022,12 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                   ) : (
                     <ImagePlus size={14} />
                   )}
-                  <span className="creator-clip">
+                  <span className="truncate">
                     {reference ? reference.name : t.assets.reference}
                   </span>
-                </button>
+                </Button>
               )}
-              <div className="creator-grow" />
+              <div className="min-w-0 flex-1" />
               <Select<SessionGenerator>
                 label={t.assets.generator}
                 disabled={!!pending}
@@ -918,9 +1055,9 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                   if (count) edit({ count });
                 }}
               />
-              <button
+              <Button
                 type="submit"
-                className="creator-primary"
+                variant="primary"
                 title={t.assets.generateKey}
                 aria-keyshortcuts="Control+Enter Meta+Enter"
                 disabled={!!pending || !prompt.trim() || needsKey}
@@ -931,14 +1068,14 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                   <Sparkles size={15} />
                 )}
                 {pending === "generate" ? t.assets.generating : t.assets.generate}
-              </button>
+              </Button>
             </div>
             {needsKey ? (
-              <p className="creator-subtle mt-2" role="status">
+              <p className="mt-2 text-xs leading-normal text-panel-soft tabular-nums" role="status">
                 {!keys ? t.assets.checkingKeys : !keys.ok ? t.assets.keyError : t.assets.addKey}
               </p>
             ) : (
-              <p className="creator-subtle mt-2">
+              <p className="mt-2 text-xs leading-normal text-panel-soft tabular-nums">
                 {t.assets.recipient(
                   session.generator === "openai" || session.generator === "chatgpt"
                     ? "OpenAI"
@@ -953,7 +1090,10 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
               </p>
             )}
             {!expanded && session.error && (
-              <p className="creator-error" role="alert">
+              <p
+                className="mt-1.5 text-xs leading-normal wrap-anywhere text-danger-ink"
+                role="alert"
+              >
                 {session.error}
               </p>
             )}
@@ -961,60 +1101,68 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
         </div>
         {!audio && selected && (
           <aside
-            className="creator-tray"
+            className="flex min-h-0 w-[clamp(170px,19.5vw,246px)] flex-none flex-col overflow-hidden border-l border-line bg-panel px-3.5 text-panel-ink"
             id={trayId}
             aria-label={t.assets.keptVariations}
             hidden={!tray}
           >
-            <div className="creator-trayhead">
-              <Bookmark size={15} />
-              <h2>{t.assets.keptVariations}</h2>
-              <span className="creator-count">{kept.length}</span>
-              <div className="creator-grow" />
-              <button
+            <div className="flex flex-none items-center gap-2 py-2.5">
+              <Bookmark size={15} className="text-success-ink" />
+              <h2 className="font-semibold">{t.assets.keptVariations}</h2>
+              <Count>{kept.length}</Count>
+              <div className="min-w-0 flex-1" />
+              <IconButton
                 type="button"
-                className="creator-button"
                 aria-label={t.assets.closeKept}
                 title={t.assets.closeKept}
                 onClick={() => setTray(false)}
               >
                 <PanelRightClose size={15} />
-              </button>
+              </IconButton>
             </div>
-            <div className="creator-traylist">
-              {!kept.length && <p className="creator-kept-empty">{t.assets.keepHint}</p>}
+            <div className="-mx-0.75 min-h-0 flex-1 overflow-auto px-0.75 py-1">
+              {!kept.length && (
+                <p className="mx-1.5 my-2.5 text-center text-xs leading-normal text-panel-muted">
+                  {t.assets.keepHint}
+                </p>
+              )}
               {kept.map((sample) => (
-                <div className="creator-traytile" key={sample.id}>
-                  <button
-                    type="button"
-                    className="creator-art"
+                <div
+                  className={cn("mb-2.5", kind !== "thumbnail" && "flex items-center gap-2.5")}
+                  key={sample.id}
+                >
+                  <ArtTile
+                    sample={sample}
+                    className={kind === "thumbnail" ? undefined : "w-[52px] flex-none"}
                     aria-label={t.assets.viewKept(sample.name)}
                     aria-pressed={selected?.id === sample.id}
                     onClick={() => show(sample)}
+                  />
+                  <div
+                    className={cn(
+                      "mt-1 flex items-center justify-between gap-2 text-xs",
+                      kind !== "thumbnail" && "min-w-0 flex-1",
+                    )}
                   >
-                    <Art sample={sample} />
-                  </button>
-                  <div className="creator-traycaption">
-                    <span className="creator-clip" title={sample.name}>
+                    <span className="truncate" title={sample.name}>
                       {sample.name}
                     </span>
-                    <button
+                    <IconButton
                       type="button"
-                      className="creator-button"
                       aria-label={t.assets.removeNamed(sample.name)}
                       title={t.assets.removeKept}
                       disabled={pending === "save"}
                       onClick={() => keep(sample)}
                     >
                       <Bookmark size={14} filled />
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
               ))}
             </div>
-            <div className="creator-trayfoot">
-              {saveButton}
-              <p>
+            <div className="flex-none border-t border-line pt-3 pb-4">
+              {saveButton({ className: "w-full" })}
+              <p className="mt-2 text-center text-2xs text-panel-muted">
                 {revision
                   ? t.assets.keepOne
                   : atLimit

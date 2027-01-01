@@ -15,7 +15,7 @@ export function ThreadActivity({
   const messages = useMessages();
   const t = messages.workspace;
   const show = (icon: React.ReactNode, text: string) => (
-    <span className="thread-status">
+    <span className="flex min-w-0 flex-none items-center gap-1 text-xs leading-row font-medium text-sidebar-muted in-aria-[current=true]:text-inherit">
       {icon}
       <span className="truncate" title={text}>
         {text}

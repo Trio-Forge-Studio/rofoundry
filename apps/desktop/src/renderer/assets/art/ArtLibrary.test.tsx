@@ -243,7 +243,7 @@ it("shows where an asset stands on Roblox, and never offers an upload", async ({
   onTestFinished,
 }) => {
   const { publish, show, host, button } = mount(onTestFinished);
-  const status = () => host.querySelector(".art-status")?.textContent;
+  const status = () => host.querySelector('[data-slot="status"]')?.textContent;
   await publish(thread, [knight]);
   await show(thread);
   expect(status()).toBe("New");

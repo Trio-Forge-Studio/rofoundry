@@ -20,6 +20,7 @@ import {
 } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { FileChip, InlineCode, linkedFile, MessageText, OpenFile } from "./FileChip.tsx";
+import { Button, IconButton } from "./ui/button.tsx";
 import { WebLink } from "./WebLink.tsx";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
@@ -61,9 +62,10 @@ const tagNames = [...(defaultSchema.tagNames ?? []), ...Object.keys(mathAttribut
 export function CopyButton({
   value,
   code = false,
-  className = code ? "toolbar" : "icon mt-1 -ml-1 size-6",
+  className,
 }: {
   value: string;
+  /** Copies a piece of code, and says so next to the icon. */
   code?: boolean;
   className?: string;
 }) {
@@ -71,25 +73,31 @@ export function CopyButton({
   const [status, setStatus] = useState<"copied" | "copyFailed">();
   const feedback = status && t[status];
   const label = feedback || (code ? t.copyCode : t.copyMarkdown);
-  return (
-    <button
-      type="button"
-      className={className}
-      aria-label={label}
-      title={label}
-      onBlur={() => setStatus(undefined)}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          setStatus("copied");
-        } catch {
-          setStatus("copyFailed");
-        }
-      }}
-    >
-      {status === "copied" ? <Check size={14} /> : <Copy size={14} />}
-      {code && (feedback || t.copy)}
-    </button>
+  const icon = status === "copied" ? <Check size={14} /> : <Copy size={14} />;
+  const props = {
+    type: "button",
+    className,
+    "aria-label": label,
+    title: label,
+    onBlur: () => setStatus(undefined),
+    onClick: async () => {
+      try {
+        await navigator.clipboard.writeText(value);
+        setStatus("copied");
+      } catch {
+        setStatus("copyFailed");
+      }
+    },
+  } as const;
+  return code ? (
+    <Button variant="ghost" size="xs" {...props}>
+      {icon}
+      {feedback || t.copy}
+    </Button>
+  ) : (
+    <IconButton size="sm" {...props}>
+      {icon}
+    </IconButton>
   );
 }
 
@@ -150,9 +158,9 @@ function MermaidDiagram({ code }: { code: string }) {
       code={code}
       actions={
         status === "ready" && (
-          <button type="button" className="toolbar" onClick={() => setSource(!source)}>
+          <Button type="button" variant="ghost" size="xs" onClick={() => setSource(!source)}>
             {source ? t.diagram : t.source}
-          </button>
+          </Button>
         )
       }
     >
@@ -192,8 +200,8 @@ const components: Partial<Components> = {
     const display = style?.display === "block";
     return (
       <span
-        className={display ? "reply-math block" : "reply-math inline-block"}
-        style={display ? undefined : { verticalAlign: style?.verticalAlign }}
+        className={display ? "reply-math block" : "reply-math inline-block align-(--math-baseline)"}
+        style={display ? undefined : { "--math-baseline": style?.verticalAlign }}
         dir="ltr"
         title={tex}
       >
@@ -384,7 +392,13 @@ export function MarkdownReply({ text, streaming }: { text: string; streaming: bo
   return (
     <div className="reply-markdown">
       <Streaming value={streaming}>{render(text, streaming)}</Streaming>
-      {!streaming && <CopyButton value={text} />}
+      {!streaming && (
+        <CopyButton
+          value={text}
+          // Before the steps that follow the reply, it hides in the gutter until the pointer comes.
+          className="mt-1 -ml-1 group-focus-within/reply:opacity-100 group-hover/reply:opacity-100 group-has-[+[data-slot=thread-activity]]/reply:absolute group-has-[+[data-slot=thread-activity]]/reply:right-full group-has-[+[data-slot=thread-activity]]/reply:bottom-0 group-has-[+[data-slot=thread-activity]]/reply:m-0 group-has-[+[data-slot=thread-activity]]/reply:w-(--gutter) group-has-[+[data-slot=thread-activity]]/reply:opacity-0"
+        />
+      )}
     </div>
   );
 }

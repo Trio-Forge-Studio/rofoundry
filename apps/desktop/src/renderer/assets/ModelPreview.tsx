@@ -1,22 +1,39 @@
 import { useMessages } from "../i18n/runtime.ts";
 import type { AssetSample } from "@rofoundry/contracts";
 import { Box, LoaderCircle, Minus, Plus, RotateCcw, Rotate3D } from "../icons.tsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { mountModel } from "./modelScene.ts";
 import type { AssetsApi } from "./useAssets.ts";
 import { modelThumbnailKey, readThumbnail } from "./thumbnailCache.ts";
-import "./model.css";
+import { Button, IconButton } from "../ui/button.tsx";
+import { cn } from "../ui/cn.ts";
 
 const loadScene = () => import("./modelScene.ts");
 
 type Viewer = Awaited<ReturnType<typeof mountModel>>;
 
+/** A label or a control over the model. */
+function Overlay({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn(
+        "pointer-events-none absolute flex items-center gap-1.5 rounded-md bg-panel/87 px-2 py-1.5 text-xs leading-normal text-panel-ink/80",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export function ModelPreview({
   sample,
   file,
+  className,
 }: {
   sample: Pick<AssetSample, "id" | "name" | "generator" | "preview" | "mime" | "sha256">;
   file: AssetsApi["file"];
+  /** Sets the size. The model fills its parent by default. */
+  className?: string;
 }) {
   const t = useMessages();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -68,8 +85,15 @@ export function ModelPreview({
   }, [sample.id, sample.generator, file, retry]);
 
   return (
-    <section className="model-view" aria-label={t.assets.modelPreview}>
+    <section
+      className={cn(
+        "stage-backdrop relative isolate size-full min-w-0 overflow-hidden rounded-xl border border-edge",
+        className,
+      )}
+      aria-label={t.assets.modelPreview}
+    >
       <canvas
+        className="absolute inset-0 size-full cursor-grab object-contain -outline-offset-3 active:cursor-grabbing"
         key={retry}
         ref={canvas}
         aria-label={t.assets.rotateKeys(sample.name)}
@@ -108,57 +132,74 @@ export function ModelPreview({
       />
       {viewer ? (
         <>
-          <div className="model-info">
+          <Overlay className="top-3 left-3 tabular-nums">
             <Box size={14} />
             {t.assets.triangles(viewer.triangles, t.tag)}
-          </div>
-          <div className="model-controls" role="group" aria-label={t.assets.camera}>
-            <button
+          </Overlay>
+          <Overlay
+            className="pointer-events-auto top-3 right-3 gap-0.5 border border-edge p-0.5"
+            role="group"
+            aria-label={t.assets.camera}
+          >
+            <IconButton
               type="button"
               aria-label={t.assets.zoomOut}
               title={t.assets.zoomOutKey}
               onClick={() => viewer.orbit.dollyOut(0.8)}
             >
               <Minus size={15} />
-            </button>
-            <button
+            </IconButton>
+            <IconButton
               type="button"
               aria-label={t.assets.zoomIn}
               title={t.assets.zoomInKey}
               onClick={() => viewer.orbit.dollyIn(0.8)}
             >
               <Plus size={15} />
-            </button>
-            <button
+            </IconButton>
+            <IconButton
               type="button"
+              className="ml-1"
               aria-label={t.assets.reset}
               title={t.assets.resetKey}
               onClick={() => viewer.orbit.reset()}
             >
               <RotateCcw size={14} />
-            </button>
-          </div>
-          <div className="model-guide">
+            </IconButton>
+          </Overlay>
+          <Overlay className="bottom-3 left-3">
             <Rotate3D size={15} />
             {t.assets.rotate}
-          </div>
+          </Overlay>
         </>
       ) : (
         <>
-          {poster && <img src={poster} alt={sample.name} draggable={false} />}
-          <div className="model-status" role="status">
+          {poster && (
+            <img
+              className="absolute inset-0 size-full object-contain"
+              src={poster}
+              alt={sample.name}
+              draggable={false}
+            />
+          )}
+          <Overlay
+            className="pointer-events-auto bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap"
+            role="status"
+          >
             {failed ? (
               <>
                 {poster ? t.assets.staticOnly : t.assets.unavailable}
-                <button
+                <Button
                   type="button"
+                  variant="link"
+                  size="inline"
                   onClick={() => {
                     setFailed(false);
                     setRetry(retry + 1);
                   }}
                 >
                   {t.assets.retry}
-                </button>
+                </Button>
               </>
             ) : (
               <>
@@ -166,7 +207,7 @@ export function ModelPreview({
                 {t.assets.loadingModel}
               </>
             )}
-          </div>
+          </Overlay>
         </>
       )}
     </section>

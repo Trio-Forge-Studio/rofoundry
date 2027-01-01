@@ -19,6 +19,10 @@ import {
   useOverrides,
 } from "./store.ts";
 import { Warning, WhenBuilder } from "./WhenBuilder.tsx";
+import { Button, iconButtonVariants } from "../ui/button.tsx";
+import { Input } from "../ui/input.tsx";
+import { menuItemVariants, popupVariants } from "../ui/menu.tsx";
+import { SettingsGroup, SettingsPage } from "../ui/settings.tsx";
 
 function Recorder({
   shortcut,
@@ -55,8 +59,6 @@ function Conflict({ labels }: { labels: readonly string[] }) {
   const t = useMessages().commands;
   return labels.length ? <Warning message={t.conflict(labels)} /> : null;
 }
-const itemClass =
-  "row cursor-pointer text-sm outline-none data-highlighted:bg-raised data-highlighted:text-ink data-disabled:cursor-default data-disabled:opacity-50";
 function ShortcutRow({
   row,
   onEditing,
@@ -86,9 +88,9 @@ function ShortcutRow({
     <li className="flex items-center gap-2 px-4 py-3">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <strong>{label}</strong>
+          <strong className="font-semibold">{label}</strong>
           {row.custom && (
-            <span className="rounded border border-ember/25 bg-ember/10 px-1.5 text-[11px] font-medium text-ember">
+            <span className="rounded-xs border border-ember/25 bg-ember/10 px-1.5 text-2xs leading-4.5 font-medium text-ember">
               {t.custom}
             </span>
           )}
@@ -111,22 +113,22 @@ function ShortcutRow({
         />
       </div>
       <Menu.Root>
-        <Menu.Trigger className="icon" aria-label={t.actions(label)}>
+        <Menu.Trigger className={iconButtonVariants()} aria-label={t.actions(label)}>
           <Ellipsis size={16} />
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="end" sideOffset={5} className="z-50">
             <Menu.Popup
-              className="dropdown-glass min-w-44 rounded-lg p-1"
+              className={popupVariants()}
               finalFocus={() =>
                 recorder.current?.hasAttribute("data-keybinding-capture") ? recorder.current : true
               }
             >
-              <Menu.Item className={itemClass} onClick={() => recorder.current?.click()}>
+              <Menu.Item className={menuItemVariants()} onClick={() => recorder.current?.click()}>
                 {t.change}
               </Menu.Item>
               <Menu.Item
-                className={itemClass}
+                className={menuItemVariants()}
                 disabled={!shortcut}
                 onClick={() =>
                   setBindings(
@@ -138,7 +140,7 @@ function ShortcutRow({
                 {t.remove}
               </Menu.Item>
               <Menu.Item
-                className={itemClass}
+                className={menuItemVariants()}
                 disabled={!overrides[command]}
                 onClick={() => setBindings(command, undefined)}
               >
@@ -164,15 +166,15 @@ function Draft({ rows, close }: { rows: readonly BindingRow[]; close: () => void
   const [when, setWhen] = useState<WhenNode>();
   const value = shortcut && { shortcut, when };
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel/40 p-3">
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-panel/45 p-3">
       <div className="min-w-0 flex-1 basis-52">
         <Select label={t.command} items={options} value={command} onValueChange={setCommand} />
         <WhenBuilder value={when} onChange={setWhen} />
       </div>
       {value && <Conflict labels={conflicts(conflictLabels(rows, command, value, t), shortcut)} />}
       <Recorder shortcut={shortcut} label={t.newShortcut} onRecord={setShortcut} />
-      <button
-        className="primary px-3 py-1 text-[13px]"
+      <Button
+        variant="primary"
         disabled={!value}
         onClick={() => {
           if (!value) return;
@@ -181,10 +183,8 @@ function Draft({ rows, close }: { rows: readonly BindingRow[]; close: () => void
         }}
       >
         {t.save}
-      </button>
-      <button className="secondary" onClick={close}>
-        {t.cancel}
-      </button>
+      </Button>
+      <Button onClick={close}>{t.cancel}</Button>
     </div>
   );
 }
@@ -200,63 +200,68 @@ export function KeyboardSettings() {
   const groups = groupRows(rows, search, isMac, editing, t);
   const close = () => setAction(undefined);
   return (
-    <div className="pref-content space-y-5 !py-5">
-      {error && (
-        <p role="alert" className="text-danger">
-          {t.storageError}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          className="basis-48 py-1.5"
-          placeholder={t.searchShortcuts}
-          aria-label={t.searchShortcuts}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <button className="secondary" disabled={!!action} onClick={() => setAction("add")}>
-          <Plus size={14} />
-          {t.add}
-        </button>
-        <button
-          className="secondary"
-          disabled={!!action || !Object.keys(overrides).length}
-          onClick={() => setAction("reset")}
-        >
-          <RotateCcw size={13} />
-          {t.resetAll}
-        </button>
-      </div>
-      {action === "reset" && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3">
-          <span className="mr-auto">{t.resetQuestion}</span>
-          <button
-            className="secondary text-danger"
-            onClick={() => {
-              resetAllBindings();
-              close();
-            }}
+    <SettingsPage dense>
+      <div className="space-y-5">
+        {error && (
+          <p role="alert" className="text-danger">
+            {t.storageError}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            type="search"
+            className="h-8 basis-48"
+            placeholder={t.searchShortcuts}
+            aria-label={t.searchShortcuts}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <Button disabled={!!action} onClick={() => setAction("add")}>
+            <Plus size={14} />
+            {t.add}
+          </Button>
+          <Button
+            disabled={!!action || !Object.keys(overrides).length}
+            onClick={() => setAction("reset")}
           >
-            {t.confirm}
-          </button>
-          <button className="secondary" onClick={close}>
-            {t.cancel}
-          </button>
+            <RotateCcw size={13} />
+            {t.resetAll}
+          </Button>
         </div>
-      )}
-      {action === "add" && <Draft rows={rows} close={close} />}
-      {!groups.size && <p className="text-muted">{t.emptyShortcuts}</p>}
-      {Array.from(groups, ([group, items]) => (
-        <section key={group}>
-          <h3 className="mb-2">{group}</h3>
-          <ul className="divide-y divide-line rounded-xl border border-line bg-panel/40">
-            {items.map((row) => (
-              <ShortcutRow key={row.command + ":" + row.index} row={row} onEditing={setEditing} />
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
+        {action === "reset" && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-3">
+            <span className="mr-auto">{t.resetQuestion}</span>
+            <Button
+              variant="secondary-danger"
+              onClick={() => {
+                resetAllBindings();
+                close();
+              }}
+            >
+              {t.confirm}
+            </Button>
+            <Button onClick={close}>{t.cancel}</Button>
+          </div>
+        )}
+        {action === "add" && <Draft rows={rows} close={close} />}
+        {!groups.size && <p className="text-muted">{t.emptyShortcuts}</p>}
+        {Array.from(groups, ([group, items]) => (
+          <section key={group}>
+            <h3 className="mb-2 font-semibold">{group}</h3>
+            <SettingsGroup>
+              <ul className="divide-y divide-line">
+                {items.map((row) => (
+                  <ShortcutRow
+                    key={row.command + ":" + row.index}
+                    row={row}
+                    onEditing={setEditing}
+                  />
+                ))}
+              </ul>
+            </SettingsGroup>
+          </section>
+        ))}
+      </div>
+    </SettingsPage>
   );
 }

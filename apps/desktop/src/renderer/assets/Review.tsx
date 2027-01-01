@@ -1,10 +1,14 @@
+import type { Asset } from "@rofoundry/contracts";
 import { TargetId, type AssetCreator } from "@rofoundry/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { Send, Upload } from "../icons.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
 import { useMessages } from "../i18n/runtime.ts";
+import { Button } from "../ui/button.tsx";
+import { Input, Textarea } from "../ui/input.tsx";
 import { Select } from "../ui/select.tsx";
+import { Cover, DialogActions, Field, Notice } from "./CatalogParts.tsx";
 import { UncertainUpload } from "./uncertainUpload.ts";
 import type { AssetsApi } from "./useAssets.ts";
 
@@ -72,11 +76,11 @@ export function Destination({
 }) {
   const t = useMessages();
   return (
-    <p className="m5-revision-note">
+    <p className="text-xs text-muted">
       {t.assets.uploadsTo(creator.type, creator.id)}{" "}
-      <button type="button" className="m5-revision-change" disabled={disabled} onClick={onChange}>
+      <Button type="button" variant="link" size="inline" disabled={disabled} onClick={onChange}>
         {t.assets.changeCreator}
-      </button>
+      </Button>
     </p>
   );
 }
@@ -93,7 +97,7 @@ export function UploadDialog({
 }: {
   name: string;
   project: string;
-  kind: string;
+  kind: Asset["kind"];
   preview: ReactNode;
   submit: string;
   creator: AssetCreator | null;
@@ -116,24 +120,23 @@ export function UploadDialog({
       icon={<Upload size={17} />}
     >
       <form
-        className="m5-upload-form"
+        className="grid gap-3 p-4 text-sm"
         onSubmit={(event) => {
           event.preventDefault();
           if (valid && !busy) void start(target, apiKey.trim()).then((done) => done && close());
         }}
       >
-        <div className="m5-upload-preview">
-          <span className="m5-catalog-cover" data-kind={kind}>
+        <div className="flex items-center gap-2.5">
+          <Cover kind={kind} className="w-24 flex-none">
             {preview}
-          </span>
+          </Cover>
           <div>
             <strong>{name}</strong>
-            <p>{project}</p>
+            <p className="text-muted">{project}</p>
           </div>
         </div>
-        <fieldset disabled={busy}>
-          <label>
-            {t.assets.creatorType}
+        <fieldset disabled={busy} className="grid gap-3">
+          <Field label={t.assets.creatorType}>
             <Select<"user" | "group">
               label={t.assets.creatorType}
               value={creatorType}
@@ -144,41 +147,35 @@ export function UploadDialog({
               disabled={busy}
               onValueChange={setCreatorType}
             />
-          </label>
-          <label>
-            {creatorType === "user" ? t.assets.userId : t.assets.groupId}
-            <input
+          </Field>
+          <Field label={creatorType === "user" ? t.assets.userId : t.assets.groupId}>
+            <Input
               required
               inputMode="numeric"
               aria-invalid={Boolean(target.id && !valid)}
               value={creatorId}
               onChange={(event) => setCreatorId(event.target.value)}
             />
-          </label>
-          <label>
-            {t.assets.apiKey}
-            <input
+          </Field>
+          <Field label={t.assets.apiKey}>
+            <Input
               type="password"
               autoComplete="off"
               placeholder={t.assets.savedKey}
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
             />
-          </label>
+          </Field>
         </fieldset>
-        {error && (
-          <p className="m5-catalog-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="m5-upload-actions">
-          <button type="button" className="secondary" disabled={busy} onClick={close}>
+        {error && <Notice role="alert">{error}</Notice>}
+        <DialogActions>
+          <Button type="button" disabled={busy} onClick={close}>
             {t.assets.cancel}
-          </button>
-          <button type="submit" className="primary" disabled={!valid || busy}>
+          </Button>
+          <Button type="submit" variant="primary" disabled={!valid || busy}>
             {busy ? t.assets.uploading : uncertain(target) ? t.assets.uploadAgain : submit}
-          </button>
-        </div>
+          </Button>
+        </DialogActions>
       </form>
     </Modal>
   );
@@ -203,13 +200,14 @@ export function CommentForm({ send }: { send: (comment: string) => Promise<void>
   }
   return (
     <form
-      className="m5-revision-comment"
+      className="flex flex-wrap items-center gap-1.5 text-xs"
       onSubmit={(event) => {
         event.preventDefault();
         if (comment.trim() && state !== "sending") void submit();
       }}
     >
-      <textarea
+      <Textarea
+        className="field-sizing-content max-h-[22vh] basis-full"
         aria-label={t.assets.comment}
         placeholder={t.assets.comment}
         maxLength={2000}
@@ -220,15 +218,11 @@ export function CommentForm({ send }: { send: (comment: string) => Promise<void>
           setState("idle");
         }}
       />
-      <button type="submit" className="secondary" disabled={!comment.trim() || state === "sending"}>
+      <Button type="submit" disabled={!comment.trim() || state === "sending"}>
         <Send size={15} /> {t.assets.sendComment}
-      </button>
+      </Button>
       {state === "sent" && <span role="status">{t.assets.commentSent}</span>}
-      {error && (
-        <p className="m5-catalog-error" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <Notice role="alert">{error}</Notice>}
     </form>
   );
 }

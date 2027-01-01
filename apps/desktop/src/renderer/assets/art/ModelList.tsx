@@ -1,7 +1,10 @@
 import type { ArtProblem } from "@rofoundry/contracts";
 import { useEffect, useEffectEvent, useState } from "react";
-import { Box, Plus, Search } from "../../icons.tsx";
+import { Box, Plus } from "../../icons.tsx";
 import { useMessages } from "../../i18n/runtime.ts";
+import { Button, Pressable } from "../../ui/button.tsx";
+import { cn } from "../../ui/cn.ts";
+import { SearchField } from "../../ui/input.tsx";
 import { cachedThumbnail } from "../thumbnailCache.ts";
 import { openGlb } from "./glb.ts";
 import { snapshotGlb } from "./stage.ts";
@@ -29,7 +32,9 @@ function Thumbnail({ subject, load }: { subject: Subject; load: Load | undefined
     return () => controller.abort();
   }, [id, ready]);
   return (
-    <span className="art-thumb">{image ? <img src={image} alt="" /> : <Box size={20} />}</span>
+    <span className="grid size-14.5 flex-none place-items-center overflow-hidden rounded-lg bg-linear-150 from-thumbnail to-thumbnail-deep text-white/63">
+      {image ? <img className="size-full" src={image} alt="" /> : <Box size={20} />}
+    </span>
   );
 }
 
@@ -47,24 +52,31 @@ function Row({
   const a = useMessages().art;
   return (
     <li>
-      <button
+      <Pressable
         type="button"
-        className="art-row"
+        className="flex w-full items-center gap-2.5 rounded-xl p-1.5 text-left hover:bg-raised aria-pressed:bg-panel-ink aria-pressed:text-panel"
         aria-pressed={selected}
         title={subject.name}
         onClick={() => onSelect(subject.id)}
       >
         <Thumbnail subject={subject} load={load} />
-        <span className="art-row-text">
-          <strong>{subject.name}</strong>
-          <span>{subject.rig === "Static" ? a.static : a.clips(subject.clips.length)}</span>
+        <span className="grid min-w-0 *:truncate @max-[120px]/list:hidden">
+          <strong className="font-bold">{subject.name}</strong>
+          <span className="text-xs leading-normal opacity-70">
+            {subject.rig === "Static" ? a.static : a.clips(subject.clips.length)}
+          </span>
         </span>
-      </button>
+      </Pressable>
     </li>
   );
 }
 
+const note =
+  "rounded-lg border border-dashed border-edge px-2.5 py-3.5 text-center wrap-anywhere text-panel-muted";
+
+/** A list too narrow for names keeps only its pictures. */
 export function ModelList({
+  className,
   own,
   presets,
   selected,
@@ -74,6 +86,8 @@ export function ModelList({
   onSelect,
   onCreate,
 }: {
+  /** Sets the width. */
+  className: string;
   own: readonly Subject[];
   presets: readonly Subject[];
   selected: string | undefined;
@@ -102,32 +116,44 @@ export function ModelList({
     />
   );
   return (
-    <aside className="art-list" aria-label={a.models}>
-      <button type="button" className="primary art-new" title={a.newModel} onClick={onCreate}>
-        <Plus size={15} /> <span>{a.newModel}</span>
-      </button>
-      {own.length > 5 && (
-        <label className="art-search">
-          <Search size={14} />
-          <input
-            type="search"
-            value={query}
-            placeholder={a.find}
-            aria-label={a.find}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+    <aside
+      className={cn(
+        "@container/list flex min-h-0 flex-col gap-2.5 rounded-2xl border border-line bg-panel pt-3 pl-3 text-panel-ink shadow-lift",
+        className,
       )}
-      <div className="art-rows">
-        {found.length > 0 && <ul>{found.map(row)}</ul>}
-        {own.length === 0 && empty && <p className="art-empty">{empty}</p>}
+      aria-label={a.models}
+    >
+      <Button
+        type="button"
+        variant="primary"
+        className="mr-3"
+        title={a.newModel}
+        onClick={onCreate}
+      >
+        <Plus size={15} /> <span className="@max-[120px]/list:hidden">{a.newModel}</span>
+      </Button>
+      {own.length > 5 && (
+        <SearchField
+          size="md"
+          className="mr-3 @max-[120px]/list:hidden"
+          value={query}
+          placeholder={a.find}
+          aria-label={a.find}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto pr-3 pb-3">
+        {found.length > 0 && <ul className="grid gap-1">{found.map(row)}</ul>}
+        {own.length === 0 && empty && <p className={note}>{empty}</p>}
         {unreadable.map(({ file, error }) => (
-          <p key={file} className="art-empty" role="alert" title={error}>
+          <p key={file} className={note} role="alert" title={error}>
             {a.unreadable(file)}
           </p>
         ))}
-        <h3>{a.presets}</h3>
-        <ul>{presets.map(row)}</ul>
+        <h3 className="mt-3.5 mb-1.5 text-xs font-semibold text-panel-muted @max-[120px]/list:hidden">
+          {a.presets}
+        </h3>
+        <ul className="grid gap-1">{presets.map(row)}</ul>
       </div>
     </aside>
   );

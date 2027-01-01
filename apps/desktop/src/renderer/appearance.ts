@@ -75,7 +75,6 @@ function apply() {
     "code-wrap": settings.wrap ? "pre-wrap" : "pre",
     "chat-width": widths[settings.width],
     "thread-height": rowHeights[settings.rows] + "px",
-    "branch-display": settings.branch ? "flex" : "none",
   };
   for (const [key, value] of Object.entries(vars)) root.style.setProperty("--" + key, value);
   root.style.fontSize = settings.fontSize + "px";

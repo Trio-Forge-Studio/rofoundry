@@ -195,7 +195,7 @@ it("renders split emphasis, a growing fence and later text in the same reply", a
   expect(await stream("## Build\n\n**Sync")).toContain("<strong>Sync</strong>");
   const start = "## Build\n\n**Synced**\n\n~~~luau\nlocal x";
   expect(codeText(await stream(start))).toBe("local x\n");
-  expect(await stream(start)).toContain('<span style="color:');
+  expect(await stream(start)).toContain('style="--token:');
   const more = start + " = 1\n~~~\n\nDone";
   const html = await stream(more);
   expect(html).toContain("<h2>Build</h2>");
@@ -220,7 +220,7 @@ it("keeps the original source and multiline colors across edits, closure and a n
       expect(streamed).toBe(renderToStaticMarkup(createCodeRenderer()(partial, lang, false)));
     }
     const closed = renderToStaticMarkup(render(text, lang, false));
-    const colors = [...closed.matchAll(/color:light-dark\((#[a-f0-9]+), (#[a-f0-9]+)\)/g)];
+    const colors = [...closed.matchAll(/--token:light-dark\((#[a-f0-9]+), (#[a-f0-9]+)\)/g)];
     expect(new Set(colors.map((match) => match[1])).size).toBeGreaterThan(2);
     expect(new Set(colors.map((match) => match[2])).size).toBeGreaterThan(2);
   }
@@ -230,7 +230,7 @@ it.each(["", "unknown-language", "TSX"])("safely renders a '%s' code fence", asy
   const render = createReplyRenderer();
   const html = await highlighted(render("~~~" + lang + "\n<script>\n~~~", false));
   expect(codeText(html)).toBe("&lt;script&gt;\n");
-  expect(html.includes('<span style="color:')).toBe(lang === "TSX");
+  expect(html.includes('style="--token:')).toBe(lang === "TSX");
 });
 
 it("removes provisional formatting on stop and matches a reopened reply", () => {
@@ -315,7 +315,7 @@ it.each([
   const text = "Before\n\n" + formula + "\n\n**After**";
   for (let i = 1; i < text.length; i++) render(text.slice(0, i), true);
   const html = renderToStaticMarkup(render(text, true));
-  expect(html).toContain('class="reply-math ' + layout + '"');
+  expect(html).toContain('class="reply-math ' + layout);
   expect(html).toContain('role="img" aria-label="x^2');
   expect(html).toContain('viewBox="');
   expect(html).toContain("<strong>After</strong>");
@@ -326,7 +326,7 @@ it.each([
 it("preserves fraction bars, radical strokes and inline baselines", () => {
   const text = "Use $\\frac{1}{\\sqrt{x}}$ here.";
   const html = renderToStaticMarkup(createReplyRenderer()(text, false));
-  expect(html).toContain("vertical-align:");
+  expect(html).toContain("--math-baseline:");
   expect(html).toContain("<rect");
   expect(html).toContain('stroke="currentColor"');
   expect(html).toContain('font-size="1000"');

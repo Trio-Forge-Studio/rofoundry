@@ -1,5 +1,6 @@
 // Adapted from t3code, Copyright (c) 2026 T3 Tools Inc. (MIT). See THIRD_PARTY_NOTICES.md.
 import { useState, type Ref } from "react";
+import { Pressable } from "../ui/button.tsx";
 
 /** A button that shows the keys of a setting and records new ones once clicked. Esc keeps the old ones. */
 export function KeyRecorder<T>({
@@ -39,9 +40,10 @@ export function KeyRecorder<T>({
     onRecord(next);
   };
   return (
-    <button
+    <Pressable
       ref={ref}
-      className="flex min-w-0 flex-wrap items-center justify-end gap-y-1 rounded-md p-1 text-[13px] hover:bg-raised aria-pressed:bg-selection aria-pressed:text-selection-ink"
+      data-slot="key-recorder"
+      className="flex min-w-0 flex-wrap items-center justify-end gap-y-1 rounded-md p-1 text-sm hover:bg-raised aria-pressed:bg-selection aria-pressed:text-selection-ink"
       data-keybinding-capture={recording ? "" : undefined}
       aria-pressed={recording}
       aria-label={recording ? prompt : label + ", " + (parts.join(" ") || unassigned)}
@@ -85,6 +87,6 @@ export function KeyRecorder<T>({
         ) : (
           <span className="text-muted">{unassigned}</span>
         ))}
-    </button>
+    </Pressable>
   );
 }

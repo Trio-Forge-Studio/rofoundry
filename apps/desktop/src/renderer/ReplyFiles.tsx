@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useRef, useState, type ReactNode } from "r
 
 import { filePreviewAtom } from "./atoms.ts";
 import { fileIcon, mentionedFolders, OpenFile } from "./FileChip.tsx";
-import { ImageViewer } from "./ImageViewer.tsx";
+import { ImageViewer, MissingImage, ViewedImage, viewedMissing } from "./ImageViewer.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode.tsx"));
@@ -28,19 +28,22 @@ function Preview({
   const file = useAtomValue(filePreviewAtom(JSON.stringify([threadId, path, folders])));
   if (!AsyncResult.isSuccess(file))
     return (
-      <span className="thread-image-missing" role="status">
+      <MissingImage className={viewedMissing} role="status">
         {AsyncResult.isFailure(file) && (
           <>
             <FileX size={15} />
             {t.previewUnavailable}
           </>
         )}
-      </span>
+      </MissingImage>
     );
-  if (file.value.kind === "image") return <img src={file.value.url} alt={path} />;
+  if (file.value.kind === "image") return <ViewedImage src={file.value.url} alt={path} />;
   const { text } = file.value;
   return (
-    <pre className="file-preview" tabIndex={0}>
+    <pre
+      className="max-h-full w-full max-w-240 self-start overflow-auto rounded-lg border border-line bg-panel px-4 py-3.5 text-panel-ink shadow-2xl shadow-black/65"
+      tabIndex={0}
+    >
       <code>
         {text.length > maxHighlighted ? (
           text

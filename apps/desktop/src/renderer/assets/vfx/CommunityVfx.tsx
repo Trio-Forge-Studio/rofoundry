@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useMessages } from "../../i18n/runtime.ts";
 import type { AssetsApi } from "../useAssets.ts";
 import { VfxStage } from "./VfxStage.tsx";
-import "./vfx.css";
 
 const allVisible: ReadonlySet<string> = new Set();
 const unpack = (data: string) => decodeVfx(new TextDecoder().decode(Uint8Array.fromBase64(data)));
@@ -36,6 +35,7 @@ export default function CommunityVfx({
   if (!effect) return <p role="status">{t.vfx.loading}</p>;
   return (
     <VfxStage
+      viewport="min-h-[clamp(210px,36vh,360px)]"
       effect={effect}
       source={t.community.collections.community}
       stale={false}

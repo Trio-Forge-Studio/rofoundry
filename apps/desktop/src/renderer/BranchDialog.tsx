@@ -8,6 +8,7 @@ import { useState } from "react";
 import { changesAtom, mergeBranchAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { ReviewDetails } from "./ReviewDetails.tsx";
+import { Button } from "./ui/button.tsx";
 
 export default function BranchDialog({
   review,
@@ -53,12 +54,12 @@ export default function BranchDialog({
           </p>
         )}
         <div className="flex justify-end gap-2">
-          <button className="secondary" disabled={busy} onClick={dismiss}>
+          <Button disabled={busy} onClick={dismiss}>
             {t.close}
-          </button>
+          </Button>
           {!merged && (
-            <button
-              className="primary"
+            <Button
+              variant="primary"
               disabled={busy || !review.canMerge}
               onClick={async () => {
                 setBusy(true);
@@ -75,7 +76,7 @@ export default function BranchDialog({
               }}
             >
               {busy ? t.merging : t.approveMerge}
-            </button>
+            </Button>
           )}
         </div>
       </div>
