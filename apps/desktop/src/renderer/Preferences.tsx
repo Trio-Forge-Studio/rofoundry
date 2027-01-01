@@ -36,7 +36,7 @@ import {
   Plug,
   UserRound,
 } from "./icons.tsx";
-import { useEffect, useState, useRef } from "react";
+import { useState, useRef } from "react";
 import { Select } from "./ui/select.tsx";
 import { trackLocked, type UpdateTrack, type UpdateState } from "../shared/updates.ts";
 import { appInfoAtom, updateAtom, telemetrySettingAtom, setTelemetryAtom } from "./atoms.ts";
@@ -674,10 +674,6 @@ function Status({ id }: { id: Provider }) {
   const pref = usePreferences()[id];
   const result = useAtomValue(useProviderAtom(id, pref.usage));
   const info = AsyncResult.isSuccess(result) ? result.value : null;
-  useEffect(() => {
-    if (info?.models.length && JSON.stringify(info.models) !== JSON.stringify(pref.models))
-      change(id, { models: info.models });
-  }, [info, pref.models, id]);
   return (
     <>
       <h3 className="truncate font-semibold">{displayName(id, pref)}</h3>

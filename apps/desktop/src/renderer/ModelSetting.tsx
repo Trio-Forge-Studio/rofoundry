@@ -41,7 +41,13 @@ export function ModelSetting({
   const selected = providers.includes(provider)
     ? catalogs[provider].models.find((item) => item.id === value?.model)
     : undefined;
-  const name = value ? (selected?.name ?? t.unavailable(value.model)) : resetLabel;
+  const missing =
+    !!value &&
+    !selected &&
+    (!providers.includes(provider) || catalogs[provider].missing(value.model));
+  const name = value
+    ? (selected?.name ?? (missing ? t.unavailable(value.model) : value.model))
+    : resetLabel;
   const selectedEffort = modelEffort(selected, value?.effort);
   const items = effortItems(selected, t).map((item) => ({
     value: item.value,
@@ -87,7 +93,7 @@ export function ModelSetting({
           <ChevronDown size={14} className="shrink-0 text-muted" />
         </Popover.Trigger>
       </ModelPopover>
-      {value && !selected && (
+      {missing && (
         <p role="status" className="w-full text-right text-muted">
           {scope === "cleanup" ? t.cleanupFallback : t.threadFallback}
         </p>

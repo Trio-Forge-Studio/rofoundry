@@ -114,6 +114,14 @@ it("keeps effort with its model when overriding or falling back to provider defa
   expect(threadModel([], provider, project, {})).toEqual({ model: "", effort: undefined });
 });
 
+it("sends the chosen effort while the provider's list is not known", () => {
+  const chosen = { model: "a", effort: "high" } as const;
+  expect(threadModel([], defaults, undefined, chosen)).toEqual(chosen);
+  // A custom model is known, and has no effort levels.
+  const custom = visibleModels({ ...defaults, custom: ["a"] });
+  expect(threadModel(custom, defaults, undefined, chosen).effort).toBeUndefined();
+});
+
 it("names the provider's default model when nothing else picks one", () => {
   const unset = { ...pref, preferred: "" };
   const models = visibleModels(unset);

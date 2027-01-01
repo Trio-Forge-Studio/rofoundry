@@ -1,11 +1,11 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
-import type { Model, Provider, ProviderInfo } from "@rofoundry/contracts";
+import type { Provider } from "@rofoundry/contracts";
 import { Check, Plus, Search, Star, X } from "./icons.tsx";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { CustomModelForm } from "./CustomModelForm.tsx";
 import { EffortMeter, type Effort } from "./Effort.tsx";
-import { toggleFavorite, type Preference } from "./modelPreferences.ts";
+import { type modelCatalog, toggleFavorite } from "./modelPreferences.ts";
 import { ProviderMark } from "./ProviderControls.tsx";
 import { InstallProvider } from "./InstallProvider.tsx";
 import { change, useProviderNames } from "./providers.ts";
@@ -14,10 +14,7 @@ import { cn } from "./ui/cn.ts";
 import { Input } from "./ui/input.tsx";
 import { popupVariants } from "./ui/menu.tsx";
 
-export type ModelCatalogs = Record<
-  Provider,
-  { preference: Preference; models: readonly Model[]; status: ProviderInfo["status"] | undefined }
->;
+export type ModelCatalogs = Record<Provider, ReturnType<typeof modelCatalog>>;
 
 type Controls =
   | {
@@ -57,7 +54,7 @@ export function ModelPopover({
   const [open, setOpen] = useState(false);
   const settings = controls.kind === "settings";
   const initial = providers.includes(provider) ? provider : (providers[0] ?? provider);
-  const unavailable = !!model && !catalogs[provider].models.some((item) => item.id === model);
+  const unlisted = !!model && !catalogs[provider].models.some((item) => item.id === model);
   const [tab, setTab] = useState<Provider | "favorites">(initial);
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
@@ -100,10 +97,10 @@ export function ModelPopover({
   }
   const rows = providers
     .flatMap((id) => {
-      const { preference, models } = catalogs[id];
+      const { preference, models, missing } = catalogs[id];
       const options =
-        id === provider && unavailable
-          ? [{ id: model, name: t.unavailable(model) }, ...models]
+        id === provider && unlisted
+          ? [{ id: model, name: missing(model) ? t.unavailable(model) : model }, ...models]
           : models;
       return options.map((item) => ({
         id: item.id,
@@ -298,7 +295,7 @@ export function ModelPopover({
                 )}
                 {rows.map((item) => {
                   const active = item.provider === provider && item.id === model;
-                  const disabledChoice = active && unavailable;
+                  const disabledChoice = active && unlisted;
                   return (
                     <div
                       key={item.provider + ":" + item.id}
