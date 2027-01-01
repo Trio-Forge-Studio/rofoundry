@@ -500,7 +500,7 @@ function ThreadList({
     <nav aria-label={t.discussions} className="flex min-h-0 flex-1 flex-col pt-2">
       <div className="mx-2.5 mt-0.5 mb-3 flex items-center gap-2">
         <h2 className="mr-auto text-base font-bold tracking-tight">{t.discussions}</h2>
-        <PauseButton project={project} compact />
+        <PauseButton project={project} />
         <Button
           variant="primary"
           size="sm"

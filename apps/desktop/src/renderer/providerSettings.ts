@@ -4,12 +4,14 @@ import {
   type AgentModelSettings,
   type AssetSourcing,
   type FollowUp,
+  type Model,
   type Provider,
   type TextModel,
 } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import {
   type Preference,
@@ -46,6 +48,11 @@ function save(settings: ProviderSettings) {
 }
 export function change(id: Provider, patch: Partial<Preference>) {
   save({ ...prefs, [id]: { ...prefs[id], ...patch } });
+}
+/** Keeps the models a provider listed, so the next launch knows them before it answers again. */
+export function saveModels(id: Provider, models: readonly Model[]) {
+  if (models.length && JSON.stringify(models) !== JSON.stringify(prefs[id].models))
+    change(id, { models });
 }
 export function setSuggestNextPrompt(suggestNextPrompt: boolean) {
   save({ ...prefs, suggestNextPrompt });
@@ -92,5 +99,10 @@ export const syncAgentModels = Effect.fn("Session.syncAgentModels")(function* (
     }),
   );
   yield* update;
-  yield* Queue.take(changes).pipe(Effect.andThen(update), Effect.forever, Effect.forkScoped);
+  // A change the server never takes waits for the next one, which sends all the settings again.
+  const send = update.pipe(
+    Effect.retry({ times: 5, schedule: Schedule.exponential("1 second") }),
+    Effect.ignore,
+  );
+  yield* Queue.take(changes).pipe(Effect.andThen(send), Effect.forever, Effect.forkScoped);
 });

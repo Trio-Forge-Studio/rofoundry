@@ -7,7 +7,7 @@ import type {
   SDKMessage,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { PermissionMode, ReasoningEffort } from "@rofoundry/contracts";
+import { turnImageTypes, type PermissionMode, type ReasoningEffort } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -196,9 +196,7 @@ type ImageBlock = Extract<
   Exclude<SDKUserMessage["message"]["content"], string>[number],
   { type: "image" }
 >;
-const isImageType = Schema.is(
-  Schema.Literals(["image/png", "image/jpeg", "image/gif", "image/webp"]),
-);
+const isImageType = Schema.is(Schema.Literals(turnImageTypes));
 
 /** A user message that shows its images before the text that refers to them. */
 function userMessage(

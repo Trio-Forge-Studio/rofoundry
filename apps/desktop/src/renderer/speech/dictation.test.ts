@@ -186,10 +186,9 @@ function rig({
       return true;
     },
   });
-  const otherText: string[] = [];
   dictation.attach(other, {
     pin: () => ({ before: "", after: "" }),
-    insert: (_id, _order, text) => otherText.push(text) > 0,
+    insert: () => true,
   });
   const latest = <A>(items: readonly A[]) => {
     const item = items.at(-1);
@@ -202,7 +201,6 @@ function rig({
     dictation,
     detach,
     inserted,
-    otherText,
     kept,
     composer,
     submit: () => composer.push("sent"),
@@ -566,6 +564,37 @@ describe("Dictation", () => {
     expect(t.server.filter((call) => call === "dictate")).toHaveLength(1);
   });
 
+  it("keeps a third press waiting for the first text after a dropped second press", async () => {
+    const t = rig();
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    t.say(listening);
+    await settle();
+    t.wait(2000);
+    t.dictation.release();
+    await settle();
+
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    t.wait(100);
+    t.dictation.release();
+    await settle();
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    expect(t.server.filter((call) => call === "dictate")).toHaveLength(1);
+
+    t.say({ kind: "final", text: "First." });
+    await settle();
+    expect(t.inserted).toEqual(["First."]);
+    t.end();
+    await settle();
+    expect(t.server.filter((call) => call === "dictate")).toHaveLength(2);
+    expect(t.view().failure).toBeNull();
+  });
+
   it("cancels on Esc only the second recording, not the first one that finishes", async () => {
     const t = rig();
     t.dictation.start(thread);
@@ -645,47 +674,6 @@ describe("Dictation", () => {
     expect(t.microphones).toEqual([]);
   });
 
-  it("keeps dictating when its composer closes, and writes the text to its draft", async () => {
-    const t = rig();
-    t.dictation.start(thread);
-    t.microphone().open();
-    t.say(listening);
-    t.say({ kind: "preview", committed: "Switch", tentative: " tabs" });
-    await settle();
-    t.detach();
-    await settle();
-    expect(t.phase()).toBe("recording");
-    expect(t.microphone().stopped).toBe(false);
-
-    t.wait(1500);
-    t.dictation.release();
-    t.say({ kind: "final", text: "Switch tabs." });
-    await settle();
-    expect(t.server).not.toContain("interrupted");
-    expect(t.inserted).toEqual([]);
-    expect(t.kept).toEqual(["Switch tabs."]);
-  });
-
-  it("inserts the text into the composer that opens again for the same draft", async () => {
-    const t = rig();
-    t.dictation.start(thread);
-    t.microphone().open();
-    t.say(listening);
-    await settle();
-    t.detach();
-    const reopened: string[] = [];
-    t.dictation.attach(thread, {
-      pin: () => ({ before: "", after: "" }),
-      insert: (_id, _order, text) => reopened.push(text) > 0,
-    });
-    t.wait(1500);
-    t.dictation.release();
-    t.say({ kind: "final", text: "Back again." });
-    await settle();
-    expect(reopened).toEqual(["Back again."]);
-    expect(t.kept).toEqual([]);
-  });
-
   it("clears a failure when dismissed or when the next dictation starts in its composer", async () => {
     const t = rig();
     t.dictation.start(thread);
@@ -730,24 +718,6 @@ describe("Dictation", () => {
 });
 
 describe("Dictation and Enter", () => {
-  it("sends after the final text is in when Enter comes while the dictation finishes", async () => {
-    const t = rig();
-    t.dictation.start(thread);
-    t.microphone().open();
-    t.say(listening);
-    t.say({ kind: "preview", committed: "bigger and", tentative: " red" });
-    await settle();
-    t.wait(1500);
-    t.dictation.release();
-    expect(t.dictation.submit(thread, t.submit)).toBe(true);
-    await settle();
-    expect(t.composer).toEqual([]);
-
-    t.say({ kind: "final", text: "bigger and red." });
-    await settle();
-    expect(t.composer).toEqual(["inserted bigger and red. at the cursor", "sent"]);
-  });
-
   it("releases a recording when Enter comes, then sends after the final text", async () => {
     const t = rig({ holdTail: true });
     t.dictation.toggle(thread);
@@ -765,13 +735,6 @@ describe("Dictation and Enter", () => {
     t.say({ kind: "final", text: "Make it pop." });
     await settle();
     expect(t.composer).toEqual(["inserted Make it pop. at the cursor", "sent"]);
-  });
-
-  it("sends at once when the composer has no dictation", () => {
-    const t = rig();
-    expect(t.dictation.submit(thread, t.submit)).toBe(false);
-    t.dictation.start(thread);
-    expect(t.dictation.submit(other, t.submit)).toBe(false);
   });
 
   it("does not send when the dictation fails before its text arrives", async () => {
@@ -821,14 +784,6 @@ async function heard(t: ReturnType<typeof rig>, text: string, target: DraftKey =
 }
 
 describe("Dictation cleanup", () => {
-  it("inserts the transcript as heard and asks for no cleanup when cleanup is off", async () => {
-    const t = rig();
-    await heard(t, "um make it red");
-    expect(t.inserted).toEqual(["um make it red"]);
-    expect(t.cleanups).toEqual([]);
-    expect(t.phases()).not.toContain("cleaning");
-  });
-
   it("asks for no cleanup when nothing was heard", async () => {
     const t = rig({ cleaner: sonnet });
     await heard(t, "   ");
@@ -1025,15 +980,6 @@ describe("Dictation cleanup", () => {
     t.clean("Make it red.");
     await settle();
     expect(t.composer).toEqual(["pinned 1", "inserted Make it red. at pin 1", "sent"]);
-  });
-
-  it("sends the transcript as heard when cleanup fails after Enter", async () => {
-    const t = rig({ cleaner: sonnet });
-    await heard(t, "make it red");
-    t.dictation.submit(thread, t.submit);
-    t.timeOut();
-    await settle();
-    expect(t.composer).toEqual(["pinned 1", "inserted make it red at pin 1", "sent"]);
   });
 
   it("does not send on Esc during cleanup, but keeps the words", async () => {

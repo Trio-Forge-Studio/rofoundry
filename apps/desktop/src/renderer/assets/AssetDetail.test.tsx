@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { AssetDetail } from "./Catalog.tsx";
+import { testAssetsApi } from "./testAssetsApi.ts";
 import type { AssetsApi } from "./useAssets.ts";
 
 const id = crypto.randomUUID();
@@ -36,31 +37,10 @@ it("keeps the version on screen when an agent adds one, until the creator opens 
     host.remove();
     vi.unstubAllGlobals();
   });
-  const api: AssetsApi = {
-    assets: [],
-    loading: false,
-    error: "",
-    refresh: vi.fn(),
-    importImage: vi.fn(),
-    rename: vi.fn(),
-    generate: vi.fn(),
-    save: vi.fn(),
-    favorite: vi.fn(),
-    accept: vi.fn(),
-    comment: vi.fn(),
+  const api = testAssetsApi({
     creator: vi.fn<AssetsApi["creator"]>(async () => ({ type: "user", id: "42" })),
-    community: {
-      browse: vi.fn(),
-      file: vi.fn(),
-      action: vi.fn(),
-      add: vi.fn(),
-      importWorktree: vi.fn(),
-    },
     file: vi.fn<AssetsApi["file"]>(() => new Promise(() => {})),
-    upload: vi.fn(),
-    commentArt: vi.fn(),
-    artPreview: vi.fn(),
-  };
+  });
   const show = (revisions: Asset["revisions"]) =>
     act(async () =>
       root.render(

@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
+import { callTool } from "../testToolCall.ts";
 import { make } from "../mcp/Gateway.ts";
 import { auditTool } from "./Audit.ts";
 
@@ -180,21 +181,8 @@ it("uses the credential's Studio and refuses code arguments through MCP", async 
     Effect.scoped(
       Effect.flatMap(make("fixture", [tool]), (gateway) =>
         Effect.promise(async () => {
-          const post = async (args: object) => {
-            const { url, token } = gateway.issue(workspace);
-            return (
-              await fetch(url, {
-                method: "POST",
-                headers: { authorization: "Bearer " + token, "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  jsonrpc: "2.0",
-                  id: 1,
-                  method: "tools/call",
-                  params: { name: "studio_audit", arguments: args },
-                }),
-              })
-            ).json();
-          };
+          const post = async (args: object) =>
+            (await callTool(gateway.issue(workspace), "studio_audit", args)).json();
           const args = { kind: "map", path };
           expect(await post({ ...args, threadId: "other" })).toMatchObject({
             error: { code: -32602 },

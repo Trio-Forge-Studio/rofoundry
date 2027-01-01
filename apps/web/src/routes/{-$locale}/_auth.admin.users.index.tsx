@@ -18,18 +18,12 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { day } from "@/day";
 import { lastActive } from "@/devices";
 import { useLocaleParams, useMessages } from "@/i18n";
 import { adminUsersQuery, loadInPlace } from "@/queries";
+import { pageNumber } from "@/parse";
 
 interface Search {
   q?: string | undefined;
@@ -41,7 +35,7 @@ export const Route = createFileRoute("/{-$locale}/_auth/admin/users/")({
   validateSearch: (search: Record<string, unknown>): Search => ({
     q: typeof search.q === "string" && search.q ? search.q : undefined,
     license: licenseFilters.find((filter) => filter !== "all" && filter === search.license),
-    page: typeof search.page === "number" && search.page > 1 ? Math.floor(search.page) : undefined,
+    page: pageNumber(search.page),
   }),
   loaderDeps: ({ search }) => ({
     q: search.q ?? "",
@@ -119,7 +113,7 @@ function Users() {
               <p className="text-muted-foreground">{t.empty}</p>
             ) : (
               <Table>
-                <TableHeader>
+                <thead>
                   <TableRow>
                     <TableHead>{t.columns.account}</TableHead>
                     <TableHead>{t.columns.license}</TableHead>
@@ -129,8 +123,8 @@ function Users() {
                     <TableHead className="hidden lg:table-cell">{t.columns.lastActive}</TableHead>
                     <TableHead className="hidden sm:table-cell">{t.columns.joined}</TableHead>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
+                </thead>
+                <tbody>
                   {result.users.map((user) => (
                     <TableRow key={user.id}>
                       <TableCell className="max-w-[12rem] sm:max-w-[18rem]">
@@ -167,7 +161,7 @@ function Users() {
                       </TableCell>
                     </TableRow>
                   ))}
-                </TableBody>
+                </tbody>
               </Table>
             )}
             <Pagination

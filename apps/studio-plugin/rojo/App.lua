@@ -663,6 +663,8 @@ function App:scheduleForgeReconnect(marker)
 				end
 				return
 			end
+			-- A fresh server cannot certify readiness for the original launch identity.
+			if serverInfo.sessionId ~= marker.sessionId then marker.readyUrl = nil end
 			self:startSession(serverInfo.sessionId)
 		end):catch(function() end):andThen(function()
 			apiContext:disconnect()
@@ -785,8 +787,6 @@ function App:startSession(expectedSessionId)
 		elseif status == ServeSession.Status.Disconnected then
 			self.serveSession = nil
 			if marker ~= nil and self.forgeMarker == marker then
-				-- A fresh server cannot certify readiness for the original launch identity.
-				marker.readyUrl = nil
 				if self.forgeAckRequest ~= nil then self.forgeAckRequest:cancel(); self.forgeAckRequest = nil end
 				self:scheduleForgeReconnect(marker)
 			end

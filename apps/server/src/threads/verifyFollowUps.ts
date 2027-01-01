@@ -8,10 +8,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { encodeRgbaPng } from "../Png.ts";
 import * as Server from "../Server.ts";
 import { prepare } from "../toolchain/Toolchain.ts";
 import { unreadNotice } from "./Delegation.ts";
+import { names, picture } from "./verifyPicture.ts";
 
 // Sends one message into a running turn and queues another, with the real agents. Each carries a
 // picture the agent must describe. Then sends one
@@ -34,30 +34,6 @@ const supervised =
   "Run the shell command `node --version` in one tool call. Then reply with the single word DONE.";
 const during = "Change of plan: after DONE, add the word MANGO on its own line.";
 
-const palette = {
-  red: [220, 30, 30],
-  green: [30, 160, 60],
-  blue: [30, 80, 220],
-  yellow: [245, 215, 20],
-  black: [0, 0, 0],
-  white: [255, 255, 255],
-} as const;
-type Color = keyof typeof palette;
-const names = Object.keys(palette).filter((name): name is Color => name in palette);
-
-/** Four squares in random colors, so an agent cannot name them without seeing the picture. */
-async function picture() {
-  const colors = names.toSorted(() => Math.random() - 0.5).slice(0, 4);
-  const size = 256;
-  const pixels = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const quadrant = (y < size / 2 ? 0 : 2) + (x < size / 2 ? 0 : 1);
-      pixels.set([...palette[colors[quadrant]!], 255], (y * size + x) * 4);
-    }
-  const data = (await encodeRgbaPng(size, size, pixels)).toString("base64");
-  return { colors, images: [{ name: "squares.png", data }] };
-}
 /** The color names a reply gives after `word`. */
 const colorsAfter = (reply: string, word: string) =>
   reply
@@ -112,13 +88,13 @@ const run = Effect.gen(function* () {
           yield* client.sendMessage({
             ...options,
             prompt: steer,
-            images: steered.images,
+            images: [{ name: "squares.png", data: steered.data }],
             followUp: "steer",
           });
           yield* client.sendMessage({
             ...options,
             prompt: queued,
-            images: waiting.images,
+            images: [{ name: "squares.png", data: waiting.data }],
             followUp: "queue",
           });
         }),

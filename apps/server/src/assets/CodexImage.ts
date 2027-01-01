@@ -4,16 +4,12 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { createInterface } from "node:readline";
 import { ThreadError } from "@rofoundry/contracts";
-import * as Schema from "effect/Schema";
 import { binary, environment } from "../agents/Binaries.ts";
+import { decode, record } from "../agents/Codex.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
 import { problem } from "../threads/Conversation.ts";
 import { maxImageBytes } from "./ImagePng.ts";
 
-const object = Schema.Record(Schema.String, Schema.Unknown);
-const isObject = Schema.is(object);
-const record = (value: unknown) => (isObject(value) ? value : {});
-const decode = Schema.decodeUnknownSync(Schema.fromJsonString(object));
 const signIn =
   "Sign in to Codex with ChatGPT in Settings → Providers → Codex. Your API key won't be used.";
 const unavailable = "Codex could not generate an image. Check your ChatGPT access and plan limits.";

@@ -79,11 +79,6 @@ it("uses the Dark Bird neutral surfaces and keeps their contrast adjustable", ()
   expect(readTheme(themeFile(classic))?.dark).toEqual(dark);
 });
 
-it("retains saved theme choices when reading a profile with the retired artwork switch", () => {
-  const profile = { ...defaults, scheme: "light", dark: "indigo" };
-  expect(readAppearance(JSON.stringify({ ...profile, art: false }))).toEqual(profile);
-});
-
 it("keeps a profile saved before nerd stats and hides them", () => {
   const { stats: _stats, ...older } = { ...defaults, width: "Wide" };
   expect(readAppearance(JSON.stringify(older))).toEqual({ ...older, stats: false });

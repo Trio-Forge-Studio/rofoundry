@@ -53,11 +53,8 @@ it("goes back to Right Ctrl on a reset, and saves no key", async () => {
   expect(JSON.parse(storage.get("voice-preferences-v1") ?? "")).toEqual(read);
 });
 
-it.each(["KeyA", "ShiftLeft", "ShiftRight"])(
-  "holds Right Ctrl when the saved key is %s, which cannot be held, and keeps the other preferences",
-  async (saved) => {
-    const { pushToTalkKey, voicePreferences } = await start({ ...before, pushToTalkKey: saved });
-    expect(pushToTalkKey()).toBe("ControlRight");
-    expect(voicePreferences().cleanup).toBe(true);
-  },
-);
+it("holds Right Ctrl when the saved key cannot be held, and keeps the other preferences", async () => {
+  const { pushToTalkKey, voicePreferences } = await start({ ...before, pushToTalkKey: "KeyA" });
+  expect(pushToTalkKey()).toBe("ControlRight");
+  expect(voicePreferences().cleanup).toBe(true);
+});

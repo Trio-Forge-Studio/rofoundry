@@ -16,19 +16,14 @@ import {
 } from "@rofoundry/contracts/community";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import {
-  deviceSession,
-  emailLink,
-  me,
-  post,
-  sessionCookie,
-  testCaptcha,
-  throughSite,
-} from "./flow.ts";
+import { deviceSession, me, post, signUp } from "./flow.ts";
 import { localSite, startLocal } from "./local.ts";
 import { licenseKeyPair } from "./runtime.ts";
 import { grantStatement } from "./scripts/grant.ts";
 import { refresh } from "./src/virality.ts";
+
+const sha256 = async (data: BufferSource) =>
+  Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
 
 async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
   const mail: string[] = [];
@@ -40,16 +35,10 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
   onTestFinished(() => worker.dispose());
   const { origin } = await worker.ready;
   const db = await worker.getD1Database("DB");
-  async function signUp(email: string) {
-    const password = crypto.randomUUID();
-    await post(origin, "sign-up/email", { email, name: "Owner", password }, testCaptcha);
-    await fetch(throughSite(origin, emailLink(localSite, mail.at(-1) ?? "")), {
-      redirect: "manual",
-    });
-    return sessionCookie(await post(origin, "sign-in/email", { email, password }));
-  }
+  const cookieOf = async (email: string) =>
+    (await signUp(origin, localSite, () => mail.at(-1), email, "Owner")).cookie;
   const email = "owner@example.com";
-  const cookie = await signUp(email);
+  const cookie = await cookieOf(email);
   const license = (headers: Record<string, string>) =>
     fetch(origin + licensePath, { method: "POST", headers });
   const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
@@ -60,7 +49,7 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
     cookie,
     publicKey: worker.licenseKey,
     desktop: async (account?: string) =>
-      deviceSession(origin, localSite, account ? await signUp(account) : cookie),
+      deviceSession(origin, localSite, account ? await cookieOf(account) : cookie),
     license: (token: string) => license(bearer(token)),
     anonymous: license,
     signedIn: async (token: string) =>
@@ -88,8 +77,6 @@ test(
       thumbnail: Buffer.from("89504e470d0a1a0a11", "hex"),
       flipbook: Buffer.from("89504e470d0a1a0a22", "hex"),
     };
-    const hash = async (data: Uint8Array<ArrayBuffer>) =>
-      Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
     const calls: string[] = [];
     const request = async (input: string) => {
       const url = new URL(input);
@@ -99,7 +86,10 @@ test(
         return Response.json({
           id: 12,
           assets: {
-            flipbook: { url: url.pathname + "/files/flipbook", sha256: await hash(files.flipbook) },
+            flipbook: {
+              url: url.pathname + "/files/flipbook",
+              sha256: await sha256(files.flipbook),
+            },
           },
         });
       if (url.pathname === "/api/vfx/v1/effects/12/files/flipbook")
@@ -188,7 +178,7 @@ test(
       /intelfy|objectKey/i,
     );
     const body = Buffer.from("asset");
-    const digest = Buffer.from(await crypto.subtle.digest("SHA-256", body)).toString("hex");
+    const digest = await sha256(body);
     const postAsset = (checksum: string) =>
       fetch(cloud.origin + contributionPath, {
         method: "POST",
@@ -207,8 +197,8 @@ test(
     expect(objects).toHaveLength(3);
     expect(objects.map(({ key }) => key)).toEqual([
       `icons/${digest}.png`,
-      `thumbnails/chase--${await hash(files.thumbnail)}.png`,
-      `vfx/flipbooks/spark--${await hash(files.flipbook)}.png`,
+      `thumbnails/chase--${await sha256(files.thumbnail)}.png`,
+      `vfx/flipbooks/spark--${await sha256(files.flipbook)}.png`,
     ]);
     expect(await (await bucket.get(`icons/${digest}.png`))?.text()).toBe("asset");
     expect(
@@ -229,8 +219,6 @@ test(
     const bucket = await cloud.worker.getR2Bucket("CONTRIBUTIONS");
     await db.prepare("INSERT INTO crawl(kind,position,due) VALUES('thumbnail',0,99999999)").run();
     const sheet = Buffer.from("89504e470d0a1a0a11", "hex");
-    const hash = async (data: Uint8Array<ArrayBuffer>) =>
-      Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex");
     let modelRequests = 0;
     let damaged = true;
     const request = async (input: string) => {
@@ -265,7 +253,7 @@ test(
             sha256: "a".repeat(64),
           },
           ...(id === 12 && {
-            flipbook: { url: pathname + "/files/flipbook", sha256: await hash(sheet) },
+            flipbook: { url: pathname + "/files/flipbook", sha256: await sha256(sheet) },
           }),
         },
       });
@@ -277,7 +265,7 @@ test(
     await refresh(db, bucket, 3601001, request);
     expect(modelRequests).toBe(0);
     expect((await bucket.list()).objects.map(({ key }) => key)).toEqual([
-      `vfx/flipbooks/rain-12--${await hash(sheet)}.png`,
+      `vfx/flipbooks/rain-12--${await sha256(sheet)}.png`,
     ]);
     const token = await cloud.desktop();
     await cloud.run(grantStatement(cloud.email));
@@ -346,23 +334,24 @@ test(
 );
 
 test(
-  "the community import gets past a bad entry, an empty page and a page it cannot read",
+  "the community import reads the source's new host and gets past a bad entry, an empty page and a page it cannot read",
   { timeout: 60000 },
   async ({ onTestFinished }) => {
     const cloud = await start(onTestFinished);
     const db = await cloud.worker.getD1Database("CATALOG");
     const bucket = await cloud.worker.getR2Bucket("CONTRIBUTIONS");
     const png = "89504e470d0a1a0a";
-    const image = (name: string) => "https://intelfy.co/library/images/" + name + ".png";
+    const image = (name: string, host = "intelfy.co") =>
+      "https://" + host + "/library/images/" + name + ".png";
     const pages: Record<string, unknown> = {
       Action: {
         images: [
           { title: "Elsewhere", url: "https://example.com/a.png" },
           { title: "", url: image("untitled") },
-          ...["one", "two", "three", "four", "five"].map((name) => ({
-            title: name,
-            url: image(name),
-          })),
+          { title: "Look-alike", url: image("fake", "naagstudio.com.evil.example") },
+          { title: "Credentials", url: image("fake", "user:password@naagstudio.com") },
+          ...["one", "two", "three", "four"].map((name) => ({ title: name, url: image(name) })),
+          ...["four", "five"].map((name) => ({ title: name, url: image(name, "naagstudio.com") })),
         ],
       },
       Empty: { images: [] },
@@ -385,7 +374,10 @@ test(
         .first("total");
 
     await refresh(db, bucket, 1000, request);
-    expect(await db.prepare("SELECT count(*) AS total FROM reference").first("total")).toBe(5);
+    const { results } = await db.prepare("SELECT url FROM reference ORDER BY url").all();
+    expect(results.map(({ url }) => url)).toEqual(
+      ["five", "four", "one", "three", "two"].map((name) => image(name)),
+    );
     expect(await position("thumbnail")).toBe(1);
     expect(await position("vfx")).toBe(0);
     await refresh(db, bucket, 2000, request);
@@ -450,9 +442,7 @@ test(
           kind = "icon",
           mime = "image/png",
         ) => {
-          const digest = Buffer.from(
-            await crypto.subtle.digest("SHA-256", Buffer.from(body)),
-          ).toString("hex");
+          const digest = await sha256(Buffer.from(body));
           const response = await fetch(cloud.origin + contributionPath, {
             method: "POST",
             body,
@@ -571,9 +561,7 @@ test(
         );
         const data = await response.arrayBuffer();
         expect(data.byteLength).toBe(effect.bytes);
-        expect(Buffer.from(await crypto.subtle.digest("SHA-256", data)).toString("hex")).toBe(
-          effect.sha256,
-        );
+        expect(await sha256(data)).toBe(effect.sha256);
         expect(decodeVfx(new TextDecoder().decode(data)).name).toBe(effect.name);
       }),
     );
@@ -655,6 +643,7 @@ test(
     expect((await viewer.page("community")).items.map((entry) => entry.id)).toEqual(
       first.items.map((entry) => entry.id),
     );
+    // Past the 30 requests a minute that uploads and imports share: previews have their own budget.
     const previews = [...first.items, ...first.items, ...first.items];
     await Promise.all(
       previews.map(async (entry) => {

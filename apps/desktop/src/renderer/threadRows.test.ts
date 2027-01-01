@@ -10,7 +10,6 @@ import { expect, it } from "vitest";
 import {
   agentReport,
   describeActivity,
-  branchLabel,
   failedTool,
   firstLine,
   lastActive,
@@ -26,21 +25,6 @@ import {
   threadState,
   turnEnd,
 } from "./threadRows.ts";
-
-it.each([
-  ["Fix the underwater shell counter and add a timer", "fix-the-underwater-shell-counter"],
-  ["界".repeat(100), "界".repeat(32)],
-])("provides a safe legacy label for %s", (title, slug) => {
-  const row = thread(title, new Date());
-  expect(branchLabel({ ...row, branch: "rofoundry/" + row.id })).toBe("Worktree · " + slug);
-});
-
-it("labels only the thread's legacy UUID branch using its title", () => {
-  const row = thread("Build / Café: 東京 🧱", new Date());
-  expect(branchLabel({ ...row, branch: "rofoundry/" + row.id })).toBe("Worktree · build-café-東京");
-  expect(branchLabel({ ...row, branch: "rofoundry/build-2" })).toBe("rofoundry/build-2");
-  expect(branchLabel(row)).toBe("main");
-});
 
 function thread(title: string, createdAt: Date): Thread {
   return {

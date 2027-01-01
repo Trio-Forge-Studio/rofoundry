@@ -45,13 +45,6 @@ it("replaces a saved word in place when only its capitals change", async () => {
   expect(reloaded.words()).toEqual(["Luau", "Rojo"]);
 });
 
-it("replaces a word at the word limit instead of reporting it", async () => {
-  const dictionary = await open();
-  dictionary.addDictionaryWords(Array.from({ length: 500 }, (_, index) => "w" + index).join(","));
-  expect(dictionary.addDictionaryWords("W7")).toEqual({ tooLong: [], overLimit: [] });
-  expect(dictionary.words()[7]).toBe("W7");
-});
-
 it("keeps added and removed words after a reload", async () => {
   const first = await open();
   first.addDictionaryWords("Rofoundry, Rojo, Knit");

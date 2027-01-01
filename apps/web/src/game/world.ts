@@ -122,8 +122,6 @@ export class World {
   /** Plays by itself. */
   auto = true;
   startX = 0;
-  /** The furthest distance from `startX`. */
-  best = 0;
   coins = 0;
   /** The height the camera follows. */
   camY = 0;
@@ -232,10 +230,6 @@ export class World {
     this.#chatAge = 0;
   }
 
-  rename(name: string): void {
-    this.#nameTag.set(name);
-  }
-
   /** `now` skips the change from the old state to the new one. */
   setState(state: GameState, now = false): void {
     const old = this.state;
@@ -277,11 +271,6 @@ export class World {
     const dust = { speed: 3, size: 0.16, life: 0.5, colors: DUST };
     this.burst.spray(this.x, this.y + 0.2, 0, 4, dust);
     return true;
-  }
-
-  /** The height to stand on at `x`, or null over a gap. */
-  floor(x: number): number | null {
-    return this.course.floor(x);
   }
 
   /** With `follow`, the runner stays where `copy` put it and only the scene moves on. */
@@ -433,7 +422,7 @@ export class World {
     this.#phase += dt * speed * (1.62 / Math.max(0.8, state.size ** 0.6));
     this.#air += dt;
     const platform = this.course.at(this.x);
-    const floor = this.floor(this.x);
+    const floor = this.course.floor(this.x);
     this.course.current = platform.index;
 
     if (this.auto) this.#playAlone(speed, platform);
@@ -448,7 +437,6 @@ export class World {
     const { h, bar } = platform;
     if (bar !== null && Math.abs(this.x - bar) < 0.5 && this.y < h + 0.7) this.#out(this.y + 1.6);
     else if (this.y < SEA - 1) this.#out(SEA);
-    this.best = Math.max(this.best, Math.floor(this.x - this.startX));
     this.#trail.push({ x: this.x, y: this.y, ground: this.ground, vy: this.vy });
     if (this.#trail.length > TRAIL_LENGTH) this.#trail.shift();
   }
@@ -461,7 +449,7 @@ export class World {
       const forFun = this.state.gravity < 1 && this.#air > 0.3 && left > 4;
       if (atEdge || atBar || forFun) this.jump();
     } else if (this.#jumps === 1 && this.vy < -3 && this.y < h + 1.4) {
-      if (this.floor(this.x + speed * 0.2) === null) this.jump();
+      if (this.course.floor(this.x + speed * 0.2) === null) this.jump();
     }
   }
 
@@ -506,7 +494,7 @@ export class World {
       if (step && step.x <= x) return step;
     }
     STANDING.x = x;
-    STANDING.y = this.floor(x) ?? 0;
+    STANDING.y = this.course.floor(x) ?? 0;
     return STANDING;
   }
 

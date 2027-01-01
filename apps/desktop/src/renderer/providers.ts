@@ -3,7 +3,7 @@ import type { Provider, ProviderInfo, UsageRow } from "@rofoundry/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Effect from "effect/Effect";
 import type { Preference } from "./modelPreferences.ts";
-import { change, subscribe, usePreferences } from "./providerSettings.ts";
+import { change, saveModels, subscribe, usePreferences } from "./providerSettings.ts";
 import * as Atom from "effect/reactivity/Atom";
 import { Session, runtime } from "./atoms.ts";
 
@@ -45,7 +45,18 @@ function cached<A, E>(source: Atom.Atom<AsyncResult.AsyncResult<A, E>>) {
 }
 function sources(provider: Provider) {
   const account = (limits: boolean) =>
-    cached(runtime.atom(Session.use(({ client }) => client.providerInfo({ provider, limits }))));
+    cached(
+      runtime.atom(
+        Session.use(({ client }) => client.providerInfo({ provider, limits })).pipe(
+          Effect.tap((info) =>
+            Effect.sync(() => {
+              // An answer from before an account change lists the models of the old account.
+              if (queries[provider].profile === profile) saveModels(provider, info.models);
+            }),
+          ),
+        ),
+      ),
+    );
   const limits = account(true);
   const profile = account(false);
   const reports = Atom.family((days: Days) =>

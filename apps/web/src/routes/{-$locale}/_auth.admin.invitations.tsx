@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { revokeInvite, sendInvite, type AdminInvite } from "@/admin";
+import { inviteFailure, revokeInvite, sendInvite, type AdminInvite } from "@/admin";
 import { Alert, AuthForm, Email } from "@/AuthForm";
 import {
   ListPending,
@@ -16,14 +16,7 @@ import {
   useRefreshAdmin,
 } from "@/components/admin/parts";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { day } from "@/day";
 import { useLocaleParams, useMessages, type Messages } from "@/i18n";
 import { inviteStates, type InviteState } from "@/invites";
@@ -55,13 +48,8 @@ function useSend() {
       await refresh();
       return { ok: true, text: kind === "grant" ? t.sentGrant(email) : t.sentInvite(email) };
     }
-    const failures: Record<number, string> = {
-      0: messages.common.connectionError,
-      400: t.invalid,
-      409: t.owned,
-      502: messages.common.emailDeliveryFailed,
-    };
-    return { ok: false, text: failures[status] ?? messages.common.unknownError };
+    const text = status === 400 ? t.invalid : inviteFailure(status, messages.common, t.owned);
+    return { ok: false, text };
   };
 }
 
@@ -157,7 +145,7 @@ function InviteTable({
         <p className="text-muted-foreground">{t.empty}</p>
       ) : (
         <Table>
-          <TableHeader>
+          <thead>
             <TableRow>
               <TableHead>{t.columns.email}</TableHead>
               <TableHead className="hidden md:table-cell">{t.columns.type}</TableHead>
@@ -168,8 +156,8 @@ function InviteTable({
                 <span className="sr-only">{t.revoke}</span>
               </TableHead>
             </TableRow>
-          </TableHeader>
-          <TableBody>
+          </thead>
+          <tbody>
             {invites.map((invite) => (
               <TableRow key={invite.id}>
                 <TableCell className="max-w-[9.5rem] sm:max-w-[16rem] truncate font-bold">
@@ -242,7 +230,7 @@ function InviteTable({
                 </TableCell>
               </TableRow>
             ))}
-          </TableBody>
+          </tbody>
         </Table>
       )}
     </Panel>

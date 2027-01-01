@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { toolEnvironment } from "@rofoundry/contracts/environment";
 import type { ConnectionResult, ElevenLabsConnection, ProjectId } from "@rofoundry/contracts/ipc";
 import { safeStorage } from "electron";
 import * as Effect from "effect/Effect";
@@ -25,13 +26,7 @@ const result = Schema.decodeUnknownOption(
 function onboard(cwd: string, signal: AbortSignal) {
   const local = createRequire(typeof __filename === "string" ? __filename : import.meta.url);
   const executable = local.resolve("@elevenlabs/cli-win32-x64");
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) =>
-      /^(?:APPDATA|LOCALAPPDATA|USERPROFILE|HOME|PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|TEMP|TMP|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMDATA|LANG)$/i.test(
-        name,
-      ),
-    ),
-  );
+  const env = toolEnvironment(process.env);
   return new Promise<string>((resolve) => {
     if (signal.aborted) return resolve("");
     const child = execFile(

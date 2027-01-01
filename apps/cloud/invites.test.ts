@@ -1,7 +1,7 @@
 import { PurchaseStatus, purchasePath } from "@rofoundry/contracts/cloud";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { emailLink, post, sessionCookie, testCaptcha, throughSite } from "./flow.ts";
+import { emailLink, post, sessionCookie, signUp } from "./flow.ts";
 import { localSite, startLocal } from "./local.ts";
 import { adminStatement } from "./scripts/admin.ts";
 
@@ -46,14 +46,10 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
   const passwords = new Map<string, string>();
   const signIn = (email: string) =>
     post(origin, "sign-in/email", { email, password: passwords.get(email) });
-  async function signUp(email: string) {
-    const password = crypto.randomUUID();
-    passwords.set(email, password);
-    await post(origin, "sign-up/email", { email, name: email, password }, testCaptcha);
-    await fetch(throughSite(origin, emailLink(localSite, newest(email)?.text ?? "")), {
-      redirect: "manual",
-    });
-    return sessionCookie(await signIn(email));
+  async function join(email: string) {
+    const account = await signUp(origin, localSite, () => newest(email)?.text, email, email);
+    passwords.set(email, account.password);
+    return account.cookie;
   }
 
   const request = (path: string, cookie: string, method = "GET", body?: object) =>
@@ -62,7 +58,7 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
       headers: { cookie, origin: localSite, "content-type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-  const owner = await signUp("owner@example.com");
+  const owner = await join("owner@example.com");
   const invite = (email: string, cookie = owner) =>
     request("/v1/admin/invites", cookie, "POST", { email });
   // The token from the newest email to an address.
@@ -96,7 +92,7 @@ async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
     origin,
     mail,
     newest,
-    signUp,
+    join,
     signIn,
     owner,
     invite,
@@ -164,7 +160,7 @@ test(
     expect((await cloud.accept(token, cloud.owner)).status).toBe(403);
     expect((await cloud.accept(token, "")).status).toBe(401);
 
-    const invitee = await cloud.signUp("new@example.com");
+    const invitee = await cloud.join("new@example.com");
     expect(await cloud.read(token)).toMatchObject({ account: true });
     expect(await cloud.license(invitee)).toBeNull();
     const accepted = await cloud.accept(token, invitee);
@@ -191,7 +187,7 @@ test(
     const cloud = await start(onTestFinished);
     const { sql, params } = adminStatement("owner@example.com");
     await cloud.run(sql, ...params);
-    const friend = await cloud.signUp("friend@example.com");
+    const friend = await cloud.join("friend@example.com");
 
     expect((await cloud.invite("friend@example.com")).status).toBe(201);
     expect(cloud.newest("friend@example.com")?.subject).toBe("A Rofoundry license for you");
@@ -272,8 +268,8 @@ test(
     const cloud = await start(onTestFinished);
     const { sql, params } = adminStatement("owner@example.com");
     await cloud.run(sql, ...params);
-    const buyer = await cloud.signUp("buyer@example.com");
-    const friend = await cloud.signUp("friend@example.com");
+    const buyer = await cloud.join("buyer@example.com");
+    const friend = await cloud.join("friend@example.com");
     // A paid Checkout, as the Stripe webhook leaves it.
     await cloud.run(
       `INSERT INTO entitlement (id, userId, product, status, checkoutSessionId, amount, currency,
@@ -346,7 +342,7 @@ test(
   { timeout: 60000 },
   async ({ onTestFinished }) => {
     const cloud = await start(onTestFinished);
-    const friend = await cloud.signUp("friend@example.com");
+    const friend = await cloud.join("friend@example.com");
     const plugin = (path: string, cookie: string, body?: object) =>
       cloud.request("/api/auth/admin/" + path, cookie, body ? "POST" : "GET", body);
     // Not an admin yet: the plugin refuses like the dashboard routes.

@@ -6,8 +6,6 @@ export interface Input {
   readonly reference?: {
     readonly bytes: Buffer;
     readonly mime: AssetMime;
-    readonly prompt: string;
-    readonly seed: number;
   };
 }
 export interface Output {

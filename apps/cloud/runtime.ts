@@ -19,10 +19,10 @@ export const assetRateLimit = {
   namespaceId: "1003",
   simple: { limit: 30, period: 60 },
 } as const;
-// Ten grids of twelve previews per account, independent of uploads and imports.
+// Thirty grids of twelve previews per account, independent of uploads and imports.
 export const previewRateLimit = {
   namespaceId: "1004",
-  simple: { limit: 120, period: 60 },
+  simple: { limit: 360, period: 60 },
 } as const;
 
 export const stripeWebhookPath = "/v1/stripe/webhook";

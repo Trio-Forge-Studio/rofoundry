@@ -133,7 +133,8 @@ export function ModelPicker({
   const t = useMessages().models;
   const names = useProviderNames();
   const { model, mode, fast, effort } = settings;
-  const name = selected?.name ?? (model ? t.unavailable(model) : names[provider]);
+  const missing = !!model && catalogs[provider].missing(model);
+  const name = missing ? t.unavailable(model) : (selected?.name ?? model) || names[provider];
   const description = [names[provider], name, t.modes[mode].label].join(" · ");
   function choose(id: Provider, key: string, next?: Effort) {
     const level = modelEffort(

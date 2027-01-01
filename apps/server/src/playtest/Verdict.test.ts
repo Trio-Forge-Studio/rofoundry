@@ -8,8 +8,6 @@ it("discards failures observed in an invalid session or build", () => {
   for (const invalid of [
     "scenario-invalid",
     "queue-failed",
-    "foreign-studio",
-    "studio-updating",
     "session-failed",
     "build-has-errors",
     "tools-not-connected",
@@ -31,7 +29,6 @@ it("preserves observed failures even when steps, logs or cleanup are incomplete"
     "studio-tool-failed",
     "consoles-not-read",
     "playtest-did-not-stop",
-    "studio-did-not-close",
   ] as const) {
     expect(decide([reason(incomplete)])).toBe("INCONCLUSIVE");
     for (const failure of failures) {

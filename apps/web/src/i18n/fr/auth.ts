@@ -9,7 +9,6 @@ export const auth = {
   email: "Adresse e-mail",
   emailPlaceholder: "vous@exemple.com",
   password: "Mot de passe",
-  currentPassword: "Mot de passe actuel",
   newPassword: "Nouveau mot de passe",
   confirmPassword: "Confirmer le mot de passe",
   passwordPlaceholders: {

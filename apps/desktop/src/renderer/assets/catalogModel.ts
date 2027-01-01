@@ -85,8 +85,7 @@ export function robloxFormatSupported(mime: AssetMime) {
   return mime === "image/png" || mime === "audio/mpeg" || mime === "model/fbx";
 }
 
-export function downloadFile(file: AssetFile, name: string) {
-  const blob = new Blob([Uint8Array.fromBase64(file.data)], { type: file.mime });
+export function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -94,6 +93,9 @@ export function downloadFile(file: AssetFile, name: string) {
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
+
+export const downloadFile = ({ data, mime }: AssetFile, name: string) =>
+  downloadBlob(new Blob([Uint8Array.fromBase64(data)], { type: mime }), name);
 
 export function downloadName(revision: AssetRevision, mime: AssetMime) {
   if (mime === rbxmMime && revision.nativeVfx) return revision.nativeVfx.module + ".rbxm";

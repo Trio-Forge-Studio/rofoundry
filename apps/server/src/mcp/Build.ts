@@ -5,8 +5,11 @@ import { execFile } from "node:child_process";
 
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 
+import { problem } from "../threads/Conversation.ts";
 import * as Toolchain from "../toolchain/Toolchain.ts";
+import * as BuildCache from "./BuildCache.ts";
 
 const position = { line: Schema.Int, column: Schema.Int };
 const diagnostic = { message: Schema.String, code: Schema.optionalKey(Schema.String) };
@@ -25,6 +28,7 @@ const lintReport = Schema.decodeUnknownEffect(
   ),
 );
 const compiled = Schema.Struct({
+  sessionId: Schema.optionalKey(Schema.String),
   errors: Schema.Int,
   diagnostics: Schema.Array(
     Schema.Struct({
@@ -63,10 +67,8 @@ const execute = (
     );
   });
 
-export const build = Effect.fn("Build.build")(function* (dataDirectory: string, folder: string) {
+const check = Effect.fn("Build.check")(function* (dataDirectory: string, folder: string) {
   const tools = yield* Toolchain.prepare(dataDirectory, folder);
-  // A new worktree has the art sources of its branch, and Studio needs the files made from them.
-  const warnings = yield* syncArt(folder);
   const lint = yield* execute(tools, folder, [
     "x",
     "--no-install",
@@ -78,10 +80,19 @@ export const build = Effect.fn("Build.build")(function* (dataDirectory: string, 
     "json",
     "src",
   ]);
-  const report = yield* lintReport(lint.stdout);
+  // A crash or a timeout prints no report. The checks below then say which step failed.
+  const report = yield* lintReport(lint.stdout).pipe(
+    Effect.orElseSucceed(() => ({ number_of_files: 0, diagnostics: [] })),
+  );
   const compile = yield* execute(tools, folder, ["x", "forge", "compile", "--json"]);
-  const result = yield* compileReport(compile.stdout.split("\n").at(-1));
-  const data = result.ok ? result.data : result.error.details;
+  const session = yield* BuildCache.session(folder);
+  const result = yield* compileReport(compile.stdout.split("\n").at(-1)).pipe(
+    Effect.orElseSucceed(() => ({
+      ok: false as const,
+      error: { details: { errors: 0, diagnostics: [] } },
+    })),
+  );
+  const data: typeof compiled.Type = result.ok ? result.data : result.error.details;
   const errors: Schema.JsonObject[] = [
     ...report.diagnostics.map(({ filename, labels, ...issue }) => ({
       stage: "lint",
@@ -100,21 +111,63 @@ export const build = Effect.fn("Build.build")(function* (dataDirectory: string, 
     !errors.some((e) => e.stage === "compile")
   )
     errors.push({ stage: "compile", message: "Compilation failed without a diagnostic." });
+  return {
+    errors,
+    filesLinted: report.number_of_files,
+    // A session that ended since cannot vouch for its answer, so no later build may match it.
+    session: data.sessionId && (session?.startsWith(data.sessionId) ? session : "ended"),
+  };
+}, heavyTask);
+
+interface Worktree {
+  readonly gate: Semaphore.Semaphore;
+  passed: BuildCache.Passed | undefined;
+}
+const worktrees = new Map<string, Worktree>();
+const stateOf = (folder: string) => {
+  const state = worktrees.get(folder) ?? { gate: Semaphore.makeUnsafe(1), passed: undefined };
+  worktrees.set(folder, state);
+  return state;
+};
+
+/** Compiles and lints a worktree, or repeats the last pass if nothing it depends on changed. */
+export const build = Effect.fn("Build.build")(function* (dataDirectory: string, folder: string) {
+  // A new worktree has the art sources of its branch, and Studio needs the files made from them.
+  const warnings = yield* syncArt(folder);
+  const state = stateOf(folder);
+  const { errors, filesLinted } = yield* Effect.gen(function* () {
+    const scan = BuildCache.scan(dataDirectory, folder).pipe(Effect.orElseSucceed(() => undefined));
+    const before = yield* scan;
+    const { passed } = state;
+    const same =
+      passed &&
+      before &&
+      (yield* BuildCache.reuse(folder, passed, before).pipe(Effect.orElseSucceed(() => undefined)));
+    if (same) {
+      state.passed = same;
+      return { errors: [], filesLinted: same.filesLinted };
+    }
+    const result = yield* check(dataDirectory, folder);
+    if (result.errors.length || !before) return result;
+    const after = yield* scan;
+    if (after)
+      state.passed = yield* BuildCache.record(folder, before, after, passed, result).pipe(
+        Effect.orElseSucceed(() => undefined),
+      );
+    return result;
+  }).pipe(state.gate.withPermits(1));
   if (!errors.length)
     yield* Effect.tryPromise({
       try: () => syncBuild(folder),
-      catch: () =>
-        new Toolchain.ToolchainError({
-          message: "Studio sync failed. Check the build and reopen Studio.",
-        }),
+      catch: () => problem("Studio sync failed. Check the build and reopen Studio."),
     });
   return {
     isError: errors.length > 0,
     structuredContent: {
       ok: errors.length === 0,
-      filesLinted: report.number_of_files,
+      filesLinted,
       errors,
       ...(warnings.length ? { warnings } : {}),
     },
   };
-}, heavyTask);
+});

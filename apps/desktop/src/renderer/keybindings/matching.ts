@@ -72,16 +72,11 @@ export function normalizeEventKey(key: string): string {
   return normalized;
 }
 
-export type ShortcutKeyboardLayoutMap = Pick<ReadonlyMap<string, string>, "get">;
-
 export function shortcutKeyFromEvent(
   event: Pick<ShortcutEventLike, "key" | "code" | "shiftKey" | "altKey">,
-  keyboardLayoutMap?: ShortcutKeyboardLayoutMap,
 ): string {
   const layoutKey = normalizeEventKey(event.key);
   if (/^[a-z]$/.test(layoutKey)) return layoutKey;
-  const mappedKey = event.code ? keyboardLayoutMap?.get(event.code)?.toLowerCase() : undefined;
-  if (mappedKey && /^[a-z]$/.test(mappedKey)) return mappedKey;
   // Only the US layout's glyph at its own key: other layouts and AltGr keep their character.
   const usOptionLetter = event.altKey ? US_MAC_OPTION_GLYPH_LETTERS.get(event.key) : undefined;
   if (usOptionLetter && event.code === `Key${usOptionLetter.toUpperCase()}`) return usOptionLetter;
@@ -92,24 +87,7 @@ export function shortcutKeyFromEvent(
   return physicalKey ?? layoutKey;
 }
 
-const SYMBOL_EVENT_CODES: ReadonlyMap<string, string> = new Map(
-  Object.entries(EVENT_CODE_SHORTCUT_KEYS).map(([code, key]) => [key, code]),
-);
-
-// A custom layout can type a symbol on a letter key while the symbol's own key still types it
-// ("." on KeyH and on Period). The letter key then resolves as its letter so the two stay apart.
-// Dvorak's "," on KeyW has no second key, so it keeps the symbol.
-export function duplicateSymbolLetterKey(
-  event: Pick<ShortcutEventLike, "key" | "code">,
-  keyboardLayoutMap: ShortcutKeyboardLayoutMap | undefined,
-): string | undefined {
-  const symbol = normalizeEventKey(event.key);
-  const symbolCode = SYMBOL_EVENT_CODES.get(symbol);
-  if (!symbolCode || keyboardLayoutMap?.get(symbolCode)?.toLowerCase() !== symbol) {
-    return undefined;
-  }
-  return event.code?.match(/^Key([A-Z])$/)?.[1]?.toLowerCase();
-}
+const SYMBOLS: ReadonlySet<string> = new Set(Object.values(EVENT_CODE_SHORTCUT_KEYS));
 
 // Shift+"[" types "{" (US, JIS, ABNT2); AltGr and unshifted (Programmer Dvorak) braces stay braces.
 export function shiftedBracketKey(event: Pick<ShortcutEventLike, "key" | "shiftKey" | "altKey">) {
@@ -117,10 +95,9 @@ export function shiftedBracketKey(event: Pick<ShortcutEventLike, "key" | "shiftK
   return event.key === "{" ? "[" : event.key === "}" ? "]" : undefined;
 }
 
-function resolveEventKeys(
-  event: ShortcutEventLike,
-  keyboardLayoutMap?: ShortcutKeyboardLayoutMap,
-): Set<string> {
+export function eventKeys(event: ShortcutEventLike, isMac: boolean) {
+  if (!isMac && event.getModifierState?.("AltGraph") && !/^[a-z0-9]$/i.test(event.key))
+    return new Set<string>();
   const layoutKey = normalizeEventKey(event.key);
   const keys = new Set([layoutKey]);
   if (layoutKey === "i\u0307") keys.add("i");
@@ -129,30 +106,15 @@ function resolveEventKeys(
   // Named keys (a Neo/Bone navigation layer's arrows on letter keys) keep their own name.
   const typesCharacter = event.key.length === 1 || event.key === "Dead";
   const letterCode = typesCharacter ? event.code?.match(/^Key([A-Z])$/)?.[1] : undefined;
-  const shortcutKey = shortcutKeyFromEvent(event, keyboardLayoutMap);
+  const shortcutKey = shortcutKeyFromEvent(event);
   if (letterCode && !/^[a-z]$/.test(shortcutKey)) {
     keys.add(letterCode.toLowerCase());
   }
   keys.add(shortcutKey);
-  // Layout letters supplement, rather than replace, physical punctuation shortcuts.
-  keys.add(shortcutKeyFromEvent(event));
   return keys;
-}
-
-export function eventKeys(
-  event: ShortcutEventLike,
-  isMac: boolean,
-  layoutMap?: ShortcutKeyboardLayoutMap,
-) {
-  if (!isMac && event.getModifierState?.("AltGraph") && !/^[a-z0-9]$/i.test(event.key))
-    return new Set<string>();
-  const duplicate = duplicateSymbolLetterKey(event, layoutMap);
-  return duplicate
-    ? new Set([duplicate])
-    : resolveEventKeys(event, isMac && event.altKey ? layoutMap : undefined);
 }
 
 export function typedSymbol(event: ShortcutEventLike) {
   const key = normalizeEventKey(event.key);
-  return SYMBOL_EVENT_CODES.has(key) || shiftedBracketKey(event) ? key : undefined;
+  return SYMBOLS.has(key) || shiftedBracketKey(event) ? key : undefined;
 }

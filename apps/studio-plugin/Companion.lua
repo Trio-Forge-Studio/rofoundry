@@ -64,16 +64,16 @@ local function run(request)
 	return { output = if type(value) == "table" then Http:JSONEncode(value) else tostring(value) }
 end
 
+local function clipped(message)
+	return if #message > 2048 then message:sub(1, utf8.offset(message, 0, 2049) - 1) .. "..." else message
+end
+
 local function logs(request)
 	local history = game:GetService("LogService"):GetLogHistory()
 	local entries = {}
 	for i = math.max(1, #history - request.limit + 1), #history do
 		local item = history[i]
-		local message = item.message
-		if #message > 2048 then
-			message = string.sub(message, 1, utf8.offset(message, 0, 2049) - 1) .. "..."
-		end
-		table.insert(entries, { message = message, messageType = item.messageType.Name, timestamp = item.timestamp })
+		table.insert(entries, { message = clipped(item.message), messageType = item.messageType.Name, timestamp = item.timestamp })
 	end
 	return entries
 end
@@ -145,9 +145,7 @@ local function readConsole(role, round)
 		for _, entry in history do
 			if entry.message == marker then found = true end
 			if entry.messageType == Enum.MessageType.MessageError and #errors < 32 then
-				local message = entry.message
-				if #message > 2048 then message = message:sub(1, utf8.offset(message, 0, 2049) - 1) .. "..." end
-				table.insert(errors, message)
+				table.insert(errors, clipped(entry.message))
 			end
 		end
 		if found then return { marker = marker, entries = #history, errors = errors } end
@@ -772,7 +770,6 @@ end
 
 local activePlay, windowRequests
 local function play(request)
-	assert(not activePlay, "Play result pending")
 	local round = request.round
 	local count = request.scenario.players or 1
 	assert(count == 1 or count == 2, "Expected one or two Play clients")

@@ -218,12 +218,14 @@ it.each([
   ["Ｎｕｌ", "thread-nul"],
   ["Crème / 東京 🧱", "crème-東京"],
   ["..@{ /\\~?:*[]^ 🧱", "thread"],
+  ["Fix the underwater shell counter and add a timer", "fix-the-underwater-shell-counter"],
+  ["界".repeat(100), "界".repeat(32)],
 ])("checks out a usable branch for %s", gitTimeout, async (title, slug) => {
   const tree = await run(create({ ...fixture(), title }));
   expect(git(tree.folder, "branch", "--show-current")).toBe("rofoundry/" + slug);
 });
 
-it("preserves existing branches and accepts the original UUID checkout", gitTimeout, async () => {
+it("preserves existing branches and rejects a renamed checkout", gitTimeout, async () => {
   const owner = fixture();
   const repo = owner.project.folder;
   const taken = "rofoundry/fix-lobby-doors";
@@ -234,16 +236,8 @@ it("preserves existing branches and accepts the original UUID checkout", gitTime
   const tree = await run(create(owner));
   expect(tree.branch).toBe(taken + "-3");
   expect(git(repo, "rev-parse", taken)).toBe(original);
-  const branch = "rofoundry/" + owner.threadId;
-  git(tree.folder, "branch", "-m", branch);
+  git(tree.folder, "branch", "-m", "rofoundry/renamed");
   expect(await run(Effect.flip(verify({ ...owner, worktree: tree })))).toBeInstanceOf(
     WorktreeError,
   );
-  const worktree = { ...tree, branch };
-  expect(await run(verify({ ...owner, worktree }))).toEqual(worktree);
-  const foreign = "rofoundry/" + randomUUID();
-  git(tree.folder, "branch", "-m", foreign);
-  expect(
-    await run(Effect.flip(verify({ ...owner, worktree: { ...tree, branch: foreign } }))),
-  ).toBeInstanceOf(WorktreeError);
 });

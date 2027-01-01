@@ -19,7 +19,6 @@ const sign = (method: string, path: string, headers: Record<string, string>, bod
     body,
     credentials,
     region: "us-east-1",
-    service: "s3",
     now: new Date("2013-05-24T00:00:00Z"),
   }).authorization;
 

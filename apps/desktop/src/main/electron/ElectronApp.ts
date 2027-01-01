@@ -9,10 +9,6 @@ export class ElectronApp extends Context.Service<
   ElectronApp,
   {
     readonly version: string;
-    readonly versions: {
-      readonly electron: string;
-      readonly chrome: string;
-    };
     readonly whenReady: Effect.Effect<void>;
     /** Completes when the last window closes, even if that happened before anyone waited. */
     readonly allWindowsClosed: Effect.Effect<void>;
@@ -38,10 +34,6 @@ export class ElectronApp extends Context.Service<
 
       return ElectronApp.of({
         version: Electron.app.getVersion(),
-        versions: {
-          electron: process.versions.electron,
-          chrome: process.versions.chrome,
-        },
         whenReady: Effect.promise(() => Electron.app.whenReady()),
         allWindowsClosed: Deferred.await(closed),
         onSecondInstance: Effect.fn("ElectronApp.onSecondInstance")(function* (effect) {

@@ -1,6 +1,6 @@
 import { useMessages } from "./i18n/runtime.ts";
 import { Popover } from "@base-ui/react/popover";
-import { modelEffort, type Model, type Provider, type TextModel } from "@rofoundry/contracts";
+import { modelEffort, type Provider, type TextModel } from "@rofoundry/contracts";
 import { ChevronDown, Gauge } from "./icons.tsx";
 import { effortItems } from "./Effort.tsx";
 import { ModelPopover } from "./ModelPopover.tsx";
@@ -18,7 +18,7 @@ export function ModelSetting({
   scope: "text" | "cleanup" | "project" | Provider;
   disabled?: boolean;
   value: TextModel | undefined;
-  onChange: (choice: TextModel | undefined, models?: readonly Model[]) => void;
+  onChange: (choice: TextModel | undefined) => void;
 }) {
   const t = useMessages().models;
   const anyProvider = scope !== "codex" && scope !== "claude";
@@ -41,7 +41,13 @@ export function ModelSetting({
   const selected = providers.includes(provider)
     ? catalogs[provider].models.find((item) => item.id === value?.model)
     : undefined;
-  const name = value ? (selected?.name ?? t.unavailable(value.model)) : resetLabel;
+  const missing =
+    !!value &&
+    !selected &&
+    (!providers.includes(provider) || catalogs[provider].missing(value.model));
+  const name = value
+    ? (selected?.name ?? (missing ? t.unavailable(value.model) : value.model))
+    : resetLabel;
   const selectedEffort = modelEffort(selected, value?.effort);
   const items = effortItems(selected, t).map((item) => ({
     value: item.value,
@@ -69,10 +75,7 @@ export function ModelSetting({
             catalogs[id].models.find((item) => item.id === model),
             id === provider && model === value?.model ? value.effort : undefined,
           );
-          onChange(
-            { provider: id, model, ...(effort && { effort }) },
-            catalogs[id].preference.models,
-          );
+          onChange({ provider: id, model, ...(effort && { effort }) });
         }}
       >
         <Popover.Trigger
@@ -87,7 +90,7 @@ export function ModelSetting({
           <ChevronDown size={14} className="shrink-0 text-muted" />
         </Popover.Trigger>
       </ModelPopover>
-      {value && !selected && (
+      {missing && (
         <p role="status" className="w-full text-right text-muted">
           {scope === "cleanup" ? t.cleanupFallback : t.threadFallback}
         </p>

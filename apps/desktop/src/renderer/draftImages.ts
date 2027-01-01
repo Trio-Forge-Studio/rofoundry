@@ -8,6 +8,7 @@ import {
   type TurnImageUpload,
 } from "@rofoundry/contracts";
 import * as Option from "effect/Option";
+import { openDatabase } from "./indexedDb.ts";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Schema from "effect/Schema";
@@ -260,20 +261,9 @@ const storeName = "images";
 let opened: Promise<IDBDatabase | undefined> | undefined;
 /** Draft images live in IndexedDB: a few screenshots would fill the local storage quota. */
 const database = () =>
-  (opened ??= new Promise((resolve) => {
-    if (typeof indexedDB === "undefined") {
-      resolve(undefined);
-      return;
-    }
-    try {
-      const request = indexedDB.open("rofoundry-draft-images", 1);
-      request.addEventListener("upgradeneeded", () => request.result.createObjectStore(storeName));
-      request.addEventListener("success", () => resolve(request.result));
-      request.addEventListener("error", () => resolve(undefined));
-    } catch {
-      resolve(undefined);
-    }
-  }));
+  (opened ??= openDatabase("rofoundry-draft-images", (db) => db.createObjectStore(storeName)).catch(
+    () => undefined,
+  ));
 
 const decodeSaved = Schema.decodeUnknownOption(Schema.Array(DraftImage));
 

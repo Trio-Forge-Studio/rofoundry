@@ -15,7 +15,6 @@ export const threads = {
   noMatches: "Aucune discussion trouvée",
   noThreads: "Aucune discussion pour le moment.",
   needYou: (n: number) => n.toLocaleString("fr-FR") + " à traiter",
-  worktree: (slug: string) => "Arbre de travail · " + slug,
   age: { now: "à l’instant", minute: " min", hour: " h", day: " j" },
   sections: { needsYou: "À traiter", working: "En cours", settled: "Terminé" },
   activity: {
