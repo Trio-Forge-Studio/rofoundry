@@ -73,12 +73,12 @@ async function prepareWorker() {
   const directory = process.env.CLOUD_TEST_DIRECTORY;
   if (!directory) {
     const { bundleWorker, migrate } = await import("./build.ts");
-    return { ...(await bundleWorker()), state: undefined, migrate };
+    return { built: await bundleWorker(), state: undefined, migrate };
   }
   const state = join(directory, crypto.randomUUID());
   await cp(join(directory, "state"), state, { recursive: true });
   const built = JSON.parse(await readFile(join(directory, "worker.json"), "utf8"));
-  return { ...Schema.decodeUnknownSync(BuiltWorker)(built), state, migrate: undefined };
+  return { built: Schema.decodeUnknownSync(BuiltWorker)(built), state, migrate: undefined };
 }
 
 export async function startLocal(
@@ -113,7 +113,8 @@ export async function startLocal(
       }
     },
   };
-  const { date, flags, mainModule, modules, state, migrate } = await prepareWorker();
+  const { built, state, migrate } = await prepareWorker();
+  const { date, flags, mainModule, modules } = built;
   const persistence = resourcePersistencePath ?? state;
   const baseUrl = { type: "text" as const, value: site };
   const options = {
@@ -203,7 +204,7 @@ export async function startLocal(
     baseUrl.value = (await worker.ready).origin;
     await worker.setOptions(options);
     await migrate?.(worker);
-    return Object.assign(worker, { licenseKey: license.publicKey });
+    return Object.assign(worker, { licenseKey: license.publicKey, built });
   } catch (error) {
     await worker.dispose();
     throw error;
