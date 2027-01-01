@@ -6,6 +6,8 @@ export const art = {
     `Crée dans Blender avec les outils art_* une animation pour le personnage ${rig} : `,
   redoAnimation: (name: string, file: string) =>
     `Le squelette du modèle a changé. Refais avec les outils art_* l’animation « ${name} » (art/${file}) sur la version actuelle du modèle.`,
+  copyArt: (file: string, folder: string) =>
+    `Si art/${file}.json manque dans ce worktree, copie-le d’abord avec les fichiers art dont il a besoin depuis ${folder}.`,
   reviseModel: (name: string, id: string, version: number) =>
     `Pars du modèle du catalogue « ${name} » avec art_import_model (assetId=${id}, version=${version}). Dans Blender, `,
   models: "Modèles",

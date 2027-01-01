@@ -121,6 +121,7 @@ import { useProjectPaused } from "./ProjectPause.tsx";
 import {
   branchLabel,
   listedAs,
+  promptTarget,
   shownRows,
   stepOrder,
   subagentsOf,
@@ -230,9 +231,18 @@ export function Workspace({
     "thread.previous": () => step(-1),
   });
   const thread = available.find(({ id }) => id === active);
-  const ask = (text: string, asked?: Thread) => {
-    const id: DraftKey = asked?.id ?? `draft:${project.id}:${crypto.randomUUID()}`;
-    registry.update(draftMessage(id), (draft) => (draft ? draft + "\n\n" + text : text));
+  /** Writes in the composer of a thread, or in a new thread if that one is settled. */
+  const ask = (text: string, asked?: Thread, elsewhere?: string) => {
+    const activity = registry.get(threadActivityAtom);
+    const states = AsyncResult.isSuccess(activity) ? activity.value.threads : {};
+    const writing =
+      active && isDraft(active) && !registry.get(startThreadAtom(active)).waiting
+        ? active
+        : undefined;
+    const target = promptTarget(asked, writing, available, states);
+    const id: DraftKey = target ?? `draft:${project.id}:${crypto.randomUUID()}`;
+    const prompt = elsewhere && id !== asked?.id ? elsewhere + "\n\n" + text : text;
+    registry.update(draftMessage(id), (draft) => (draft ? draft + "\n\n" + prompt : prompt));
     open(id);
   };
   const dashboardId: DraftId = `draft:${project.id}:home`;

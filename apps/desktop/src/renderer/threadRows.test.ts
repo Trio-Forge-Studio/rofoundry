@@ -16,6 +16,7 @@ import {
   lastActive,
   listedAs,
   messageRows,
+  promptTarget,
   shellScript,
   requestText,
   shownRows,
@@ -98,6 +99,18 @@ it("lists what needs the user first, then what works, then the rest by latest ac
   expect(shown(false, ask)).toEqual([3, 2, 4]);
   expect(shown(true, ask)).toEqual([3, 2, 0]);
   expect(shown(true, recent)).toEqual([3, 2, 1]);
+});
+
+it("sends a prompt to its thread until that settles, then to the draft on screen", () => {
+  const row = thread("Knight", new Date());
+  const child = { ...thread("Child", new Date()), parentThreadId: row.id };
+  const threads = [row, child];
+  const draft = "draft:game:1";
+  expect(promptTarget(row, draft, threads, { [row.id]: { status: "done" } })).toBe(row.id);
+  expect(promptTarget(row, undefined, threads, { [child.id]: { status: "working" } })).toBe(row.id);
+  expect(promptTarget(row, draft, threads, {})).toBe(draft);
+  expect(promptTarget(row, undefined, threads, {})).toBeUndefined();
+  expect(promptTarget(undefined, draft, threads, {})).toBe(draft);
 });
 
 it("keeps the threads that needed the user in place while stepping through them", () => {

@@ -41,7 +41,8 @@ export default function ArtLibrary({
   /** A model or a clip that was just imported. */
   initialFile?: string | undefined;
   api: Pick<AssetsApi, "artPreview" | "commentArt">;
-  ask: (text: string) => void;
+  /** `file` is the model or the clip of this thread that the prompt needs. */
+  ask: (text: string, file?: string) => void;
   onThread: (id: ThreadId) => void;
 }) {
   const t = useMessages();

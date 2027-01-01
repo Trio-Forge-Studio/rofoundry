@@ -6,7 +6,7 @@ import {
   type ThreadId,
   type ThreadState,
 } from "@rofoundry/contracts";
-import type { DraftKey } from "./drafts.ts";
+import type { DraftId, DraftKey } from "./drafts.ts";
 
 export function branchLabel(thread: Thread) {
   return thread.branch === "rofoundry/" + thread.id
@@ -41,6 +41,19 @@ export function threadState(
     own.find((state) => state?.status === "working") ??
     states[id]
   );
+}
+
+/**
+ * Where a prompt from another view goes: the thread it is about, unless that one is settled, then
+ * the draft on screen. Without either it needs a new thread.
+ */
+export function promptTarget(
+  asked: Thread | undefined,
+  draft: DraftId | undefined,
+  threads: readonly Thread[],
+  states: States,
+): DraftKey | undefined {
+  return asked && threadState(asked, threads, states) ? asked.id : draft;
 }
 
 const sections = ["needsYou", "working", "settled"] as const;
