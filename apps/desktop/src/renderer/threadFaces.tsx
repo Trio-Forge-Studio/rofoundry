@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect, useMemo, useState } from "react";
 import { conversationAtom, respondAtom, threadActivityAtom } from "./atoms.ts";
 import { useMessages, type Messages } from "./i18n/runtime.ts";
-import { Bot, CircleCheck, FileDiff, ShieldQuestionMark, Terminal } from "./icons.tsx";
+import { Bot, CircleAlert, CircleCheck, FileDiff, ShieldQuestionMark, Terminal } from "./icons.tsx";
 import { useProviderNames } from "./providers.ts";
 import { Elapsed, type PillFace, PillLink, PillRow, PillSpinner } from "./StatusPill.tsx";
 import { describeActivity, toolName, turnEnd } from "./threadRows.ts";
@@ -15,6 +15,20 @@ export function describe(t: Messages["workspace"], cause: Cause.Cause<unknown>) 
   const reason = Cause.squash(cause);
   return reason instanceof Error ? reason.message : t.serverError;
 }
+
+export const problemFace = (
+  key: string,
+  title: string,
+  detail: string,
+  dismiss?: () => void,
+): PillFace => ({
+  kind: "problem",
+  key,
+  icon: <CircleAlert size={15} />,
+  title,
+  detail: <p>{detail}</p>,
+  ...(dismiss && { dismiss }),
+});
 
 function permissionTitle(t: Messages["workspace"]["ask"], tool: string) {
   switch (tool) {

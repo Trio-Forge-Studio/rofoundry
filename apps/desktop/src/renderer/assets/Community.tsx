@@ -1,4 +1,9 @@
-import { vfxMime, isWorktreeKind, type WorktreeKind } from "@rofoundry/contracts";
+import {
+  communityPageSize,
+  vfxMime,
+  isWorktreeKind,
+  type WorktreeKind,
+} from "@rofoundry/contracts";
 import type {
   CommunityAction,
   CommunityItem,
@@ -54,7 +59,6 @@ const collections = [
   { value: "mine", Icon: UserRound },
   { value: "review", Icon: ShieldCheck },
 ] as const;
-const pageSize = 12;
 const initial: CommunityQuery = {
   collection: "community",
   query: "",
@@ -220,11 +224,11 @@ export function Community({ api, projectName, onImported, worktreeTarget }: Comm
             type="button"
             aria-label={c.previous}
             disabled={!query.offset}
-            onClick={() => filter({ offset: Math.max(0, query.offset - pageSize) })}
+            onClick={() => filter({ offset: Math.max(0, query.offset - communityPageSize) })}
           >
             <ChevronLeft size={16} />
           </IconButton>
-          <span role="status">{c.page(1 + Math.floor(query.offset / pageSize))}</span>
+          <span role="status">{c.page(1 + Math.floor(query.offset / communityPageSize))}</span>
           <IconButton
             type="button"
             aria-label={c.next}
@@ -393,7 +397,7 @@ export function CommunityDetail({
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4 text-sm wrap-anywhere">
         {item.kind === "animation" ? (
           <Suspense fallback={<p role="status">{t.loading}</p>}>
-            <CatalogGlb id={id} name={item.name} file={file} animated />
+            <CatalogGlb id={id} name={item.name} file={file} />
           </Suspense>
         ) : item.kind === "vfx" ? (
           <Suspense fallback={<p role="status">{t.loading}</p>}>

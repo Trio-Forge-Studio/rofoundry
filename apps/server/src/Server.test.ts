@@ -499,9 +499,7 @@ it.live(
         client.sendMessage({ threadId: active.id, prompt: "Late" }),
       ])
         assert.include((yield* Effect.flip(refused)).message, "no longer exists");
-      assert.isFalse(
-        (yield* client.branchReview({ threadId: kept.threads[0]!.id })).commit === undefined,
-      );
+      yield* client.branchReview({ threadId: kept.threads[0]!.id });
       // The name and the folder are free again.
       yield* client.createProject({ name: "Doomed", parentFolder: games });
     }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),

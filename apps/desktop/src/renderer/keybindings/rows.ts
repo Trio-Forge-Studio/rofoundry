@@ -2,7 +2,6 @@
 import { commands as english } from "../i18n/en/commands.ts";
 import { commandIds, commands, type CommandId } from "./commands.ts";
 import {
-  chordId,
   parseShortcut,
   parseWhen,
   printShortcut,
@@ -80,7 +79,7 @@ export function conflictLabels(
     if (
       other.command === command ||
       !other.shortcut ||
-      chordId(other.shortcut) !== chordId(value.shortcut)
+      printShortcut(other.shortcut) !== printShortcut(value.shortcut)
     )
       continue;
     const candidate = printWhen(other.when);

@@ -52,7 +52,6 @@ export const logFailure = (event: Event) => (cause: Cause.Cause<unknown>) =>
 interface Log {
   readonly event: Event | undefined;
   readonly level: LogLevel.LogLevel;
-  readonly timeMs: number;
   readonly traceId: string | undefined;
   readonly spanId: string | undefined;
 }
@@ -93,13 +92,12 @@ export class Diagnostics extends Context.Service<
     const logs = history<Log>();
     const spans = history<Span>();
     let sink: Sink | undefined;
-    const logger = Logger.make(({ fiber, date, message, logLevel }) => {
+    const logger = Logger.make(({ fiber, message, logLevel }) => {
       const current = Context.getOrUndefined(fiber.context, Tracer.ParentSpan);
       const event: unknown = Array.isArray(message) ? message[0] : undefined;
       logs.add({
         event: isEvent(event) ? event : undefined,
         level: logLevel,
-        timeMs: date.getTime(),
         traceId: current && traceId(current),
         spanId: current instanceof Tracer.NativeSpan ? current.spanId : undefined,
       });

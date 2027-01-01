@@ -1,4 +1,5 @@
 import { useMessages } from "./i18n/runtime.ts";
+import { gibibytes } from "./threadUsage.ts";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { BranchReview, MapReview, Thread } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
@@ -108,13 +109,7 @@ export function ThreadTools({
     if (askBeforePause) setConfirmPause(true);
     else onPause();
   };
-  const gib = (bytes: number) =>
-    t.gib(
-      (bytes / 1024 ** 3).toLocaleString(messages.tag, {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }),
-    );
+  const gib = (bytes: number) => t.gib(gibibytes(bytes, messages.tag));
   const memory = host
     ? [
         state?.memoryBytes ? t.memoryUsed(gib(state.memoryBytes)) : "",

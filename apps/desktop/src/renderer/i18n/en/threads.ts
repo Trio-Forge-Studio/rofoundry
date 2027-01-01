@@ -14,7 +14,6 @@ export const threads = {
   noMatches: "No matching threads",
   noThreads: "No threads yet.",
   needYou: (n: number) => n.toLocaleString("en-US") + (n === 1 ? " needs you" : " need you"),
-  worktree: (slug: string) => "Worktree · " + slug,
   age: { now: "now", minute: "m", hour: "h", day: "d" },
   sections: { needsYou: "Needs you", working: "Working", settled: "Settled" },
   activity: {

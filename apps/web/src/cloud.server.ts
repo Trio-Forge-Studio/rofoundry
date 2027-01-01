@@ -41,17 +41,22 @@ export function forwardToCloud(request: Request) {
   }).catch(() => new Response(null, { status: 503 }));
 }
 
+/** Asks the cloud Worker with the cookie of the current request, or null after 5 seconds. */
+export function fetchCloud(path: string) {
+  const cookie = getRequestHeader("cookie");
+  return fetch(new URL(path, apiOrigin()), {
+    headers: cookie ? { cookie } : {},
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => null);
+}
+
 /**
  * Reads from the cloud Worker on the server, with the cookie of the current request. Resolves to
  * the status when the Worker refuses or answers without a body, and to 0 when it cannot answer
  * within 5 seconds.
  */
 export async function readCloud(path: string): Promise<Record<string, unknown> | number> {
-  const cookie = getRequestHeader("cookie");
-  const response = await fetch(new URL(path, apiOrigin()), {
-    headers: cookie ? { cookie } : {},
-    signal: AbortSignal.timeout(5000),
-  }).catch(() => null);
+  const response = await fetchCloud(path);
   if (!response) return 0;
   if (!response.ok || response.status === 204) return response.status;
   const body: unknown = await response.json().catch(() => null);

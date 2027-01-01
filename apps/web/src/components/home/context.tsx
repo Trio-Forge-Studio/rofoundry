@@ -1,7 +1,6 @@
 import { createContext, use, useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { Game, PageState, ViewName } from "@/game/game";
-import { cn } from "@/lib/utils";
 
 const GameContext = createContext<Game | null>(null);
 export const GameProvider = GameContext.Provider;
@@ -23,12 +22,10 @@ export function useGameState<Value>(select: (state: PageState) => Value): Value 
 export function View({
   name,
   label,
-  className,
 }: {
   name: ViewName;
   /** What the picture shows. A view without it only decorates. */
   label?: string;
-  className?: string;
 }) {
   const game = useGame();
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -41,7 +38,7 @@ export function View({
   return (
     <canvas
       ref={canvas}
-      className={cn("view", `view-${name.replace(/\d$/, "")}`, className)}
+      className={`view view-${name.replace(/\d$/, "")}`}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     />
   );

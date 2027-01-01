@@ -196,13 +196,11 @@ export const make = Effect.fn("Threads.make")(function* (
         SELECT m.value ->> '$.usage.input' AS input, m.value ->> '$.usage.cached' AS cached,
           m.value ->> '$.usage.written' AS written, m.value ->> '$.usage.output' AS output,
           m.value ->> '$.usage.ms' AS ms,
-          CASE WHEN m.value ->> '$.kind' = 'cost'
-            THEN CAST(substr(m.value ->> '$.text', 2) AS REAL)
-            ELSE m.value ->> '$.usage.usd' END AS usd
+          m.value ->> '$.usage.usd' AS usd
         FROM turns t, jsonb_each(t.result) m
         WHERE t.threadId = ${id} AND (t.createdAt,t.rowid) < (
           SELECT createdAt,rowid FROM turns WHERE id = ${before} AND threadId = ${id}
-        ) AND m.value ->> '$.kind' IN ('usage','cost')
+        ) AND m.value ->> '$.kind' = 'usage'
       )
       SELECT total(input) AS input,total(cached) AS cached,total(written) AS written,total(output) AS output,
         total(usd) AS usd,total(ms) AS ms,total(CASE WHEN ms IS NOT NULL THEN output END) AS timedOutput,

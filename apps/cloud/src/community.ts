@@ -3,6 +3,7 @@ import {
   CommunityItem,
   type CommunityPage,
   CommunityQuery,
+  communityPageSize,
   communityPath,
   rbxmMime,
 } from "@rofoundry/contracts/community";
@@ -12,7 +13,6 @@ import type { CatalogEnv } from "./catalog.ts";
 const available = `c.mime <> '${rbxmMime}' AND c.nativeVfx IS NULL
   AND c.kind <> 'rig' AND (c.kind <> 'animation' OR c.mime = 'model/gltf-binary')`;
 
-const pageSize = 12;
 const reported = `EXISTS (SELECT 1 FROM community_activity
   WHERE contributionId=c.id AND reported=1)`;
 const reviewable = `(c.status='pending' OR (c.status='approved' AND ${reported}))`;
@@ -63,15 +63,17 @@ async function browse(db: D1Database, user: string, canReview: boolean, query: C
       Number(canReview),
       query.kind,
       query.query.trim().toLowerCase(),
-      pageSize + 1,
+      communityPageSize + 1,
       query.offset,
       Number(query.includeVfx || query.kind === "vfx"),
       Number(query.includeMotion || query.kind === "animation"),
     )
     .all<Row>();
   return Response.json({
-    items: results.slice(0, pageSize).map((row) => item(row, query.collection === "review")),
-    nextOffset: results.length > pageSize ? query.offset + pageSize : null,
+    items: results
+      .slice(0, communityPageSize)
+      .map((row) => item(row, query.collection === "review")),
+    nextOffset: results.length > communityPageSize ? query.offset + communityPageSize : null,
     canReview,
   } satisfies CommunityPage);
 }

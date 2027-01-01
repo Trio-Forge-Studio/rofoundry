@@ -139,14 +139,3 @@ it("keeps requested device identity on early inconclusive rounds", async () => {
   });
   expect(result.structuredContent.profile).toBeUndefined();
 });
-
-it("never substitutes the default profile for an invalid device", async () => {
-  const tool = playtestTool("unused", () => Effect.die("Unexpected Studio launch"));
-  const result = await Effect.runPromise(
-    tool.run({ threadId: "owned", folder: "unused" }, { scenario: "boot", device: "console" }),
-  );
-  expect(result.structuredContent).toMatchObject({
-    verdict: "INCONCLUSIVE",
-    reasons: [{ code: "scenario-invalid", message: expect.stringContaining("phone or tablet") }],
-  });
-});

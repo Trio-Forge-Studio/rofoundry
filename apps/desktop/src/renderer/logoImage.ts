@@ -1,16 +1,12 @@
+import { turnImageType, turnImageTypes } from "@rofoundry/contracts";
 import { messagesAtom, registry } from "./i18n/runtime.ts";
-const signatures = new Map<string, (header: string) => boolean>([
-  ["image/png", (header) => header.startsWith("\x89PNG\r\n\x1a\n")],
-  ["image/jpeg", (header) => header.startsWith("\xff\xd8\xff")],
-  ["image/webp", (header) => header.startsWith("RIFF") && header.endsWith("WEBP")],
-]);
-export const imageTypes = Array.from(signatures.keys());
+
+export const imageTypes = turnImageTypes.filter((type) => type !== "image/gif");
 
 export async function logoImage(file: File) {
-  const matches = signatures.get(file.type);
   const t = registry.get(messagesAtom);
-  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  if (file.size > 5 * 1024 * 1024 || !matches?.(String.fromCharCode(...header)))
+  const type = turnImageType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  if (file.size > 5 * 1024 * 1024 || type !== file.type || type === "image/gif")
     throw new Error(t.projects.invalidImage);
   const image = await createImageBitmap(file);
   try {

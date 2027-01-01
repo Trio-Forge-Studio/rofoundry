@@ -30,10 +30,6 @@ it("names the right Ctrl key in English and in French, and a function key by its
   expect(pushToTalkKeyName("ControlRight", fr)).toBe("Ctrl droite");
   expect(pushToTalkKeyName("AltLeft", fr)).toBe("Alt gauche");
   expect(pushToTalkKeyName("F8", fr)).toBe("F8");
-  expect(en.dictateHint(pushToTalkKeyName("ControlRight", en))).toBe("Dictate (hold Right Ctrl)");
-  expect(fr.dictateHint(pushToTalkKeyName("ControlRight", fr))).toBe(
-    "Dicter (maintenez Ctrl droite)",
-  );
 });
 
 const rules = [

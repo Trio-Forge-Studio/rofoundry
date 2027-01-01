@@ -49,7 +49,7 @@ const traceBindings = Effect.fnUntraced(function* (stage: string) {
     retentionDays: stage === "prod" ? 30 : 7,
     useRetentionPeriod: true,
   });
-  yield* declareMonitors(stage, traces.name);
+  yield* declareMonitors(traces.name);
   const ingest = yield* Axiom.ApiToken("TraceIngest", {
     name: `rofoundry-trace-ingest-${stage}`,
     datasetCapabilities: Output.map(traces.name, (dataset) => ({

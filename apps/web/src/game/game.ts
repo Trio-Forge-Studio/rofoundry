@@ -12,7 +12,7 @@ import {
 } from "./ask.ts";
 import { en } from "./ask.en.ts";
 import { fr } from "./ask.fr.ts";
-import type { EngineControls } from "./engine.ts";
+import type { Engine } from "./engine.ts";
 import type { GameState } from "./state.ts";
 
 const vocabularies: Record<Locale, Vocabulary> = { en, fr };
@@ -97,7 +97,7 @@ export class Game {
   still = false;
   /** The visitor did something, so the page stops showing itself off. */
   touched = false;
-  engine: EngineControls | null = null;
+  engine: Engine | null = null;
   readonly views = new Map<ViewName, HTMLCanvasElement>();
   readonly film: (HTMLCanvasElement | null)[] = [null, null, null, null];
 
@@ -159,7 +159,7 @@ export class Game {
   }
 
   /** Hands the page to the 3D engine, or tells it to do without. */
-  connect(engine: EngineControls | null) {
+  connect(engine: Engine | null) {
     this.engine = engine;
     this.set({ picture: engine ? "live" : "off" });
   }

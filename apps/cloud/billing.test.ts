@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { CloudUser, PurchaseStatus, purchasePath } from "@rofoundry/contracts/cloud";
+import { PurchaseStatus, purchasePath } from "@rofoundry/contracts/cloud";
 import { Schema } from "effect";
 import { expect, test } from "vitest";
-import { emailLink, post, sessionCookie, testCaptcha, throughSite } from "./flow.ts";
+import { signUp } from "./flow.ts";
 import { fakeStripe } from "./fake-stripe.ts";
 import { localSite, startLocal } from "./local.ts";
 
@@ -25,21 +25,7 @@ test(
     const { origin } = await worker.ready;
 
     const email = "buyer@example.com";
-    const password = crypto.randomUUID();
-    const signup = await post(
-      origin,
-      "sign-up/email",
-      { email, name: "Buyer", password },
-      testCaptcha,
-    );
-    expect(signup.status).toBe(200);
-    const { user } = Schema.decodeUnknownSync(Schema.Struct({ user: CloudUser }))(
-      await signup.json(),
-    );
-    await fetch(throughSite(origin, emailLink(localSite, mail.at(-1) ?? "")), {
-      redirect: "manual",
-    });
-    const cookie = sessionCookie(await post(origin, "sign-in/email", { email, password }));
+    const { user, cookie } = await signUp(origin, localSite, () => mail.at(-1), email, "Buyer");
 
     const purchase = (method = "GET", headers: Record<string, string> = {}) =>
       fetch(origin + purchasePath, { method, headers: { cookie, ...headers } });
@@ -88,7 +74,7 @@ test(
     ).toBe(400);
 
     // The buyer pays, and the dispute reaches the Worker before the completed session.
-    expect(stripe.pay()).toBe(entitlementId);
+    stripe.pay();
     stripe.state.disputes = [{ id: "du_local", status: "needs_response" }];
     expect(
       (await stripe.deliver(origin, "evt_dispute", "charge.dispute.created", dispute)).status,

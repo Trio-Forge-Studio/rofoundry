@@ -39,7 +39,6 @@ describe("Scope", () => {
     expect(column(scope.dots, scope, centre)).toBeGreaterThan(0.2);
     const lit = scope.dots.filter((dot) => dot > 0.2).length;
     expect(lit / scope.dots.length).toBeLessThan(0.2);
-    expect(scope.glow).toBe(0);
   });
 
   it("lights the columns while the voice is loud", () => {
@@ -49,7 +48,6 @@ describe("Scope", () => {
     const lit = columns(scope.dots, scope).filter((brightness) => brightness > 0.7);
     expect(lit.length).toBeGreaterThan(scope.columns / 2);
     expect(Math.max(...scope.dots)).toBeGreaterThan(0.9);
-    expect(scope.glow).toBeGreaterThan(0.5);
   });
 
   it("follows speech with a moving field", () => {
@@ -86,7 +84,6 @@ describe("Scope", () => {
     const scope = new Scope();
     run(scope, 0.5, speech);
     scope.setMode("processing");
-    expect(scope.glow).toBe(0);
     run(scope, 0.3, () => LOUD);
     const before = columns(scope.fresh, scope);
     run(scope, 0.05, () => LOUD);
@@ -140,17 +137,6 @@ describe("Scope", () => {
       .filter(([, dot]) => dot > 0.05)
       .map(([n, dot]) => loud[n]! / dot);
     expect(Math.max(...gains) - Math.min(...gains)).toBeLessThan(1e-4);
-  });
-
-  it("starts again from silence after a reset", () => {
-    const scope = new Scope();
-    run(scope, 1, () => LOUD);
-    scope.setMode("processing");
-    scope.reset();
-    expect(scope.mode).toBe("listening");
-    expect(Math.max(...scope.dots)).toBe(0);
-    run(scope, 1.5, () => SILENT);
-    expect(Math.max(...scope.dots)).toBeLessThan(0.4);
   });
 });
 

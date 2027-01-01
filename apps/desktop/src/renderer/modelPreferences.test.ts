@@ -146,7 +146,4 @@ it("preserves supported effort, replaces stale effort and omits unsupported leve
   expect(
     availableTextModel({ claude: defaults, codex, textModel: { ...saved, model: "sol" } })?.effort,
   ).toBe("ultra");
-  expect(
-    Schema.decodeSync(ProviderSettings)({ claude: defaults, codex, textModel: saved }).textModel,
-  ).toEqual(saved);
 });

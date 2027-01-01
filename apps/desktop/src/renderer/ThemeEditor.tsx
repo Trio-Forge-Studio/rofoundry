@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { ArrowUp, CircleCheck, Download, MessageSquare, Moon, Sun, Trash2 } from "./icons.tsx";
 import { useState } from "react";
 import { updateAppearance, useAppearance, useMode } from "./appearance.ts";
+import { downloadBlob } from "./assets/catalogModel.ts";
 import { paletteColors } from "./palette.ts";
 import { FileChip } from "./FileChip.tsx";
 import {
@@ -35,14 +36,11 @@ const fields = [
   "danger",
 ] as const satisfies readonly (keyof Palette)[];
 const valid = Schema.is(hex);
-function download(theme: Theme) {
-  const href = URL.createObjectURL(new Blob([themeFile(theme)], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = href;
-  link.download = theme.name.replace(/[^\p{L}\p{N} -]/gu, "_") + ".json";
-  link.click();
-  URL.revokeObjectURL(href);
-}
+const download = (theme: Theme) =>
+  downloadBlob(
+    new Blob([themeFile(theme)], { type: "application/json" }),
+    theme.name.replace(/[^\p{L}\p{N} -]/gu, "_") + ".json",
+  );
 
 function ThemeSample({ palette }: { palette: Palette }) {
   const t = useMessages().appearance;

@@ -61,12 +61,9 @@ function isEmbeddedGlb(data: Buffer, animated: boolean) {
   return isGlbJson(model) && (!animated || hasAnimation(model));
 }
 
-function inspect(item: CommunityItem, data: Buffer) {
-  if (
-    !Schema.is(CommunityItem)(item) ||
-    data.length !== item.bytes ||
-    createHash("sha256").update(data).digest("hex") !== item.sha256
-  )
+/** Checks the file and returns its raster when it is a PNG. */
+export function validateCommunityFile(item: CommunityItem, data: Buffer) {
+  if (data.length !== item.bytes || createHash("sha256").update(data).digest("hex") !== item.sha256)
     throw problem("The community file failed its integrity check.");
   try {
     if ((item.kind === "image" || item.kind === "icon") && item.mime === "image/png") {
@@ -100,11 +97,7 @@ function inspect(item: CommunityItem, data: Buffer) {
   throw problem("The community file does not match its format.");
 }
 
-export function validateCommunityFile(item: CommunityItem, data: Buffer): void {
-  inspect(item, data);
-}
-
 export function communityPreview(item: CommunityItem, data: Buffer) {
-  const raster = inspect(item, data);
+  const raster = validateCommunityFile(item, data);
   return raster ? imagePreview(raster) : "";
 }

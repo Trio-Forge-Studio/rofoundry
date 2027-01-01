@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { callTool } from "../testToolCall.ts";
 import { syncBuild } from "../wsl/LinuxStudio.ts";
 import { build } from "./Build.ts";
 import { make } from "./Gateway.ts";
@@ -52,24 +53,8 @@ it("tells the agent that the Studio sync failed", async () => {
     Effect.scoped(
       Effect.gen(function* () {
         const gateway = yield* make(folder, []);
-        const { url, token } = gateway.issue({ threadId: "one", folder });
-        return yield* Effect.promise(async () => {
-          const response = await fetch(url, {
-            method: "POST",
-            headers: {
-              accept: "application/json, text/event-stream",
-              "content-type": "application/json",
-              authorization: "Bearer " + token,
-            },
-            body: JSON.stringify({
-              jsonrpc: "2.0",
-              id: 1,
-              method: "tools/call",
-              params: { name: "build", arguments: {} },
-            }),
-          });
-          return response.json();
-        });
+        const connection = gateway.issue({ threadId: "one", folder });
+        return yield* Effect.promise(async () => (await callTool(connection, "build")).json());
       }),
     ),
   );

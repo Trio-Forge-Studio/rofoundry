@@ -279,7 +279,7 @@ export function ProjectAssets({
                 </IconButton>
               </>
             )}
-            <PauseButton project={project} compact />
+            <PauseButton project={project} />
             {view === "assets" && ui && owner && (
               <span
                 className="flex min-w-0 items-center gap-1.5 text-xs text-muted"

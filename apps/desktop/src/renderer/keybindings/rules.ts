@@ -2,13 +2,11 @@
 import { commands as english } from "../i18n/en/commands.ts";
 import { commands, commandIds, type CommandId, type ShortcutContext } from "./commands.ts";
 import {
-  duplicateSymbolLetterKey,
   eventKeys,
   shiftedBracketKey,
   shortcutKeyFromEvent,
   typedSymbol,
   type ShortcutEventLike,
-  type ShortcutKeyboardLayoutMap,
 } from "./matching.ts";
 
 export interface Shortcut {
@@ -78,7 +76,6 @@ export function printShortcut(shortcut: Shortcut): string {
     shortcut.key === " " ? "space" : shortcut.key,
   ].join("+");
 }
-export const chordId = printShortcut;
 
 export function parseWhen(text: string): WhenNode | null {
   const tokens = text.match(/[A-Za-z_][\w.-]*|&&|\|\||\S/g) ?? [];
@@ -203,10 +200,9 @@ export function matchCommand(
   rules: readonly ResolvedRule[],
   readContext: () => ShortcutContext,
   isMac: boolean,
-  layoutMap?: ShortcutKeyboardLayoutMap,
 ): CommandId | null {
-  const keys = eventKeys(event, isMac, layoutMap);
-  const chords = new Set(Array.from(keys, (key) => chordId(fromKey(event, key))));
+  const keys = eventKeys(event, isMac);
+  const chords = new Set(Array.from(keys, (key) => printShortcut(fromKey(event, key))));
   const symbol = typedSymbol(event);
   const bracket = shiftedBracketKey(event);
   let context: ShortcutContext | undefined;
@@ -214,7 +210,7 @@ export function matchCommand(
   let best = -1;
   for (let i = rules.length - 1; i >= 0; i--) {
     const rule = rules[i];
-    if (!rule || !chords.has(chordId(rule.shortcut))) continue;
+    if (!rule || !chords.has(printShortcut(rule.shortcut))) continue;
     const rank = rule.shortcut.key === symbol ? 2 : rule.shortcut.key === bracket ? 1 : 0;
     if (rank <= best || (rule.when && !evaluateWhen(rule.when, (context ??= readContext()))))
       continue;
@@ -263,16 +259,8 @@ export function ariaKeyshortcuts(shortcut: Shortcut): string {
   ].join("+");
 }
 
-export function shortcutFromEvent(
-  event: ShortcutEventLike,
-  isMac: boolean,
-  layoutMap?: ShortcutKeyboardLayoutMap,
-): Shortcut | null {
-  let key =
-    duplicateSymbolLetterKey(event, layoutMap) ??
-    shiftedBracketKey(event) ??
-    typedSymbol(event) ??
-    shortcutKeyFromEvent(event, isMac && event.altKey ? layoutMap : undefined);
+export function shortcutFromEvent(event: ShortcutEventLike, isMac: boolean): Shortcut | null {
+  let key = shiftedBracketKey(event) ?? typedSymbol(event) ?? shortcutKeyFromEvent(event);
   if (
     (key === "dead" || (/^\p{L}$/u.test(key) && !/\p{Script=Latin}/u.test(key))) &&
     (event.altKey || event.metaKey || event.ctrlKey) &&

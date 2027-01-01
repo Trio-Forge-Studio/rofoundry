@@ -64,7 +64,6 @@ export const models = {
   addTo: (name: string) => "Add a model to " + name,
   effort: (name: string) => name + " effort",
   favorite: (name: string) => "Favorite " + name,
-  notSet: "Not set",
   textModel: "Text model",
   automatic: "Automatic",
   cleanupModel: "Cleanup model",
