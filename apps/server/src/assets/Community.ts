@@ -41,7 +41,9 @@ function animationSlug(item: CommunityItem) {
 }
 
 export function communityLibrary(request: Request) {
-  const transfers = Semaphore.makeUnsafe(2);
+  // An import has its own places, so it never waits behind a grid of previews. Six previews at once
+  // would finish a grid little sooner and show its first card later.
+  const transfers = { preview: Semaphore.makeUnsafe(4), import: Semaphore.makeUnsafe(2) };
   const send = Effect.fnUntraced(function* (
     path: string,
     input?: CommunityAction | CommunityQuery,
@@ -70,7 +72,7 @@ export function communityLibrary(request: Request) {
     const json: unknown = yield* Effect.tryPromise({ try: () => response.json(), catch: invalid });
     return yield* Schema.decodeUnknownEffect(CommunityPage)(json).pipe(Effect.mapError(invalid));
   });
-  const download = Effect.fnUntraced(function* (id: string, intent: "preview" | "import") {
+  const transfer = Effect.fnUntraced(function* (id: string, intent: "preview" | "import") {
     const response = yield* send(
       "/" + encodeURIComponent(id) + (intent === "import" ? "?intent=import" : ""),
     );
@@ -108,7 +110,9 @@ export function communityLibrary(request: Request) {
       // A rejected file is never read, and nothing else would close its response.
       Effect.onError(() => Effect.sync(() => void response.body?.cancel().catch(() => undefined))),
     );
-  }, transfers.withPermits(1));
+  });
+  const download = (id: string, intent: keyof typeof transfers) =>
+    transfers[intent].withPermits(1)(transfer(id, intent));
   const preview = <A>(id: string, read: (item: CommunityItem, data: Buffer) => A) =>
     download(id, "preview").pipe(
       Effect.flatMap(({ item, data }) =>
