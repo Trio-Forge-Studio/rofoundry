@@ -566,6 +566,37 @@ describe("Dictation", () => {
     expect(t.server.filter((call) => call === "dictate")).toHaveLength(1);
   });
 
+  it("keeps a third press waiting for the first text after a dropped second press", async () => {
+    const t = rig();
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    t.say(listening);
+    await settle();
+    t.wait(2000);
+    t.dictation.release();
+    await settle();
+
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    t.wait(100);
+    t.dictation.release();
+    await settle();
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    expect(t.server.filter((call) => call === "dictate")).toHaveLength(1);
+
+    t.say({ kind: "final", text: "First." });
+    await settle();
+    expect(t.inserted).toEqual(["First."]);
+    t.end();
+    await settle();
+    expect(t.server.filter((call) => call === "dictate")).toHaveLength(2);
+    expect(t.view().failure).toBeNull();
+  });
+
   it("cancels on Esc only the second recording, not the first one that finishes", async () => {
     const t = rig();
     t.dictation.start(thread);

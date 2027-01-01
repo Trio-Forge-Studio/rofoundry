@@ -468,10 +468,11 @@ export class Dictation {
     this.#jobs = [...this.#jobs, { ...job, preview: silence }];
     this.#show();
     // The engine serves one dictation at a time. The audio waits in `chunks` until it is free.
+    // A dictation dropped meanwhile still waits, so that the next one waits for the engine too.
     const previous = this.#serving?.pollUnsafe() ? undefined : this.#serving;
     const serve = this.#serve(id, chunks);
     this.#serving = Effect.runFork(
-      previous ? Effect.andThen(Fiber.await(previous), serve) : serve,
+      previous ? Effect.andThen(Effect.uninterruptible(Fiber.await(previous)), serve) : serve,
       { signal: server.signal },
     );
     this.#serving.addObserver((exit) => this.#ended(id, exit));

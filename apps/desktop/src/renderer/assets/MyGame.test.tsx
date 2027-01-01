@@ -62,9 +62,9 @@ it("shows the project library", () => {
   expect(html).toContain("Planned");
 });
 
-it("reviews the first thread", () => {
+it("reviews the newest thread", () => {
   const other = { ...thread, id: ThreadId.make(crypto.randomUUID()), title: "Building" };
-  state.threads.mockReturnValue(AsyncResult.success([thread, other]));
+  state.threads.mockReturnValue(AsyncResult.success([other, thread]));
   const html = renderToStaticMarkup(<MyGame project={project} {...actions} />);
   expect(state.review).toHaveBeenLastCalledWith(thread.id);
   expect(html).toContain("Staging v3");

@@ -25,10 +25,11 @@ import { useLocaleParams, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { money } from "@/price";
 import { adminSalesQuery, loadInPlace } from "@/queries";
+import { pageNumber } from "@/parse";
 
 export const Route = createFileRoute("/{-$locale}/_auth/admin/sales")({
   validateSearch: (search: Record<string, unknown>): { page?: number | undefined } => ({
-    page: typeof search.page === "number" && search.page > 1 ? Math.floor(search.page) : undefined,
+    page: pageNumber(search.page),
   }),
   loaderDeps: ({ search }) => ({ page: search.page ?? 1 }),
   loader: ({ context, deps, cause }) =>

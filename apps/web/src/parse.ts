@@ -8,3 +8,9 @@ export const count = (value: unknown) => (typeof value === "number" ? value : 0)
 export const countOrNull = (value: unknown) => (typeof value === "number" ? value : null);
 export const oneOf = <T extends string>(options: readonly T[], value: unknown, fallback: T): T =>
   options.find((option) => option === value) ?? fallback;
+
+/** The page number in a URL, whose search values are strings. The first page needs none. */
+export function pageNumber(value: unknown) {
+  const page = Math.floor(Number(value));
+  return page > 1 && Number.isSafeInteger(page) ? page : undefined;
+}
