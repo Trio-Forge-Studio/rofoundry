@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { decodeVfx } from "@rofoundry/contracts";
 import {
   contributionPath,
@@ -28,6 +29,7 @@ import {
 import { localSite, startLocal } from "./local.ts";
 import { licenseKeyPair } from "./runtime.ts";
 import { grantStatement } from "./scripts/grant.ts";
+import { issueLicense } from "./src/license.ts";
 import { refresh } from "./src/virality.ts";
 
 async function start(onTestFinished: (cleanup: () => Promise<void>) => void) {
@@ -764,5 +766,75 @@ test(
     expect(await held([a, d, e])).toEqual([true, true, true]);
     const f = await join();
     expect(await held([a, d, e, f])).toEqual([false, true, true, true]);
+
+    // A revoked account is refused before the limit applies, so a fourth machine evicts nobody.
+    expect(await cloud.run({ sql: "UPDATE entitlement SET status = 'revoked'", params: [] })).toBe(
+      1,
+    );
+    const g = await cloud.desktop();
+    expect((await cloud.license(g)).status).toBe(403);
+    expect(await held([d, e, f, g])).toEqual([true, true, true, true]);
+  },
+);
+
+// Delays every call to D1, so requests made together overlap as they do in production.
+function distant(db: Pick<D1Database, keyof D1Database>) {
+  const statements = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+  const slow = (statement: D1PreparedStatement): D1PreparedStatement => {
+    const proxy = new Proxy(statement, {
+      get(target, key) {
+        if (key === "bind") return (...values: unknown[]) => slow(target.bind(...values));
+        const method: unknown = Reflect.get(target, key);
+        if (typeof method !== "function") return method;
+        return async (...args: unknown[]) => {
+          await delay(100);
+          return Reflect.apply(method, target, args);
+        };
+      },
+    });
+    statements.set(proxy, statement);
+    return proxy;
+  };
+  return new Proxy(db, {
+    get(target, key) {
+      if (key === "prepare") return (sql: string) => slow(target.prepare(sql));
+      if (key === "batch")
+        return async (batch: D1PreparedStatement[]) => {
+          await delay(100);
+          return target.batch(batch.map((statement) => statements.get(statement) ?? statement));
+        };
+      return Reflect.get(target, key);
+    },
+  });
+}
+
+test(
+  "four new machines that ask at once on a full account leave three signed in",
+  { timeout: 60000 },
+  async ({ onTestFinished }) => {
+    const cloud = await start(onTestFinished);
+    expect(await cloud.run(grantStatement(cloud.email))).toBe(1);
+    const tokens = await Promise.all(Array.from({ length: 7 }, () => cloud.desktop()));
+    const held = await Promise.all(tokens.slice(0, 3).map(cloud.license));
+    expect(held.map((response) => response.status)).toEqual([200, 200, 200]);
+
+    const db = await cloud.worker.getD1Database("DB");
+    const env = {
+      DB: distant(db),
+      SITE_URL: localSite,
+      LICENSE_SIGNING_KEY: (await licenseKeyPair()).signingKey,
+    };
+    const statuses = await Promise.all(
+      tokens.slice(3).map(async (token) => {
+        const current = await db
+          .prepare("SELECT id, token, userId FROM session WHERE token = ?")
+          .bind(token)
+          .first<{ id: string; token: string; userId: string }>();
+        return (await issueLicense(env, current!)).status;
+      }),
+    );
+    expect(statuses).toEqual([200, 200, 200, 200]);
+    const signedIn = await Promise.all(tokens.map(cloud.signedIn));
+    expect(signedIn.filter(Boolean)).toHaveLength(3);
   },
 );
