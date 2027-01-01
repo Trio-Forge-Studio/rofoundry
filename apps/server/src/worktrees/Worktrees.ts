@@ -82,9 +82,7 @@ export const verify = Effect.fn("Worktrees.verify")(function* (input: Existing) 
   if (
     worktree.folder !== folder ||
     !branch.startsWith("rofoundry/") ||
-    (uuid.test(slug)
-      ? slug !== input.threadId
-      : !/^[\p{L}\p{N}\p{M}]+(?:-[\p{L}\p{N}\p{M}]+)*$/u.test(slug))
+    !/^[\p{L}\p{N}\p{M}]+(?:-[\p{L}\p{N}\p{M}]+)*$/u.test(slug)
   )
     return yield* failure("Worktree does not belong to this thread.");
   yield* directoryId(folder);

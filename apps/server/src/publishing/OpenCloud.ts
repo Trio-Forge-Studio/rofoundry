@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { PublishTarget } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { OperationPath } from "../assets/RobloxAssets.ts";
 
 export class PublishError extends Schema.TaggedError<PublishError>()("PublishError", {
   message: Schema.String,
@@ -10,11 +11,7 @@ export class PublishError extends Schema.TaggedError<PublishError>()("PublishErr
 
 const origin = "https://apis.roblox.com";
 const location = Schema.is(Schema.Struct({ universeId: Schema.Int }));
-const operation = Schema.is(
-  Schema.Struct({
-    path: Schema.String.check(Schema.isPattern(/^operations\/[A-Za-z0-9_-]+$/)),
-  }),
-);
+const operation = Schema.is(Schema.Struct({ path: OperationPath }));
 const progress = Schema.is(
   Schema.Struct({
     done: Schema.optionalKey(Schema.Boolean),

@@ -31,7 +31,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { formats, kindIcons } from "./catalogModel.ts";
+import { downloadFile, formats, kindIcons } from "./catalogModel.ts";
 import { useApiKeyStatus } from "../ApiKeys.tsx";
 import { Button, IconButton, Pressable } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
@@ -374,13 +374,9 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
 
   async function download(sample: AssetSample) {
     try {
-      const { data, mime } = await api.file(sample.id);
-      const href = URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], { type: mime }));
-      const link = document.createElement("a");
-      link.href = href;
-      link.download = `${sample.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_")}.${formats[mime].toLowerCase()}`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+      const file = await api.file(sample.id);
+      const name = sample.name.replace(/[<>:"/\\|?*\p{Cc}]/gu, "_");
+      downloadFile(file, `${name}.${formats[file.mime].toLowerCase()}`);
     } catch (error) {
       writeSession(key, (old) => ({ ...old, error: message(error) }));
     }
@@ -1015,13 +1011,7 @@ export function Creator({ project, api, active, start, onCatalog, onModel }: Pro
                   }
                   onClick={() => edit({ reference: reference ? null : (selected ?? null) })}
                 >
-                  {reference ? (
-                    <Check size={14} />
-                  ) : audio ? (
-                    <AudioLines size={14} />
-                  ) : (
-                    <ImagePlus size={14} />
-                  )}
+                  {reference ? <Check size={14} /> : <ImagePlus size={14} />}
                   <span className="truncate">
                     {reference ? reference.name : t.assets.reference}
                   </span>

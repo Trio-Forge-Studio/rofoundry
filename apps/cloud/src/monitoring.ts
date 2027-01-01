@@ -7,9 +7,7 @@ const route = "['attributes.http.route']";
 const emailFailure = `${status} == 502 and ${route} in ("/api/auth/sign-up/email", "/api/auth/send-verification-email", "/api/auth/request-password-reset")`;
 const telemetryFailure = `${status} >= 500 and ${route} == "/v1/telemetry"`;
 
-export function monitorPlan(stage: string, dataset: string | Output.Output<string>) {
-  if (stage !== "prod") return [];
-
+export function monitorPlan(dataset: string | Output.Output<string>) {
   const threshold = (id: string, name: string, filter: string) => {
     const query = (source: string) =>
       [`['${source}']`, `| where kind == "server" and ${filter}`, "| summarize count()"].join("\n");
@@ -38,14 +36,9 @@ export function monitorPlan(stage: string, dataset: string | Output.Output<strin
   ];
 }
 
-export const declareMonitors = Effect.fnUntraced(function* (
-  stage: string,
-  dataset: Output.Output<string>,
-) {
-  const monitors = monitorPlan(stage, dataset);
-  if (!monitors.length) return;
+export const declareMonitors = Effect.fnUntraced(function* (dataset: Output.Output<string>) {
   const notifier = yield* Config.String("AXIOM_NOTIFIER_ID").pipe(Config.withDefault(""));
-  for (const { id, ...monitor } of monitors) {
+  for (const { id, ...monitor } of monitorPlan(dataset)) {
     yield* Axiom.Monitor(id, { ...monitor, notifierIds: notifier.trim() ? [notifier.trim()] : [] });
   }
 });

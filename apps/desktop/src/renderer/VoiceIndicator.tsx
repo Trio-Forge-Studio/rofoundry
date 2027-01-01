@@ -81,7 +81,7 @@ function VoiceScope({ mode }: { mode: ScopeMode }) {
     const element = surface?.parentElement;
     const context = surface?.getContext("2d");
     if (!surface || !element || !context) return undefined;
-    const scope = new Scope({}, speaker);
+    const scope = new Scope(speaker);
     const ink = new Ink(() => getComputedStyle(element).color);
     const restyled = () => ink.stale(performance.now());
     const theme = new MutationObserver(restyled);

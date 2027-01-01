@@ -32,7 +32,6 @@ export function signRequest(input: {
   body: string | Uint8Array;
   credentials: Credentials;
   region: string;
-  service: string;
   now: Date;
 }) {
   const stamp = input.now.toISOString().replace(/[-:]|\.\d{3}/g, "");
@@ -42,15 +41,13 @@ export function signRequest(input: {
       Object.entries(input.headers).map(([name, value]) => [name.toLowerCase(), value.trim()]),
     ),
     host: input.url.host,
+    "x-amz-content-sha256": sha256(input.body),
     "x-amz-date": stamp,
   };
-  if (input.service === "s3") headers["x-amz-content-sha256"] = sha256(input.body);
   const names = Object.keys(headers).toSorted();
   const path = input.url.pathname
     .split("/")
-    .map((segment) =>
-      input.service === "s3" ? encodeSegment(decodeURIComponent(segment)) : segment,
-    )
+    .map((segment) => encodeSegment(decodeURIComponent(segment)))
     .join("/");
   const query = [...input.url.searchParams]
     .map(([key, value]) => [encodeSegment(key), encodeSegment(value)] as const)
@@ -63,12 +60,12 @@ export function signRequest(input: {
     query,
     names.map((name) => `${name}:${headers[name]}\n`).join(""),
     names.join(";"),
-    headers["x-amz-content-sha256"] ?? sha256(input.body),
+    headers["x-amz-content-sha256"],
   ].join("\n");
-  const scope = `${day}/${input.region}/${input.service}/aws4_request`;
+  const scope = `${day}/${input.region}/s3/aws4_request`;
   const toSign = ["AWS4-HMAC-SHA256", stamp, scope, sha256(canonical)].join("\n");
   let key = hmac(`AWS4${input.credentials.secretAccessKey}`, day);
-  for (const part of [input.region, input.service, "aws4_request"]) key = hmac(key, part);
+  for (const part of [input.region, "s3", "aws4_request"]) key = hmac(key, part);
   const signature = createHmac("sha256", key).update(toSign).digest("hex");
   headers["authorization"] =
     `AWS4-HMAC-SHA256 Credential=${input.credentials.accessKeyId}/${scope}, ` +

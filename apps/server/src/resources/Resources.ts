@@ -46,22 +46,20 @@ export const make = Effect.fn("Resources.make")(function* (
     Effect.flatMap(Schema.decodeUnknownEffect(ResourcePreset)),
     Effect.orElseSucceed((): ResourcePreset => "automatic"),
   );
-  const apply = (next: ResourcePreset) =>
-    Effect.andThen(
-      applyPreset(next),
-      inLinuxEngine
-        ? Effect.ignore(
-            Effect.tryPromise({
-              try: () => host(Schema.Void, "preset", [next]),
-              catch: () => problem("Could not apply the preset on Windows."),
-            }),
-          )
-        : Effect.void,
-    );
-  yield* apply(preset);
+  const applyOnWindows = (next: ResourcePreset) =>
+    inLinuxEngine
+      ? Effect.tryPromise({
+          try: () => host(Schema.Void, "preset", [next]),
+          catch: () => problem("Could not apply the preset on Windows."),
+        })
+      : Effect.void;
+  yield* Effect.ignore(applyOnWindows(preset));
+  yield* applyPreset(preset);
   const guard = Semaphore.makeUnsafe(1);
   const setPreset = Effect.fn("Resources.setPreset")(
     function* (next: ResourcePreset) {
+      // First, so that a refused preset is neither saved nor applied to the agents.
+      yield* applyOnWindows(next);
       yield* Effect.tryPromise({
         try: async () => {
           await writeFile(file + ".tmp", next);
@@ -70,7 +68,7 @@ export const make = Effect.fn("Resources.make")(function* (
         catch: () => problem("Could not save the preset."),
       });
       preset = next;
-      yield* apply(next);
+      yield* applyPreset(next);
     },
     Effect.uninterruptible,
     guard.withPermits(1),

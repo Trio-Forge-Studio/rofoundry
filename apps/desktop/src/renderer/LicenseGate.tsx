@@ -1,10 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { AccountFailure, LicenseStatus } from "@rofoundry/contracts";
 import * as Exit from "effect/Exit";
-import { Check, Copy, LoaderCircle } from "./icons.tsx";
+import { LoaderCircle } from "./icons.tsx";
 import { useState } from "react";
 
-import { reason, signOutAtom, useAccountUser, useSignIn } from "./Account.tsx";
+import { CopyLink, reason, signOutAtom, useAccountUser, useSignIn } from "./Account.tsx";
 import { Anvil } from "./Anvil.tsx";
 import { checkLicenseAtom, openLicensePageAtom } from "./atoms.ts";
 import { useMessages } from "./i18n/runtime.ts";
@@ -82,7 +82,6 @@ function SignedOut() {
 function Approval({ finish }: { finish: (failure: AccountFailure | null) => void }) {
   const t = useMessages().settings.accountPage;
   const step = useSignIn(finish);
-  const [copied, setCopied] = useState(false);
   if (!step)
     return (
       <p role="status" className="flex items-center gap-2 text-muted">
@@ -101,15 +100,7 @@ function Approval({ finish }: { finish: (failure: AccountFailure | null) => void
         <WebLink href={step.url} className="hover:underline" />
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button
-          onClick={async () => {
-            await navigator.clipboard.writeText(step.url);
-            setCopied(true);
-          }}
-        >
-          {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? t.copied : t.copyLink}
-        </Button>
+        <CopyLink url={step.url} />
         <Button onClick={() => finish(null)}>{t.cancel}</Button>
         <span role="status" className="ml-auto flex items-center gap-2 text-sm text-muted">
           <Busy />

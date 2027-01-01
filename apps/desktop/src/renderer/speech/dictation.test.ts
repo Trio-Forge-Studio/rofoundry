@@ -186,10 +186,9 @@ function rig({
       return true;
     },
   });
-  const otherText: string[] = [];
   dictation.attach(other, {
     pin: () => ({ before: "", after: "" }),
-    insert: (_id, _order, text) => otherText.push(text) > 0,
+    insert: () => true,
   });
   const latest = <A>(items: readonly A[]) => {
     const item = items.at(-1);
@@ -202,7 +201,6 @@ function rig({
     dictation,
     detach,
     inserted,
-    otherText,
     kept,
     composer,
     submit: () => composer.push("sent"),
@@ -564,6 +562,37 @@ describe("Dictation", () => {
     expect(t.inserted).toEqual(["Only this."]);
     expect(t.view()).toEqual(quiet);
     expect(t.server.filter((call) => call === "dictate")).toHaveLength(1);
+  });
+
+  it("keeps a third press waiting for the first text after a dropped second press", async () => {
+    const t = rig();
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    t.say(listening);
+    await settle();
+    t.wait(2000);
+    t.dictation.release();
+    await settle();
+
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    t.wait(100);
+    t.dictation.release();
+    await settle();
+    t.dictation.start(thread);
+    t.microphone().open();
+    await settle();
+    expect(t.server.filter((call) => call === "dictate")).toHaveLength(1);
+
+    t.say({ kind: "final", text: "First." });
+    await settle();
+    expect(t.inserted).toEqual(["First."]);
+    t.end();
+    await settle();
+    expect(t.server.filter((call) => call === "dictate")).toHaveLength(2);
+    expect(t.view().failure).toBeNull();
   });
 
   it("cancels on Esc only the second recording, not the first one that finishes", async () => {

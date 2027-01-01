@@ -16,7 +16,7 @@ import {
   startCreation,
   toggleKept,
 } from "./creatorState.ts";
-import type { AssetsApi } from "./useAssets.ts";
+import { testAssetsApi } from "./testAssetsApi.ts";
 
 function project(): Project {
   return {
@@ -65,31 +65,7 @@ function setup() {
   const registry = AtomRegistry.make();
   onTestFinished(() => registry.dispose());
   const atom = creatorState(game.id);
-  const api: AssetsApi = {
-    importImage: vi.fn(),
-    commentArt: vi.fn(),
-    artPreview: vi.fn(),
-    comment: vi.fn(),
-    creator: vi.fn(),
-    rename: vi.fn(),
-    assets: [],
-    loading: false,
-    error: "",
-    generate: vi.fn(),
-    save: vi.fn(),
-    favorite: vi.fn(),
-    accept: vi.fn(),
-    community: {
-      browse: vi.fn(),
-      file: vi.fn(),
-      action: vi.fn(),
-      add: vi.fn(),
-      importWorktree: vi.fn(),
-    },
-    file: vi.fn(),
-    upload: vi.fn(),
-    refresh: vi.fn(),
-  };
+  const api = testAssetsApi();
   const render = () =>
     renderToStaticMarkup(
       <RegistryContext.Provider value={registry}>

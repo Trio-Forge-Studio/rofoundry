@@ -615,7 +615,6 @@ export const run = Effect.fn("Smoke.run")(function* (
   window: Electron.BrowserWindow,
   directory: string,
   server: Backend.Server,
-  versions: Pick<AppInfo, "electronVersion" | "chromeVersion">,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -641,7 +640,11 @@ export const run = Effect.fn("Smoke.run")(function* (
     Effect.mapError((error) => new SmokeError({ reason: String(error) })),
   );
   const { appVersion, ...pageReport } = report;
-  const appInfo: AppInfo = { ...serverInfo, ...versions, appVersion };
+  const appInfo: AppInfo = {
+    ...serverInfo,
+    appVersion,
+    electronVersion: process.versions.electron,
+  };
   const image = yield* Effect.promise(() => window.webContents.capturePage());
 
   yield* fs.makeDirectory(directory, { recursive: true });

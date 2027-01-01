@@ -316,13 +316,6 @@ export function playtestTool<S extends Session>(
           reasons: [reason],
         },
       });
-      if (args.device !== undefined && !device)
-        return Effect.succeed(
-          incomplete({
-            code: "scenario-invalid",
-            message: "Select phone or tablet, or omit device.",
-          }),
-        );
       let sheet: { data: string; mimeType: "image/png" } | undefined;
       const run = Effect.gen(function* () {
         const scenario = yield* io("scenario-invalid", () =>

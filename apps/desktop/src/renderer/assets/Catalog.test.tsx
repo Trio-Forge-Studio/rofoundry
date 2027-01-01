@@ -13,7 +13,8 @@ import { AssetDetail, Catalog } from "./Catalog.tsx";
 import { Community, CommunityDetail } from "./Community.tsx";
 import { ProjectAssets } from "./ProjectAssets.tsx";
 import { downloadName, emptyFilters, filterAssets, type CatalogFilters } from "./catalogModel.ts";
-import { useAssets, type AssetsApi } from "./useAssets.ts";
+import { testAssetsApi } from "./testAssetsApi.ts";
+import { useAssets } from "./useAssets.ts";
 
 vi.mock("./useAssets.ts", () => ({ useAssets: vi.fn() }));
 vi.mock("../UpdateButton.tsx", () => ({ UpdateButton: () => null }));
@@ -67,33 +68,7 @@ function asset(
   };
 }
 
-function api(assets: readonly Asset[] = []): AssetsApi {
-  return {
-    assets,
-    importImage: vi.fn(),
-    rename: vi.fn(),
-    loading: false,
-    error: "",
-    refresh: vi.fn(),
-    generate: vi.fn(),
-    save: vi.fn(),
-    favorite: vi.fn(),
-    accept: vi.fn(),
-    commentArt: vi.fn(),
-    artPreview: vi.fn(),
-    comment: vi.fn(),
-    creator: vi.fn(),
-    community: {
-      browse: vi.fn(),
-      file: vi.fn(),
-      action: vi.fn(),
-      add: vi.fn(),
-      importWorktree: vi.fn(),
-    },
-    file: vi.fn(),
-    upload: vi.fn(),
-  };
-}
+const api = (assets: readonly Asset[] = []) => testAssetsApi({ assets });
 
 function emptyCatalog(filters: CatalogFilters) {
   const data = api([asset(revision())]);

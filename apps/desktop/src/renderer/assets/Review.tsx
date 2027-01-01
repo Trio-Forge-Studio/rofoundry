@@ -12,7 +12,7 @@ import { Cover, DialogActions, Field, Notice } from "./CatalogParts.tsx";
 import { UncertainUpload } from "./uncertainUpload.ts";
 import type { AssetsApi } from "./useAssets.ts";
 
-const validCreatorId = Schema.is(TargetId);
+export const validCreatorId = Schema.is(TargetId);
 
 export function message(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;

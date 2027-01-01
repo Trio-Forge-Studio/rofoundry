@@ -51,26 +51,18 @@ it("rejects an indexed PNG that references a missing palette entry", () => {
   expect(decodePng(invalidPalette)).toBeUndefined();
 });
 
-function reference(
-  right: boolean,
-  color: readonly [number, number, number],
-): NonNullable<Input["reference"]> {
+function reference(): NonNullable<Input["reference"]> {
   const width = 64;
   const height = 32;
   const pixels = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      pixels.set(
-        x >= width / 2 === right ? [...color, 255] : [7, 11, 24, 255],
-        (y * width + x) * 4,
-      );
+      pixels.set(x < width / 2 ? [255, 200, 80, 255] : [7, 11, 24, 255], (y * width + x) * 4);
     }
   }
   return {
     bytes: encodePng({ width, height, pixels }),
     mime: "image/png",
-    prompt: "Reference",
-    seed: 1,
   };
 }
 
@@ -94,7 +86,7 @@ it("scales 16-bit grayscale and alpha independently", () => {
 
 it("rejects malformed or non-image references and unsupported output kinds before a request", async () => {
   vi.stubGlobal("fetch", fetchMock);
-  const valid = reference(false, [255, 200, 80]);
+  const valid = reference();
   const corrupt = Buffer.from(valid.bytes);
   corrupt[45] = corrupt[45]! ^ 1;
   const input = { kind: "icon", prompt, seed } as const;
@@ -149,7 +141,7 @@ it("requests one 16:9 PNG on the pinned OpenAI generation endpoint", async () =>
 
 it("sends the reference PNG as multipart data to the OpenAI edits endpoint", async () => {
   providerResponse(1024, 1024);
-  const asset = reference(false, [255, 200, 80]);
+  const asset = reference();
   await openAIImage("fixture-key", { kind: "icon", prompt, seed, reference: asset });
   const [url, options] = fetchMock.mock.calls[0]!;
   expect(url).toBe("https://api.openai.com/v1/images/edits");
@@ -238,7 +230,7 @@ it("asks Nano Banana for a PNG with the reference, skips its drafts and crops to
       },
     ],
   });
-  const asset = reference(false, [255, 200, 80]);
+  const asset = reference();
   const image = await googleImage("fixture-key", {
     kind: "thumbnail",
     prompt,

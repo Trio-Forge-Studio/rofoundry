@@ -157,10 +157,25 @@ export function useSignIn(finish: (failure: AccountFailure | null) => void) {
   return step?.step === "code" ? step : undefined;
 }
 
+export function CopyLink({ url }: { url: string }) {
+  const t = useMessages().settings.accountPage;
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      onClick={async () => {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+      }}
+    >
+      {copied ? <Check size={14} /> : <Copy size={14} />}
+      {copied ? t.copied : t.copyLink}
+    </Button>
+  );
+}
+
 function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }) {
   const t = useMessages().settings.accountPage;
   const step = useSignIn(finish);
-  const [copied, setCopied] = useState(false);
 
   return (
     <SettingsGroup>
@@ -182,15 +197,7 @@ function SignIn({ finish }: { finish: (failure: AccountFailure | null) => void }
                 <WebLink href={step.url} className="hover:underline" />
               </SettingsDescription>
             </div>
-            <Button
-              onClick={async () => {
-                await navigator.clipboard.writeText(step.url);
-                setCopied(true);
-              }}
-            >
-              {copied ? <Check size={14} /> : <Copy size={14} />}
-              {copied ? t.copied : t.copyLink}
-            </Button>
+            <CopyLink url={step.url} />
           </SettingsRow>
           <p role="status" className="flex items-center gap-2 px-3 py-2 text-sm text-muted">
             <LoaderCircle size={14} className="animate-spin" />

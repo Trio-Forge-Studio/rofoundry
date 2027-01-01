@@ -107,7 +107,6 @@ export const appearance = {
   words: (count: number) => `${count.toLocaleString("fr-FR")} ${count > 1 ? "mots" : "mot"}`,
   tooLong: (max: number) => `Chaque mot peut contenir jusqu’à ${max} caractères.`,
   full: (max: number) => `Votre dictionnaire a atteint la limite de ${max} mots.`,
-  effort: (level: string) => `, effort : ${level}`,
   missing: "Non téléchargé.",
   download: "Télécharger",
   downloading: "Téléchargement en cours.",

@@ -4,6 +4,7 @@ import { SendIcon } from "lucide-react";
 import { useState } from "react";
 
 import {
+  inviteFailure,
   addNote,
   banUser,
   deleteNote,
@@ -291,17 +292,7 @@ function SendLicense({ email }: { email: string }) {
             setLine({ ok: true, text: t.licenseSent });
             await refresh();
           } else {
-            setLine({
-              ok: false,
-              text:
-                status === 409
-                  ? t.owned
-                  : status === 502
-                    ? messages.common.emailDeliveryFailed
-                    : status === 0
-                      ? messages.common.connectionError
-                      : messages.common.unknownError,
-            });
+            setLine({ ok: false, text: inviteFailure(status, messages.common, t.owned) });
           }
         }}
       >

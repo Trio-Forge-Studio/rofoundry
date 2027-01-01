@@ -347,11 +347,8 @@ export interface CleanupProviders {
   readonly status: (provider: Provider) => Effect.Effect<ProviderInfo["status"]>;
 }
 
-/** Cleans dictation through the providers. A fixed timeout replaces the one that grows with the transcript. */
-export const makeCleanup = (
-  { generateText, status }: CleanupProviders,
-  timeout?: Duration.Duration,
-) => {
+/** Cleans dictation through the providers. */
+export const makeCleanup = ({ generateText, status }: CleanupProviders) => {
   const diagnose = (provider: Provider) =>
     status(provider).pipe(
       Effect.timeoutOption(Duration.millis(CLEANUP_DIAGNOSIS_MS)),
@@ -367,7 +364,7 @@ export const makeCleanup = (
   return Effect.fn("DictationCleanup.clean")(function* (input: CleanupDictationInput) {
     if (!dropHesitations(input.transcript)) return "";
     const { provider, model } = input.model;
-    const limit = timeout ?? Duration.millis(cleanupTimeoutMs(input.transcript.length));
+    const limit = Duration.millis(cleanupTimeoutMs(input.transcript.length));
     const output = yield* generateText(provider, cleanupRequest(input)).pipe(
       Effect.timeoutOption(limit),
       Effect.catch((error) => fail(provider, model, error)),

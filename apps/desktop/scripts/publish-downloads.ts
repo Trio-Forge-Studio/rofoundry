@@ -105,7 +105,6 @@ export async function publishDownloads(input: {
         body,
         credentials: input.credentials,
         region: "auto",
-        service: "s3",
         now: new Date(),
       }),
     });
@@ -141,7 +140,6 @@ export async function publishDownloads(input: {
       body,
       credentials: input.credentials,
       region: "auto",
-      service: "s3",
       now: new Date(),
     });
     return request(url, { method: "PUT", headers, body: new Uint8Array(body) }).then(

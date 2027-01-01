@@ -173,8 +173,6 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
         const input = source
           ? {
               reference: {
-                prompt: source.prompt,
-                seed: source.seed,
                 mime: source.mime,
                 bytes: await bytes(source),
               },
@@ -266,6 +264,21 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
       return saved;
     });
 
+  const addAsset = async (
+    assets: Asset[],
+    sample: AssetSample,
+    data: Buffer,
+    status: "review" | "draft",
+  ) => {
+    await writeFile(path(sample.id, "bin"), data, { flag: "wx", mode: 0o600 });
+    await writeFile(path(sample.id, "json"), JSON.stringify(sample), { flag: "wx", mode: 0o600 });
+    const { name, kind } = sample;
+    const revisions: Asset["revisions"] = [{ ...sample, version: 1, status }];
+    const asset: Asset = { id: randomUUID(), name, kind, favorite: false, revisions };
+    assets.unshift(asset);
+    return asset;
+  };
+
   const importCommunity = (item: CommunityItem, data: Buffer, threadId?: ThreadId) =>
     change(async (assets) => {
       if (item.status !== "approved")
@@ -278,9 +291,8 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
         if (existing.sha256 !== item.sha256) throw problem("The community file changed.");
         return bytes(existing).then(() => asset);
       }
-      const id = randomUUID();
       const sample = AssetSample.make({
-        id,
+        id: randomUUID(),
         name: item.name,
         kind: item.kind,
         prompt: "Imported from the community library",
@@ -296,17 +308,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
         createdAt: new Date().toISOString(),
         ...(threadId ? { threadId } : {}),
       });
-      await writeFile(path(id, "bin"), data, { flag: "wx", mode: 0o600 });
-      await writeFile(path(id, "json"), JSON.stringify(sample), { flag: "wx", mode: 0o600 });
-      const asset: Asset = {
-        id: randomUUID(),
-        name: sample.name,
-        kind: sample.kind,
-        favorite: false,
-        revisions: [{ ...sample, version: 1, status: threadId ? "review" : "draft" }],
-      };
-      assets.unshift(asset);
-      return asset;
+      return addAsset(assets, sample, data, threadId ? "review" : "draft");
     });
 
   const importImage = ({
@@ -329,9 +331,8 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
           reason:
             "Choose a valid PNG up to 8 MiB, 4096 pixels per side and 4,194,304 pixels total.",
         });
-      const id = randomUUID();
       const sample = AssetSample.make({
-        id,
+        id: randomUUID(),
         name,
         kind,
         prompt: filename,
@@ -344,17 +345,7 @@ function open(home: string, projectId: ProjectId, providers: Providers, work: Se
         bytes: raw.length,
         createdAt: new Date().toISOString(),
       });
-      await writeFile(path(id, "bin"), raw, { flag: "wx", mode: 0o600 });
-      await writeFile(path(id, "json"), JSON.stringify(sample), { flag: "wx", mode: 0o600 });
-      const asset: Asset = {
-        id: randomUUID(),
-        name,
-        kind,
-        favorite: false,
-        revisions: [{ ...sample, version: 1, status: "draft" }],
-      };
-      assets.unshift(asset);
-      return asset;
+      return addAsset(assets, sample, raw, "draft");
     });
   const renameAsset = (id: string, name: string) =>
     change(async (assets) => {
