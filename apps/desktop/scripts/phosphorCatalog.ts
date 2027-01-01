@@ -1,5 +1,3 @@
-import { icons as phosphor } from "@iconify-json/ph";
-
 const id = "virtual:phosphor-catalog";
 const weights = /-(thin|light|bold|fill|duotone)$/;
 
@@ -7,8 +5,9 @@ const weights = /-(thin|light|bold|fill|duotone)$/;
 export const phosphorCatalog = () => ({
   name: "rofoundry:phosphor-catalog",
   resolveId: (source: string) => (source === id ? "\0" + id : undefined),
-  load(source: string) {
+  async load(source: string) {
     if (source !== "\0" + id) return undefined;
+    const { icons: phosphor } = await import("@iconify-json/ph");
     const catalog = Object.fromEntries(
       Object.entries(phosphor.icons)
         .filter(([name]) => !weights.test(name))

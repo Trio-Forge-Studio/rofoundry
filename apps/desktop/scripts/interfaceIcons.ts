@@ -1,5 +1,3 @@
-import { icons as phosphor } from "@iconify-json/ph";
-
 // Only the glyphs used by the interface are shipped in the document.
 const glyphs = {
   AlertTriangle: "warning",
@@ -148,7 +146,8 @@ const mirrored = new Set(["PanelRight"]);
 // Phosphor draws these high in their frame, which shows beside a text. One pixel at 16 px.
 const lowered = new Set(["Gauge", "Lock"]);
 
-export function interfaceIcons() {
+export async function interfaceIcons() {
+  const { icons: phosphor } = await import("@iconify-json/ph");
   const size = phosphor.width ?? 256;
   const sprite = [];
   for (const [id, name] of Object.entries(glyphs)) {

@@ -1,8 +1,6 @@
 import { availableParallelism } from "node:os";
 import { releaseDefine } from "@rofoundry/contracts/release";
-import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite-plus";
+import { defineConfig, lazyPlugins, type Plugin } from "vite-plus";
 
 import { interfaceIcons } from "./scripts/interfaceIcons.ts";
 import { phosphorCatalog } from "./scripts/phosphorCatalog.ts";
@@ -37,16 +35,24 @@ export default defineConfig({
   // The built page is loaded from a file URL, so asset paths must be relative.
   base: "./",
   define: releaseDefine(process.env.ROFOUNDRY_RELEASE_CHANNEL),
-  plugins: [
-    {
-      name: "rofoundry:interface-icons",
-      transformIndexHtml: (html) => html.replace("</body>", interfaceIcons() + "</body>"),
-    },
-    phosphorCatalog(),
-    react({ compiler: { logDiagnostics: true } }),
-    tailwindcss(),
-    contentSecurityPolicy(),
-  ],
+  // `vp run` loads this file to look up a task. Only Vite itself needs the plugins.
+  plugins: lazyPlugins(async () => {
+    const [{ default: react }, { default: tailwindcss }] = await Promise.all([
+      import("@vitejs/plugin-react"),
+      import("@tailwindcss/vite"),
+    ]);
+    return [
+      {
+        name: "rofoundry:interface-icons",
+        transformIndexHtml: async (html) =>
+          html.replace("</body>", (await interfaceIcons()) + "</body>"),
+      },
+      phosphorCatalog(),
+      react({ compiler: { logDiagnostics: true } }),
+      tailwindcss(),
+      contentSecurityPolicy(),
+    ];
+  }),
   server: { host: "127.0.0.1", port: 5183 },
   build: {
     outDir: "dist",
