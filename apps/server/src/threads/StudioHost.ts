@@ -24,6 +24,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { auditTool } from "../audits/Audit.ts";
 import { build } from "../mcp/Build.ts";
+import { native } from "../resources/Native.ts";
 import { oneStudio } from "../resources/Workload.ts";
 import type { Tool, Workspace } from "../mcp/Gateway.ts";
 import { playtestTool } from "../playtest/Playtest.ts";
@@ -55,6 +56,8 @@ const execute = promisify(execFile);
 export async function workingSets(pids: number[]) {
   const result = new Map<number, number>();
   if (!pids.length || process.platform !== "win32") return result;
+  const api = await native;
+  if (api) return api.workingSets(pids);
   const { stdout } = await execute(
     "powershell.exe",
     [

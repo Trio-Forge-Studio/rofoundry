@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { native } from "./Native.ts";
 import { parseLinux, type Process, usageByOwner } from "./Processes.ts";
 
 const entry = (pid: number, parent: number, started: number, cpuMs = 0, bytes = 1): Process => ({
@@ -8,6 +9,17 @@ const entry = (pid: number, parent: number, started: number, cpuMs = 0, bytes = 
   cpuMs,
   bytes,
 });
+
+it.runIf(process.platform === "win32")(
+  "reads the current working set and skips missing processes",
+  async () => {
+    const api = await native;
+    const sizes = api!.workingSets([process.pid, 0]);
+    expect([...sizes.keys()]).toEqual([process.pid]);
+    const rss = process.memoryUsage.rss();
+    expect(Math.abs(sizes.get(process.pid)! - rss)).toBeLessThan(1024 * 1024);
+  },
+);
 
 it("gives each process to the nearest owner above it", () => {
   const before = [entry(1, 0, 1, 100), entry(2, 1, 2, 50), entry(3, 2, 3, 10)];
