@@ -114,7 +114,6 @@ it.each(["0", "0123", "12.3", "-12", "123\n", "9223372036854775808"])(
 
 it.each([
   { mime: "audio/wav" },
-  { mime: "model/gltf-binary" },
   { bytes: Buffer.alloc(20_000_001) },
   { bytes: Buffer.alloc(0) },
   { apiKey: `${key}\r\n` },

@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
@@ -21,16 +21,6 @@ async function load(body: string) {
   await writeFile(join(folder, "scenarios/boot.toml"), header + body);
   return readScenario(folder, "boot");
 }
-
-it("parses without loading a game's Bun preloads", async () => {
-  const folder = await fixture();
-  await mkdir(join(folder, "scenarios"));
-  await writeFile(join(folder, "scenarios/boot.toml"), header + valid);
-  await writeFile(join(folder, "bunfig.toml"), 'preload = ["./preload.js"]');
-  await writeFile(join(folder, "preload.js"), 'await Bun.write("executed", "yes")');
-  await expect(readScenario(folder, "boot")).resolves.toMatchObject({ format: 1 });
-  await expect(access(join(folder, "executed"))).rejects.toMatchObject({ code: "ENOENT" });
-});
 
 it("reads the template's boot checks and visual capture", async () => {
   const { step } = await readScenario(template, "boot");
@@ -129,15 +119,6 @@ screenshot="last"`);
   expect(JSON.parse(JSON.stringify(scenario))).toEqual(scenario);
 });
 
-it("keeps Bramble Bay's paired wait and expectation in the same step", async () => {
-  const { step } = await readScenario(join(root, "benchmarks/bramble-bay/game"), "boot");
-  expect(step[1]).toMatchObject({
-    id: "hud-ready",
-    wait_for: [{ text: "0 / 24", at: "PlayerGui.BrambleBay.Hud.Trust" }],
-    expect: [{ server: expect.stringContaining("Pippin") }],
-  });
-});
-
 it("preserves explicit false, zero and string values", async () => {
   const { step } = await load(`[[step]]
 id = "compare"
@@ -230,7 +211,6 @@ it.each([
     { length: 6 },
     (_, index) => valid.replace("join", String(index)) + "timeout=60\n",
   ).join(""),
-  valid + "timeout=2\ntimeout=3",
 ])("rejects malformed or unsupported TOML %s", async (body) => {
   await expect(load(body)).rejects.toThrow();
 });

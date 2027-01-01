@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
-import { chromium } from "playwright-core";
+import { chromium, type Page } from "playwright-core";
 import { preview } from "vite-plus";
 import { fakeStripe } from "../cloud/fake-stripe.ts";
 import { approvedToken, emailLink, issueCode, me } from "../cloud/flow.ts";
@@ -23,7 +23,9 @@ const invited: string[] = [];
 const stripe = fakeStripe(site + "/account?purchase=complete");
 
 await using cleanup = new AsyncDisposableStack();
-// The build only needs the Worker's address, so it runs while the Worker starts.
+// The build only needs the Worker's address, so it runs while the Worker starts and the browser
+// downloads. A browser that is already there takes no time.
+const run = promisify(execFile);
 const [worker] = await Promise.all([
   startLocal(
     crypto.randomUUID(),
@@ -46,9 +48,10 @@ const [worker] = await Promise.all([
     cleanup.defer(() => started.dispose());
     return started;
   }),
-  promisify(execFile)("vp", ["build"], {
+  run("vp", ["build"], {
     env: { ...process.env, ROFOUNDRY_AUTH_SMOKE: "1", API_ORIGIN: origin },
   }),
+  run("vp", ["exec", "playwright-core", "install", "chromium", "--only-shell"]),
 ]);
 assert.equal((await worker.ready).origin, origin);
 // The build above records its output in .wrangler/deploy, and the Cloudflare plugin serves it.
@@ -136,12 +139,34 @@ async function openMenu() {
   await page.locator("[data-picture=live], [data-picture=off]").waitFor();
   await click("Menu");
 }
+// Cloudflare's test widget waits two seconds before it passes. The first sign-up uses it, and later
+// challenges use this stand-in, which passes at once with the same token. The Worker still sends
+// every token to Cloudflare.
+const challenge = "https://challenges.cloudflare.com/";
+const standIn = `window.turnstile = {
+  render(element, { callback }) {
+    const frame = document.createElement("iframe");
+    frame.id = crypto.randomUUID();
+    frame.src = "${challenge}stand-in";
+    frame.addEventListener("load", () => callback("XXXX.DUMMY.TOKEN.XXXX"));
+    element.append(frame);
+    return frame.id;
+  },
+  remove: (id) => document.getElementById(id)?.remove(),
+};`;
+const standInChallenges = (tab: Page) =>
+  tab.route(challenge + "**", (route) =>
+    route.fulfill(
+      route.request().resourceType() === "script"
+        ? { contentType: "text/javascript", body: standIn }
+        : { contentType: "text/html", body: "" },
+    ),
+  );
 const visible = (text: string) => page.getByText(text, { exact: true }).first().waitFor();
 // Links inside the site swap the page in place, so the old page stays until the new one renders.
 const heading = (name: string) =>
   page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
-const hasChallenge = () =>
-  page.frames().some((frame) => frame.url().startsWith("https://challenges.cloudflare.com/"));
+const hasChallenge = () => page.frames().some((frame) => frame.url().startsWith(challenge));
 async function shot(name: string, layout: "mobile" | "desktop" = "mobile", tab = page) {
   const desktop = layout === "desktop";
   if (name === "sign-up" || name === "forgot-password") {
@@ -220,6 +245,7 @@ assert.equal(messages.length, 2);
 await link("Sign in");
 await heading("Welcome back");
 // Sign-up loaded the Turnstile script into this document, so sign-in starts from a full load.
+await standInChallenges(page);
 await page.reload();
 const unverified = page.waitForResponse(signInEndpoint);
 await signIn(password);
@@ -497,6 +523,7 @@ await shot("admin-invitations");
     reducedMotion,
   });
   guest.setDefaultTimeout(10000);
+  await standInChallenges(guest);
   guest.on("pageerror", (error) => errors.push(error.message));
   const button = (name: string) => guest.getByRole("button", { name, exact: true });
   const title = (name: string) =>
@@ -592,22 +619,28 @@ await shot("admin-overview", "desktop");
 // cached shows grey blocks until its data comes.
 {
   const slow = "**/_serverFn/**";
-  await page.route(slow, async (route) => {
-    await new Promise((done) => setTimeout(done, 700));
-    await route.continue();
-  });
   await nav("Invitations");
   await heading("Invitations");
+  await page.getByRole("cell", { name: "Accepted", exact: true }).waitFor();
+  let answer = Promise.withResolvers<void>();
+  await page.route(slow, async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
   await click("Revoked");
   await page.locator('[aria-busy="true"]', { hasText: friend }).waitFor();
+  answer.resolve();
   await visible("No invitations.");
   await nav("Users");
   await heading("Users");
+  await page.getByRole("link", { name: "Builder", exact: true }).waitFor();
+  answer = Promise.withResolvers<void>();
   await link("Builder");
   const loading = page.locator('[role="status"]', { hasText: "Loading…" });
   await loading.waitFor();
   assert(await page.locator('[data-slot="skeleton"]').count(), "No grey blocks while loading");
   await shot("admin-pending", "desktop");
+  answer.resolve();
   await loading.waitFor({ state: "detached" });
   await heading("Builder");
   await page.unroute(slow);

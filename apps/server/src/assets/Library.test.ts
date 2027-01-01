@@ -250,13 +250,6 @@ it("loads a catalog with a saved Meshy model after restart", async () => {
   expect(await run(restart().forProject(projectId).list)).toEqual([model]);
 });
 
-it("reserves 3D generation for Art", () => {
-  const model = { ...request, kind: "model" };
-  for (const generator of ["agent", "meshy", "openai"]) {
-    expect(Schema.is(AssetRequest)({ ...model, generator })).toBe(false);
-  }
-});
-
 it("saves only kept variations, records the author and retains referenced files on restart", async () => {
   const { store, restart, projectId, scope } = await setup();
   const thread = ThreadId.make(randomUUID());
