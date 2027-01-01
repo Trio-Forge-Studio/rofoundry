@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { releaseDefine } from "@rofoundry/contracts/release";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -53,4 +54,8 @@ export default defineConfig({
   },
   pack,
   run: { tasks: { test: testTask } },
+  test: {
+    // Four workers already use over 1 GiB. Keep Vitest's lower limit on small machines.
+    maxWorkers: Math.min(4, Math.max(1, availableParallelism() - 1)),
+  },
 });

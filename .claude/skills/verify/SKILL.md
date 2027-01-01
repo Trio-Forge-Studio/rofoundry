@@ -19,7 +19,8 @@ Run the cheapest check that proves the change, then name the command and what it
 - `vp run test` replays the last pass of each package whose files did not change, and says `cache hit`. `vp run --no-cache test` runs everything. A test that depends on something outside the repository, such as a new Git or WSL version, needs `--no-cache`.
 - `vp run smoke` starts on `apps/desktop/scripts/fixtures/smoke.sqlite`, a database left by an older build. The app must migrate it and open its seeded thread.
 - A `--wsl` run seeds the Linux database and removes its Linux profile on exit.
-- Server tests that start git time out at 5 s when many worktrees run at once. Rerun a failed file alone before you treat it as a failure.
+- When several agents share a machine, run the affected files in each worktree. Have one agent run the full suite on the combined change. Each worktree has its own cache and worker pool.
+- For a timeout under load, rerun the affected files together with fewer workers, for example `vp test run publishing/Publisher.test.ts publishing/Approvals.test.ts --maxWorkers=1` from `apps/server`. Report both outcomes. The server timeout is 20 s.
 
 ## Look at the app headless
 
