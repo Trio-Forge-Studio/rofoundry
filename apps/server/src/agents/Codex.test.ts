@@ -166,6 +166,23 @@ it("resumes the same thread, denies tools and commands, and refuses unknown appr
   expect(sent).toContainEqual({ id: 22, error: expect.anything() });
   expect(post).toHaveBeenCalledOnce();
 });
+it("lets a tool that only reads the project run without approval", async () => {
+  const { run, ask, sent } = fixture();
+  ask.mockResolvedValue(false);
+  post.mockReset();
+  const schema = { description: "", inputSchema: { type: "object" } };
+  for (const result of [
+    { tools: [{ name: "art_list", ...schema }] },
+    { content: [{ type: "text", text: "No assets" }] },
+  ])
+    post.mockResolvedValueOnce(JSON.stringify({ result }));
+  await run([...startup, { id: 20, ...notify("item/tool/call", { tool: "art_list" }) }, done]);
+  expect(ask).not.toHaveBeenCalled();
+  expect(sent).toContainEqual({
+    id: 20,
+    result: { success: true, contentItems: [{ type: "inputText", text: "No assets" }] },
+  });
+});
 it("stops before the model request when the provider cannot isolate this thread", async () => {
   const { run, sent } = fixture();
   await expect(

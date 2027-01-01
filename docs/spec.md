@@ -4,7 +4,7 @@
 
 **M1 is complete.** Claude Code and Codex can work on one game in parallel. Each thread has a worktree, an on-demand Studio session, permission modes and usage totals. The remaining M0 check needs a human to approve an upload to a real staging place.
 
-The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. By default the hub asks for permission before an edit, shell command or MCP tool call.
+The desktop creates and reopens projects and agent threads. Each thread has a Git worktree and a saved conversation. The server verifies ownership before each turn and issues a fresh MCP credential for the turn. Stopping a turn revokes the credential. By default the hub asks for permission before an edit, a shell command or an MCP tool call that does more than read the project.
 
 Run `vp run build` and `vp run smoke` to check that the app migrates a database from an older build and opens its saved thread. Run `vp run smoke --wsl=Debian` for the same check on the Linux database. The check removes its Linux profile on exit.
 
@@ -219,7 +219,7 @@ Each agent sits behind one adapter with these operations: start a thread, send a
 | Codex       | Pinned `@openai/codex` app-server | Uses stdio. The server exposes dynamic tools through the thread’s MCP gateway. The adapter disables Codex plugins and checks that no other MCP server is active before sending a prompt. |
 
 - **Permissions.** Hover over a permission icon or focus it to preview the mode. Click or press Enter to select it between turns. Approvals expire when the turn stops.
-  - **Supervised** is the default. The hub asks before file edits, commands that need approval, and Rofoundry tool calls.
+  - **Supervised** is the default. The hub asks before file edits, commands that need approval, and Rofoundry tool calls. The tools that only read the project, such as `art_list` and `thread_read`, run without asking.
   - **Auto-accept edits** allows worktree edits. Commands and tools still require approval. If Codex can only open a read-only sandbox, the hub asks before edits too.
   - **Auto** uses Claude's classifier or the Codex automatic reviewer. The hub asks when automatic review is unavailable. Codex still asks before Rofoundry tool calls.
   - **Full access** allows commands, edits, and tools without routine prompts. Commands can affect files outside the worktree. Publishing still requires human approval.

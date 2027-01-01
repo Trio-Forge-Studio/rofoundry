@@ -15,6 +15,7 @@ import {
 } from "./Agent.ts";
 import { adopt } from "../resources/Workload.ts";
 import { post } from "../mcp/GatewayClient.ts";
+import { readOnlyTools } from "../mcp/readOnlyTools.ts";
 import { binary, environment } from "./Binaries.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
 
@@ -295,6 +296,7 @@ export async function exchange(
             typeof name === "string" &&
             catalog.some((t) => t.name === name) &&
             (full ||
+              readOnlyTools.has(name) ||
               (await input.ask(
                 { tool: name, description: clean(JSON.stringify(p.arguments ?? {}, null, 2)) },
                 signal,

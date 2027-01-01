@@ -28,6 +28,7 @@ import {
 } from "./Agent.ts";
 import { adopt } from "../resources/Workload.ts";
 import { toolCallMs } from "../mcp/GatewayClient.ts";
+import { readOnlyTools } from "../mcp/readOnlyTools.ts";
 import { binary, claudeEnvironment } from "./Binaries.ts";
 import { RuntimeError } from "../toolchain/Runtime.ts";
 
@@ -158,6 +159,7 @@ function permissions(
       (tool.startsWith("mcp__") && !tool.startsWith("mcp__rofoundry__"))
     )
       return deny;
+    if (readOnlyTools.has(tool.replace("mcp__rofoundry__", ""))) return { behavior: "allow" };
     const target =
       tool.startsWith("mcp__rofoundry__") && Object.keys(args).length
         ? JSON.stringify(args, null, 2)

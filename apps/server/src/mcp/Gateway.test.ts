@@ -106,6 +106,22 @@ it("negotiates streamable HTTP and lists the registered tools on one loopback en
   await expect(fetch(url)).rejects.toThrow();
 });
 
+it("marks only the tools that change nothing as read-only", () => {
+  const tool = (name: string) => ({
+    name,
+    description: name,
+    parameters: {},
+    run: () => Effect.succeed({ structuredContent: {} }),
+  });
+  const unmarked = expect.not.objectContaining({ annotations: expect.anything() });
+  return withGateway([tool("art_list"), tool("art_build")], async (gateway, folder) => {
+    const connection = gateway.issue({ folder, threadId: "first" });
+    expect(await send(connection, rpc("tools/list"))).toMatchObject({
+      result: { tools: [unmarked, { annotations: { readOnlyHint: true } }, unmarked] },
+    });
+  });
+});
+
 it("delivers the playtest verdict with its image", () =>
   withGateway(
     [
