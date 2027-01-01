@@ -201,9 +201,11 @@ function communityDetail(fields: Partial<CommunityItem>, review = false, service
       projectName={project.name}
       item={item}
       review={review}
+      favorites={false}
       onImported={vi.fn()}
       close={vi.fn()}
       refresh={vi.fn()}
+      update={vi.fn()}
       preview={null}
     />,
   );
