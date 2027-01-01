@@ -22,7 +22,10 @@ jobs:
   # when it skips. Then the checks run on Linux while Windows builds, and publishing waits for both.
   prepare:
     # A fork that enables Actions must not publish canaries on a schedule.
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || github.repository == 'Trio-Forge-Studio/rofoundry')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' ||
+       (github.repository == 'Trio-Forge-Studio/rofoundry' && vars.PAUSE_CANARY != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -32,11 +35,16 @@ jobs:
       commit: ${{ steps.prepare.outputs.commit }}
     env:
       CHANNEL: ${{ inputs.channel || 'canary' }}
+      CANARY_PATHS: |
+        apps/desktop/scripts
+        apps/server/drizzle
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: main
           fetch-depth: 0
+          # Keep tags and ancestry. Only stable checks out an older tree after credentials are removed.
+          sparse-checkout: ${{ env.CHANNEL == 'canary' && env.CANARY_PATHS || '' }}
           persist-credentials: false
 
       - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11
@@ -156,6 +164,7 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.commit }}
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - *setup
       - run: vp install --frozen-lockfile --filter=rofoundry --filter=@rofoundry/desktop...
