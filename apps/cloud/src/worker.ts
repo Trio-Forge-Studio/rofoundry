@@ -75,6 +75,8 @@ function makeAuth(env: Env) {
     // Cloudflare sets CF-Connecting-IP and replaces any value a direct caller sends. When the
     // site's Worker forwards a request on the same zone, the header takes the X-Real-IP that the
     // site set to its visitor's address.
+    // The site asks for a session only when it sees Better Auth's default session cookie name
+    // (sessionCookie in apps/web), so a custom name or prefix here would sign everyone out of it.
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     rateLimit: { enabled: false },
     database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema }),

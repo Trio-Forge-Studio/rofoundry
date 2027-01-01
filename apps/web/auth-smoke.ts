@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { createServer, request as forward } from "node:http";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { chromium, type Page } from "playwright-core";
@@ -14,6 +15,10 @@ const port = await localPort();
 const site = "http://127.0.0.1:" + port;
 const apiPort = await localPort();
 const origin = "http://127.0.0.1:" + apiPort;
+// The site reaches the Worker through this port, which records the cookies of each session read.
+const gatewayPort = await localPort();
+const gateway = "http://127.0.0.1:" + gatewayPort;
+const sessionReads: (string | undefined)[] = [];
 const email = "player@example.com";
 const messages: string[] = [];
 // The emails to the address the admin invites.
@@ -23,6 +28,20 @@ const invited: string[] = [];
 const stripe = fakeStripe(site + "/account?purchase=complete");
 
 await using cleanup = new AsyncDisposableStack();
+const proxy = createServer((request, response) => {
+  const { url, method, headers } = request;
+  if (url === "/api/auth/get-session") sessionReads.push(headers.cookie);
+  const call = forward(origin + url, { method, headers }, (answer) => {
+    response.writeHead(answer.statusCode ?? 502, answer.headers);
+    answer.pipe(response);
+  });
+  call.on("error", () => response.destroy());
+  request.pipe(call);
+}).listen(gatewayPort, "127.0.0.1");
+cleanup.defer(() => {
+  proxy.close();
+  proxy.closeAllConnections();
+});
 // The build only needs the Worker's address, so it runs while the Worker starts and the browser
 // downloads. A browser that is already there takes no time.
 const run = promisify(execFile);
@@ -49,7 +68,7 @@ const [worker] = await Promise.all([
     return started;
   }),
   run("vp", ["build"], {
-    env: { ...process.env, ROFOUNDRY_AUTH_SMOKE: "1", API_ORIGIN: origin },
+    env: { ...process.env, ROFOUNDRY_AUTH_SMOKE: "1", API_ORIGIN: gateway },
   }),
   run("vp", ["exec", "playwright-core", "install", "chromium", "--only-shell"]),
 ]);
@@ -105,6 +124,32 @@ assert.doesNotMatch(await rendered("/sign-in"), /challenges\.cloudflare\.com/);
 signInTo(await redirected("/account"), "/account");
 signInTo(await redirected("/device"), "/device");
 signInTo(await redirected(numericDevice), numericDevice);
+{
+  // Only Better Auth's session cookie makes the site ask the Worker for a session.
+  const anonymous = [
+    "locale=en-US",
+    "better-auth.dont_remember=true.x; better-auth.admin_session=x.x",
+    "__Secure-better-auth.dont_remember=true.x; __Secure-better-auth.admin_session=x.x",
+  ];
+  await Promise.all(
+    anonymous.map(async (cookie) => {
+      signedOutHeader(await rendered("/", cookie));
+      signInTo(await redirected("/account", cookie), "/account");
+    }),
+  );
+  assert.deepEqual(sessionReads, [], "The site asked for a session without a session cookie");
+  const named = ["better-auth.session_token=x.x", "__Secure-better-auth.session_token=x.x"];
+  const asked = named.flatMap((cookie) => [
+    cookie,
+    cookie + "; locale=en-US",
+    "locale=en-US; " + cookie,
+    "a=1; " + cookie + "; locale=en-US",
+  ]);
+  await Promise.all(asked.map(async (cookie) => signedOutHeader(await rendered("/", cookie))));
+  // Once each, in the order the requests happened to arrive.
+  assert.equal(sessionReads.length, asked.length);
+  assert.deepEqual(new Set(sessionReads), new Set(asked));
+}
 console.log("Signed out, direct loads render", paths.join(", "), "and redirect account pages");
 // This smoke passes through the home page but never looks at its game, which a runner without a GPU
 // takes seconds to start on each visit. smoke.ts covers the game.
@@ -121,7 +166,7 @@ const apiRequests: string[] = [];
 page.on("request", (request) => {
   const url = request.url();
   if (url === config) checks++;
-  if (url.startsWith(origin)) apiRequests.push(url);
+  if (url.startsWith(origin) || url.startsWith(gateway)) apiRequests.push(url);
 });
 page.on("pageerror", (error) => errors.push(error.message));
 page.on("console", (message) => {
@@ -348,6 +393,7 @@ await page.setViewportSize({ width: 360, height: 800 });
   assert.equal((await redirected("/sign-up", session.cookie)).href, site + "/account");
   const next = "/sign-in?next=" + encodeURIComponent(numericDevice);
   assert.equal((await redirected(next, session.cookie)).href, site + numericDevice);
+  assert((await rendered("/account", "locale=en-US; " + session.cookie)).includes(email));
   // The page carries the session's user, never its token.
   const pages = ["/", "/account", "/account?purchase=complete", "/device", numericDevice];
   await Promise.all(
@@ -403,6 +449,16 @@ await signOut();
 // A cookie from a session that ended renders the signed-out navbar and redirects like none.
 signedOutHeader(await rendered("/", ended));
 signInTo(await redirected("/account", ended), "/account");
+// The site passes on the cookies that the Worker clears, on a page and on a redirect.
+await Promise.all(
+  ["/", "/account"].map(async (path) => {
+    const cleared = (await get(path, ended)).headers.getSetCookie();
+    assert(
+      cleared.some((value) => /session_token=;.*Max-Age=0/.test(value)),
+      path,
+    );
+  }),
+);
 await link("Forgot password?");
 await heading("Forgot password?");
 await input("Email").fill(email);
