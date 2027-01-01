@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 import { preview } from "vite-plus";
 
 import { axeScan, checkAccessibility } from "./checks/a11y.ts";
@@ -139,6 +139,62 @@ async function checkFrench(
   assert.deepEqual(failures, []);
 }
 
+declare global {
+  interface Window {
+    /** Lets the game draw one picture, then holds it still. */
+    drawPicture?: () => Promise<void>;
+    /** Lets the game go on after a picture. */
+    resume?: () => void;
+  }
+}
+
+// Without a GPU, one frame of the moving game takes about 0.3 s, and every wait takes many frames.
+// So the game runs in full, but its draw calls reach WebGL only when a picture is taken.
+const drawOnDemand = (page: Page) =>
+  page.addInitScript(() => {
+    let drawing = false;
+    let held: FrameRequestCallback[] | undefined;
+    const calls = [
+      "drawArrays",
+      "drawArraysInstanced",
+      "drawElements",
+      "drawElementsInstanced",
+    ] as const;
+    const gl = WebGL2RenderingContext.prototype;
+    for (const call of calls) {
+      const drawn = new Proxy(gl[call], {
+        apply: (draw, context, args) => {
+          if (drawing) Reflect.apply(draw, context, args);
+        },
+      });
+      Object.assign(gl, { [call]: drawn });
+    }
+    const request = requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      request((now) => (held ? held.push(callback) : callback(now)));
+    window.drawPicture = async () => {
+      drawing = true;
+      // The first frame may have started without drawing. The third starts after a whole one.
+      await new Promise((done) => request(() => request(() => request(done))));
+      held = [];
+      drawing = false;
+    };
+    window.resume = () => {
+      const callbacks = held ?? [];
+      held = undefined;
+      callbacks.forEach((callback) => request(callback));
+    };
+  });
+
+/** Takes a picture of the page or of one part, with the game drawn in it. */
+async function shoot(page: Page, path: string, target: Page | Locator = page) {
+  // Only what is in view draws.
+  if ("scrollIntoViewIfNeeded" in target) await target.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.drawPicture?.());
+  await target.screenshot({ path });
+  await page.evaluate(() => window.resume?.());
+}
+
 const chip = (page: Page, change: string) =>
   page.getByRole("button", { name: `Remove: ${change}`, exact: true });
 
@@ -151,7 +207,7 @@ async function checkGame(page: Page, path: string) {
   await page.keyboard.press("Enter");
   await chip(page, "Night").waitFor();
   await page.locator('html[data-theme="dark"]').waitFor();
-  await page.screenshot({ path: `${path}-night.png` });
+  await shoot(page, `${path}-night.png`);
   await axeScan(page)("night");
 
   // The keys under the second picture change the same game.
@@ -164,7 +220,7 @@ async function checkGame(page: Page, path: string) {
     .getByRole("button", { name: "Keep it" })
     .click();
   await chip(page, "A dragon").waitFor();
-  await page.locator("#ideas").screenshot({ path: `${path}-ideas.png` });
+  await shoot(page, `${path}-ideas.png`, page.locator("#ideas"));
 
   await press("Put it in my game");
   await chip(page, "A kart").waitFor();
@@ -176,7 +232,7 @@ async function checkGame(page: Page, path: string) {
   await page.getByRole("img", { name: /pizza chef/ }).waitFor();
   await press("animations");
   await press("Dance");
-  await page.locator("#make").screenshot({ path: `${path}-make.png` });
+  await shoot(page, `${path}-make.png`, page.locator("#make"));
 
   // A note changes the control it is pinned to.
   const shop = page.locator("#point").getByRole("button", { name: "Shop", exact: true });
@@ -189,18 +245,20 @@ async function checkGame(page: Page, path: string) {
     await shop.elementHandle(),
     small?.width ?? 0,
   ] as const);
-  await page.locator("#point").screenshot({ path: `${path}-point.png` });
+  await shoot(page, `${path}-point.png`, page.locator("#point"));
 
   // The test starts on sight and photographs this game, so its captions name what the visitor asked for.
   const film = page.locator("#test");
   await film.scrollIntoViewIfNeeded();
   await film.getByRole("button", { name: "Test it again" }).waitFor({ timeout: 90_000 });
   assert.equal(await film.locator("li[data-done]").count(), 4);
-  await film.screenshot({ path: `${path}-test.png` });
+  // A game that draws on demand leaves its photographs empty.
+  if (!(await page.evaluate(() => "drawPicture" in window)))
+    await film.screenshot({ path: `${path}-test.png` });
 
   const publish = page.locator("#publish");
   assert.match(await publish.innerText(), /Version 2: .*A dragon.*A kart/);
-  await publish.screenshot({ path: `${path}-publish.png` });
+  await shoot(page, `${path}-publish.png`, publish);
   await press("Approve version 2");
   await publish.getByText("Your players have this version.").waitFor();
   await publish.getByRole("button", { name: "Ask for the next change" }).waitFor();
@@ -221,12 +279,11 @@ async function checkOffer(page: Page, url: string, path: string) {
     "/account",
   );
   await license.locator(".view[data-drawn]").waitFor();
-  await license.screenshot({ path: `${path}-license.png` });
+  await shoot(page, `${path}-license.png`, license);
 }
 
 /** Without WebGL the pictures stay still and the page still answers. */
-async function checkWithoutPicture(url: string) {
-  await using plain = await chromium.launch({ args: ["--disable-gpu", "--disable-3d-apis"] });
+async function checkWithoutPicture(plain: Browser, url: string) {
   await using page = await plain.newPage({ viewport: { width: 1440, height: 900 } });
   const failures: string[] = [];
   page.on("pageerror", (error) => failures.push(error.message));
@@ -245,34 +302,45 @@ async function checkWithoutPicture(url: string) {
 }
 
 await using browser = await chromium.launch();
+// Without WebGL. Also for the checks that are not about the game.
+await using plain = await chromium.launch({ args: ["--disable-gpu", "--disable-3d-apis"] });
 // vite.config.ts brings the Cloudflare plugin, which serves the last build in workerd.
 const site = await preview({ preview: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 try {
   const url = site.resolvedUrls?.local[0];
   assert(url);
   await checkSeo(browser, url);
-  await checkWithoutPicture(url);
+  await checkWithoutPicture(plain, url);
   const checkHome = async (
     viewport: { width: number; height: number },
     reducedMotion: "no-preference" | "reduce",
   ) => {
-    await using page = await browser.newPage({ viewport, reducedMotion });
-    page.setDefaultTimeout(15_000);
     const failures: string[] = [];
-    page.on("pageerror", (error) => failures.push(error.message));
-    page.on("console", (message) => {
-      if (message.type() === "error") failures.push(message.text());
-    });
-    page.on("response", (response) => {
-      if (response.status() >= 400) failures.push(response.url());
-    });
-    await page.goto(url);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    await checkAccessibility(page);
+    const open = async (draws: "always" | "on demand") => {
+      const page = await browser.newPage({ viewport, reducedMotion });
+      page.setDefaultTimeout(15_000);
+      page.on("pageerror", (error) => failures.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error") failures.push(message.text());
+      });
+      page.on("response", (response) => {
+        if (response.status() >= 400) failures.push(response.url());
+      });
+      if (draws === "on demand") await drawOnDemand(page);
+      await page.goto(url);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      return page;
+    };
+    {
+      await using page = await open("on demand");
+      await checkAccessibility(page);
+    }
+    // Without motion the game draws only when it changes, so that run keeps every draw.
+    await using page = await open(reducedMotion === "reduce" ? "always" : "on demand");
     const title = page.getByRole("heading", { level: 1 });
     assert.equal(await title.innerText(), "Make a Roblox game by asking for it.");
     const path = `../../.headless/site/${viewport.width}-${reducedMotion}`;
-    await page.screenshot({ path: `${path}.png` });
+    await shoot(page, `${path}.png`);
     await checkGame(page, path);
     if (reducedMotion === "reduce")
       assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
@@ -291,8 +359,8 @@ try {
     await chip(page, "Snow").waitFor();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (reducedMotion === "reduce") {
-      await checkLegalPages(browser, viewport, url, path);
-      await checkFrench(browser, viewport, url, path);
+      await checkLegalPages(plain, viewport, url, path);
+      await checkFrench(plain, viewport, url, path);
     }
     assert.deepEqual(failures, []);
     process.stdout.write(
@@ -301,11 +369,16 @@ try {
   };
   const desktop = { width: 1440, height: 900 };
   const phone = { width: 390, height: 844 };
-  // One page at a time: without a GPU, each one draws the 3D game on every core.
-  await checkHome(desktop, "no-preference");
-  await checkHome(desktop, "reduce");
-  await checkHome(phone, "no-preference");
-  await checkHome(phone, "reduce");
+  const checkWithoutMotion = async () => {
+    await checkHome(desktop, "reduce");
+    await checkHome(phone, "reduce");
+  };
+  // The runs that draw every change go one after the other: each one takes every core.
+  await Promise.all([
+    checkHome(desktop, "no-preference"),
+    checkHome(phone, "no-preference"),
+    checkWithoutMotion(),
+  ]);
 } finally {
   await site.close();
 }

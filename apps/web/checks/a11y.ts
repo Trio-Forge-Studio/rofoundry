@@ -32,11 +32,20 @@ export function axeScan(page: Page) {
   return async (state: string) => {
     await page.addScriptTag({ content: axe.source });
     const issues = await page.evaluate(async () => {
-      // A colour on its way to another one has no contrast to judge.
-      const moving = document
-        .getAnimations()
-        .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity);
-      await Promise.allSettled(moving.map(({ finished }) => finished));
+      // A colour on its way to another one has no contrast to judge. Scrolling to a new section starts
+      // an animation a frame or two later, so this waits for three quiet frames. The browser can suspend
+      // an animation that is out of view, so the wait has an end.
+      const moving = () =>
+        document
+          .getAnimations()
+          .some(
+            ({ effect, playState }) =>
+              playState === "running" && effect?.getComputedTiming().endTime !== Infinity,
+          );
+      const end = performance.now() + 5000;
+      for (let quiet = 0; quiet < 3 && performance.now() < end; quiet = moving() ? 0 : quiet + 1)
+        // oxlint-disable-next-line eslint/no-await-in-loop -- Frames come one after another.
+        await new Promise(requestAnimationFrame);
       const result = await window.axe.run({
         runOnly: {
           type: "tag",
@@ -117,5 +126,4 @@ export async function checkAccessibility(page: Page) {
   await scan("after the keyboard");
   await key("Enter");
   assert.equal(await page.locator("#faq-setup").getAttribute("open"), null);
-  await page.goto(url);
 }
