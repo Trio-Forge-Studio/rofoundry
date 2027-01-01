@@ -1,40 +1,28 @@
 import { createHash, randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { gitIn, repositoryTemplate } from "../testRepository.ts";
 import * as Toolchain from "../toolchain/Toolchain.ts";
 import * as OpenCloud from "./OpenCloud.ts";
 import { publish, review } from "./Publisher.ts";
+
+const createRepository = repositoryTemplate((folder) => {
+  gitIn(folder)("init", "--template=", "-b", "main");
+});
 
 function game() {
   const dataDirectory = mkdtempSync(join(tmpdir(), "publish test "));
   onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true, maxRetries: 3 }));
   const folder = join(dataDirectory, "game");
-  mkdirSync(folder);
-  const git = (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: folder,
-      windowsHide: true,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
-  git("init", "-b", "main");
+  createRepository(folder);
+  const git = gitIn(folder);
   const save = () => {
     git("add", "-f", ".");
-    git(
-      "-c",
-      "user.name=test",
-      "-c",
-      "user.email=test@localhost",
-      "commit",
-      "--no-gpg-sign",
-      "-m",
-      "test",
-    );
+    git("commit", "-m", "test");
     return git("rev-parse", "HEAD");
   };
   return { folder, dataDirectory, save, git };

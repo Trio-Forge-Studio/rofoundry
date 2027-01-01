@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -7,50 +6,30 @@ import { join } from "node:path";
 import { ProjectId, ThreadId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
-import { repositoryTemplate } from "../testRepository.ts";
+import { gitIn, repositoryTemplate } from "../testRepository.ts";
 import { encodePng } from "../studio/Screenshot.ts";
 import { archive, reviewCapture, reviewCommit, reviewEvidence, reviewFilm } from "./Evidence.ts";
 import { playtestTool } from "./Playtest.ts";
 
-const gitIn =
-  (folder: string) =>
-  (...args: string[]) =>
-    execFileSync("git", args, {
-      cwd: folder,
-      windowsHide: true,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
 const saveIn = (folder: string) => {
   const git = gitIn(folder);
   git("add", ".");
-  git(
-    "-c",
-    "user.name=test",
-    "-c",
-    "user.email=test@localhost",
-    "commit",
-    "--no-gpg-sign",
-    "-m",
-    "game",
-  );
+  git("commit", "-m", "game");
   return git("rev-parse", "HEAD");
 };
-let firstCommit = "";
 const createRepository = repositoryTemplate((folder) => {
   gitIn(folder)("init", "--template=", "-b", "main");
   writeFileSync(join(folder, "main.ts"), "original");
-  firstCommit = saveIn(folder);
+  return saveIn(folder);
 });
 
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), "play-reviews-"));
   onTestFinished(() => rm(home, { recursive: true, force: true, maxRetries: 3 }));
   const folder = join(home, "game");
-  createRepository(folder);
+  const commit = createRepository(folder);
   const save = () => saveIn(folder);
   const script = join(folder, "main.ts");
-  const commit = firstCommit;
   const thread = {
     folder,
     projectId: ProjectId.make(randomUUID()),

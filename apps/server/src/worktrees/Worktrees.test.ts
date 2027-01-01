@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
@@ -9,18 +8,14 @@ import { ProjectId } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
 
-import { repositoryTemplate } from "../testRepository.ts";
+import { gitIn, repositoryTemplate } from "../testRepository.ts";
 import { changes } from "../threads/Changes.ts";
 import { cleanup, create, rename, verify, WorktreeError } from "./Worktrees.ts";
 
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true, stdio: "pipe" }).trim();
+const git = (cwd: string, ...args: string[]) => gitIn(cwd)(...args);
 
 const createRepository = repositoryTemplate((folder) => {
-  git(folder, "init", "-b", "main");
-  git(folder, "config", "user.name", "Test");
-  git(folder, "config", "user.email", "test@example.invalid");
-  git(folder, "config", "commit.gpgSign", "false");
+  git(folder, "init", "--template=", "-b", "main");
   writeFileSync(join(folder, "game.txt"), "base");
   writeFileSync(join(folder, ".gitignore"), "ignored.txt\n");
   git(folder, "add", ".");
