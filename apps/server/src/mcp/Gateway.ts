@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { HttpServerRequest as Request, HttpServerResponse as Response } from "effect/http";
 import { build } from "./Build.ts";
+import { readOnlyTools } from "./readOnlyTools.ts";
 
 export interface Workspace {
   readonly projectId?: ProjectId;
@@ -58,7 +59,13 @@ function register(tool: Tool) {
       ? { type: "object", properties: {}, additionalProperties: false }
       : { ...json, additionalProperties: false, $defs: definitions };
   return {
-    description: { name: tool.name, description: tool.description, inputSchema },
+    description: {
+      name: tool.name,
+      description: tool.description,
+      inputSchema,
+      // Claude Code runs every other MCP tool of a reply one after the other.
+      ...(readOnlyTools.has(tool.name) ? { annotations: { readOnlyHint: true } } : {}),
+    },
     parameters: tool.parameters,
     decode: Schema.decodeUnknownEffect(schema),
     run: tool.run,

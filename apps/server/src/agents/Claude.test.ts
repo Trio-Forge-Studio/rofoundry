@@ -318,6 +318,26 @@ it("approves only the requested call and denies foreign MCP tools and failed app
   expect(decisions).toEqual(["allow", "deny", "deny", "deny"]);
 });
 
+it("lets a tool that only reads the project run without approval", async () => {
+  const decisions: unknown[] = [];
+  const { input } = fixture(async function* ({ canUseTool }) {
+    for (const tool of ["mcp__rofoundry__art_list", "mcp__other__art_list"]) {
+      // eslint-disable-next-line no-await-in-loop -- Claude asks about one call at a time.
+      const decision = await canUseTool?.(
+        tool,
+        {},
+        { signal: input.signal, requestId: tool, toolUseID: tool },
+      );
+      decisions.push(decision?.behavior);
+    }
+    yield result;
+  });
+  const ask = vi.fn<AgentInput["ask"]>(async () => false);
+  await Effect.runPromise(run({ ...input, ask }));
+  expect(ask).not.toHaveBeenCalled();
+  expect(decisions).toEqual(["allow", "deny"]);
+});
+
 it("does not report a session on initialization alone", async () => {
   const { input, events } = fixture(async function* () {
     yield { type: "system", subtype: "init", session_id: "unaccepted" };
