@@ -13,7 +13,6 @@ export const account = {
     saveName: "Save name",
   },
   security: {
-    title: "Security",
     password: "Password",
     change: "Change",
     changePassword: "Change password",
@@ -21,9 +20,6 @@ export const account = {
     newPassword: "New password",
     signOutOthers: "Sign out other devices",
     passwordChanged: "Password changed.",
-    signedInOn: "Signed in on",
-    devices: (count: number) => (count === 1 ? "1 device" : `${count} devices`),
-    manage: "Manage",
   },
   license: {
     thanks: "Thanks!",

@@ -101,7 +101,6 @@ export const appearance = {
   words: (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "word" : "words"}`,
   tooLong: (max: number) => `Words can be up to ${max} characters.`,
   full: (max: number) => `Your dictionary is full at ${max} words.`,
-  effort: (level: string) => `, ${level} effort`,
   missing: "Not downloaded.",
   download: "Download",
   downloading: "Downloading.",

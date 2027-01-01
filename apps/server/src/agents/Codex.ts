@@ -26,8 +26,8 @@ export class CodexError extends Schema.TaggedError<CodexError>()("CodexError", {
 const failure = (message: string) => new CodexError({ message });
 const object = Schema.Record(Schema.String, Schema.Unknown);
 const isObject = Schema.is(object);
-const record = (value: unknown) => (isObject(value) ? value : {});
-const decode = Schema.decodeUnknownSync(Schema.fromJsonString(object));
+export const record = (value: unknown) => (isObject(value) ? value : {});
+export const decode = Schema.decodeUnknownSync(Schema.fromJsonString(object));
 const tools = Schema.decodeUnknownSync(
   Schema.Array(
     Schema.Struct({

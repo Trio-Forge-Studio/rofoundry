@@ -1,3 +1,4 @@
+import { context2d } from "./canvas.ts";
 import { lerp } from "./kit.ts";
 import type { ModelName } from "./game.ts";
 import type { Painter } from "./painter.ts";
@@ -16,9 +17,7 @@ function sheet() {
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser has no 2D canvas");
-  return { canvas, context };
+  return { canvas, context: context2d(canvas) };
 }
 
 function tile(context: CanvasRenderingContext2D, light: string, deep: string) {
@@ -109,16 +108,15 @@ export class IconRow {
     { time, still }: { time: number; still: boolean },
   ) {
     context.clearRect(0, 0, width, height);
-    const names = [...icons.keys()];
-    const goal = names.indexOf(chosen);
+    const goal = [...icons.keys()].indexOf(chosen);
     this.#place = still ? goal : lerp(this.#place ?? goal, goal, 0.14);
     const place = this.#place;
     const big = Math.min(height * 0.52, width * (width < height * 1.1 ? 0.62 : 0.3));
-    const row = names
-      .map((name, index) => ({ icon: icons.get(name), away: index - place }))
-      .toSorted((a, b) => Math.abs(b.away) - Math.abs(a.away));
+    const row = Array.from(icons.values(), (icon, index) => ({
+      icon,
+      away: index - place,
+    })).toSorted((a, b) => Math.abs(b.away) - Math.abs(a.away));
     for (const { icon, away } of row) {
-      if (!icon) continue;
       const far = Math.abs(away);
       const across = big * (1 - Math.min(0.62, far * 0.3));
       const shift = Math.min(1, far) * 0.86 + Math.max(0, far - 1) * 0.62;

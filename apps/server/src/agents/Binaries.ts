@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Provider } from "@rofoundry/contracts";
+import { toolEnvironment } from "@rofoundry/contracts/environment";
 import { runtimePackage, windowsPackages } from "../toolchain/Runtime.ts";
 
 function providerTools() {
@@ -35,33 +36,11 @@ export async function binary(provider: Provider, signal: AbortSignal) {
   return join(await tools[provider].ensure(signal), entries[provider]);
 }
 
-export function claudeEnvironment() {
-  const keys = new Set([
-    "APPDATA",
-    "LOCALAPPDATA",
-    "USERPROFILE",
-    "HOME",
-    "PATH",
-    "PATHEXT",
-    "SYSTEMROOT",
-    "WINDIR",
-    "COMSPEC",
-    "TEMP",
-    "TMP",
-    "PROGRAMFILES",
-    "PROGRAMFILES(X86)",
-    "PROGRAMDATA",
-    "LANG",
-    "CLAUDE_CONFIG_DIR",
-    "CLAUDE_CODE_GIT_BASH_PATH",
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_AUTH_TOKEN",
-  ]);
-  return Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => keys.has(key.toUpperCase())),
+export const claudeEnvironment = () =>
+  toolEnvironment(
+    process.env,
+    /^(?:CLAUDE_CONFIG_DIR|CLAUDE_CODE_GIT_BASH_PATH|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN)$/i,
   );
-}
 
 function bundled(provider: Provider) {
   const local = createRequire(typeof __filename === "string" ? __filename : import.meta.url);
@@ -95,7 +74,8 @@ export function environment(provider: Provider) {
   return {
     ...Object.fromEntries(
       Object.entries(env).filter(
-        ([key]) => !key.startsWith("ANTHROPIC_") && !key.startsWith("CLAUDE_"),
+        // Windows keeps the letter case of a name, and reads it in any case.
+        ([key]) => !/^(?:ANTHROPIC|CLAUDE)_/i.test(key),
       ),
     ),
     CODEX_HOME: process.env.CODEX_HOME,

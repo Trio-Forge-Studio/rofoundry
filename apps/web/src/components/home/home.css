@@ -1804,10 +1804,6 @@
     height: 620px;
   }
 
-  .home .side b {
-    font-size: 1.25rem;
-  }
-
   .home .price {
     & .view {
       height: 520px;

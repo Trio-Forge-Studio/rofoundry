@@ -1,8 +1,6 @@
 const priority = {
   "scenario-invalid": "invalid",
   "queue-failed": "invalid",
-  "foreign-studio": "invalid",
-  "studio-updating": "invalid",
   "session-failed": "invalid",
   "build-has-errors": "invalid",
   "tools-not-connected": "invalid",
@@ -15,7 +13,6 @@ const priority = {
   "studio-tool-failed": "incomplete",
   "consoles-not-read": "incomplete",
   "playtest-did-not-stop": "incomplete",
-  "studio-did-not-close": "incomplete",
 } as const;
 
 export type Reason = { code: keyof typeof priority; message: string; step?: string };

@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 
 import { Search } from "../icons.tsx";
 import { cn } from "./cn.ts";
@@ -62,14 +62,12 @@ export function Textarea({
   );
 }
 
-/** A search box. `className` places the box, and `trailing` holds what follows the text. */
+/** A search box. `className` places the box. */
 export function SearchField({
   className,
-  trailing,
   size = "sm",
   ...props
 }: Omit<ComponentProps<"input">, "size" | "type"> & {
-  trailing?: ReactNode;
   size?: "sm" | "md";
 }) {
   return (
@@ -88,7 +86,6 @@ export function SearchField({
         className="text-ink [&::-webkit-search-cancel-button]:hidden"
         {...props}
       />
-      {trailing}
     </label>
   );
 }

@@ -13,20 +13,6 @@ import { World, type Shot } from "./world.ts";
 /** What a photograph in the play test waits for. */
 export type Moment = "gap" | "check" | "bar" | "dragon" | "any";
 
-/** What the page asks of the 3D game. */
-export interface EngineControls {
-  say: (text: string) => void;
-  jump: () => void;
-  play: (on: boolean) => void;
-  photograph: (canvas: HTMLCanvasElement, index: number, moment: Moment) => Promise<void>;
-  celebrate: () => void;
-  /** Loads what can follow the first picture. */
-  finish: () => Promise<void>;
-  dispose: () => void;
-  /** Holds the animation at `head`, from 0 to 1. */
-  scrub: (head: number) => void;
-}
-
 interface View {
   name: ViewName;
   canvas: HTMLCanvasElement;
@@ -94,7 +80,7 @@ function priceLines({ price }: Game) {
   return matchMedia(narrow).matches ? [price.slice(0, cents), price.slice(cents)] : [price];
 }
 
-class Engine implements EngineControls {
+export class Engine {
   readonly #game: Game;
   readonly #painter: Painter;
   readonly #stop = new AbortController();
@@ -210,7 +196,6 @@ class Engine implements EngineControls {
     if (on) {
       this.#startCoins = world.coins;
       world.startX = world.x;
-      world.best = 0;
     }
     // Playing needs motion, whatever the visitor's preference: they asked for it.
     if (!this.#game.still) return;
@@ -583,7 +568,7 @@ class Engine implements EngineControls {
     const world = this.#world;
     switch (photo.moment) {
       case "gap":
-        return !world.ground && world.floor(world.x) === null && !world.fallT;
+        return !world.ground && world.course.floor(world.x) === null && !world.fallT;
       case "check":
       case "bar":
         return world.near(photo.moment);
@@ -688,6 +673,7 @@ class Engine implements EngineControls {
     }
   }
 
+  /** Holds the animation at `head`, from 0 to 1. */
   scrub(head: number) {
     this.#stage.head = head;
     this.#redraw();
@@ -722,7 +708,7 @@ class Engine implements EngineControls {
 }
 
 /** Starts the 3D game on the page's canvases. Resolves to null where WebGL is missing. */
-export async function startEngine(game: Game, signal: AbortSignal): Promise<EngineControls | null> {
+export async function startEngine(game: Game, signal: AbortSignal): Promise<Engine | null> {
   let painter: Painter;
   try {
     painter = new Painter();

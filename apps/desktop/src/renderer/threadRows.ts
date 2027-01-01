@@ -1,18 +1,6 @@
 import { messagesAtom, registry, type Messages } from "./i18n/runtime.ts";
-import {
-  worktreeSlug,
-  type Message,
-  type Thread,
-  type ThreadId,
-  type ThreadState,
-} from "@rofoundry/contracts";
+import { type Message, type Thread, type ThreadId, type ThreadState } from "@rofoundry/contracts";
 import type { DraftId, DraftKey } from "./drafts.ts";
-
-export function branchLabel(thread: Thread) {
-  return thread.branch === "rofoundry/" + thread.id
-    ? registry.get(messagesAtom).threads.worktree(worktreeSlug(thread.title))
-    : thread.branch;
-}
 
 /** The subagents that work for a thread, including those that its subagents started. */
 export function subagentsOf(id: ThreadId, threads: readonly Thread[]): readonly Thread[] {

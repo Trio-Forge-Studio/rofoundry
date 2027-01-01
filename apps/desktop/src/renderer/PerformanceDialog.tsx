@@ -7,6 +7,7 @@ import { Anvil } from "./Anvil.tsx";
 import { resourcePresetAtom, resourcesAtom, setResourcePresetAtom } from "./atoms.ts";
 import { Modal } from "./Dialogs.tsx";
 import { useMessages } from "./i18n/runtime.ts";
+import { gibibytes } from "./threadUsage.ts";
 import { ProjectMark } from "./ProjectMark.tsx";
 import { PauseButton, PauseError } from "./ProjectPause.tsx";
 import { cn } from "./ui/cn.ts";
@@ -25,11 +26,7 @@ interface Load {
 
 function useUnits() {
   const { performance: t, tag } = useMessages();
-  const size = (bytes: number) =>
-    (bytes / 1024 ** 3).toLocaleString(tag, {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    });
+  const size = (bytes: number) => gibibytes(bytes, tag);
   return {
     percent: (share: number) => t.percent(Math.round(share * 100).toLocaleString(tag)),
     gib: (bytes: number) => t.gib(size(bytes)),
@@ -180,7 +177,7 @@ function Activity({ projects }: { projects: readonly Project[] }) {
               load={sum(running)}
               action={
                 <span className="flex justify-end">
-                  <PauseButton project={project} compact />
+                  <PauseButton project={project} />
                 </span>
               }
             >

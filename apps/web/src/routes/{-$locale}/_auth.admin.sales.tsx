@@ -12,23 +12,17 @@ import {
   textAction,
 } from "@/components/admin/parts";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableCell, TableHead, TableRow } from "@/components/ui/table";
 import { day } from "@/day";
 import { useLocaleParams, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { money } from "@/price";
 import { adminSalesQuery, loadInPlace } from "@/queries";
+import { pageNumber } from "@/parse";
 
 export const Route = createFileRoute("/{-$locale}/_auth/admin/sales")({
   validateSearch: (search: Record<string, unknown>): { page?: number | undefined } => ({
-    page: typeof search.page === "number" && search.page > 1 ? Math.floor(search.page) : undefined,
+    page: pageNumber(search.page),
   }),
   loaderDeps: ({ search }) => ({ page: search.page ?? 1 }),
   loader: ({ context, deps, cause }) =>
@@ -69,7 +63,7 @@ function Sales() {
               <p className="text-muted-foreground">{t.empty}</p>
             ) : (
               <Table>
-                <TableHeader>
+                <thead>
                   <TableRow>
                     <TableHead>{t.columns.date}</TableHead>
                     <TableHead>{t.columns.account}</TableHead>
@@ -79,8 +73,8 @@ function Sales() {
                       <span className="sr-only">{t.receipt}</span>
                     </TableHead>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
+                </thead>
+                <tbody>
                   {result.sales.map((sale) => (
                     <TableRow key={sale.id}>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
@@ -120,7 +114,7 @@ function Sales() {
                       </TableCell>
                     </TableRow>
                   ))}
-                </TableBody>
+                </tbody>
               </Table>
             )}
             <Pagination

@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { problem } from "../threads/Conversation.ts";
 import * as Toolchain from "../toolchain/Toolchain.ts";
 
 const position = { line: Schema.Int, column: Schema.Int };
@@ -78,9 +79,17 @@ export const build = Effect.fn("Build.build")(function* (dataDirectory: string, 
     "json",
     "src",
   ]);
-  const report = yield* lintReport(lint.stdout);
+  // A crash or a timeout prints no report. The checks below then say which step failed.
+  const report = yield* lintReport(lint.stdout).pipe(
+    Effect.orElseSucceed(() => ({ number_of_files: 0, diagnostics: [] })),
+  );
   const compile = yield* execute(tools, folder, ["x", "forge", "compile", "--json"]);
-  const result = yield* compileReport(compile.stdout.split("\n").at(-1));
+  const result = yield* compileReport(compile.stdout.split("\n").at(-1)).pipe(
+    Effect.orElseSucceed(() => ({
+      ok: false as const,
+      error: { details: { errors: 0, diagnostics: [] } },
+    })),
+  );
   const data = result.ok ? result.data : result.error.details;
   const errors: Schema.JsonObject[] = [
     ...report.diagnostics.map(({ filename, labels, ...issue }) => ({
@@ -103,10 +112,7 @@ export const build = Effect.fn("Build.build")(function* (dataDirectory: string, 
   if (!errors.length)
     yield* Effect.tryPromise({
       try: () => syncBuild(folder),
-      catch: () =>
-        new Toolchain.ToolchainError({
-          message: "Studio sync failed. Check the build and reopen Studio.",
-        }),
+      catch: () => problem("Studio sync failed. Check the build and reopen Studio."),
     });
   return {
     isError: errors.length > 0,

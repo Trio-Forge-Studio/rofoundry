@@ -13,6 +13,7 @@ import {
   type InterfaceIcon,
 } from "../../icons.tsx";
 import { useMessages } from "../../i18n/runtime.ts";
+import { downloadBlob } from "../catalogModel.ts";
 import { message } from "../Review.tsx";
 import { useStudioLight } from "../StudioAxes.tsx";
 import { Button, IconButton } from "../../ui/button.tsx";
@@ -161,11 +162,7 @@ export function StageView({
       setExportFailed(true);
       return;
     }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = name.replace(/[^\p{L}\p{N} -]/gu, "_") + extension;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    downloadBlob(blob, name.replace(/[^\p{L}\p{N} -]/gu, "_") + extension);
   }
   async function saveVideo() {
     const controller = new AbortController();

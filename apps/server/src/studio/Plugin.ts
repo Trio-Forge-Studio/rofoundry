@@ -163,16 +163,20 @@ export async function installPlugin(
 
 export const rojoPlugin = {
   file: "RojoManagedPlugin.rbxm",
-  // rbx-forge 2.4.1 patches the plugin from `rojo plugin install` into these bytes.
-  forge: "8b7d6027045d91007354d64f03a57693f00e2d375c8f78b5a51da8701a5db0cb",
+  replaces: [
+    // rbx-forge 2.4.1 patches the plugin from `rojo plugin install` into these bytes.
+    "8b7d6027045d91007354d64f03a57693f00e2d375c8f78b5a51da8701a5db0cb",
+    // Rofoundry's own plugin up to 0.4.2-canary.20270101.2.
+    "f35a3a44e9582adf30123933764c9d2fc88bc76f3550db5207c3a8651f0405bb",
+  ],
   // apps/studio-plugin/rojo, built by buildRojoPlugin.ts.
-  hash: "f35a3a44e9582adf30123933764c9d2fc88bc76f3550db5207c3a8651f0405bb",
+  hash: "454dba7530c95d3ccb373bf0f788648807e8e25eed93aae5e22725c044f7f8a9",
 };
 
 export const bundledRojoPlugin = (pluginSource: string) =>
   join(dirname(pluginSource), "rojo", rojoPlugin.file);
 
-// Forge leaves a plugin it did not patch in place, so this one replaces Forge's once.
+// Forge leaves a plugin it did not patch in place, so this one replaces Forge's and its own earlier builds.
 export async function installRojoPlugin(pluginSource: string, env: NodeJS.ProcessEnv) {
   const bytes = await readFile(bundledRojoPlugin(pluginSource));
   if (hash(bytes) !== rojoPlugin.hash)
@@ -180,7 +184,7 @@ export async function installRojoPlugin(pluginSource: string, env: NodeJS.Proces
   const path = join(pluginFolder(env), rojoPlugin.file);
   const current = await readOptional(path);
   if (current?.equals(bytes)) return;
-  if (current && hash(current) !== rojoPlugin.forge)
+  if (current && !rojoPlugin.replaces.includes(hash(current)))
     throw new StudioError({ message: "Refusing to overwrite an unfamiliar or edited " + path });
   await mkdir(dirname(path), { recursive: true });
   await publish(path, bytes, current !== undefined);

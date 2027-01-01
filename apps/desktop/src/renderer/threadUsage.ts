@@ -47,12 +47,9 @@ export function threadUsage(messages: readonly Message[], earlier?: UsageSummary
         costTurns++;
         usd += usage.usd;
       }
-    } else if (message.kind === "cost" && /^\$\d+(?:\.\d+)?$/.test(message.text)) {
-      costTurns++;
-      usd += Number(message.text.slice(1));
     }
   }
-  if (!tokenTurns && !costTurns) return undefined;
+  if (!tokenTurns) return undefined;
   if (
     tokenTurns === earlier?.tokenTurns &&
     ms === earlier.ms &&
@@ -72,6 +69,9 @@ export function threadUsage(messages: readonly Message[], earlier?: UsageSummary
     ...(costTurns ? { usd } : {}),
   };
 }
+
+export const gibibytes = (bytes: number, tag: string) =>
+  (bytes / 1024 ** 3).toLocaleString(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /** Output tokens per second of model time, or undefined when the provider gave no time. */
 export function tokenSpeed(usage: TurnUsage | UsageSummary, messages = registry.get(messagesAtom)) {

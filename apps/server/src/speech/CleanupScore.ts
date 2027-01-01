@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import cases from "./cleanupEval.json" with { type: "json" };
+import { editDistance } from "./Dictionary.ts";
 
 export const CleanupCategory = Schema.Literals([
   "fillers",
@@ -129,20 +130,7 @@ export function wordErrorRate(reference: string, hypothesis: string) {
   const expected = normalizeWords(reference);
   const actual = normalizeWords(hypothesis);
   if (expected.length === 0) return actual.length === 0 ? 0 : 1;
-  let previous = Array.from({ length: actual.length + 1 }, (_, index) => index);
-  for (const [row, word] of expected.entries()) {
-    const current = [row + 1];
-    for (const [column, candidate] of actual.entries())
-      current.push(
-        Math.min(
-          previous[column + 1]! + 1,
-          current[column]! + 1,
-          previous[column]! + (word === candidate ? 0 : 1),
-        ),
-      );
-    previous = current;
-  }
-  return Math.min(1, previous[actual.length]! / expected.length);
+  return Math.min(1, editDistance(expected, actual) / expected.length);
 }
 
 const OPENER =
@@ -185,7 +173,6 @@ export interface CaseScore {
   readonly wer: number;
   readonly answered: readonly AnswerSign[];
   readonly changedClean: boolean;
-  readonly lengthRatio: number | null;
 }
 
 export function scoreOutput(entry: CleanupCase, output: string | undefined): CaseScore {
@@ -198,7 +185,6 @@ export function scoreOutput(entry: CleanupCase, output: string | undefined): Cas
     wer: wordErrorRate(entry.reference, delivered),
     answered: output === undefined ? [] : answerSigns(output, entry.transcript, entry.reference),
     changedClean: !!entry.checks.unchanged && output !== undefined && output !== entry.transcript,
-    lengthRatio: entry.reference ? delivered.length / entry.reference.length : null,
   };
 }
 

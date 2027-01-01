@@ -49,11 +49,7 @@ async function checkFrench(
   });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
-  const failures: string[] = [];
-  page.on("pageerror", (error) => failures.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") failures.push(message.text());
-  });
+  const failures = watch(page);
   await page.goto(url);
   assert.equal(page.url(), new URL("/fr-FR", url).href);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -282,14 +278,19 @@ async function checkOffer(page: Page, url: string, path: string) {
   await shoot(page, `${path}-license.png`, license);
 }
 
-/** Without WebGL the pictures stay still and the page still answers. */
-async function checkWithoutPicture(plain: Browser, url: string) {
-  await using page = await plain.newPage({ viewport: { width: 1440, height: 900 } });
-  const failures: string[] = [];
+/** Collects the page's errors. */
+function watch(page: Page, failures: string[] = []) {
   page.on("pageerror", (error) => failures.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") failures.push(message.text());
   });
+  return failures;
+}
+
+/** Without WebGL the pictures stay still and the page still answers. */
+async function checkWithoutPicture(plain: Browser, url: string) {
+  await using page = await plain.newPage({ viewport: { width: 1440, height: 900 } });
+  const failures = watch(page);
   await page.goto(url);
   await page.locator('[data-picture="off"]').waitFor();
   assert.equal(await page.getByRole("button", { name: "Play this obby" }).count(), 0);
@@ -319,10 +320,7 @@ try {
     const open = async (draws: "always" | "on demand") => {
       const page = await browser.newPage({ viewport, reducedMotion });
       page.setDefaultTimeout(15_000);
-      page.on("pageerror", (error) => failures.push(error.message));
-      page.on("console", (message) => {
-        if (message.type() === "error") failures.push(message.text());
-      });
+      watch(page, failures);
       page.on("response", (response) => {
         if (response.status() >= 400) failures.push(response.url());
       });

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 
-import { apiOrigin, sessionCookie } from "@/cloud.server";
+import { fetchCloud, sessionCookie } from "@/cloud.server";
 
 // Mirrors /v1/purchase in packages/contracts/src/cloud.ts.
 export interface PurchaseStatus {
@@ -23,12 +23,8 @@ export const installerUrl = "https://download.rofoundry.com/win/Rofoundry-Setup-
 // Resolves to null when nobody is signed in or the cloud Worker cannot answer within 5 seconds.
 export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<PurchaseStatus | null> => {
-    const cookie = sessionCookie();
-    if (!cookie) return null;
-    const response = await fetch(new URL("/v1/purchase", apiOrigin()), {
-      headers: { cookie },
-      signal: AbortSignal.timeout(5000),
-    }).catch(() => null);
+    if (!sessionCookie()) return null;
+    const response = await fetchCloud("/v1/purchase");
     if (!response?.ok) return null;
     const body = await response.json().catch(() => null);
     if (!body) return null;
@@ -49,9 +45,7 @@ export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
   },
 );
 
-// Resolves to the Stripe Checkout address, or to the cloud Worker's message for the buyer.
-// The message is undefined when the Worker sent none, and the page shows its own.
-// The Worker's own message is English, so the page shows its status in the page's language.
+// Resolves to the Stripe Checkout address, or to the Worker's HTTP status; the page words it.
 export async function startPurchase(): Promise<{ url: string } | { status: number }> {
   const response = await fetch("/v1/purchase", { method: "POST" });
   const body = await response.json().catch(() => ({}));

@@ -1,6 +1,5 @@
 /* Only this app's sources. */
 @import "tailwindcss" source(".");
-@import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./components/home/home.css";
 
@@ -93,12 +92,10 @@
   --color-foreground: var(--foreground);
   --color-panel: var(--panel);
   --color-card: var(--card);
-  --color-card-foreground: var(--foreground);
   --color-popover: var(--card);
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-destructive: var(--destructive);
@@ -108,7 +105,6 @@
   --color-input: var(--border);
   --color-ring: var(--accent);
   --color-pink: var(--pink);
-  --color-pink-foreground: var(--pink-foreground);
   --color-rail: var(--rail);
   --color-rail-foreground: var(--rail-foreground);
   --radius-sm: calc(var(--radius) - 4px);

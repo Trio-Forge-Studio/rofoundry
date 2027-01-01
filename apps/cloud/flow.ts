@@ -140,6 +140,25 @@ export function sessionCookie(response: Response) {
   return value;
 }
 
+/** Creates an account, opens its verification email and signs in. */
+export async function signUp(
+  origin: string,
+  site: string,
+  newestText: () => string | undefined,
+  email: string,
+  name: string,
+) {
+  const password = crypto.randomUUID();
+  const created = await post(origin, "sign-up/email", { email, name, password }, testCaptcha);
+  assert.equal(created.status, 200);
+  const { user } = Schema.decodeUnknownSync(Schema.Struct({ user: CloudUser }))(
+    await created.json(),
+  );
+  await fetch(throughSite(origin, emailLink(site, newestText() ?? "")), { redirect: "manual" });
+  const cookie = sessionCookie(await post(origin, "sign-in/email", { email, password }));
+  return { user, password, cookie };
+}
+
 export async function signInFlow(
   origin: string,
   site: string,

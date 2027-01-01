@@ -904,40 +904,6 @@ it.effect("the first turn saves only the chosen settings alongside the thread", 
   }).pipe(Effect.provide(database)),
 );
 
-it.effect("old review threads keep their permissions without restoring prompts or skills", () =>
-  Effect.gen(function* () {
-    const db = yield* game;
-    const service = yield* make({
-      ...services,
-      run: ({ emit, mode }) =>
-        Effect.sync(() => {
-          emit({ kind: "assistant", text: mode ?? "unset" });
-          return undefined;
-        }),
-    });
-    const thread = yield* service.createThread({ projectId, title: "Inspect" });
-    assert.strictEqual(thread.branch, "Inspect");
-    const old = {
-      name: "Inspect",
-      provider: "claude",
-      mode: "acceptEdits",
-      skills: ["score"],
-      prompt: "Old prompt",
-    };
-    yield* db.run(sql`UPDATE threads SET preset = ${JSON.stringify(old)} WHERE id = ${thread.id}`);
-    const [restored] = yield* service.listThreads({ projectId });
-    assert.deepStrictEqual(restored?.initialOptions, { mode: "acceptEdits" });
-    yield* service.sendMessage({ threadId: thread.id, prompt: "Inspect HUD" });
-    const watch = service.watchThread({ threadId: thread.id });
-    yield* snapshot(watch.pipe(Stream.filter((state) => !state.running)));
-    const chat = yield* snapshot(watch);
-    assert.deepStrictEqual(
-      chat.messages.map(({ text }) => text),
-      ["Inspect HUD", "acceptEdits"],
-    );
-  }).pipe(Effect.provide(database)),
-);
-
 it.effect("a failed title request keeps a short fallback and the complete first prompt", () =>
   Effect.gen(function* () {
     yield* game;
@@ -1143,13 +1109,11 @@ it.effect("closed threads reload from storage, but idle controls never need the 
   }).pipe(Effect.provide(database)),
 );
 
-it.effect("earlier usage includes legacy costs and excludes the visible page", () =>
+it.effect("earlier usage excludes the visible page", () =>
   Effect.gen(function* () {
     const { db, threadId, read } = yield* setup;
     const usage = { input: 10, cached: 2, written: 3, output: 4 };
     const results = [
-      [{ id: "legacy", kind: "cost", text: "$0.25" }],
-      [{ id: "legacy-2", kind: "cost", text: "$1.00" }],
       [
         {
           id: "priced",
@@ -1178,11 +1142,11 @@ it.effect("earlier usage includes legacy costs and excludes the visible page", (
       cached: 4,
       written: 6,
       output: 8,
-      usd: 1.75,
+      usd: 0.5,
       ms: 2000,
       timedOutput: 4,
       tokenTurns: 2,
-      costTurns: 3,
+      costTurns: 1,
     });
   }).pipe(Effect.provide(database)),
 );

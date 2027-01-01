@@ -1,9 +1,8 @@
 import { expect, test } from "vitest";
 import { monitorPlan } from "./src/monitoring.ts";
 
-test("only production uses the organization's three monitors", () => {
-  expect(monitorPlan("dev_local", "local")).toEqual([]);
-  const monitors = monitorPlan("prod", "rofoundry-traces-prod");
+test("production uses the organization's three monitors", () => {
+  const monitors = monitorPlan("rofoundry-traces-prod");
   expect(monitors).toHaveLength(3);
   for (const monitor of monitors) {
     expect(monitor).toMatchObject({

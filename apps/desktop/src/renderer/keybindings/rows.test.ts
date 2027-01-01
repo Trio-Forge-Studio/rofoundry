@@ -35,8 +35,7 @@ it("keeps siblings, canonicalizes text and drops overrides on returning to defau
     { key: "ctrl+k", when: "paletteOpen || !dialogOpen" },
     { key: "ctrl+shift+j", when: "projectOpen && !dialogOpen" },
   ]);
-  assert.isDefined(bindings);
-  const overrides = { [palette]: bindings };
+  const overrides = { [palette]: bindings! };
   assert.deepEqual(
     buildRows(overrides, false)
       .slice(0, 2)

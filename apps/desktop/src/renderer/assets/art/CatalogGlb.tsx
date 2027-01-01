@@ -7,12 +7,10 @@ import { useStage } from "./useStage.ts";
 export default function CatalogGlb({
   id,
   name,
-  animated = false,
   file,
 }: {
   id: string;
   name: string;
-  animated?: boolean;
   file: AssetsApi["file"];
 }) {
   const t = useMessages();
@@ -20,7 +18,7 @@ export default function CatalogGlb({
     key: id,
     id,
     name,
-    animated,
+    animated: true,
     load: async (signal) => {
       const asset = await file(id, signal);
       if (asset.mime !== "model/gltf-binary") throw new Error(t.assets.unsupported);
@@ -30,7 +28,7 @@ export default function CatalogGlb({
   return (
     <div className="grid min-w-0 gap-2.5">
       <StageView className="h-[clamp(210px,38vh,400px)]" control={control} name={name} />
-      {animated && <Transport stage={control.stage} />}
+      <Transport stage={control.stage} />
     </div>
   );
 }

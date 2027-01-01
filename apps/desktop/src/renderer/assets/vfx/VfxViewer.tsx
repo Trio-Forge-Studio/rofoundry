@@ -1,15 +1,15 @@
 import { useStudioLight } from "../StudioAxes.tsx";
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { exampleVfx, type ThreadId, type Vfx, type VfxEntry } from "@rofoundry/contracts";
 import * as Cause from "effect/Cause";
 import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertTriangle, Eye, EyeOff, FileCode, LoaderCircle, Sparkles } from "../../icons.tsx";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { runtime, Session } from "../../atoms.ts";
 import { useMessages } from "../../i18n/runtime.ts";
 import { VfxStage } from "./VfxStage.tsx";
 import { AssetThumbnail } from "../AssetThumbnail.tsx";
+import { usePolledResult } from "../art/usePolledResult.ts";
 import { Pressable } from "../../ui/button.tsx";
 import { cn } from "../../ui/cn.ts";
 
@@ -28,12 +28,10 @@ const listItem =
 
 function ItemText({
   name,
-  title,
   detail,
   muted = false,
 }: {
   name: string;
-  title: string;
   detail?: string | undefined;
   muted?: boolean;
 }) {
@@ -41,7 +39,7 @@ function ItemText({
     <span className="min-w-0 flex-1">
       <strong
         className={cn("block truncate font-medium", muted ? "text-panel-muted" : "text-panel-ink")}
-        title={title}
+        title={name}
       >
         {name}
       </strong>
@@ -88,8 +86,7 @@ export default function VfxViewer({
         : noWorktree,
     [threadId],
   );
-  const result = useAtomValue(source);
-  const refresh = useAtomRefresh(source);
+  const result = usePolledResult(source, threadId !== undefined);
   const entries = AsyncResult.getOrElse(result, () => null);
   const [snapshot, setSnapshot] = useState<{
     entries: readonly VfxEntry[] | null;
@@ -108,21 +105,6 @@ export default function VfxViewer({
   const failure = AsyncResult.isFailure(result) ? Cause.squash(result.cause) : null;
   const error =
     failure instanceof Error ? failure.message : failure !== null ? t.assets.vfx.loadFailed : "";
-
-  useEffect(() => {
-    if (!threadId || result.waiting) return undefined;
-    let timer = 0;
-    function schedule() {
-      window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(refresh, 2_500);
-    }
-    schedule();
-    document.addEventListener("visibilitychange", schedule);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", schedule);
-    };
-  }, [threadId, refresh, result]);
 
   if (busy) {
     return (
@@ -193,7 +175,6 @@ export default function VfxViewer({
                       )}
                       <ItemText
                         name={file.effect?.name ?? file.file}
-                        title={file.effect?.name ?? file.file}
                         detail={file.effect && file.file}
                       />
                     </>
@@ -268,7 +249,6 @@ export default function VfxViewer({
                         />
                         <ItemText
                           name={layer.name}
-                          title={layer.name}
                           detail={t.assets.vfx.kinds[layer.kind]}
                           muted={!visible}
                         />

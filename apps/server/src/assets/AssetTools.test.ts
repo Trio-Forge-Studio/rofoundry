@@ -15,6 +15,7 @@ import {
 } from "@rofoundry/contracts";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { callTool } from "../testToolCall.ts";
 import { importAnimation } from "../art/Art.ts";
 import * as Gateway from "../mcp/Gateway.ts";
 import { assetTools } from "./AssetTools.ts";
@@ -429,17 +430,8 @@ it("permits hybrid generation for the whole turn after a failed lookup and skips
   });
 });
 
-async function call({ url, token }: { url: string; token: string }, name: string, args = {}) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
-    }),
-  });
+async function call(connection: { url: string; token: string }, name: string, args = {}) {
+  const response = await callTool(connection, name, args);
   expect(response.status).toBe(200);
   const text = await response.text();
   expect(text).not.toContain(preview);
