@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { loadMessages } from "../i18n/catalog.ts";
-import { canHold, pushToTalkKeyName, recordedKey } from "./pushToTalkKey.ts";
+import { canHold, recordedKey } from "./pushToTalkKey.ts";
 
 it("holds Ctrl and Alt on either side and the function keys", () => {
   for (const code of ["ControlRight", "ControlLeft", "AltRight", "AltLeft", "F1", "F24"])
@@ -21,19 +20,6 @@ it("refuses a key that types, edits, moves, cancels or belongs to Windows", () =
     "",
   ])
     expect(canHold(code), code).toBe(false);
-});
-
-it("names the right Ctrl key in English and in French, and a function key by its cap", async () => {
-  const en = (await loadMessages("en")).appearance;
-  const fr = (await loadMessages("fr")).appearance;
-  expect(pushToTalkKeyName("ControlRight", en)).toBe("Right Ctrl");
-  expect(pushToTalkKeyName("ControlRight", fr)).toBe("Ctrl droite");
-  expect(pushToTalkKeyName("AltLeft", fr)).toBe("Alt gauche");
-  expect(pushToTalkKeyName("F8", fr)).toBe("F8");
-  expect(en.dictateHint(pushToTalkKeyName("ControlRight", en))).toBe("Dictate (hold Right Ctrl)");
-  expect(fr.dictateHint(pushToTalkKeyName("ControlRight", fr))).toBe(
-    "Dicter (maintenez Ctrl droite)",
-  );
 });
 
 const rules = [

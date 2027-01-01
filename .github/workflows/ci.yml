@@ -92,7 +92,4 @@ jobs:
       - if: steps.affected.outputs.run
         run: vp install --frozen-lockfile --filter=rofoundry --filter=@rofoundry/web... --filter=@rofoundry/cloud...
       - if: steps.affected.outputs.run
-        run: vp exec playwright-core install chromium --only-shell
-        working-directory: apps/web
-      - if: steps.affected.outputs.run
         run: vp run smoke:auth
