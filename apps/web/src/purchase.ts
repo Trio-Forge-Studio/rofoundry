@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestHeader } from "@tanstack/react-start/server";
 
-import { apiOrigin } from "@/cloud.server";
+import { apiOrigin, sessionCookie } from "@/cloud.server";
 
 // Mirrors /v1/purchase in packages/contracts/src/cloud.ts.
 export interface PurchaseStatus {
@@ -21,12 +20,13 @@ export interface PurchaseStatus {
 export const installerUrl = "https://download.rofoundry.com/win/Rofoundry-Setup-x64.exe";
 
 // Reads the visitor's purchases from the cloud Worker with the cookie of the current request.
-// Resolves to null when the cloud Worker cannot answer within 5 seconds.
+// Resolves to null when nobody is signed in or the cloud Worker cannot answer within 5 seconds.
 export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<PurchaseStatus | null> => {
-    const cookie = getRequestHeader("cookie");
+    const cookie = sessionCookie();
+    if (!cookie) return null;
     const response = await fetch(new URL("/v1/purchase", apiOrigin()), {
-      headers: cookie ? { cookie } : {},
+      headers: { cookie },
       signal: AbortSignal.timeout(5000),
     }).catch(() => null);
     if (!response?.ok) return null;

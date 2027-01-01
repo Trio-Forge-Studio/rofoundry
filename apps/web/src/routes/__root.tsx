@@ -18,16 +18,25 @@ import {
   useMessages,
   type Locale,
 } from "@/i18n";
-import { sessionQuery } from "@/queries";
+import { purchaseQuery, sessionQuery } from "@/queries";
 import { HOME } from "@/seo";
 import styles from "@/styles.css?url";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   // Every route reads `context.session`. A navigation reuses an answer younger than 30 seconds:
   // the Worker checks the session again on every request, so a stale one shows no data.
-  beforeLoad: async ({ context }) => ({
-    session: await context.queryClient.fetchQuery(sessionQuery),
-  }),
+  beforeLoad: async ({ context: { queryClient }, matches }) => {
+    const session = queryClient.fetchQuery(sessionQuery);
+    // The server reads the account page's purchase at the same time as the session. The browser must
+    // not: it cannot tell whether anyone is signed in, and the page would show a cached null as a
+    // failed read.
+    if (
+      typeof window === "undefined" &&
+      matches.some(({ routeId }) => routeId === "/{-$locale}/_auth/account")
+    )
+      void queryClient.prefetchQuery(purchaseQuery);
+    return { session: await session };
+  },
   head: () => ({
     meta: [
       { charSet: "UTF-8" },
