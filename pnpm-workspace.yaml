@@ -2,6 +2,21 @@ packages:
   - apps/*
   - packages/*
 
+# A new worktree links its dependencies from one shared folder in the pnpm store.
+enableGlobalVirtualStore: true
+
+# These packages use types of a package that they do not declare. The shared folder does not hide that.
+packageExtensions:
+  "@effect/atom-react":
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
+  electron-builder:
+    dependencies:
+      electron-publish: 26.18.0
+
 # Every version is exact. An upgrade is a deliberate change with its checks re-run.
 catalog:
   "@alchemy.run/axiom": 2.0.0-beta.88
