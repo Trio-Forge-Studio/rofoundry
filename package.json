@@ -16,7 +16,7 @@
     "fmt": "vp fmt",
     "headless": "vp run @rofoundry/desktop#headless",
     "prepare": "vp config --no-agent",
-    "installer": "vp run build && node apps/desktop/scripts/installer.ts && vp run smoke:packaged",
+    "installer": "vp run --no-cache build && node apps/desktop/scripts/installer.ts && vp run smoke:packaged",
     "smoke:packaged": "node apps/desktop/scripts/smoke.ts --packaged",
     "smoke": "vp run @rofoundry/desktop#smoke",
     "start": "vp run @rofoundry/desktop#start",

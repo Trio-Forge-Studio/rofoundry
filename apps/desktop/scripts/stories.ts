@@ -1,6 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { createHash, type Hash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { storyArchive } from "./downloads.ts";
 import { desktopDirectory } from "./electron.ts";
@@ -29,14 +38,18 @@ export function hashStoryArchive(...hashes: Hash[]) {
 export function unpackStories() {
   if (process.platform !== "win32") return;
   const target = join(desktopDirectory, "dist-electron/rur");
+  const stamp = join(target, "archive.sha256");
+  const sha = createHash("sha256");
+  hashStoryArchive(sha);
+  const digest = sha.digest("hex");
+  if (existsSync(stamp) && readFileSync(stamp, "utf8") === digest) return;
   // An archive of another version leaves files under other names, and the Linux engine copies this folder.
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
   execFileSync(tar, ["-xzf", storyArchive.file, "-C", target], { stdio: "inherit" });
-  // The Linux engine stages its copy of the renderer once for each archive.
-  const sha = createHash("sha256");
-  hashStoryArchive(sha);
-  writeFileSync(join(target, "archive.sha256"), sha.digest("hex"));
+  // Written last, so a stopped run unpacks again. The Linux engine stages its copy of the renderer
+  // once for each archive.
+  writeFileSync(stamp, digest);
 }
 
 if (import.meta.main) unpackStories();
