@@ -103,7 +103,9 @@ signInTo(await redirected("/account"), "/account");
 signInTo(await redirected("/device"), "/device");
 signInTo(await redirected(numericDevice), numericDevice);
 console.log("Signed out, direct loads render", paths.join(", "), "and redirect account pages");
-await using browser = await chromium.launch();
+// This smoke passes through the home page but never looks at its game, which a runner without a GPU
+// takes seconds to start on each visit. smoke.ts covers the game.
+await using browser = await chromium.launch({ args: ["--disable-gpu", "--disable-3d-apis"] });
 const reducedMotion = "reduce";
 await using page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion });
 page.setDefaultTimeout(10000);
