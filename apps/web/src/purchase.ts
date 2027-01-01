@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 
-import { fetchCloud } from "@/cloud.server";
+import { fetchCloud, sessionCookie } from "@/cloud.server";
 
 // Mirrors /v1/purchase in packages/contracts/src/cloud.ts.
 export interface PurchaseStatus {
@@ -20,9 +20,10 @@ export interface PurchaseStatus {
 export const installerUrl = "https://download.rofoundry.com/win/Rofoundry-Setup-x64.exe";
 
 // Reads the visitor's purchases from the cloud Worker with the cookie of the current request.
-// Resolves to null when the cloud Worker cannot answer within 5 seconds.
+// Resolves to null when nobody is signed in or the cloud Worker cannot answer within 5 seconds.
 export const getPurchaseStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<PurchaseStatus | null> => {
+    if (!sessionCookie()) return null;
     const response = await fetchCloud("/v1/purchase");
     if (!response?.ok) return null;
     const body = await response.json().catch(() => null);
