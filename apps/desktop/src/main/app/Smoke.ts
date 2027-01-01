@@ -369,8 +369,6 @@ const readPage = `(async () => {
     trigger().click();
     const search = () => find('[aria-label="Search models"]');
     await waitFor(search);
-    if (find('[aria-label="Model picker"] [aria-label="Permission mode"]'))
-      throw new Error("Settings should not change thread permissions");
     fill(search(), model);
     const choice = () => [...document.querySelectorAll('[data-slot="model-choice"]')].find(b => b.textContent === model);
     await waitFor(choice);

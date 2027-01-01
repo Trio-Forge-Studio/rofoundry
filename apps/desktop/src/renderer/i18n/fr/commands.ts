@@ -93,6 +93,7 @@ export const commands = {
     "thread.next": "Discussion : suivante dans la liste",
     "thread.previous": "Discussion : précédente dans la liste",
     "composer.sendAlternate": "Éditeur d’instructions : envoyer avec l’autre mode",
+    "composer.pickModel": "Éditeur d’instructions : choisir un modèle",
     "view.agents": "Vue : discussions",
     "view.assets": "Vue : ressources",
     "view.game": "Vue : mon jeu",
@@ -100,6 +101,7 @@ export const commands = {
   context: {
     dialogOpen: "Une boîte de dialogue est ouverte",
     paletteOpen: "La palette de commandes est ouverte",
+    modelPickerOpen: "Le sélecteur de modèle est ouvert",
     projectOpen: "Un onglet de projet est actif",
     editableFocus: "Un champ de texte a le focus",
     composerFocus: "L’éditeur d’instructions a le focus",

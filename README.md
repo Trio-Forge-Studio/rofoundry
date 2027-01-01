@@ -96,6 +96,7 @@ When a subagent finishes, its result automatically starts a new turn in the pare
 | Ctrl+P                    | Find a project          |
 | Ctrl+Tab / Ctrl+Shift+Tab | Switch project tabs     |
 | Ctrl+W                    | Close a tab             |
+| Ctrl+Shift+M              | Choose a model          |
 | Ctrl+,                    | Show system diagnostics |
 
 ## Work with Studio
