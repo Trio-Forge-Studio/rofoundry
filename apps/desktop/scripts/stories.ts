@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, type Hash } from "node:crypto";
+import { closeSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { storyArchive } from "./downloads.ts";
 import { desktopDirectory } from "./electron.ts";
@@ -11,6 +11,21 @@ export const tar =
     ? join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "tar.exe")
     : "tar";
 
+/** Keep the dev rebuild synchronous without holding the entire renderer archive in memory. */
+export function hashStoryArchive(...hashes: Hash[]) {
+  const chunk = Buffer.alloc(256 * 1024);
+  const file = openSync(storyArchive.file, "r");
+  try {
+    for (;;) {
+      const length = readSync(file, chunk);
+      if (!length) break;
+      for (const hash of hashes) hash.update(chunk.subarray(0, length));
+    }
+  } finally {
+    closeSync(file);
+  }
+}
+
 export function unpackStories() {
   if (process.platform !== "win32") return;
   const target = join(desktopDirectory, "dist-electron/rur");
@@ -19,10 +34,9 @@ export function unpackStories() {
   mkdirSync(target, { recursive: true });
   execFileSync(tar, ["-xzf", storyArchive.file, "-C", target], { stdio: "inherit" });
   // The Linux engine stages its copy of the renderer once for each archive.
-  writeFileSync(
-    join(target, "archive.sha256"),
-    createHash("sha256").update(readFileSync(storyArchive.file)).digest("hex"),
-  );
+  const sha = createHash("sha256");
+  hashStoryArchive(sha);
+  writeFileSync(join(target, "archive.sha256"), sha.digest("hex"));
 }
 
 if (import.meta.main) unpackStories();
