@@ -40,7 +40,9 @@ function animationSlug(item: CommunityItem) {
 }
 
 export function communityLibrary(request: Request) {
-  const transfers = Semaphore.makeUnsafe(2);
+  // An import has its own places, so it never waits behind a grid of previews. More than four
+  // previews at once make large images miss the 15 s limit of a request on a slow connection.
+  const transfers = { preview: Semaphore.makeUnsafe(4), import: Semaphore.makeUnsafe(2) };
   const send = Effect.fnUntraced(function* (
     path: string,
     input?: CommunityAction | CommunityQuery,
@@ -69,12 +71,12 @@ export function communityLibrary(request: Request) {
     const json: unknown = yield* Effect.tryPromise({ try: () => response.json(), catch: invalid });
     return yield* Schema.decodeUnknownEffect(CommunityPage)(json).pipe(Effect.mapError(invalid));
   });
-  const download = Effect.fnUntraced(function* (id: string, intent: "preview" | "import") {
+  const transfer = Effect.fnUntraced(function* (id: string, intent: "preview" | "import") {
     const response = yield* send(
       "/" + encodeURIComponent(id) + (intent === "import" ? "?intent=import" : ""),
     );
     return yield* Effect.tryPromise({
-      try: async () => {
+      try: async (signal) => {
         const item = decodeItem(decodeURIComponent(response.headers.get("x-community-item") ?? ""));
         if (
           item.id !== id ||
@@ -86,16 +88,22 @@ export function communityLibrary(request: Request) {
         if (item.kind === "vfx" && item.bytes > 128 * 1024) throw invalid();
         const data = Buffer.alloc(item.bytes);
         let offset = 0;
-        for await (const chunk of response.body) {
-          data.set(chunk, offset);
-          offset += chunk.byteLength;
-        }
+        const file = new WritableStream<Uint8Array>({
+          write(chunk) {
+            data.set(chunk, offset);
+            offset += chunk.byteLength;
+          },
+        });
+        // A cancelled call closes the response at once, even between two chunks.
+        await response.body.pipeTo(file, { signal });
         if (offset !== data.length) throw invalid();
         return { item, data };
       },
       catch: (cause) => (cause instanceof ThreadError ? cause : invalid()),
     });
-  }, transfers.withPermits(1));
+  });
+  const download = (id: string, intent: keyof typeof transfers) =>
+    transfers[intent].withPermits(1)(transfer(id, intent));
   const preview = <A>(id: string, read: (item: CommunityItem, data: Buffer) => A) =>
     download(id, "preview").pipe(
       Effect.flatMap(({ item, data }) =>
