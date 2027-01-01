@@ -24,6 +24,7 @@ import {
 } from "../icons.tsx";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal } from "../Dialogs.tsx";
+import { smallCopy } from "../draftImages.ts";
 import { useMessages } from "../i18n/runtime.ts";
 import { Button, IconButton } from "../ui/button.tsx";
 import { Checkbox, Input, SearchField } from "../ui/input.tsx";
@@ -49,6 +50,12 @@ import {
 import { formats, kindIcons } from "./catalogModel.ts";
 import { ModelPreview } from "./ModelPreview.tsx";
 import { AssetThumbnail } from "./AssetThumbnail.tsx";
+import {
+  forgetThumbnail,
+  imageThumbnailKey,
+  keepThumbnail,
+  readThumbnail,
+} from "./thumbnailCache.ts";
 import type { AssetsApi } from "./useAssets.ts";
 
 const CatalogGlb = lazy(() => import("./art/CatalogGlb.tsx"));
@@ -269,36 +276,65 @@ interface CardProps extends CommunityProps {
   update: (item: CommunityItem) => void;
 }
 
+const original = (data: string) => "data:image/png;base64," + data;
+const isOriginal = (image: string) => image.startsWith("data:image/png;");
+
 function CommunityCard(props: CardProps) {
   const { assets: t, tag } = useMessages();
-  const { item, api } = props;
+  const { item, api, review } = props;
   const { file } = api.community;
   const [open, setOpen] = useState(false);
   const [image, setImage] = useState<string>();
   const cover = useRef<HTMLSpanElement>(null);
   const Icon = kindIcons[item.kind];
+  const approved = item.status === "approved";
   useEffect(() => {
     const target = cover.current;
     if (!target || item.mime !== "image/png") return undefined;
+    const key = imageThumbnailKey(item.sha256);
+    if (!approved) void forgetThumbnail(key);
+    // A reviewer always judges the original.
+    const keep = approved && !review;
     const controller = new AbortController();
     const { signal } = controller;
+    async function load() {
+      const saved = keep && (await readThumbnail(key));
+      if (signal.aborted) return;
+      if (saved) return setImage(saved);
+      const { data } = await file(item.id, signal);
+      if (signal.aborted) return;
+      setImage(original(data));
+      if (keep) void keepThumbnail(key, signal, () => smallCopy(Uint8Array.fromBase64(data)));
+    }
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
-      void file(item.id, signal)
-        .then(({ data }) => {
-          if (!signal.aborted) setImage("data:image/png;base64," + data);
-        })
-        .catch(() => {
-          if (!signal.aborted) setImage("");
-        });
+      void load().catch(() => {
+        if (!signal.aborted) setImage("");
+      });
     });
     observer.observe(target);
     return () => {
       observer.disconnect();
       controller.abort();
     };
-  }, [item.id, item.mime, file]);
+  }, [item.id, item.mime, item.sha256, approved, review, file]);
+  const needsOriginal = open && !!image && !isOriginal(image);
+  useEffect(() => {
+    if (!needsOriginal) return undefined;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      const { data } = await file(item.id, signal);
+      const next = new Image();
+      next.src = original(data);
+      // The small copy stays on screen until the original is ready, or for good if it is damaged.
+      await next.decode();
+      if (!signal.aborted) setImage(next.src);
+    }
+    void load().catch(() => undefined);
+    return () => controller.abort();
+  }, [needsOriginal, item.id, file]);
   const fallback = <Icon className="size-7.5" aria-hidden="true" />;
   const preview =
     item.mime === vfxMime || item.mime === "model/fbx" || item.mime === "model/gltf-binary" ? (
@@ -314,7 +350,14 @@ function CommunityCard(props: CardProps) {
     ) : image === undefined ? (
       <LoaderCircle size={16} className="animate-spin" aria-label={t.loading} />
     ) : image ? (
-      <CoverImage alt={item.name} src={image} draggable={false} onError={() => setImage("")} />
+      <CoverImage
+        alt={item.name}
+        src={image}
+        // An async decode would leave the frame empty while the original replaces the small copy.
+        decoding={open ? "sync" : "async"}
+        draggable={false}
+        onError={() => setImage("")}
+      />
     ) : (
       <span className="p-3 text-xs text-danger">{t.imageLoad}</span>
     );
@@ -395,6 +438,8 @@ export function CommunityDetail({
         } else onImported(existing?.id ?? (await add(id)).id);
       } else {
         await action(input);
+        if (input.action === "withdraw" || input.action === "reject")
+          void forgetThumbnail(imageThumbnailKey(item.sha256));
         if (input.action === "favorite") update({ ...item, favorite: input.value });
         else refresh();
       }

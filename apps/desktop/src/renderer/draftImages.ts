@@ -168,6 +168,17 @@ export async function shrink(
   return blob && blob.size <= limit ? { blob, edge: encoding.edge } : shrink(picture, rest, limit);
 }
 
+/** An animated PNG has an `acTL` chunk before its first `IDAT` chunk. */
+function isAnimatedPng(png: Uint8Array<ArrayBuffer>) {
+  const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  for (let chunk = 8; chunk + 8 <= png.length; chunk += view.getUint32(chunk) + 12) {
+    const name = view.getUint32(chunk + 4);
+    if (name === 0x61_63_54_4c) return true;
+    if (name === 0x49_44_41_54) return false;
+  }
+  return false;
+}
+
 /** An image element reads the size from the file's header and decodes nothing until it is shown. */
 const measure = (file: Blob) =>
   new Promise<Size>((resolve, reject) => {
@@ -205,6 +216,21 @@ async function open(file: Blob): Promise<Picture> {
       return canvas.convertToBlob({ type, ...(quality !== undefined && { quality }) });
     },
   };
+}
+
+/**
+ * A small WebP copy of a PNG, as a data URL. An animated PNG has none, since drawing it would stop
+ * its animation.
+ */
+export async function smallCopy(png: Uint8Array<ArrayBuffer>) {
+  if (isAnimatedPng(png)) return undefined;
+  const picture = await open(new Blob([png], { type: "image/png" }));
+  try {
+    const small = await shrink(picture, thumbnails, maxTurnThumbnailBytes);
+    return small && (await dataUrl(small.blob));
+  } finally {
+    picture.close();
+  }
 }
 
 /** A name whose extension says what the bytes are. */
