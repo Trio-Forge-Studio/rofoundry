@@ -146,7 +146,9 @@ t3code's relay is the reference. Its sources are at `infra/relay` in [pingdotgg/
 - **The Worker is a control plane.** It links machines, issues credentials and stores records. Traffic between a client and a host goes direct. A lifetime buyer must not cost bandwidth for as long as they use the hub.
 - **Stages.** Only `prod` deploys, from `main`. Each developer has a personal `dev_` stage that runs locally. Staging and pull request previews were removed on 20 December 2026. Bring a staging stage back when two people work on the Worker at once.
 
-t3code uses Clerk and PlanetScale Postgres. Rofoundry uses Better Auth and D1, so the Worker needs no region pin and no connection pool.
+t3code uses Clerk and PlanetScale Postgres. Rofoundry uses Better Auth and D1, so the Worker needs no connection pool.
+
+The Worker does need a region. Both D1 databases are in California, and a signed-in route makes 2 to 5 database trips one after another. `placement: { region: "aws:us-west-1" }` in `alchemy.run.ts` runs the Worker near them, so a request crosses the distance once. Routes that make no database trip, such as `/v1/health` and `/v1/config`, get slower for callers far from California. Cloudflare's [Smart Placement](https://developers.cloudflare.com/workers/configuration/placement/) is not used, because it needs steady traffic from several locations. If a database moves, change the region with it.
 
 Alchemy declares the Worker and the D1 database, and applies the Drizzle migrations at deploy. Two of its packages are left out on purpose.
 
