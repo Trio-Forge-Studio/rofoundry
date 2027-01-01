@@ -749,11 +749,11 @@ function Composer({
     claude: useModelCatalog("claude", provider === "claude" || !!onProviderChange),
     codex: useModelCatalog("codex", provider === "codex" || !!onProviderChange),
   };
-  const options = catalogs[provider].models;
+  const { models: options, missing } = catalogs[provider];
   const { model, effort } = threadModel(options, pref, defaults, settings);
   const selected = options.find((m) => m.id === model);
-  const unavailable = !!settings.model && !selected;
-  const fast = !!selected?.fast && !!settings.fast;
+  const unavailable = !!settings.model && missing(settings.model);
+  const fast = !!settings.fast && (selected ? !!selected.fast : !unavailable);
 
   const providers = onProviderChange ? ids.filter((id) => prefs[id].enabled) : [provider];
   const composer = useRef<HTMLDivElement>(null);
