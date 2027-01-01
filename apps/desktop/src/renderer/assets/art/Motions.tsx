@@ -23,7 +23,7 @@ export function Motions({
   subject: Subject;
   clip: ArtEntry | undefined;
   onPlay: (clip: ArtEntry | undefined) => void;
-  ask: (text: string) => void;
+  ask: (text: string, file?: string) => void;
 }) {
   const t = useMessages();
   const a = t.art;
@@ -74,7 +74,7 @@ export function Motions({
               className="art-motion"
               data-kind="outdated"
               title={a.redo}
-              onClick={() => ask(a.redoAnimation(entry.name, entry.file))}
+              onClick={() => ask(a.redoAnimation(entry.name, entry.file), entry.file)}
             >
               {shortName(entry.name, name)}
             </button>
@@ -89,6 +89,7 @@ export function Motions({
             model
               ? a.animateModel(name, model.file)
               : a.animateRig(isMannequin(subject.rig) ? subject.rig : name),
+            model?.file,
           )
         }
       >

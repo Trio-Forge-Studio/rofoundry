@@ -6,6 +6,8 @@ export const art = {
     `Use the art_* tools in Blender to create an animation for the character ${rig}: `,
   redoAnimation: (name: string, file: string) =>
     `The skeleton of the model changed. Use the art_* tools to redo the animation “${name}” (art/${file}) on the current version of the model.`,
+  copyArt: (file: string, folder: string) =>
+    `If art/${file}.json is missing in this worktree, first copy it and the art files it needs from ${folder}.`,
   reviseModel: (name: string, id: string, version: number) =>
     `Start from the catalog model “${name}” using art_import_model (assetId=${id}, version=${version}). In Blender, `,
   models: "Models",

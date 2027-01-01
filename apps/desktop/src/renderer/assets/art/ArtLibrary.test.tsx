@@ -255,11 +255,13 @@ it("shows where an asset stands on Roblox, and never offers an upload", async ({
 });
 
 it("names an unreadable asset and keeps the others available", async ({ onTestFinished }) => {
-  const { publish, show, host, button } = mount(onTestFinished);
+  const { ask, publish, show, host, press, button } = mount(onTestFinished);
   await publish(thread, [{ file: "broken", error: "Invalid manifest" }, knight]);
   await show(thread);
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("Cannot read broken");
   expect(button("KnightNo animations")).toBeDefined();
+  await press("Animation");
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining("(art/knight)"), "knight");
 });
 
 it("keeps the choice of each thread, and opens an imported clip", async ({ onTestFinished }) => {
@@ -274,7 +276,7 @@ it("keeps the choice of each thread, and opens an imported clip", async ({ onTes
     expect(loaded(api).at(-1)).toEqual({ threadId: second, file: "R15", sha256: "" }),
   );
   await press("Animation");
-  expect(ask).toHaveBeenCalledWith(expect.stringContaining("for the character R15"));
+  expect(ask).toHaveBeenCalledWith(expect.stringContaining("for the character R15"), undefined);
 
   const swim = { ...slash, file: "swim", name: "Swim", rig: "Custom:fish" };
   await publish(thread, [knight, slash, swim]);

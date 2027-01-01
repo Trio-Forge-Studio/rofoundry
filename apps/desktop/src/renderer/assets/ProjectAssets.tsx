@@ -41,7 +41,8 @@ export function ProjectAssets({
   view: ProjectView;
   onView: (view: ProjectView) => void;
   settings: () => void;
-  ask: (text: string, thread?: Thread) => void;
+  /** `elsewhere` opens the prompt when it goes to another thread than the one it is about. */
+  ask: (text: string, thread?: Thread, elsewhere?: string) => void;
   onThread: (id: ThreadId) => void;
 }) {
   const t = useMessages();
@@ -66,8 +67,8 @@ export function ProjectAssets({
     selection && "id" in selection && api.assets.find((asset) => asset.id === selection.id);
   const preview = selection && "story" in selection ? selection : null;
   const available = threads.filter((thread) => !thread.paused);
-  const checkout =
-    available.find((thread) => thread.id === (catalog.worktree ?? activeThread)) ?? available[0];
+  const addressed = available.find((thread) => thread.id === (catalog.worktree ?? activeThread));
+  const checkout = addressed ?? available[0];
   const initialFile =
     catalog.importedDocument &&
     catalog.importedDocument.threadId === checkout?.id &&
@@ -126,7 +127,7 @@ export function ProjectAssets({
                 : asset.revisions[0].version,
             )
           : t.art.createModel,
-        checkout,
+        addressed,
       );
       return;
     }
@@ -464,7 +465,13 @@ export function ProjectAssets({
                         key={project.id}
                         {...viewer}
                         api={api}
-                        ask={(text) => ask(text, checkout)}
+                        ask={(text, file) =>
+                          ask(
+                            text,
+                            addressed,
+                            file && checkout && t.art.copyArt(file, checkout.folder),
+                          )
+                        }
                         onThread={onThread}
                       />
                     )
