@@ -47,7 +47,7 @@ A creator submission starts as `pending`. A different account with administrator
 
 ### Preview and import
 
-1. A creator previews the asset before deciding whether to import it. Previewing leaves the project unchanged.
+1. A creator previews the asset before deciding whether to import it. Previewing leaves the project unchanged. The desktop keeps a small copy of each approved image that it showed, so the page opens again without a download. The dialog and the review collection show the original.
 2. An agent uses `community_search` with short search terms, inspects icons or images with `community_preview`, and calls `community_import` with an ID from its current turn's search. It has no moderation or private collection tools.
 3. For either desktop or agent imports, the server checks that the item is still approved and verifies the file size and SHA-256 digest. A mismatch leaves no draft.
 4. Animations and VFX go directly into the selected worktree. For other assets, a manual import creates a draft and an agent import creates a proposal for review in the active project. Repeating an import returns the existing project asset. The creator still needs to accept the revision, which also uploads it to Roblox.

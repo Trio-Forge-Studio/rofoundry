@@ -8,9 +8,12 @@ export const modelThumbnailKey = ({
 }: Pick<AssetSample, "generator" | "mime" | "sha256">) =>
   "model-2:" + generator + ":" + mime + ":" + sha256;
 export const vfxThumbnailKey = (sha256: string) => "vfx-3:" + sha256;
+export const imageThumbnailKey = (sha256: string) => "image-1:" + sha256;
 
 const storeName = "snapshots";
-const limit = 512;
+// A community page adds up to twelve small pictures. The limit leaves room for many pages before
+// they push out the models and effects, which take longer to draw again.
+const limit = 2048;
 let opened: Promise<IDBDatabase> | undefined;
 
 const database = () =>
@@ -55,7 +58,18 @@ async function save(key: string, image: string) {
   });
 }
 
+async function remove(key: string) {
+  const db = await database();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, "readwrite");
+    tx.addEventListener("complete", () => resolve());
+    tx.addEventListener("abort", () => reject(tx.error));
+    tx.objectStore(storeName).delete(key);
+  });
+}
+
 let queue = Promise.resolve();
+let writes = Promise.resolve();
 const recent = new Map<string, string>();
 
 function remember(key: string, image: string) {
@@ -95,3 +109,24 @@ export async function cachedThumbnail(
   );
   return job;
 }
+
+const write = (job: () => Promise<void>) => (writes = writes.then(job).catch(() => undefined));
+
+/** Keeps a copy of a picture that is already on screen. One copy at a time is drawn. */
+export const keepThumbnail = (
+  key: string,
+  signal: AbortSignal,
+  draw: () => Promise<string | undefined>,
+) =>
+  write(async () => {
+    if (signal.aborted) return;
+    const image = await draw();
+    if (image) await save(key, image);
+  });
+
+/** Runs after the copies that are still being written, so none of them comes back. */
+export const forgetThumbnail = (key: string) =>
+  write(() => {
+    recent.delete(key);
+    return remove(key);
+  });
