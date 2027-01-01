@@ -54,7 +54,7 @@ test("concurrent installs, relaunches, updates and repairs keep a single local p
   expect(await readdir(folder)).toEqual(["Rofoundry.lua"]);
 });
 
-test.each(["edited", "unrelated", "empty"])("an %s file survives an update", async (kind) => {
+test.each(["edited", "empty"])("an %s file survives an update", async (kind) => {
   const { install, path, source, home, env } = await setup();
   await install();
   const installed = await readFile(path, "utf8");

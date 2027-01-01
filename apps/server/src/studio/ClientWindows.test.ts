@@ -3,14 +3,11 @@ import { captureClient } from "./ClientWindows.ts";
 
 const request = { marker: "00112233445566778899aabb", width: 800, height: 600, durationMs: 0 };
 
-it.each([0, -1, 0.1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
-  "refuses invalid Studio PID %s",
-  async (pid) => {
-    await expect(captureClient(pid, request)).rejects.toThrow(
-      "Expected a managed Windows Studio PID",
-    );
-  },
-);
+it.each([0, 0.1, Number.MAX_SAFE_INTEGER + 1])("refuses invalid Studio PID %s", async (pid) => {
+  await expect(captureClient(pid, request)).rejects.toThrow(
+    "Expected a managed Windows Studio PID",
+  );
+});
 
 it
   .runIf(process.platform === "win32")

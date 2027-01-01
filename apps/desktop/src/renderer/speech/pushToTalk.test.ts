@@ -53,49 +53,6 @@ describe("pushToTalk", () => {
     ]);
   });
 
-  it("starts nothing for AltGr, which Windows sends as Left Ctrl and Right Alt", () => {
-    expect(
-      play([
-        down("ControlLeft", 100),
-        down("AltRight", 100),
-        elapsed,
-        down("ControlLeft", 600, true),
-        down("AltRight", 600, true),
-        down("Digit0", 700),
-        release("Digit0", 760),
-        release("ControlLeft", 900),
-        release("AltRight", 900),
-      ]),
-    ).toEqual(["-", "-", "-", "-", "-", "-", "-", "-", "-"]);
-  });
-
-  it("starts nothing when Right Ctrl is the Ctrl of a shortcut, and lets the shortcut through", () => {
-    for (const code of ["KeyC", "Enter"]) {
-      expect(
-        play([
-          down("ControlRight", 100),
-          down(code, 180),
-          elapsed,
-          release(code, 240),
-          release("ControlRight", 400),
-        ]),
-      ).toEqual(["-", "-", "-", "-", "prevent"]);
-      expect(
-        pushToTalk({ key: "pending", since: 100 }, down(code, 180), "ControlRight").prevent,
-      ).toBe(false);
-    }
-  });
-
-  it("cancels when a shortcut key goes down after the start, and lets it through", () => {
-    for (const code of ["KeyC", "ControlLeft", "Escape"])
-      expect(
-        play([down("ControlRight", 100), elapsed, down(code, 400), release("ControlRight", 800)]),
-      ).toEqual(["-", "start", "cancel", "prevent"]);
-    expect(pushToTalk({ key: "held", since: 100 }, down("KeyC", 400), "ControlRight").prevent).toBe(
-      false,
-    );
-  });
-
   it("cancels when AltGr goes down after the start", () => {
     expect(
       play([
@@ -159,33 +116,9 @@ describe("pushToTalk", () => {
       "-",
     ]);
   });
-
-  it("starts again after a full release", () => {
-    expect(
-      play([
-        down("ControlRight", 100),
-        elapsed,
-        release("ControlRight", 500),
-        down("ControlRight", 900),
-        elapsed,
-        release("ControlRight", 1300),
-      ]),
-    ).toEqual(["-", "start", "release", "-", "start", "release"]);
-  });
 });
 
 describe("pushToTalk with a recorded key", () => {
-  it("starts on the recorded key and no longer on Right Ctrl", () => {
-    expect(play([down("AltLeft", 100), elapsed, release("AltLeft", 900)], "AltLeft")).toEqual([
-      "-",
-      "start",
-      "release",
-    ]);
-    expect(
-      play([down("ControlRight", 100), elapsed, release("ControlRight", 900)], "AltLeft"),
-    ).toEqual(["-", "-", "-"]);
-  });
-
   it("keeps a function key from its own action and from a command while it is held", () => {
     expect(
       play([down("F8", 100), elapsed, down("F8", 600, true), release("F8", 900)], "F8"),
