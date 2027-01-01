@@ -1,5 +1,5 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { ThreadId } from "@rofoundry/contracts";
+import type { QueuedMessage, ThreadId } from "@rofoundry/contracts";
 import type * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -13,6 +13,7 @@ import {
   sendQueuedAtom,
   takeQueuedAtom,
 } from "./atoms.ts";
+import { fileName } from "./draftFiles.ts";
 import { useMessages } from "./i18n/runtime.ts";
 import { IconButton } from "./ui/button.tsx";
 import { Textarea } from "./ui/input.tsx";
@@ -24,6 +25,12 @@ const queuedEdit = Atom.family((_id: ThreadId) =>
     Atom.keepAlive,
   ),
 );
+
+/** What names a queued message: its text, else its images and files. */
+const messageText = ({ prompt, images = [], files = [] }: QueuedMessage) =>
+  prompt.trim()
+    ? prompt
+    : [...images.map(({ name }) => name), ...files.map(({ path }) => fileName(path))].join(", ");
 
 /** How many images or files a queued message has. */
 function Attachments({
@@ -112,7 +119,8 @@ export function QueuedMessages({
     const field = composer();
     if (await handle(action)) field?.focus();
   };
-  const label = (action: string, prompt: string) => t.queuedAction(action, prompt.slice(0, 80));
+  const label = (action: string, message: QueuedMessage) =>
+    t.queuedAction(action, messageText(message).slice(0, 80));
   const editor = editing && (
     <form
       className="flex min-w-0 flex-1 items-start gap-1"
@@ -186,14 +194,14 @@ export function QueuedMessages({
                 )}
                 <p
                   className="line-clamp-2 min-w-0 flex-1 py-1 text-sm whitespace-pre-wrap"
-                  title={message.prompt}
+                  title={messageText(message)}
                 >
-                  {message.prompt}
+                  {messageText(message)}
                 </p>
                 <Hint label={t.sendNow}>
                   <IconButton
                     type="button"
-                    aria-label={label(t.sendNow, message.prompt)}
+                    aria-label={label(t.sendNow, message)}
                     disabled={disabled}
                     onClick={() => void leave(send(message.id))}
                   >
@@ -209,7 +217,7 @@ export function QueuedMessages({
                       button.focus();
                       if (document.activeElement === button) edited.current = undefined;
                     }}
-                    aria-label={label(t.editQueued, message.prompt)}
+                    aria-label={label(t.editQueued, message)}
                     disabled={disabled}
                     onClick={() =>
                       message.images?.length || message.files?.length
@@ -223,7 +231,7 @@ export function QueuedMessages({
                 <Hint label={t.removeQueued}>
                   <IconButton
                     type="button"
-                    aria-label={label(t.removeQueued, message.prompt)}
+                    aria-label={label(t.removeQueued, message)}
                     disabled={disabled}
                     onClick={() => void leave(remove(message.id))}
                   >

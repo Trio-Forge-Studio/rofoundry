@@ -82,7 +82,7 @@ const textFailure = "Claude could not generate text.";
 
 export const generateText = (
   cwd: string,
-  { instructions, input, model = "claude-haiku-5-5", effort, onUsage }: TextRequest,
+  { instructions, input, images, model = "claude-haiku-5-5", effort, onUsage }: TextRequest,
 ) =>
   Effect.tryPromise({
     try: async (signal) => {
@@ -92,7 +92,7 @@ export const generateText = (
       const clean = redactor(claudeCredentials());
       const abortController = new AbortController();
       const stream = query({
-        prompt: clean(input),
+        prompt: images?.length ? once(userMessage(clean(input), images)) : clean(input),
         options: {
           cwd,
           pathToClaudeCodeExecutable,
@@ -216,6 +216,10 @@ function userMessage(
     // "next" waits for the running tool calls. "now" would cancel them.
     ...(uuid && { priority: "next" as const, uuid }),
   };
+}
+
+async function* once(message: SDKUserMessage) {
+  yield message;
 }
 
 /** The messages Claude reads during a turn: the prompt, then what the user sends while it runs. */

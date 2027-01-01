@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assert, it } from "@effect/vitest";
@@ -863,6 +863,49 @@ it.effect("images sent with a prompt reach the agent and stay with the saved mes
     );
     const other = yield* reopened.createThread({ projectId, title: "Other" });
     yield* Effect.flip(reopened.turnImage({ threadId: other.id, imageId: stored.id }));
+  }).pipe(Effect.scoped, Effect.provide(database)),
+);
+
+it.effect("a first message without text starts a thread named after what it holds", () =>
+  Effect.gen(function* () {
+    yield* game;
+    const home = yield* Effect.acquireRelease(
+      Effect.promise(() => mkdtemp(join(tmpdir(), "rofoundry-images-"))),
+      (folder) => Effect.promise(() => rm(folder, { recursive: true, force: true })),
+    );
+    const data =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const named: Array<Parameters<Services["generateTitle"]>> = [];
+    const seen: LiveTurn[] = [];
+    const hub = yield* make({
+      ...services,
+      images: TurnImages.make(home),
+      generateTitle: (...request) => {
+        named.push(request);
+        return Effect.succeed("Broken shop menu");
+      },
+      run: (input) => Effect.sync(() => seen.push(input)).pipe(Effect.as("session")),
+    });
+    const input = { projectId, provider: "claude", prompt: "" } as const;
+    const blank = yield* Effect.flip(hub.startThread({ ...input, prompt: " \n", images: [] }));
+    assert.strictEqual(blank.reason, "Enter a message.");
+
+    const shot = yield* hub.startThread({ ...input, images: [{ name: "shop.png", data }] });
+    assert.strictEqual(shot.title, "shop.png");
+    yield* hub.watchThreads({ projectId }).pipe(
+      Stream.filter((rows) => rows.some(({ title }) => title === "Broken shop menu")),
+      Stream.runHead,
+    );
+    const [, , , , , attached] = named[0]!;
+    assert.strictEqual(attached?.threadId, shot.id);
+    assert.deepStrictEqual(attached?.images, seen[0]?.images);
+
+    // A file's name needs no model.
+    const path = join(home, "notes.md");
+    yield* Effect.promise(() => writeFile(path, "notes"));
+    const notes = yield* hub.startThread({ ...input, files: [{ kind: "file", path }] });
+    assert.strictEqual(notes.title, "notes.md");
+    assert.lengthOf(named, 1);
   }).pipe(Effect.scoped, Effect.provide(database)),
 );
 

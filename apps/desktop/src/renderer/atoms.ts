@@ -336,7 +336,7 @@ export const takeQueuedAtom = Atom.family((threadId: ThreadId) =>
         attachFiles(registry, threadId, message.files ?? []);
         const text = draftMessage(threadId);
         const current = registry.get(text);
-        registry.set(text, current ? current + "\n\n" + message.prompt : message.prompt);
+        registry.set(text, [current, message.prompt].filter(Boolean).join("\n\n") || undefined);
         const all = [...registry.get(images), ...taken];
         if (all.length > maxTurnImages) registry.set(imageProblem(threadId), "count");
         registry.set(images, all.slice(0, maxTurnImages));

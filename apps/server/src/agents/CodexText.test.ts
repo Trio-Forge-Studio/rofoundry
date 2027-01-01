@@ -60,6 +60,23 @@ it("sends only redacted context on stdin to a separate, ephemeral Codex process"
     expect(command).toContain("--disable " + feature);
 });
 
+it("gives the images of a wordless message to Codex before another option", async () => {
+  const stdin = new PassThrough();
+  execFile.mockImplementation((_file, _args, _options, finish) => {
+    stdin.on("finish", () => finish(null, "Broken shop menu"));
+    return { stdin };
+  });
+  const picture = { mimeType: "image/png", data: "AAAA", path: "C:\\data\\bug.png" };
+  await Effect.runPromise(
+    generateText("home", titleRequest("Game", "", undefined, undefined, [picture])),
+  );
+  const args = execFile.mock.calls[0]![1];
+  const at = args.indexOf("--image");
+  expect(args[at + 1]).toBe(picture.path);
+  // The CLI would read a "-" that follows as one more image.
+  expect(args[at + 2]).toMatch(/^--/);
+});
+
 it("redacts a credential that crosses the title input limit", () => {
   vi.stubEnv("OPENAI_API_KEY", "secret-key");
   const { input } = titleRequest("Game", "x".repeat(3994) + "secret-key");

@@ -166,6 +166,24 @@ it("names the conversation separately without tools, credentials in the prompt o
   }
 });
 
+it("names a conversation that starts with an image from the image", async () => {
+  const { start } = fixture(async function* () {
+    yield { ...result, result: "Broken shop menu" };
+  });
+  const picture = { mimeType: "image/png", data: "AAAA", path: "bug.png" };
+  await Effect.runPromise(
+    generateText("home", titleRequest("Game", "", undefined, undefined, [picture])),
+  );
+  const { prompt } = start.mock.calls[0]![0];
+  if (typeof prompt === "string") throw new Error("Expected a message with image blocks");
+  const [message, ...others] = await Array.fromAsync(prompt);
+  expect(others).toEqual([]);
+  expect(message?.message.content).toEqual([
+    { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
+    { type: "text", text: JSON.stringify({ project: "Game", message: "" }) },
+  ]);
+});
+
 it("sends the title request only to the chosen provider and model", async () => {
   const { start } = fixture(async function* () {
     yield { ...result, result: "Claude session" };

@@ -231,7 +231,8 @@ export const FilePreview = Schema.Union([
 export type FilePreview = typeof FilePreview.Type;
 export const TurnInput = Schema.Struct({
   suggestNextPrompt: Schema.optionalKey(Schema.Literal(true)),
-  prompt: Schema.NonEmptyString,
+  /** Empty when the message holds only images or files. The server refuses an empty message. */
+  prompt: Schema.String,
   images: Schema.optionalKey(
     Schema.Array(TurnImageUpload).check(Schema.isMaxLength(maxTurnImages)),
   ),
@@ -244,7 +245,7 @@ export const FollowUp = Schema.Literals(["steer", "queue"]);
 export type FollowUp = typeof FollowUp.Type;
 export const QueuedMessage = Schema.Struct({
   id: Schema.String,
-  prompt: Schema.NonEmptyString,
+  prompt: Schema.String,
   images: Schema.optionalKey(Schema.Array(TurnImage)),
   files: Schema.optionalKey(Schema.Array(TurnFile)),
 });
