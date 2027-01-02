@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { ReleaseNote } from "../src/shared/releaseNotes.ts";
-import { addRelease, readChanges, selectionSummary, titleSummary } from "./release-notes.ts";
+import { readChanges } from "./changes.ts";
+import { addRelease, selectionSummary, titleSummary } from "./release-notes.ts";
 
 const merge = (number: number, title: string) =>
   `Merge pull request #${number} from Trio-Forge-Studio/branch\x1f${title}\n\x1e\n`;
@@ -29,6 +30,14 @@ test("release notes keep what people notice in the app, features first", () => {
     },
     covered: 4,
   });
+});
+
+test("internal work alone is nothing new in the app", () => {
+  const log = [
+    "fix(cloud): import thumbnails from the source's new host\x1f\x1e\n",
+    merge(7, "test: delete redundant tests"),
+  ].join("");
+  expect(readChanges(log)).toEqual([]);
 });
 
 test("a summary covers each change once and cannot name one that does not exist", () => {

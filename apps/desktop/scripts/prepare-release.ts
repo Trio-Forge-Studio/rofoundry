@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
+import { changesSince } from "./changes.ts";
 import { canaryDue, latestTags, needsBump, nextCanary, promote } from "./release.ts";
 
 function git(...args: string[]) {
@@ -62,13 +63,13 @@ async function prepare() {
         manual,
         paused: process.env.PAUSE_CANARY?.toLowerCase() === "true",
         bumped: !needsBump(desktop.version, tags),
-        changed: previous !== main,
+        changed: !tags.canary || changesSince(tags.canary.version).length > 0,
         publishedAt,
         now,
       })
     ) {
       console.log(
-        "Skipping scheduled canary (paused, version not bumped, no new commits or less than six hours since publication).",
+        "Skipping scheduled canary (paused, version not bumped, nothing new in the app or less than six hours since publication).",
       );
       return;
     }

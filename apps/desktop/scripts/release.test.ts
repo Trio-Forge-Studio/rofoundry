@@ -48,7 +48,7 @@ test("even manual canaries require a version bump above the highest stable tag",
   }
 });
 
-test("scheduled canaries require new commits and six hours since publication", () => {
+test("scheduled canaries require changes in the app and six hours since publication", () => {
   const scheduled = {
     manual: false,
     paused: false,

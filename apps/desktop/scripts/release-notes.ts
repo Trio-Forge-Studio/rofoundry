@@ -6,44 +6,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { parse } from "yaml";
 import { locales } from "../src/renderer/i18n/locales.ts";
 import { readChangelog, type Highlight, type ReleaseNote } from "../src/shared/releaseNotes.ts";
+import { changesSince, order, type Change } from "./changes.ts";
 import { latestTags } from "./release.ts";
 
 const languages = Object.entries(locales).map(([id, { label }]) => ({ id, label }));
 const maxHighlights = 7;
 /** Releases a feed describes. An install further behind sees only these. */
 const keptReleases = 10;
-
-// Work on these never reaches someone who runs the desktop app.
-const internalScopes = new Set(["ci", "cloud", "deploy", "deps", "release", "web"]);
-const order = ["feat", "perf", "fix"];
-
-export type Change = { type: string; text: string; pullRequest?: number };
-
-/** A pull request or commit title as a change users can notice, or nothing for internal work. */
-export function userChange(title: string, pullRequest?: number): Change | undefined {
-  const match = /^(\w+)(?:\(([^)]*)\))?!?: (.+)$/.exec(title.trim());
-  const type = match?.[1] ?? "feat";
-  const text = match?.[3] ?? title.trim();
-  const scopes = match?.[2]?.split(",") ?? [];
-  if (!text || !order.includes(type)) return undefined;
-  if (scopes.length && scopes.every((scope) => internalScopes.has(scope.trim()))) return undefined;
-  return {
-    type,
-    text: text.charAt(0).toUpperCase() + text.slice(1),
-    ...(pullRequest === undefined ? {} : { pullRequest }),
-  };
-}
-
-/** Reads `git log --format=%s%x1f%b%x1e`. A merged pull request keeps its title in the body. */
-export function readChanges(log: string) {
-  return log.split("\x1e").flatMap((entry) => {
-    const [subject = "", body = ""] = entry.trim().split("\x1f");
-    const merge = /^Merge pull request #(\d+) /.exec(subject);
-    if (!merge && subject.startsWith("Merge ")) return [];
-    const title = merge ? (body.trim().split("\n")[0] ?? "") : subject;
-    return userChange(title, merge ? Number(merge[1]) : undefined) ?? [];
-  });
-}
 
 type Summary = { highlights: Record<string, Highlight[]>; covered: number };
 
@@ -185,13 +154,10 @@ if (import.meta.main) {
   const feed = process.argv[2];
   if ((CHANNEL !== "canary" && CHANNEL !== "stable") || !VERSION || !feed)
     throw new Error("Set CHANNEL and VERSION, and pass the feed file to write the notes into.");
-  const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" });
-  const previous = latestTags(git("tag", "--list", "v*").split(/\r?\n/))[CHANNEL];
+  const tags = execFileSync("git", ["tag", "--list", "v*"], { encoding: "utf8" });
+  const previous = latestTags(tags.split(/\r?\n/))[CHANNEL];
   if (!previous) throw new Error(`No earlier ${CHANNEL} release to compare with.`);
-  const log = (...args: string[]) =>
-    readChanges(git("log", "--format=%s%x1f%b%x1e", ...args, `v${previous.version}..HEAD`));
-  // Every merge counts, so a pull request merged into another one's branch is there too.
-  const changes = [...log("--merges"), ...log("--first-parent", "--no-merges")];
+  const changes = changesSince(previous.version);
 
   let summary = titleSummary(changes);
   if (ANTHROPIC_API_KEY && changes.length)
