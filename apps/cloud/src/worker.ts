@@ -79,6 +79,10 @@ function makeAuth(env: Env) {
     // (sessionCookie in apps/web), so a custom name or prefix here would sign everyone out of it.
     advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     rateLimit: { enabled: false },
+    // By default Better Auth refuses to list an account's devices a day after the browser signed
+    // in, and the account page shows that list. Deleting an account relies on the same check when
+    // no password is sent, so ask for the password there if that endpoint is ever turned on.
+    session: { freshAge: 0 },
     database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema }),
     emailAndPassword: {
       enabled: true,
