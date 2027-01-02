@@ -1,19 +1,9 @@
 // @vitest-environment happy-dom
-import { RegistryContext } from "@effect/atom-react";
-import { exampleVfx, ThreadId, type Vfx, type VfxEntry } from "@rofoundry/contracts";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import { exampleVfx, type Vfx, type VfxEntry } from "@rofoundry/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import VfxViewer from "./VfxViewer.tsx";
-
-const rpc = await vi.hoisted(async () => {
-  const Atom = await import("effect/reactivity/Atom");
-  const Result = await import("effect/reactivity/AsyncResult");
-  const files = Atom.make<AsyncResult.AsyncResult<readonly VfxEntry[]>>(Result.initial());
-  return { files, listVfx: vi.fn((_input: { threadId: ThreadId }) => files) };
-});
 
 const gl = vi.hoisted(() => {
   const scene = {
@@ -26,16 +16,9 @@ const gl = vi.hoisted(() => {
   return { ...scene, mount: vi.fn((_canvas: HTMLCanvasElement, _effect: Vfx) => scene) };
 });
 
-vi.mock("../../atoms.ts", () => ({
-  runtime: { atom: (atom: typeof rpc.files) => atom },
-  Session: { use: (fn: (value: { client: typeof rpc }) => unknown) => fn({ client: rpc }) },
-}));
 vi.mock("./scene.ts", () => ({ mountVfx: gl.mount }));
 
-const threadId = ThreadId.make("00000000-0000-4000-8000-000000000001");
 const file = "flare.vfx.json";
-const second = { file: "smoke.vfx.json", effect: { ...exampleVfx, name: "Smoke" } };
-let registry: AtomRegistry.AtomRegistry;
 let root: Root;
 let frames: Map<number, FrameRequestCallback>;
 let hide: (hidden: boolean) => void;
@@ -43,7 +26,6 @@ let hide: (hidden: boolean) => void;
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.clearAllMocks();
-  registry = AtomRegistry.make();
   root = createRoot(document.body.appendChild(document.createElement("div")));
   frames = new Map();
   let counter = 0;
@@ -67,19 +49,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function publish(entries: readonly VfxEntry[]) {
-  act(() => registry.set(rpc.files, AsyncResult.success(entries)));
-}
+const refresh = vi.fn();
 
-function open(entries: readonly VfxEntry[]) {
-  publish(entries);
-  act(() =>
-    root.render(
-      <RegistryContext value={registry}>
-        <VfxViewer threadId={threadId} />
-      </RegistryContext>,
-    ),
-  );
+function show(entry: VfxEntry, listError = "") {
+  act(() => root.render(<VfxViewer entry={entry} listError={listError} refresh={refresh} />));
 }
 
 function button(name: string) {
@@ -89,6 +62,9 @@ function button(name: string) {
   if (!target) throw new Error("Missing button " + name);
   return target;
 }
+
+const text = (name: string) =>
+  Array.from(document.querySelectorAll("button")).find((item) => item.textContent === name)!;
 
 function frame(time: number) {
   const scheduled = [...frames.values()];
@@ -108,35 +84,34 @@ function scrub(time: number) {
 }
 
 it("keeps the active preview and canvas through invalid edits and applies the next valid edit", () => {
-  open([{ file, effect: exampleVfx }, second]);
-  expect(rpc.listVfx).toHaveBeenCalledWith({ threadId });
+  show({ file, effect: exampleVfx });
   const canvas = document.querySelector("canvas");
   expect(gl.mount).toHaveBeenCalledWith(canvas, exampleVfx);
   act(() => button("Pause").click());
   scrub(0.5);
-  publish([{ file, effect: structuredClone(exampleVfx) }, second]);
+  show({ file, effect: structuredClone(exampleVfx) });
   expect(gl.setEffect).not.toHaveBeenCalled();
-  publish([{ file, error: "Layer Sparks needs a longer lifetime" }, second]);
+  show({ file, error: "Layer Sparks needs a longer lifetime" });
   expect(document.body.textContent).toContain(file);
   expect(document.body.textContent).toContain("Layer Sparks needs a longer lifetime");
   expect(document.body.textContent).toContain("Showing the last valid version");
   expect(document.querySelector("h2")?.textContent).toBe(exampleVfx.name);
   const revised = { ...exampleVfx, name: "Revised Flare" };
-  publish([{ file, effect: revised }, second]);
+  show({ file, effect: revised });
   expect(document.querySelector("h2")?.textContent).toBe("Revised Flare");
   expect(document.body.textContent).not.toContain("Showing the last valid version");
   expect(gl.setEffect).toHaveBeenCalledExactlyOnceWith(revised);
   expect(gl.draw).toHaveBeenLastCalledWith(0.5, new Set());
   expect(document.querySelector("canvas")).toBe(canvas);
   expect(gl.dispose).not.toHaveBeenCalled();
-  publish([second]);
-  expect(document.querySelector("h2")?.textContent).toBe("Smoke");
-  expect(gl.dispose).toHaveBeenCalledTimes(1);
+  show({ file, effect: revised }, "Folder missing");
+  expect(document.body.textContent).toContain("Effects unavailable");
+  act(() => text("Retry").click());
+  expect(refresh).toHaveBeenCalledOnce();
 });
 
 it("pauses while hidden, scrubs to the chosen time and replays with the chosen layers", () => {
-  open([]);
-  expect(document.body.textContent).toContain("Built-in example");
+  show({ file, effect: exampleVfx });
   frame(100);
   frame(350);
   expect(gl.draw).toHaveBeenLastCalledWith(0.25, new Set());
@@ -162,14 +137,19 @@ it("offers a working retry when WebGL initialization fails", () => {
   gl.mount.mockImplementationOnce(() => {
     throw new Error("No WebGL");
   });
-  open([]);
+  show({ file, effect: exampleVfx });
   expect(document.querySelector('[role="alert"]')?.textContent).toContain("WebGL 2");
   expect(button("Pause").disabled).toBe(true);
-  const retry = Array.from(document.querySelectorAll("button")).find(
-    (item) => item.textContent === "Retry",
-  )!;
-  act(() => retry.click());
+  act(() => text("Retry").click());
   expect(gl.mount).toHaveBeenCalledTimes(2);
   expect(document.querySelector('[role="alert"]')).toBeNull();
   expect(button("Pause").disabled).toBe(false);
+});
+
+it("names a file that was never valid", () => {
+  show({ file, error: "Unexpected token" });
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Cannot read " + file);
+  expect(gl.mount).not.toHaveBeenCalled();
+  show({ file, effect: exampleVfx });
+  expect(document.querySelector("h2")?.textContent).toBe(exampleVfx.name);
 });

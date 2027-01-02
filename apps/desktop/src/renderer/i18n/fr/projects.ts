@@ -123,7 +123,7 @@ export const projects = {
   uiPreviews: "Aperçus d’interface",
   projectViews: "Vues du projet",
   newThread: "Nouvelle discussion",
-  storyWorktree: "Arbre de travail de l’exemple d’interface",
+  worktree: "Répertoire de travail",
   createAsset: "Créer une ressource",
   openingStory: "Ouverture de l’exemple…",
   loadingPreviews: "Chargement des aperçus d’interface…",

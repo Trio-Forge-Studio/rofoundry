@@ -70,12 +70,16 @@ function asset(
 
 const api = (assets: readonly Asset[] = []) => testAssetsApi({ assets });
 
+const source = { unreadable: [], loading: false, error: "", refresh: vi.fn(), open: vi.fn() };
+
 function emptyCatalog(filters: CatalogFilters) {
   const data = api([asset(revision())]);
   return renderToStaticMarkup(
     <Catalog
       projectId={project.id}
       api={data}
+      art={{ ...source, models: [], presets: [], preview: vi.fn() }}
+      vfx={{ ...source, effects: [] }}
       matching={filterAssets(data.assets, filters)}
       filters={filters}
       layout="grid"
@@ -144,7 +148,7 @@ it("renders the project tabs without a generation prompt before the first creati
   const assets = renderToStaticMarkup(<ProjectAssets {...props} view="assets" />);
   for (const html of [agents, assets]) {
     expect(html).toContain('role="tablist"');
-    expect(html).toMatch(/My Game.*Threads.*Assets.*Models.*VFX/s);
+    expect(html).toMatch(/My Game.*Threads.*Assets/s);
     expect(html).toContain("1 asset needs review");
     expect(html).not.toContain('aria-label="Generation prompt"');
   }

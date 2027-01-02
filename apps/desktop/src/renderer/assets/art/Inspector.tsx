@@ -6,7 +6,7 @@ import { cn } from "../../ui/cn.ts";
 import { Textarea } from "../../ui/input.tsx";
 import { message } from "../Review.tsx";
 import type { Part } from "./parts.ts";
-import { StageNotice } from "./StageView.tsx";
+import { StageNotice } from "./StageNotice.tsx";
 import { partLabel } from "./subjects.ts";
 
 /** The server accepts 2000 characters, with the lines that say what the person points at. */

@@ -1,14 +1,24 @@
 import { useMessages } from "../i18n/runtime.ts";
 import { Tabs } from "@base-ui/react/tabs";
 import { creatorState } from "./creatorState.ts";
-import { useAtomValue, useAtom } from "@effect/atom-react";
-import { ThreadError } from "@rofoundry/contracts";
-import type { Asset, Project, Thread, ThreadId } from "@rofoundry/contracts";
+import { useAtomRefresh, useAtomValue, useAtom } from "@effect/atom-react";
+import { isArtProblem, ThreadError } from "@rofoundry/contracts";
+import type {
+  ArtEntry,
+  ArtRow,
+  Asset,
+  Project,
+  Thread,
+  ThreadId,
+  VfxEntry,
+} from "@rofoundry/contracts";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { projectViews, type ProjectView } from "../projectViews.tsx";
-import { catalogView } from "./catalogView.ts";
+import { catalogView, type OpenedFile } from "./catalogView.ts";
 import { Anvil } from "../Anvil.tsx";
-import { ArrowLeft, GitBranch, Plus, Sparkles, Settings, Box, Boxes, Globe } from "../icons.tsx";
-import { lazy, Suspense, useState, useRef } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight, GitBranch, Plus, Settings } from "../icons.tsx";
+import { lazy, Suspense, useEffect, useState, useRef } from "react";
 import { Button, IconButton } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import { Count } from "../ui/count.tsx";
@@ -21,7 +31,12 @@ import { CatalogEmpty } from "./CatalogEmpty.tsx";
 import { EmptyState, Notice } from "./CatalogParts.tsx";
 import { Community } from "./Community.tsx";
 import { Creator } from "./Creator.tsx";
-import { emptyFilters, filterAssets, isPlayback } from "./catalogModel.ts";
+import { artList } from "./art/artList.ts";
+import { usePolledResult } from "./art/usePolledResult.ts";
+import { listSubjects } from "./art/subjects.ts";
+import { vfxList } from "./vfx/vfxList.ts";
+import { emptyFilters, filterAssets, filterEffects, filterModels } from "./catalogModel.ts";
+import { message } from "./Review.tsx";
 import { useAssets } from "./useAssets.ts";
 import { PauseButton, PauseError } from "../ProjectPause.tsx";
 import { UpdateButton } from "../UpdateButton.tsx";
@@ -29,7 +44,10 @@ import { UpdateButton } from "../UpdateButton.tsx";
 const StoryGallery = lazy(() => import("./StoryGallery.tsx"));
 const StoryViewer = lazy(() => import("./StoryViewer.tsx"));
 const VfxViewer = lazy(() => import("./vfx/VfxViewer.tsx"));
-const ArtLibrary = lazy(() => import("./art/ArtLibrary.tsx"));
+const ModelViewer = lazy(() => import("./art/ModelViewer.tsx"));
+
+const failure = (result: AsyncResult.AsyncResult<unknown, unknown>, fallback: string) =>
+  AsyncResult.isFailure(result) ? message(Cause.squash(result.cause), fallback) : "";
 
 export function ProjectAssets({
   project,
@@ -62,10 +80,7 @@ export function ProjectAssets({
   const { filters, layout, selection, start, notice } = catalog;
   const community = selection && "community" in selection;
   const ui = !community && filters.kind === "ui";
-  const playback = !community && isPlayback(filters.kind) ? filters.kind : null;
-  const labels = playback === "vfx" ? t.assets.vfx : playback ? t.art : null;
-  const worktreeView = ui || playback !== null;
-  const matching = worktreeView ? [] : filterAssets(api.assets, filters);
+  const matching = ui ? [] : filterAssets(api.assets, filters);
   const awaitingReview = api.assets.filter(
     (asset) => asset.revisions[0].status === "review",
   ).length;
@@ -75,28 +90,58 @@ export function ProjectAssets({
   const available = threads.filter((thread) => !thread.paused);
   const addressed = available.find((thread) => thread.id === (catalog.worktree ?? activeThread));
   const checkout = addressed ?? available[0];
-  const initialFile =
-    catalog.importedDocument &&
-    catalog.importedDocument.threadId === checkout?.id &&
-    (catalog.importedDocument.kind === "vfx") === (playback === "vfx")
-      ? catalog.importedDocument.file
-      : undefined;
-  const viewer = { threadId: checkout?.id, initialFile };
-  const owner = preview && threads.find((thread) => thread.id === preview.threadId);
+  const opened = selection && "viewer" in selection ? selection : null;
+  const source = preview ?? opened;
+  const owner = source && threads.find((thread) => thread.id === source.threadId);
   const creating = view === "assets" && start !== null;
 
-  const section = view === "assets" && !creating && !selection ? playback : null;
-  function library(kind: "all" | "models" | "model" | "vfx") {
-    if (section !== kind) {
-      setCatalog((state) => ({
-        ...state,
-        filters: { ...emptyFilters, kind },
-        selection: null,
-        start: null,
-        notice: "",
-      }));
-    }
-    onView("assets");
+  // Agents make models and effects in the worktree. The catalog lists them next to the saved assets.
+  function worktreeOf(viewer: OpenedFile["viewer"]) {
+    if (view !== "assets" || creating) return undefined;
+    if (opened) return opened.viewer === viewer ? owner?.id : undefined;
+    return !selection && (filters.kind === "all" || filters.kind === viewer)
+      ? checkout?.id
+      : undefined;
+  }
+  const artThread = worktreeOf("model");
+  const artSource = artList(artThread);
+  const art = usePolledResult(artSource, artThread !== undefined);
+  const refreshArt = useAtomRefresh(artSource);
+  const artRows: readonly ArtRow[] = AsyncResult.getOrElse(art, () => []);
+  const { own: models, presets } = listSubjects(
+    artRows.filter((row): row is ArtEntry => !isArtProblem(row)),
+  );
+  const vfxThread = worktreeOf("vfx");
+  const vfxSource = vfxList(vfxThread);
+  const vfx = usePolledResult(vfxSource, vfxThread !== undefined);
+  const refreshVfx = useAtomRefresh(vfxSource);
+  const vfxRows: readonly VfxEntry[] = AsyncResult.getOrElse(vfx, () => []);
+  const effects = vfxRows.filter((row) => "effect" in row);
+  const count =
+    matching.length + filterModels(models, filters).length + filterEffects(effects, filters).length;
+
+  const subjects = [...models, ...presets];
+  const subject =
+    opened?.viewer === "model"
+      ? (subjects.find(({ id }) => id === opened.file) ??
+        subjects.find(({ clips }) => clips.some(({ file }) => file === opened.file)))
+      : undefined;
+  const entry =
+    opened?.viewer === "vfx" ? vfxRows.find(({ file }) => file === opened.file) : undefined;
+  const siblings =
+    opened?.viewer === "model"
+      ? subjects.map(({ id }) => id)
+      : vfxRows.filter((row) => "effect" in row || row === entry).map(({ file }) => file);
+  const position = siblings.indexOf(subject?.id ?? entry?.file ?? "");
+  const listing = AsyncResult.isInitial(art) || AsyncResult.isInitial(vfx);
+  const gone = opened !== null && view === "assets" && !creating && position < 0 && !listing;
+  useEffect(() => {
+    // The agent deleted or renamed the file.
+    if (gone) setCatalog((state) => ({ ...state, selection: null }));
+  }, [gone, setCatalog]);
+
+  function openFile(file: OpenedFile) {
+    setCatalog((state) => ({ ...state, notice: "", worktree: file.threadId, selection: file }));
   }
 
   function showCatalog(saved?: readonly Asset[]) {
@@ -114,10 +159,14 @@ export function ProjectAssets({
   }
 
   function create(asset?: Asset, resumeKind?: Asset["kind"]) {
+    if (!asset && !resumeKind && filters.kind === "vfx") {
+      ask(t.assets.vfx.create, addressed);
+      return;
+    }
     const kind =
       resumeKind ??
       asset?.kind ??
-      (filters.kind === "all" || filters.kind === "ui" || isPlayback(filters.kind)
+      (filters.kind === "all" || filters.kind === "ui" || filters.kind === "vfx"
         ? "thumbnail"
         : filters.kind === "audio"
           ? "sound"
@@ -178,11 +227,8 @@ export function ProjectAssets({
               key={id}
               value={id}
               title={t.projects.views[id].label}
-              data-current={view === id && !section}
+              data-current={view === id}
               className={railButtonVariants()}
-              onClick={() => {
-                if (id === "assets" && playback) library("all");
-              }}
             >
               <Icon filled />
               <span className="compact:sr-only">{t.projects.views[id].label}</span>
@@ -198,19 +244,6 @@ export function ProjectAssets({
             </Tabs.Tab>
           ))}
         </Tabs.List>
-        {(["models", "vfx"] as const).map((kind) => (
-          <RailButton
-            key={kind}
-            aria-pressed={section === kind}
-            title={kind === "models" ? t.art.models : t.assets.filters[kind]}
-            onClick={() => library(kind)}
-          >
-            {kind === "models" ? <Box filled /> : <Sparkles filled />}
-            <span className="compact:sr-only">
-              {kind === "models" ? t.art.models : t.assets.filters[kind]}
-            </span>
-          </RailButton>
-        ))}
         <div className="mt-auto flex flex-col gap-1">
           <UpdateButton rail />
           <RailButton
@@ -235,7 +268,7 @@ export function ProjectAssets({
         >
           <div className="flex min-w-0 items-center empty:hidden">
             {view === "assets" &&
-              (creating || selected || preview || community ? (
+              (creating || selected || source || community ? (
                 <Button type="button" variant="ghost" size="sm" onClick={() => showCatalog()}>
                   <ArrowLeft size={15} /> {t.projects.catalog}
                 </Button>
@@ -243,44 +276,41 @@ export function ProjectAssets({
                 <span className="ml-1 flex items-center gap-2 text-lg font-bold tracking-tight">
                   {ui ? (
                     t.projects.uiPreviews
-                  ) : playback ? (
-                    playback === "models" ? (
-                      t.art.models
-                    ) : (
-                      t.assets.filters[playback]
-                    )
                   ) : (
                     <>
-                      {t.projects.catalog} <Count>{matching.length.toLocaleString(t.tag)}</Count>
+                      {t.projects.catalog} <Count>{count.toLocaleString(t.tag)}</Count>
                     </>
                   )}
                 </span>
               ))}
           </div>
           <div className="ml-auto flex min-w-0 items-center justify-end gap-1.5">
-            {section && (
-              <>
-                <Button
-                  type="button"
-                  onClick={() => library(section === "models" ? "model" : "all")}
-                >
-                  <Boxes size={15} />
-                  {t.projects.catalog}
-                </Button>
-                <IconButton
-                  type="button"
-                  title={t.assets.community.collections.community}
-                  aria-label={t.assets.community.collections.community}
-                  onClick={() =>
-                    setCatalog((state) => ({ ...state, selection: { community: true } }))
-                  }
-                >
-                  <Globe size={16} />
-                </IconButton>
-              </>
+            {opened && !creating && view === "assets" && position >= 0 && (
+              <div className="flex items-center gap-1 text-xs text-muted tabular-nums">
+                {([-1, 1] as const).map((step) => {
+                  const label = step < 0 ? t.assets.previousFile : t.assets.nextFile;
+                  const file = siblings.at((position + step) % siblings.length);
+                  return (
+                    <IconButton
+                      key={step}
+                      type="button"
+                      className={step < 0 ? undefined : "order-last"}
+                      title={label}
+                      aria-label={label}
+                      disabled={siblings.length < 2}
+                      onClick={() => file && openFile({ ...opened, file })}
+                    >
+                      {step < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                    </IconButton>
+                  );
+                })}
+                <span>
+                  {(position + 1).toLocaleString(t.tag)} / {siblings.length.toLocaleString(t.tag)}
+                </span>
+              </div>
             )}
             <PauseButton project={project} />
-            {view === "assets" && ui && owner && (
+            {view === "assets" && !creating && owner && (
               <span
                 className="flex min-w-0 items-center gap-1.5 text-xs text-muted"
                 title={owner.branch}
@@ -289,19 +319,26 @@ export function ProjectAssets({
                 <span className="truncate">{owner.title}</span>
               </span>
             )}
-            {view === "assets" && worktreeView && !preview && checkout && (
-              <>
-                <GitBranch size={14} className="shrink-0 text-muted" />
-                <Select<ThreadId>
-                  variant="ghost"
-                  label={labels?.worktree ?? t.projects.storyWorktree}
-                  value={checkout.id}
-                  items={available.map(({ id, title }) => ({ value: id, label: title }))}
-                  onValueChange={(worktree) => setCatalog((state) => ({ ...state, worktree }))}
-                />
-              </>
-            )}
-            {view === "assets" && !creating && !worktreeView && !community && !selected && (
+            {view === "assets" &&
+              !creating &&
+              !selection &&
+              checkout &&
+              (ui ||
+                filters.kind === "all" ||
+                filters.kind === "model" ||
+                filters.kind === "vfx") && (
+                <>
+                  <GitBranch size={14} className="shrink-0 text-muted" />
+                  <Select<ThreadId>
+                    variant="ghost"
+                    label={t.projects.worktree}
+                    value={checkout.id}
+                    items={available.map(({ id, title }) => ({ value: id, label: title }))}
+                    onValueChange={(worktree) => setCatalog((state) => ({ ...state, worktree }))}
+                  />
+                </>
+              )}
+            {view === "assets" && !creating && !ui && filters.kind !== "vfx" && !selection && (
               <>
                 <Input
                   hidden
@@ -352,7 +389,7 @@ export function ProjectAssets({
                 </Button>
               </>
             )}
-            {view === "assets" && !creating && !worktreeView && !community && (
+            {view === "assets" && !creating && !ui && !community && !source && (
               <Button
                 type="button"
                 variant="primary"
@@ -408,15 +445,14 @@ export function ProjectAssets({
                 checkout && {
                   current: checkout.id,
                   items: available.map(({ id, title }) => ({ value: id, label: title })),
-                  open: (threadId, file, kind) =>
+                  open: (threadId, file, kind) => {
+                    const viewer = kind === "vfx" ? kind : "model";
                     setCatalog((state) => ({
                       ...state,
-                      selection: null,
-                      notice: "",
-                      worktree: threadId,
-                      importedDocument: { threadId, file, kind },
-                      filters: { ...emptyFilters, kind: kind === "vfx" ? kind : "models" },
-                    })),
+                      filters: { ...emptyFilters, kind: viewer },
+                    }));
+                    openFile({ threadId, viewer, file });
+                  },
                 }
               }
               onImported={(id) =>
@@ -436,6 +472,31 @@ export function ProjectAssets({
                 onThread={onThread}
               />
             </Suspense>
+          ) : opened ? (
+            <Suspense fallback={<EmptyState role="status">{t.art.preparing}</EmptyState>}>
+              {owner && subject ? (
+                <ModelViewer
+                  key={owner.id}
+                  threadId={owner.id}
+                  subject={subject}
+                  initialFile={opened.file}
+                  listError={failure(art, t.art.loadFailed)}
+                  refresh={refreshArt}
+                  api={api}
+                  ask={(text, file) => ask(text, owner, file && t.art.copyArt(file, owner.folder))}
+                  onThread={onThread}
+                />
+              ) : entry ? (
+                <VfxViewer
+                  key={opened.threadId + entry.file}
+                  entry={entry}
+                  listError={failure(vfx, t.assets.vfx.loadFailed)}
+                  refresh={refreshVfx}
+                />
+              ) : (
+                <EmptyState role="status">{t.art.preparing}</EmptyState>
+              )}
+            </Suspense>
           ) : selected ? (
             <AssetDetail
               key={selected.id}
@@ -454,6 +515,25 @@ export function ProjectAssets({
               key={project.id}
               projectId={project.id}
               api={api}
+              art={{
+                models,
+                presets: artThread ? presets : [],
+                unreadable: artRows.filter(isArtProblem),
+                loading: AsyncResult.isInitial(art),
+                error: failure(art, t.art.loadFailed),
+                refresh: refreshArt,
+                preview: ({ file, sha256 }, signal) =>
+                  api.artPreview({ threadId: artThread!, file, sha256 }, signal),
+                open: (file) => openFile({ threadId: artThread!, viewer: "model", file }),
+              }}
+              vfx={{
+                effects,
+                unreadable: vfxRows.filter((row) => "error" in row),
+                loading: AsyncResult.isInitial(vfx),
+                error: failure(vfx, t.assets.vfx.loadFailed),
+                refresh: refreshVfx,
+                open: (file) => openFile({ threadId: vfxThread!, viewer: "vfx", file }),
+              }}
               matching={matching}
               filters={filters}
               layout={layout}
@@ -471,29 +551,6 @@ export function ProjectAssets({
                   : notice && t.projects.savedAsset(notice)
               }
               onDismissNotice={() => setCatalog((state) => ({ ...state, notice: "" }))}
-              viewer={
-                <Suspense fallback={<EmptyState role="status">{labels?.loading}</EmptyState>}>
-                  {playback === "vfx" ? (
-                    <VfxViewer key={checkout?.id ?? project.id} {...viewer} />
-                  ) : (
-                    playback && (
-                      <ArtLibrary
-                        key={project.id}
-                        {...viewer}
-                        api={api}
-                        ask={(text, file) =>
-                          ask(
-                            text,
-                            addressed,
-                            file && checkout && t.art.copyArt(file, checkout.folder),
-                          )
-                        }
-                        onThread={onThread}
-                      />
-                    )
-                  )}
-                </Suspense>
-              }
               stories={
                 checkout ? (
                   <Suspense

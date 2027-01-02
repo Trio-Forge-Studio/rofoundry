@@ -3,7 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { canContribute, rbxmMime } from "@rofoundry/contracts";
 import { contributionsDisabled } from "./contributions.ts";
-import type { Asset, AssetRevision, Project, ProjectId, ThreadId } from "@rofoundry/contracts";
+import type { Asset, AssetRevision, Project, ProjectId, ThreadId, Vfx } from "@rofoundry/contracts";
 import * as Atom from "effect/reactivity/Atom";
 import {
   ArrowUpRight,
@@ -31,12 +31,14 @@ import {
   downloadFile,
   emptyFilters,
   filterAssets,
+  filterEffects,
+  filterModels,
   formats,
-  isPlayback,
   kindIcons,
   robloxFormatSupported,
   typeFilters,
   type CatalogFilters,
+  type Effect,
   type StatusFilter,
 } from "./catalogModel.ts";
 import {
@@ -60,6 +62,9 @@ import { AudioPlayer } from "./AudioPlayer.tsx";
 import { NativeVfxInfo } from "./NativeVfxInfo.tsx";
 import { ModelPreview } from "./ModelPreview.tsx";
 import { AssetThumbnail } from "./AssetThumbnail.tsx";
+import { StageNotice } from "./art/StageNotice.tsx";
+import { isMannequin, type Subject } from "./art/subjects.ts";
+import { useArtThumbnail } from "./art/useArtThumbnail.ts";
 import { OriginalImage } from "./OriginalImage.tsx";
 import {
   CommentForm,
@@ -73,14 +78,21 @@ import {
 
 const catalogScroll = Atom.family((_id: ProjectId) => Atom.make(0).pipe(Atom.keepAlive));
 
-function RevisionStatus({ status }: { status: AssetRevision["status"] }) {
+function RevisionStatus({
+  status,
+  label,
+}: {
+  status: AssetRevision["status"];
+  /** Replaces the name of the status. */
+  label?: string;
+}) {
   const t = useMessages();
   return (
     <span
       data-status={status}
       className="inline-flex items-center gap-1.5 text-2xs whitespace-nowrap text-muted before:size-1.5 before:rounded-full before:bg-current data-[status=accepted]:text-accent data-[status=review]:text-warning data-[status=uploaded]:text-success"
     >
-      {t.assets.statuses[status]}
+      {label ?? t.assets.statuses[status]}
     </span>
   );
 }
@@ -101,6 +113,89 @@ function Preview({ revision, file }: { revision: AssetRevision; file: AssetsApi[
       />
     );
   return fallback;
+}
+
+/** What agents made in the worktree of a thread, next to the saved assets. */
+type WorktreeSource = {
+  /** Files that nobody can read. The others stay available. */
+  unreadable: readonly { file: string; error: string }[];
+  loading: boolean;
+  error: string;
+  refresh: () => void;
+  open: (file: string) => void;
+};
+export type WorktreeModels = WorktreeSource & {
+  models: readonly Subject[];
+  /** The characters that every project can animate. */
+  presets: readonly Subject[];
+  preview: (body: Subject["body"], signal: AbortSignal) => Promise<string>;
+};
+export type WorktreeEffects = WorktreeSource & { effects: readonly Effect[] };
+
+function ModelCard({ model, art }: { model: Subject; art: WorktreeModels }) {
+  const t = useMessages();
+  const { id, name, body, clips } = model;
+  const image = useArtThumbnail(body, (signal) => art.preview(body, signal));
+  const Icon = kindIcons.model;
+  const preset = isMannequin(id);
+  const roblox = (model.model ?? clips.find(({ file }) => file === id))?.roblox;
+  return (
+    <Card>
+      <CardButton onClick={() => art.open(id)} aria-label={t.assets.open(name)}>
+        <Cover kind="model">
+          {image ? (
+            <CoverImage alt="" src={image} />
+          ) : (
+            <Icon className="size-7.5" aria-hidden="true" />
+          )}
+        </Cover>
+        <CardTitle>
+          <Icon size={13} />
+          <span className="truncate" title={name}>
+            {name}
+          </span>
+        </CardTitle>
+        <CardMeta>
+          {!preset && (
+            <RevisionStatus
+              status={roblox?.current ? "uploaded" : "draft"}
+              label={t.art.status[roblox ? (roblox.current ? "current" : "changed") : "new"]}
+            />
+          )}
+          {(preset || clips.length > 0) && <span>{t.art.clips(clips.length)}</span>}
+        </CardMeta>
+      </CardButton>
+    </Card>
+  );
+}
+
+function EffectCard({ effect, open }: { effect: Vfx; open: () => void }) {
+  const t = useMessages();
+  const Icon = kindIcons.vfx;
+  return (
+    <Card>
+      <CardButton onClick={open} aria-label={t.assets.open(effect.name)}>
+        <Cover kind="vfx">
+          <AssetThumbnail
+            effect={effect}
+            fallback={<Icon className="size-7.5" aria-hidden="true" />}
+            className="absolute inset-0"
+          />
+        </Cover>
+        <CardTitle>
+          <Icon size={13} />
+          <span className="truncate" title={effect.name}>
+            {effect.name}
+          </span>
+        </CardTitle>
+        <CardMeta>
+          {t.assets.vfx.seconds(
+            effect.duration.toLocaleString(t.tag, { maximumFractionDigits: 1 }),
+          )}
+        </CardMeta>
+      </CardButton>
+    </Card>
+  );
 }
 
 function Favorite({
@@ -191,9 +286,10 @@ function StatusMenu({
 
 export function Catalog({
   stories,
-  viewer,
   projectId,
   api,
+  art,
+  vfx,
   matching,
   filters,
   layout,
@@ -205,9 +301,10 @@ export function Catalog({
   onDismissNotice,
 }: {
   stories: ReactNode;
-  viewer?: ReactNode;
   projectId: ProjectId;
   api: AssetsApi;
+  art: WorktreeModels;
+  vfx: WorktreeEffects;
   matching: readonly Asset[];
   filters: CatalogFilters;
   layout: "grid" | "list";
@@ -224,9 +321,10 @@ export function Catalog({
   const scroller = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
 
+  const loading = api.loading || art.loading || vfx.loading;
   useLayoutEffect(() => {
-    if (scroller.current && !api.loading) scroller.current.scrollTop = registry.get(scroll);
-  }, [api.loading, registry, scroll]);
+    if (scroller.current && !loading) scroller.current.scrollTop = registry.get(scroll);
+  }, [loading, registry, scroll]);
 
   function filter(next: CatalogFilters) {
     registry.set(scroll, 0);
@@ -234,13 +332,18 @@ export function Catalog({
     onFilters(next);
   }
 
-  if (isPlayback(filters.kind)) return viewer;
-
   const category = { ...emptyFilters, kind: filters.kind };
+  const models = filterModels(art.models, filters);
+  const effects = filterEffects(vfx.effects, filters);
+  const presets = filters.kind === "model" ? filterModels(art.presets, filters) : [];
+  const empty = matching.length === 0 && models.length === 0 && effects.length === 0;
+  const unreadable = [...art.unreadable, ...vfx.unreadable];
   const filteredOut =
-    matching.length === 0 &&
+    empty &&
     (filters.status !== "all" || filters.query.trim() !== "") &&
-    filterAssets(api.assets, category).length > 0;
+    (filterAssets(api.assets, category).length > 0 ||
+      filterModels(art.models, category).length > 0 ||
+      filterEffects(vfx.effects, category).length > 0);
   const bar = (
     <CatalogBar>
       <div
@@ -319,7 +422,7 @@ export function Catalog({
     <>
       {bar}
       <CatalogScroll
-        aria-busy={api.loading}
+        aria-busy={loading}
         ref={scroller}
         onScroll={(event) => registry.set(scroll, event.currentTarget.scrollTop)}
       >
@@ -341,6 +444,27 @@ export function Catalog({
             </Button>
           </Notice>
         )}
+        {(art.error || vfx.error || unreadable.length > 0) && (
+          <div className="mb-3 flex flex-wrap items-start gap-2 text-sm">
+            {art.error && (
+              <StageNotice
+                title={t.art.loadFailed}
+                details={art.error}
+                action={{ label: t.assets.retry, run: art.refresh }}
+              />
+            )}
+            {vfx.error && (
+              <StageNotice
+                title={t.assets.vfx.loadFailed}
+                details={vfx.error}
+                action={{ label: t.assets.retry, run: vfx.refresh }}
+              />
+            )}
+            {unreadable.map(({ file, error: details }) => (
+              <StageNotice key={file} title={t.art.unreadable(file)} details={details} />
+            ))}
+          </div>
+        )}
         {error && <Notice role="alert">{error}</Notice>}
         {filters.status !== "all" && (
           <Button
@@ -354,8 +478,14 @@ export function Catalog({
             <X size={13} /> {t.assets.statuses[filters.status]}
           </Button>
         )}
-        {matching.length > 0 ? (
+        {!empty ? (
           <Gallery layout={layout} filter={filters.kind}>
+            {models.map((model) => (
+              <ModelCard key={"art:" + model.id} model={model} art={art} />
+            ))}
+            {effects.map(({ file, effect }) => (
+              <EffectCard key={"vfx:" + file} effect={effect} open={() => vfx.open(file)} />
+            ))}
             {matching.map((asset) => {
               const revision = asset.revisions[0];
               const Icon = kindIcons[asset.kind];
@@ -398,15 +528,27 @@ export function Catalog({
               );
             })}
           </Gallery>
-        ) : api.loading ? (
+        ) : loading ? (
           <EmptyState role="status">{t.assets.loading}</EmptyState>
         ) : (
-          !api.error && (
+          !api.error &&
+          !art.error &&
+          !vfx.error && (
             <CatalogEmpty
               kind={filters.kind}
               onClear={filteredOut ? () => filter(category) : undefined}
             />
           )
+        )}
+        {presets.length > 0 && (
+          <section className="w-full" aria-label={t.art.presets}>
+            <h3 className="mt-5 mb-2.5 text-xs font-semibold text-muted">{t.art.presets}</h3>
+            <Gallery layout={layout} filter={filters.kind}>
+              {presets.map((model) => (
+                <ModelCard key={model.id} model={model} art={art} />
+              ))}
+            </Gallery>
+          </section>
         )}
       </CatalogScroll>
     </>
