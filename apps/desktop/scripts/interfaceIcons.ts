@@ -72,7 +72,6 @@ const glyphs = {
   LoaderCircle: "spinner-gap",
   Lock: "lock",
   MapPinned: "map-pin-area",
-  Maximize: "corners-out",
   Maximize2: "arrows-out-simple",
   MessageSquare: "chat",
   MessageSquarePlus: "chat-centered-dots",

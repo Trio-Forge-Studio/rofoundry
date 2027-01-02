@@ -111,7 +111,6 @@ export const workspace = {
     "Could not save all drafts on this device. Copy unsent messages before closing the app.",
   newThread: "New thread",
   openingThread: "Opening thread…",
-  focus: "Focus thread",
   paused: "Paused",
   approval: "Approval",
   working: "Working",

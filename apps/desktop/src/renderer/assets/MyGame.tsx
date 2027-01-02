@@ -172,13 +172,11 @@ export function MyGame({
   onSelect,
   onView,
   onCreate,
-  composer,
 }: {
   project: Project;
   onSelect: (thread: Thread) => void;
   onView: (view: ProjectView) => void;
   onCreate: () => void;
-  composer: ReactNode;
 }) {
   const t = useMessages();
   const list = useAtomValue(threadsAtom(project.id));
@@ -220,141 +218,133 @@ export function MyGame({
   return (
     <section
       aria-label={t.projects.views.game.label}
-      className="m-(--gap) ml-3.5 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(304px,23vw,370px)] gap-3.5 max-[870px]:flex max-[870px]:flex-col max-[870px]:overflow-auto"
+      className="m-(--gap) ml-3.5 min-h-0 flex-1 overflow-auto px-1 pt-0.5 pb-5 scrollbar-gutter-stable"
     >
-      <div className="overflow-auto px-1 pt-0.5 pb-5 scrollbar-gutter-stable max-[870px]:overflow-visible">
-        <h1 className="mb-4 flex items-center gap-2.5 pr-16 text-2xl font-bold tracking-tight wrap-anywhere">
-          <ProjectMark project={project} size={24} active />
-          {project.name}
-        </h1>
-        <div className="grid grid-cols-3 gap-2.5">
-          <GameAction
-            action="thread"
-            icon={<Plus size={16} />}
-            label={t.projects.newThread}
-            onClick={onCreate}
-          />
-          <GameAction
-            action="asset"
-            icon={<Plus size={16} />}
-            label={t.projects.createAsset}
-            onClick={createAsset}
-          />
-          <GameAction
-            action="check"
-            icon={<CircleCheck size={16} />}
-            label={t.projects.verification}
-            onClick={() => status.current?.focus()}
-          />
-        </div>
-        {!!assets.length && (
-          <>
-            <SectionTitle>
-              {t.projects.recentAssets}
-              <Button variant="ghost" size="sm" onClick={() => library()}>
-                {t.projects.catalog}
-                <ArrowUpRight size={14} />
-              </Button>
-            </SectionTitle>
-            <div className="grid grid-cols-6 gap-2.5 max-[1180px]:grid-cols-3">
-              {assets.slice(0, 6).map((asset) => {
-                const revision = asset.revisions[0];
-                const Icon = kindIcons[asset.kind];
-                return (
-                  <Pressable
-                    key={asset.id}
-                    className="group/asset text-left"
-                    onClick={() => library(asset.id)}
-                  >
-                    <span className="mb-1.5 grid aspect-[1.8] place-items-center overflow-hidden rounded-lg bg-raised text-mark">
-                      {revision.preview.startsWith("data:image/png;base64,") ? (
-                        <img alt="" src={revision.preview} className="size-full object-cover" />
-                      ) : (
-                        <Icon size={28} />
-                      )}
-                    </span>
-                    <strong className="block truncate group-hover/asset:text-mark">
-                      {asset.name}
-                    </strong>
-                    <small className="text-muted">{t.assets.kinds[asset.kind]}</small>
-                  </Pressable>
-                );
-              })}
-            </div>
-          </>
-        )}
-        <SectionTitle>
-          {t.projects.recentThreads}
-          <Button variant="ghost" size="sm" onClick={() => onView("agents")}>
-            {t.threads.discussions}
-            <ArrowUpRight size={14} />
-          </Button>
-        </SectionTitle>
-        <div data-slot="recent-threads" className="grid gap-1.5">
-          {recent.map((item) => (
-            <ThreadCard key={item.id} onClick={() => onSelect(item)}>
-              <MessagesSquare size={19} />
-              <span className="min-w-0 flex-1">
-                <strong className="block truncate">{item.title}</strong>
-                <small className="block truncate opacity-80">{item.branch}</small>
-              </span>
-              <ArrowUpRight size={16} />
-            </ThreadCard>
-          ))}
-          {!recent.length && (
-            <ThreadCard onClick={onCreate}>
-              <Plus size={18} />
-              {t.projects.newThread}
-            </ThreadCard>
-          )}
-        </div>
-        <SectionTitle>{t.projects.projectStatus}</SectionTitle>
-        <dl
-          ref={status}
-          tabIndex={-1}
-          className="overflow-hidden rounded-2xl bg-panel text-panel-ink shadow-lift focus:outline-2 focus:outline-mark"
-        >
-          {reviewThread ? (
-            <ReviewStatus thread={reviewThread} />
-          ) : (
-            <StatusRow
-              icon={<Rocket size={17} />}
-              label={t.projects.publishing}
-              detail={t.projects.history}
-            >
-              {AsyncResult.isSuccess(list)
-                ? t.projects.noReleases
-                : AsyncResult.isFailure(list)
-                  ? t.projects.unavailable
-                  : t.projects.loading}
-            </StatusRow>
-          )}
-          <StatusRow
-            icon={<Boxes size={17} />}
-            label={t.projects.projectAssets}
-            detail={t.projects.library}
-          >
-            {error
-              ? t.projects.unavailable
-              : loading
-                ? t.projects.loading
-                : t.projects.savedCount(assets.length, t.tag)}
-          </StatusRow>
-          <StatusRow
-            icon={<ChartNoAxesCombined size={17} />}
-            label={t.projects.analytics}
-            detail={t.projects.analyticsHint}
-          >
-            {t.projects.planned}
-          </StatusRow>
-        </dl>
+      <h1 className="mb-4 flex items-center gap-2.5 pr-16 text-2xl font-bold tracking-tight wrap-anywhere">
+        <ProjectMark project={project} size={24} active />
+        {project.name}
+      </h1>
+      <div className="grid grid-cols-3 gap-2.5">
+        <GameAction
+          action="thread"
+          icon={<Plus size={16} />}
+          label={t.projects.newThread}
+          onClick={onCreate}
+        />
+        <GameAction
+          action="asset"
+          icon={<Plus size={16} />}
+          label={t.projects.createAsset}
+          onClick={createAsset}
+        />
+        <GameAction
+          action="check"
+          icon={<CircleCheck size={16} />}
+          label={t.projects.verification}
+          onClick={() => status.current?.focus()}
+        />
       </div>
-      <aside
-        data-slot="dashboard-composer"
-        className="@container-size/thread-view flex min-w-0 overflow-hidden rounded-2xl border border-line bg-panel text-panel-ink shadow-lift max-[870px]:min-h-[390px]"
+      {!!assets.length && (
+        <>
+          <SectionTitle>
+            {t.projects.recentAssets}
+            <Button variant="ghost" size="sm" onClick={() => library()}>
+              {t.projects.catalog}
+              <ArrowUpRight size={14} />
+            </Button>
+          </SectionTitle>
+          <div className="grid grid-cols-6 gap-2.5 max-[1180px]:grid-cols-3">
+            {assets.slice(0, 6).map((asset) => {
+              const revision = asset.revisions[0];
+              const Icon = kindIcons[asset.kind];
+              return (
+                <Pressable
+                  key={asset.id}
+                  className="group/asset text-left"
+                  onClick={() => library(asset.id)}
+                >
+                  <span className="mb-1.5 grid aspect-[1.8] place-items-center overflow-hidden rounded-lg bg-raised text-mark">
+                    {revision.preview.startsWith("data:image/png;base64,") ? (
+                      <img alt="" src={revision.preview} className="size-full object-cover" />
+                    ) : (
+                      <Icon size={28} />
+                    )}
+                  </span>
+                  <strong className="block truncate group-hover/asset:text-mark">
+                    {asset.name}
+                  </strong>
+                  <small className="text-muted">{t.assets.kinds[asset.kind]}</small>
+                </Pressable>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <SectionTitle>
+        {t.projects.recentThreads}
+        <Button variant="ghost" size="sm" onClick={() => onView("agents")}>
+          {t.threads.discussions}
+          <ArrowUpRight size={14} />
+        </Button>
+      </SectionTitle>
+      <div data-slot="recent-threads" className="grid gap-1.5">
+        {recent.map((item) => (
+          <ThreadCard key={item.id} onClick={() => onSelect(item)}>
+            <MessagesSquare size={19} />
+            <span className="min-w-0 flex-1">
+              <strong className="block truncate">{item.title}</strong>
+              <small className="block truncate opacity-80">{item.branch}</small>
+            </span>
+            <ArrowUpRight size={16} />
+          </ThreadCard>
+        ))}
+        {!recent.length && (
+          <ThreadCard onClick={onCreate}>
+            <Plus size={18} />
+            {t.projects.newThread}
+          </ThreadCard>
+        )}
+      </div>
+      <SectionTitle>{t.projects.projectStatus}</SectionTitle>
+      <dl
+        ref={status}
+        tabIndex={-1}
+        className="overflow-hidden rounded-2xl bg-panel text-panel-ink shadow-lift focus:outline-2 focus:outline-mark"
       >
-        {composer}
-      </aside>
+        {reviewThread ? (
+          <ReviewStatus thread={reviewThread} />
+        ) : (
+          <StatusRow
+            icon={<Rocket size={17} />}
+            label={t.projects.publishing}
+            detail={t.projects.history}
+          >
+            {AsyncResult.isSuccess(list)
+              ? t.projects.noReleases
+              : AsyncResult.isFailure(list)
+                ? t.projects.unavailable
+                : t.projects.loading}
+          </StatusRow>
+        )}
+        <StatusRow
+          icon={<Boxes size={17} />}
+          label={t.projects.projectAssets}
+          detail={t.projects.library}
+        >
+          {error
+            ? t.projects.unavailable
+            : loading
+              ? t.projects.loading
+              : t.projects.savedCount(assets.length, t.tag)}
+        </StatusRow>
+        <StatusRow
+          icon={<ChartNoAxesCombined size={17} />}
+          label={t.projects.analytics}
+          detail={t.projects.analyticsHint}
+        >
+          {t.projects.planned}
+        </StatusRow>
+      </dl>
     </section>
   );
 }

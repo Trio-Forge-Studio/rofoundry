@@ -40,7 +40,7 @@ const thread: Thread = {
   provider: "codex",
 };
 
-const actions = { onCreate: vi.fn(), onView: vi.fn(), onSelect: vi.fn(), composer: null };
+const actions = { onCreate: vi.fn(), onView: vi.fn(), onSelect: vi.fn() };
 beforeEach(() => {
   vi.clearAllMocks();
   state.threads.mockReturnValue(AsyncResult.success([]));

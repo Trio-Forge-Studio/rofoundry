@@ -88,7 +88,6 @@ export const List = icon("List");
 export const LoaderCircle = icon("LoaderCircle");
 export const Lock = icon("Lock");
 export const MapPinned = icon("MapPinned");
-export const Maximize = icon("Maximize");
 export const Maximize2 = icon("Maximize2");
 export const MessageSquare = icon("MessageSquare");
 export const MessageSquarePlus = icon("MessageSquarePlus");
