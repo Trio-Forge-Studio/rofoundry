@@ -1046,6 +1046,10 @@ it.live("keeps the game folder and snapshots settings only for new threads", () 
       kind: "logo",
       src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAnSURBVHhe7cEBDQAAAMKg909tDjegAAAAAAAAAAAAAAAAAAAAgHcDQEAAAVkKewwAAAAASUVORK5CYII=",
     } as const;
+    const game = { universeId: "10", placeId: "20", name: "Obby" };
+    yield* client.updateProject({ projectId, settings: { game } });
+    assert.deepStrictEqual((yield* client.listProjects())[0]?.game, game);
+    yield* client.updateProject({ projectId, settings: { game: null } });
     yield* client.updateProject({ projectId, settings: { icon: logo } });
     assert.deepStrictEqual((yield* client.listProjects())[0]?.icon, logo);
     yield* client.updateProject({

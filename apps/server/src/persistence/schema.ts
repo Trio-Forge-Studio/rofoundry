@@ -1,5 +1,6 @@
 import type {
   ReasoningEffort,
+  RobloxGame,
   TurnFile,
   TurnImage,
   TurnInput,
@@ -24,6 +25,7 @@ export const projects = sqliteTable("projects", {
   defaultProvider: text({ enum: ["claude", "codex"] }),
   defaultEffort: text().$type<ReasoningEffort>(),
   folder: text().notNull().unique(),
+  game: text({ mode: "json" }).$type<RobloxGame>(),
   paused: integer({ mode: "boolean" }).notNull().default(false),
   createdAt: text().notNull(),
 });

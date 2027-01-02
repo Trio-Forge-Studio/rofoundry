@@ -51,6 +51,7 @@ const project: Project = {
   defaultModel: null,
   defaultProvider: null,
   defaultEffort: null,
+  game: null,
   paused: false,
   folder: "C:/chess",
   createdAt,

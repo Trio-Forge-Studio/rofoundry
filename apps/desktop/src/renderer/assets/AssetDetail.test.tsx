@@ -54,6 +54,7 @@ it("keeps the version on screen when an agent adds one, until the creator opens 
             defaultModel: null,
             defaultProvider: null,
             defaultEffort: null,
+            game: null,
             paused: false,
             folder: "C:/test",
             createdAt: "2026-12-21T10:00:00Z",

@@ -58,6 +58,10 @@ declare global {
       readonly apiKeySettings: (
         input: import("@rofoundry/contracts/ipc").ApiKeySettings,
       ) => Promise<import("@rofoundry/contracts/ipc").ApiKeyStatus>;
+      /** Null answers a key that was forgotten. */
+      readonly connectGame: (
+        input: import("@rofoundry/contracts/ipc").GameConnection,
+      ) => Promise<import("@rofoundry/contracts/ipc").GameConnectionResult | null>;
       readonly connectElevenLabs: (
         input: import("@rofoundry/contracts/ipc").ElevenLabsConnection,
       ) => Promise<import("@rofoundry/contracts/ipc").ConnectionResult>;
@@ -200,8 +204,26 @@ export const projectUpdates = Atom.family((projectId: ProjectId) => {
     runtime.fn((value: Required<ProjectSettings>[K]) =>
       Session.use(({ client }) => client.updateProject({ projectId, settings: { [key]: value } })),
     );
-  return { name: field("name"), icon: field("icon"), defaultModel: field("defaultModel") };
+  return {
+    name: field("name"),
+    icon: field("icon"),
+    defaultModel: field("defaultModel"),
+    game: field("game"),
+  };
 });
+
+/** What Roblox says now about a project's connected game. Null without a game. */
+export const gameStatusAtom = Atom.family((projectId: ProjectId) =>
+  Atom.family((universeId: string | null) =>
+    Atom.make(
+      universeId === null
+        ? Effect.succeed(null)
+        : Effect.promise(() =>
+            window.rofoundry.connectGame({ projectId, action: { type: "read", universeId } }),
+          ),
+    ),
+  ),
+);
 
 export const projectAvailableAtom = Atom.family((projectId: ProjectId) =>
   runtime.atom(Session.use(({ client }) => client.projectAvailable({ projectId }))),

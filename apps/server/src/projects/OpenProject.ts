@@ -125,6 +125,7 @@ export const openFolder = Effect.fn("Projects.openFolder")(function* (input: {
     defaultModel: null,
     defaultProvider: null,
     defaultEffort: null,
+    game: null,
     paused: false,
     createdAt: new Date().toISOString(),
   };

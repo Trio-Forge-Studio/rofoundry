@@ -140,7 +140,9 @@ Agents can list revisions and propose assets for human review. Start a new Codex
 
 **Accept** approves the current revision and uploads it to Roblox immediately, with the same encrypted project key as publishing. Grant that key Assets Read and Write for the intended creator. The first Accept in a project asks for the user or group. Later ones upload to the creator shown under the button, and **Change** picks another. The thread that made the asset receives the Roblox ID and can place the asset in the game. Write a comment instead to send it back for a new version. The hub accepts PNG, MP3 and FBX up to 20 MB for upload. GLB results are available for download. If an upload cannot be confirmed, check Creator Dashboard before trying again. Uploading an image leaves the game page unchanged. Models and animations that an agent makes in Blender need no **Accept**. Look at them in **Models**, and publishing uploads them.
 
-**My Game** shows releases, review evidence, and the number of saved assets.
+**My Game** shows the connected Roblox game, releases, review evidence, and the number of saved assets.
+
+To connect a game, choose **My Game → Connect** and paste an Open Cloud key that is limited to that game. The dialog lists the permissions it needs. Rofoundry reads the game from the key, so there is no ID to copy. Use one key per game.
 
 ## Review and publish a game
 

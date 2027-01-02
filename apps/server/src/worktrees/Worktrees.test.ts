@@ -34,6 +34,7 @@ function fixture() {
     defaultModel: null,
     defaultProvider: null,
     defaultEffort: null,
+    game: null,
     paused: false,
     createdAt: "",
     folder,
