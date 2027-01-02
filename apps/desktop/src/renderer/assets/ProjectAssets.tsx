@@ -261,9 +261,7 @@ export function ProjectAssets({
           data-view={view}
           className={cn(
             "flex flex-none items-center gap-1.5 px-(--gap) max-[540px]:px-2",
-            view === "game"
-              ? "absolute top-2 right-[calc(clamp(304px,23vw,370px)+28px)] z-1 min-h-10 max-[870px]:right-3"
-              : "min-h-13.5",
+            view === "game" ? "absolute top-2 right-6 z-1 min-h-10" : "min-h-13.5",
           )}
         >
           <div className="flex min-w-0 items-center empty:hidden">

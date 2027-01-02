@@ -121,7 +121,6 @@ export const workspace = {
     "Impossible d’enregistrer tous les brouillons sur cet appareil. Copiez les messages non envoyés avant de fermer l’application.",
   newThread: "Nouvelle discussion",
   openingThread: "Ouverture de la discussion…",
-  focus: "Agrandir la discussion",
   paused: "En pause",
   approval: "Autorisation",
   working: "En cours",

@@ -1,4 +1,3 @@
-import { Anvil } from "./Anvil.tsx";
 import { useMessages } from "./i18n/runtime.ts";
 import { threadPreferences, displayThreads, settledFolded } from "./threadPreferences.ts";
 import { SidebarControls, ThreadSidebar, useDraftLabel } from "./ThreadHistory.tsx";
@@ -80,7 +79,6 @@ import { useModelCatalog } from "./useModelCatalog.ts";
 import { projectModel, ThreadError } from "@rofoundry/contracts";
 import {
   ArrowUp,
-  Maximize,
   Wrench,
   GitBranch,
   MicOff,
@@ -302,7 +300,6 @@ export function Workspace({
     registry.update(draftMessage(id), (draft) => (draft ? draft + "\n\n" + prompt : prompt));
     open(id);
   };
-  const dashboardId: DraftId = `draft:${project.id}:home`;
   const rail = (
     <ProjectAssets
       project={project}
@@ -322,21 +319,9 @@ export function Workspace({
         {rail}
         <MyGame
           project={project}
-          onCreate={() => open(dashboardId)}
+          onCreate={() => open(`draft:${project.id}:home`)}
           onSelect={({ id }) => open(id)}
           onView={setView}
-          composer={
-            selection && (
-              <NewThread
-                project={project}
-                paused={projectPaused}
-                id={dashboardId}
-                intro={false}
-                providers={providers}
-                onOpen={() => open(dashboardId)}
-              />
-            )
-          }
         />
       </>
     );
@@ -419,16 +404,13 @@ function NewThread({
   id,
   providers,
   controls,
-  onOpen,
 }: {
   readonly project: Project;
   readonly paused: boolean;
   intro: boolean;
   readonly id: DraftId;
   readonly providers: () => void;
-  readonly controls?: ReactNode;
-  /** Set on the dashboard, where the thread opens in the workspace. */
-  readonly onOpen?: () => void;
+  readonly controls: ReactNode;
 }) {
   const messages = useMessages();
   const t = messages.workspace;
@@ -440,11 +422,10 @@ function NewThread({
   const choice = projectModel(project);
   const preferred = choice && !setup.settings ? choice.provider : setup.provider;
   const provider = prefs[preferred].enabled ? preferred : (fallback ?? preferred);
-  const busy = request.waiting;
+  const starting = request.waiting;
   const setDraft = useAtomSet(draftMessage(id));
   const [guide, setGuide] = useState(false);
   const [dismissed, dismissIntro] = useAtom(starterDismissed(project.id));
-  const starting = busy && !onOpen;
   const label = useDraftLabel(id);
   const failure = AsyncResult.isFailure(request) && !request.waiting ? request.cause : undefined;
   const pausedFace = useProjectPausedFace(project.id, paused);
@@ -459,7 +440,7 @@ function NewThread({
       settings={provider === setup.provider ? (setup.settings ?? {}) : {}}
       configure={(settings) => setSetup({ provider, settings })}
       onProviderChange={(next, settings) => setSetup({ provider: next, settings })}
-      pending={busy}
+      pending={starting}
       paused={paused}
       faces={[
         starting
@@ -475,7 +456,6 @@ function NewThread({
         pausedFace,
       ]}
       onSend={(message) => {
-        onOpen?.();
         start({
           ...message,
           projectId: project.id,
@@ -501,25 +481,10 @@ function NewThread({
       <ThreadHead>
         {controls}
         <ThreadTitle>{t.newThread}</ThreadTitle>
-        {onOpen && (
-          <IconButton title={t.focus} aria-label={t.focus} onClick={onOpen}>
-            <Maximize size={16} />
-          </IconButton>
-        )}
       </ThreadHead>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <div className="my-auto px-3 py-2 text-center">
-          {onOpen && (
-            <div className="mb-3.5 grid place-items-center drop-shadow-lift *:text-ember">
-              <Anvil dev={false} size={56} />
-            </div>
-          )}
-          <h1
-            className={cn(
-              "flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight chat-compact:p-4 chat-compact:text-lg/normal",
-              onOpen && "font-bold",
-            )}
-          >
+          <h1 className="flex flex-wrap items-baseline justify-center gap-x-1.5 text-center text-2xl tracking-tight chat-compact:p-4 chat-compact:text-lg/normal">
             <span>{t.build}</span>
             <span className="flex min-w-0 max-w-full">
               <span className="truncate font-semibold" title={project.name}>
