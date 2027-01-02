@@ -539,7 +539,7 @@ function ThreadList({
           </IconButton>
         )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto px-2 pb-2.5 *:flex-none">
+      <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-2 pb-2.5 *:flex-none">
         {archive && <LineRow onClick={() => setArchive(false)}>{t.discussions}</LineRow>}
         {!archive && !term && drafts.length > 0 && (
           <div role="group" aria-label={w.drafts}>
