@@ -13,8 +13,11 @@ const state = vi.hoisted(() => ({
 vi.mock("../atoms.ts", () => ({
   threadsAtom: (id: ProjectId) => Atom.make(state.threads(id)),
   reviewAtom: (id: ThreadId) => Atom.make(state.review(id)),
+  projectsAtom: Atom.make([]),
+  gameStatusAtom: () => () => Atom.make(AsyncResult.success(null)),
 }));
 
+vi.mock("../Dialogs.tsx", () => ({ Modal: () => null }));
 vi.mock("./useAssets.ts", () => ({ useAssets: () => ({ assets: [], loading: false, error: "" }) }));
 
 const project: Project = {
@@ -25,6 +28,7 @@ const project: Project = {
   defaultModel: null,
   defaultProvider: null,
   defaultEffort: null,
+  game: null,
   paused: false,
   createdAt: "",
 };

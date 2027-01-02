@@ -23,6 +23,7 @@ import { ProjectMark } from "../ProjectMark.tsx";
 import { Button, Pressable } from "../ui/button.tsx";
 import { cn } from "../ui/cn.ts";
 import gameActionScenes from "./game-actions.webp";
+import { RobloxConnection } from "./RobloxConnection.tsx";
 import { useAssets } from "./useAssets.ts";
 
 function StatusRow({
@@ -247,6 +248,7 @@ export function MyGame({
             onClick={() => status.current?.focus()}
           />
         </div>
+        <RobloxConnection key={project.id} project={project} />
         {!!assets.length && (
           <>
             <SectionTitle>

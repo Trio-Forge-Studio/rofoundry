@@ -15,6 +15,7 @@ import {
   ACCEPT_ASSET_UPLOAD,
   ASSET_CREATOR,
   API_KEY_SETTINGS,
+  CONNECT_GAME,
   CONNECT_ELEVENLABS,
   SET_BADGE,
   SET_CAPTION_COLOR,
@@ -42,6 +43,7 @@ contextBridge.exposeInMainWorld("rofoundry", {
   assetCreator: (projectId: string): Promise<unknown> =>
     ipcRenderer.invoke(ASSET_CREATOR, projectId),
   apiKeySettings: (input: unknown): Promise<unknown> => ipcRenderer.invoke(API_KEY_SETTINGS, input),
+  connectGame: (input: unknown): Promise<unknown> => ipcRenderer.invoke(CONNECT_GAME, input),
   connectElevenLabs: (input: unknown): Promise<unknown> =>
     ipcRenderer.invoke(CONNECT_ELEVENLABS, input),
   revealFolder: (path: string): Promise<boolean> => ipcRenderer.invoke(REVEAL_FOLDER, path),

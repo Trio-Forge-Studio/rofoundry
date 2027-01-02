@@ -4,9 +4,11 @@ import {
   AssetUploadInput,
   ApiKeySettings,
   ElevenLabsConnection,
+  GameConnection,
   ProjectId,
   PublishInput,
   type AssetUploadResult,
+  type GameConnectionResult,
   type PublishResult,
 } from "@rofoundry/contracts/ipc";
 import {
@@ -16,6 +18,7 @@ import {
   uploadAssetWithProjectKey,
   publishWithProjectKey,
 } from "../publishing/Approval.ts";
+import { handle as handleGame } from "../publishing/GameConnections.ts";
 import { readCreator } from "../publishing/Keys.ts";
 import * as Deferred from "effect/Deferred";
 import * as Engines from "./Engines.ts";
@@ -44,6 +47,7 @@ import {
   ACCEPT_ASSET_UPLOAD,
   ASSET_CREATOR,
   API_KEY_SETTINGS,
+  CONNECT_GAME,
   CONNECT_ELEVENLABS,
   SET_BADGE,
   SET_CAPTION_COLOR,
@@ -252,6 +256,16 @@ const run = (
           if (input.change?.provider === "elevenlabs" && elevenLabs.busy()) return { ok: false };
           return runWithContext(apiKeySettings(paths.dataDirectory, input));
         });
+        Electron.ipcMain.handle(
+          CONNECT_GAME,
+          (
+            event,
+            input: unknown,
+          ): GameConnectionResult | null | Promise<GameConnectionResult | null> =>
+            mainWindow.isTrustedSender(event) && Schema.is(GameConnection)(input)
+              ? runWithContext(handleGame(paths.dataDirectory, input))
+              : { ok: false, reason: "invalid" },
+        );
         Electron.ipcMain.handle(CONNECT_ELEVENLABS, (event, input: unknown) => {
           if (!mainWindow.isTrustedSender(event) || !Schema.is(ElevenLabsConnection)(input))
             return { ok: false, message: "Invalid ElevenLabs connection request." };
@@ -325,6 +339,7 @@ const run = (
           Electron.ipcMain.removeHandler(ACCEPT_ASSET_UPLOAD);
           Electron.ipcMain.removeHandler(ASSET_CREATOR);
           Electron.ipcMain.removeHandler(API_KEY_SETTINGS);
+          Electron.ipcMain.removeHandler(CONNECT_GAME);
           Electron.ipcMain.removeHandler(CONNECT_ELEVENLABS);
           Electron.ipcMain.removeHandler(SET_BADGE);
           Electron.ipcMain.removeHandler(SET_CAPTION_COLOR);

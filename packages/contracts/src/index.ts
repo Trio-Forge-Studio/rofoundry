@@ -7,6 +7,7 @@ import {
   ServerInfo,
   publicationRequest,
   PublishTarget,
+  RobloxGame,
   TargetId,
   ThreadId,
 } from "./ipc.ts";
@@ -44,6 +45,7 @@ export {
   PublishInput,
   PublishResult,
   PublishTarget,
+  RobloxGame,
   ThreadId,
 } from "./ipc.ts";
 export * from "./providers.ts";
@@ -86,6 +88,8 @@ export const Project = Schema.Struct({
   defaultProvider: Schema.NullOr(Provider),
   defaultEffort: Schema.NullOr(ReasoningEffort),
   folder: Schema.NonEmptyString,
+  /** Null until the user connects the project to a game on Roblox. */
+  game: Schema.NullOr(RobloxGame),
   /** While true, no agent, Studio or compiler runs for this project. */
   paused: Schema.Boolean,
   createdAt: Schema.String,
@@ -108,6 +112,7 @@ export const ProjectSettings = Schema.Struct({
   ),
   icon: Schema.optionalKey(ProjectIcon),
   defaultModel: Schema.optionalKey(Schema.NullOr(TextModel)),
+  game: Schema.optionalKey(Schema.NullOr(RobloxGame)),
 });
 export type ProjectSettings = typeof ProjectSettings.Type;
 

@@ -109,6 +109,54 @@ export const ThreadId = Schema.String.check(Schema.isUUID()).pipe(Schema.brand("
 export type ThreadId = typeof ThreadId.Type;
 
 export const TargetId = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,18}$/));
+
+/** The Roblox experience that a project works on, and its start place. */
+export const RobloxGame = Schema.Struct({
+  universeId: TargetId,
+  placeId: TargetId,
+  name: Schema.NonEmptyString.check(Schema.isMaxLength(255)),
+});
+export type RobloxGame = typeof RobloxGame.Type;
+
+/**
+ * What an Open Cloud key must allow for a game. The names are those of Roblox, without their
+ * action, and the actions come in the order of its form.
+ */
+export const gameKeyScopes = {
+  universe: ["read", "write", "publish"],
+  "universe.place.luau-execution-session": ["read", "write"],
+  asset: ["read", "write"],
+} as const;
+
+/** Connects a project to the one game its key covers, reads that game, or forgets the key. */
+export const GameConnection = Schema.Struct({
+  projectId: keyProject,
+  action: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("connect"),
+      apiKey: secret,
+      /** The games of the other projects. Two projects would overwrite each other's place. */
+      taken: Schema.Array(TargetId),
+    }),
+    Schema.Struct({ type: Schema.Literal("read"), universeId: TargetId }),
+    Schema.Struct({ type: Schema.Literal("forget") }),
+  ]),
+});
+export type GameConnection = typeof GameConnection.Type;
+export type GameConnectionProblem =
+  | { readonly reason: "invalid" | "inactive" | "missingKey" | "offline" | "storage" }
+  /** The permissions to add to the key, and whether it must be limited to one game. */
+  | { readonly reason: "scopes"; readonly missing: readonly string[]; readonly tooWide: boolean }
+  | { readonly reason: "taken"; readonly universeId: string };
+export type GameConnectionResult =
+  | {
+      readonly ok: true;
+      readonly game: RobloxGame;
+      readonly isPublic: boolean;
+      readonly voice: boolean;
+    }
+  | ({ readonly ok: false } & GameConnectionProblem);
+
 export const PublishTarget = Schema.Literals(["staging", "live"]);
 export type PublishTarget = typeof PublishTarget.Type;
 export const publicationRequest = {

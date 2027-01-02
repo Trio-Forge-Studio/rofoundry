@@ -419,6 +419,17 @@ The starter lives in `packages/game-template/template`. The hub creates a tempor
 
 Playtest reports in the local profile record the project, thread, time and commit. A run attaches to review only when it starts and ends on the same clean game commit. Older reports without this information need a rerun. Branch and publication reviews show the latest attempt for each scenario and device or player count, including failures and incomplete runs. Missing evidence is a warning. Opening a screenshot or a film checks its owner, round and SHA-256 digest.
 
+### Roblox connection
+
+A project connects to one Roblox experience in **My Game**. The user pastes an Open Cloud key, and the desktop asks Roblox which game it covers.
+
+- **One key per game.** The desktop refuses a key that reaches any other experience, even through a permission that Rofoundry does not need. A script that runs in the place through the Game Server API gets every permission of the key.
+- **Storage.** The key takes the project's encrypted slot, which publishing and asset uploads share. The server stores the universe ID, the start place ID and the name, never the key.
+- **One project per game.** Two projects on one place would overwrite each other, so the second connection is refused.
+- **Status.** The card reads the visibility and the voice chat setting from Roblox. A refused key asks for a replacement. An outage only offers a retry.
+
+Agents still work in local Studio files. The shared place and agent publishing come next.
+
 ### Publisher
 
 - **Credentials.** One local Open Cloud key per project covers both places. Grant `universe:publish` to a user-owned key for the relevant experiences as described in [Roblox’s guide](https://create.roblox.com/docs/cloud/guides/usage-place-publishing). After a successful upload, Electron encrypts the supplied key with `safeStorage`. A blank field reuses it. The desktop passes it to the server only over the private parent process channel. It stays out of project files, SQLite, logs and agent prompts.
