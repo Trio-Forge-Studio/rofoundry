@@ -25,7 +25,7 @@ Pour une créature, créer un modèle `Custom`, puis une animation `Custom` avec
 
 ## Regarder et commenter
 
-La page **Modèles** montre les modèles de la discussion choisie, puis les personnages R6 et R15. Un clip apparaît avec tous les modèles qui ont le même squelette. Un clip sans modèle dans la discussion a sa propre ligne.
+**Ressources → 3D** montre les modèles de la discussion choisie avec les modèles enregistrés, puis les personnages R6 et R15. Une carte ouvre le modèle en grand, et les flèches passent au suivant. Un clip apparaît avec tous les modèles qui ont le même squelette. Un clip sans modèle dans la discussion a sa propre carte.
 
 - **Animations.** Un clic lance un clip, avec un fondu depuis le précédent. Les groupes suivent `priority` : `Idle` est calme, `Movement` est un déplacement, les autres sont des actions. Une boucle sans priorité va dans « En boucle ». Les marqueurs du clip apparaissent sur la chronologie. La barre d’espace et les chiffres 1 à 9 servent de raccourcis.
 - **Pièces.** Un clic sur le modèle ou dans la liste choisit une pièce. Dans un modèle avec un squelette, une pièce est la zone que déplace un os. Chaque pièce peut être masquée ou isolée. Rien ne change dans le jeu.

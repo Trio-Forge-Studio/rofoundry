@@ -5,6 +5,7 @@ import {
   type AssetFile,
   type AssetMime,
   type AssetRevision,
+  type Vfx,
 } from "@rofoundry/contracts";
 import {
   Box,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   Waves,
 } from "../icons.tsx";
+import type { Subject } from "./art/subjects.ts";
 
 export const kindIcons = {
   thumbnail: Monitor,
@@ -41,11 +43,7 @@ export const typeFilters = [
   { value: "audio", Icon: kindIcons.sound },
 ] as const;
 
-export type TypeFilter = (typeof typeFilters)[number]["value"] | "models";
-
-export function isPlayback(kind: TypeFilter) {
-  return kind === "vfx" || kind === "models";
-}
+export type TypeFilter = (typeof typeFilters)[number]["value"];
 
 export type StatusFilter = AssetRevision["status"] | "all" | "favorites";
 
@@ -69,6 +67,28 @@ export function filterAssets(assets: readonly Asset[], { kind, status, query }: 
         (status === "favorites" ? asset.favorite : asset.revisions[0].status === status)) &&
       (term === "" || asset.name.toLowerCase().includes(term)),
   );
+}
+
+/** An effect file that the stage can play. */
+export type Effect = { file: string; effect: Vfx };
+
+const includes = (name: string, query: string) =>
+  name.toLowerCase().includes(query.trim().toLowerCase());
+
+/** The worktree models of a catalog view. They have no review, so only "On Roblox" finds them. */
+export function filterModels(models: readonly Subject[], { kind, status, query }: CatalogFilters) {
+  if (kind !== "all" && kind !== "model") return [];
+  return models.filter(
+    ({ name, body, model = body, clips }) =>
+      (status === "all" || (status === "uploaded" && "roblox" in model && model.roblox?.current)) &&
+      (includes(name, query) || clips.some((clip) => includes(clip.name, query))),
+  );
+}
+
+/** The worktree effects of a catalog view. They ship with the game, so no status finds them. */
+export function filterEffects(effects: readonly Effect[], { kind, status, query }: CatalogFilters) {
+  if ((kind !== "all" && kind !== "vfx") || status !== "all") return [];
+  return effects.filter(({ effect }) => includes(effect.name, query));
 }
 
 export const formats = {

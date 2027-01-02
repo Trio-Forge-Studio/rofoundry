@@ -195,7 +195,7 @@ export function snapshotGlb(gltf: Glb) {
   still ??= (() => {
     const canvas = document.createElement("canvas");
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setSize(192, 192, false);
+    renderer.setSize(320, 320, false);
     return { canvas, renderer };
   })();
   try {

@@ -119,7 +119,7 @@ export const projects = {
   uiPreviews: "UI previews",
   projectViews: "Project views",
   newThread: "New thread",
-  storyWorktree: "UI story worktree",
+  worktree: "Worktree",
   createAsset: "Create asset",
   openingStory: "Opening story…",
   loadingPreviews: "Loading UI previews…",

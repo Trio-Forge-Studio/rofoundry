@@ -16,9 +16,10 @@ import { useMessages } from "../../i18n/runtime.ts";
 import { downloadBlob } from "../catalogModel.ts";
 import { message } from "../Review.tsx";
 import { useStudioLight } from "../StudioAxes.tsx";
-import { Button, IconButton } from "../../ui/button.tsx";
+import { IconButton } from "../../ui/button.tsx";
 import { cn } from "../../ui/cn.ts";
 import { openGlb } from "./glb.ts";
+import { StageNotice } from "./StageNotice.tsx";
 import { usePlayback, type StageControl } from "./useStage.ts";
 
 export function Tool({
@@ -58,38 +59,6 @@ export function ToolGroup({ label, children }: { label: string; children: ReactN
       className="pointer-events-auto grid gap-0.5 rounded-xl border border-line bg-panel p-0.75 text-panel-ink shadow-lift"
     >
       {children}
-    </div>
-  );
-}
-
-/** A short card over the stage. It never opens a dialog and never covers the model. */
-export function StageNotice({
-  title,
-  details,
-  action,
-}: {
-  title: string;
-  details?: string | undefined;
-  action?: { label: string; run: () => void } | undefined;
-}) {
-  const t = useMessages();
-  return (
-    <div
-      className="pointer-events-auto flex max-w-[440px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-panel py-2.5 pr-2.5 pl-3.5 text-panel-ink shadow-lift"
-      role="alert"
-    >
-      <strong className="flex-1 font-semibold">{title}</strong>
-      {action && (
-        <Button type="button" onClick={action.run}>
-          {action.label}
-        </Button>
-      )}
-      {details && (
-        <details className="basis-full text-xs leading-normal wrap-anywhere text-panel-muted">
-          <summary>{t.workspace.errorDetails}</summary>
-          {details}
-        </details>
-      )}
     </div>
   );
 }

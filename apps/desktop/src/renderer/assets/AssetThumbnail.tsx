@@ -44,15 +44,17 @@ async function renderFile(
   return snapshotModel(source, generator, signal);
 }
 
-async function localThumbnail(effect: Vfx, signal: AbortSignal) {
-  const bytes = new TextEncoder().encode(JSON.stringify(effect));
+async function localThumbnail(effect: string, signal: AbortSignal) {
+  const bytes = new TextEncoder().encode(effect);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
-  return cachedThumbnail(vfxThumbnailKey(hash), signal, () => renderVfx(effect, signal));
+  return cachedThumbnail(vfxThumbnailKey(hash), signal, () => renderVfx(decodeVfx(effect), signal));
 }
 
-export function AssetThumbnail({ effect, asset, file, fallback, className }: Props) {
+export function AssetThumbnail({ effect: document, asset, file, fallback, className }: Props) {
   const ref = useRef<HTMLSpanElement>(null);
   const [image, setImage] = useState<string>();
+  // Each read of a worktree makes a new object, so the text tells whether the effect changed.
+  const effect = document && JSON.stringify(document);
   const { id, mime, sha256, generator = "community" } = asset ?? {};
   useEffect(() => {
     const target = ref.current;

@@ -1,17 +1,20 @@
-import type { ProjectId, ThreadId, WorktreeKind } from "@rofoundry/contracts";
+import type { ProjectId, ThreadId } from "@rofoundry/contracts";
 import type { CreatorStart } from "./creatorState.ts";
 import * as Atom from "effect/reactivity/Atom";
 import { emptyFilters, type CatalogFilters } from "./catalogModel.ts";
+/** A model, a clip or an effect in the worktree of a thread, open in its viewer. */
+export type OpenedFile = { threadId: ThreadId; viewer: "model" | "vfx"; file: string };
+
 type CatalogView = {
   filters: CatalogFilters;
   layout: "grid" | "list";
   selection:
     | { id: string; version: number | null }
     | { threadId: ThreadId; story: string }
+    | OpenedFile
     | { community: true }
     | null;
   worktree: ThreadId | null;
-  importedDocument?: { threadId: ThreadId; file: string; kind: WorktreeKind };
   start: CreatorStart | null;
   nonce: number;
   notice: string | number;
